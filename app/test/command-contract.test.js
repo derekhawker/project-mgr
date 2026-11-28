@@ -877,15 +877,24 @@ test("repository directory management is a page opened from top navigation", () 
   assert.doesNotMatch(html, /id="scan-path"|id="scan-repositories"/);
 });
 
-test("Workspace creation form offers direct repository linking and requires an empty-repo description", () => {
+test("Workspace creation form links, initializes empty, or clones repositories", () => {
   assert.match(newWorkModal, /id="workspace-repository-select"/);
   assert.match(newWorkModal, /Create an empty workspace/);
+  assert.match(newWorkModal, /Clone a repository from URL/);
+  assert.match(newWorkModal, /id="workspace-repository-url"[\s\S]*required/);
   assert.match(newWorkModal, /id="workspace-create-name"/);
   assert.match(
     newWorkModal,
     /id="workspace-create-description"[\s\S]*required/,
   );
   assert.match(newWorkModal, /form="workspace-create-form"/);
+  assert.match(
+    readFileSync(
+      join(process.cwd(), "src/features/new-work/modal/workspaceCreationController.js"),
+      "utf8",
+    ),
+    /createWorkspace\(\.\.\.args\)/,
+  );
   assert.doesNotMatch(
     newWorkModal,
     /proposal-repositories|workspace-review-directory|proposal-prompt-preview/,
@@ -905,6 +914,7 @@ test("Workspace creation form offers direct repository linking and requires an e
     createWork,
     /workspaceTitleFromRepositoryName\(repository\.name\)/,
   );
+  assert.match(createWork, /repositoryNameFromGitUrl\(url\)/);
   assert.match(
     controller,
     /A short description is required for an empty workspace/,
@@ -1220,8 +1230,9 @@ test("Workspace creation links a repository without creating an OpenCode session
   assert.match(createNewWork, /onWorkspaceSubmit: workspaceCreation\.create/);
   assert.match(
     controller,
-    /createWorkspace\([\s\S]*isEmptyWorkspace \? null : choice/,
+    /isEmptyWorkspace \|\| isCloningRepository \? null : choice/,
   );
+  assert.match(controller, /if \(isCloningRepository\) args\.push\(repositoryUrl\)/);
   assert.doesNotMatch(
     controller,
     /createSession|workspace_session_create|submit.*Prompt/,
@@ -1229,6 +1240,11 @@ test("Workspace creation links a repository without creating an OpenCode session
   const handler =
     rust.match(/async fn workspace_create\([\s\S]*?\n\}/)?.[0] || "";
   assert.match(handler, /create_single_repository_workspace/);
+  assert.match(handler, /clone_repository_into_library/);
+  assert.match(
+    rust,
+    /fn register_cloned_repository[\s\S]*catalog_discovered_repository_from_inspection/,
+  );
   assert.doesNotMatch(handler, /Runtime|session_create|OpenCode/);
 });
 

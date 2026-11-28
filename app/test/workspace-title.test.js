@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { workspaceTitleFromRepositoryName } from "../src/features/new-work/modal/workspaceTitle.js";
+import {
+  repositoryNameFromGitUrl,
+  workspaceTitleFromRepositoryName,
+} from "../src/features/new-work/modal/workspaceTitle.js";
 
 test("repository names become editable word-spaced workspace title suggestions", () => {
   const cases = [
@@ -12,4 +15,15 @@ test("repository names become editable word-spaced workspace title suggestions",
   for (const [repositoryName, expected] of cases) {
     assert.equal(workspaceTitleFromRepositoryName(repositoryName), expected);
   }
+});
+
+test("repository name suggestions work for HTTPS and SCP-style Git URLs", () => {
+  assert.equal(
+    repositoryNameFromGitUrl("https://github.com/org/my_repo.git"),
+    "my_repo",
+  );
+  assert.equal(
+    repositoryNameFromGitUrl("git@github.com:org/my-repo.git"),
+    "my-repo",
+  );
 });

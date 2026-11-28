@@ -501,6 +501,13 @@ test("workspace adapters preserve navigation and setup command boundaries", asyn
   await loadWorkspaceNavigation(invoke);
   await createWorkspace(invoke, "Todo", "Plan");
   await createWorkspace(invoke, "Ready", "Plan", "repo-1");
+  await createWorkspace(
+    invoke,
+    "Cloned",
+    null,
+    null,
+    "git@github.com:example/repository.git",
+  );
   await createWorkspaceTask(
     invoke,
     "w1",
@@ -542,6 +549,15 @@ test("workspace adapters preserve navigation and setup command boundaries", asyn
     [
       "workspace_create",
       { name: "Ready", description: "Plan", repositoryId: "repo-1" },
+    ],
+    [
+      "workspace_create",
+      {
+        name: "Cloned",
+        description: null,
+        repositoryId: null,
+        repositoryUrl: "git@github.com:example/repository.git",
+      },
     ],
     [
       "task_create",
