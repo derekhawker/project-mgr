@@ -2990,6 +2990,10 @@
             "repositoryId": {
               "type": "string",
               "nullable": true
+            },
+            "repositoryUrl": {
+              "type": "string",
+              "nullable": true
             }
           },
           "required": ["name"],

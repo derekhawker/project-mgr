@@ -192,6 +192,10 @@ export function NewWorkModal(props) {
                     value: props.emptyWorkspaceChoice,
                     label: "Create an empty workspace",
                   },
+                  {
+                    value: props.cloneWorkspaceChoice,
+                    label: "Clone a repository from URL",
+                  },
                   ...props.workspaceRepositories().map((repository) => ({
                     value: repository.id,
                     label: `${repository.name} — ${repository.repositoryPath}`,
@@ -212,6 +216,20 @@ export function NewWorkModal(props) {
                   value={props.workspaceName()}
                   onInput={(event) =>
                     props.setWorkspaceName(event.currentTarget.value)
+                  }
+                />
+              </Show>
+              <Show when={props.workspaceCloneSelected?.()}>
+                <label for="workspace-repository-url">Repository URL</label>
+                <Input
+                  id="workspace-repository-url"
+                  type="text"
+                  required
+                  autocomplete="url"
+                  placeholder="git@github.com:org/repository.git"
+                  value={props.workspaceCloneUrl()}
+                  onInput={(event) =>
+                    props.onWorkspaceCloneUrlChange(event.currentTarget.value)
                   }
                 />
               </Show>

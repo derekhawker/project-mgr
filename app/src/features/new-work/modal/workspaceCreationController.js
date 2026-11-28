@@ -1,4 +1,5 @@
 export const EMPTY_WORKSPACE_REPOSITORY = "__create_empty_repository__";
+export const CLONE_WORKSPACE_REPOSITORY = "__clone_repository_from_url__";
 
 export function createWorkspaceCreationController(deps) {
   const {
@@ -6,6 +7,7 @@ export function createWorkspaceCreationController(deps) {
     getRepositoryChoice,
     getWorkspaceName,
     getWorkspaceDescription,
+    getRepositoryUrl,
     invoke,
     createWorkspace,
     navigationData,
@@ -28,8 +30,12 @@ export function createWorkspaceCreationController(deps) {
     const choice = getRepositoryChoice();
     const name = getWorkspaceName().trim();
     const isEmptyWorkspace = choice === EMPTY_WORKSPACE_REPOSITORY;
+    const isCloningRepository = choice === CLONE_WORKSPACE_REPOSITORY;
+    const repositoryUrl = (getRepositoryUrl?.() ?? "").trim();
     if (!choice) {
-      setError("Choose a registered repository or create an empty workspace.");
+      setError(
+        "Choose a registered repository, create an empty workspace, or clone one from a URL.",
+      );
       return;
     }
     if (!name) {
@@ -43,16 +49,22 @@ export function createWorkspaceCreationController(deps) {
       setError("A short description is required for an empty workspace.");
       return;
     }
+    if (isCloningRepository && !repositoryUrl) {
+      setError("Repository URL is required.");
+      return;
+    }
 
     setBusy(true);
     setError("");
     try {
-      const workspace = await createWorkspace(
+      const args = [
         invoke,
         name,
         description,
-        isEmptyWorkspace ? null : choice,
-      );
+        isEmptyWorkspace || isCloningRepository ? null : choice,
+      ];
+      if (isCloningRepository) args.push(repositoryUrl);
+      const workspace = await createWorkspace(...args);
       if (!isCurrent()) {
         await refreshNavigation().catch(() => {});
         return;

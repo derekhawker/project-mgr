@@ -155,11 +155,15 @@ truth for ticket sessions.
   clean-break product model; no prior Workspace or repository is a special
   case.
 - A regular Workspace has exactly one associated repository.
-- The user either selects a repository registered in the Repositories view or
-  creates an empty local Git repository. The empty-repository path requires a
-  short description, assumes no remote, and creates the repository under
+- The user selects a repository registered in the Repositories view, creates an
+  empty local Git repository, or clones a repository from a URL. The
+  empty-repository path requires a short description, assumes no remote, and
+  creates the repository under
   `<configured repository-library root>/<username>/<workspace-slug>/`, creating
-  the username directory if needed. The Workspace links directly to the
+  the username directory if needed. The clone path uses Git's configured
+  authentication, targets
+  `<configured repository-library root>/<org>/<repo>`, and registers the cloned
+  repository through discovery sync. The Workspace links directly to the
   registered or newly created repository.
 - Workspace creation is a direct form and does not start OpenCode. A selected
   repository name supplies an editable, word-spaced title suggestion. Starting

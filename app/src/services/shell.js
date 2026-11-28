@@ -533,12 +533,11 @@ export function createWorkspace(
   name,
   description = null,
   repositoryId = null,
+  repositoryUrl = null,
 ) {
-  return invokeCommand(invoke, "workspace_create", {
-    name,
-    description,
-    repositoryId,
-  });
+  const request = { name, description, repositoryId };
+  if (repositoryUrl !== null) request.repositoryUrl = repositoryUrl;
+  return invokeCommand(invoke, "workspace_create", request);
 }
 
 export function completeWorkspace(invoke, workspaceId) {

@@ -4,9 +4,15 @@ import { NewWorkMenu } from "./NewWorkMenu.jsx";
 import { createNewWorkModalController } from "./modal/newWorkModalController.js";
 import { createNewWorkProposalController } from "./modal/newWorkProposalController.js";
 import { createWorkspaceCreationController } from "./modal/workspaceCreationController.js";
-import { EMPTY_WORKSPACE_REPOSITORY } from "./modal/workspaceCreationController.js";
+import {
+  CLONE_WORKSPACE_REPOSITORY,
+  EMPTY_WORKSPACE_REPOSITORY,
+} from "./modal/workspaceCreationController.js";
 import { createQuickRequestCreationController } from "./modal/quickRequestCreationController.js";
-import { workspaceTitleFromRepositoryName } from "./modal/workspaceTitle.js";
+import {
+  repositoryNameFromGitUrl,
+  workspaceTitleFromRepositoryName,
+} from "./modal/workspaceTitle.js";
 import { prepareProposalReview } from "./modal/newWorkProposalReview.js";
 import { handleEnterToSubmit } from "../../lib/formKeyboard.js";
 import { workspaceProgressPresentation } from "./modal/workspaceSetupProgress.js";
@@ -78,6 +84,8 @@ export function createNewWork({
   const [workspaceRepositoryChoice, setWorkspaceRepositoryChoice] =
     createSignal("");
   const [workspaceName, setWorkspaceName] = createSignal("");
+  const [workspaceCloneUrl, setWorkspaceCloneUrl] = createSignal("");
+  const [workspaceSuggestedName, setWorkspaceSuggestedName] = createSignal("");
   const [workspaceDescription, setWorkspaceDescription] = createSignal("");
   const [workspaceCatalogLoading, setWorkspaceCatalogLoading] =
     createSignal(false);
@@ -180,6 +188,8 @@ export function createNewWork({
     resetWorkspaceFields: () => {
       setWorkspaceRepositoryChoice("");
       setWorkspaceName("");
+      setWorkspaceCloneUrl("");
+      setWorkspaceSuggestedName("");
       setWorkspaceDescription("");
       setWorkspaceError("");
     },
@@ -272,6 +282,7 @@ export function createNewWork({
     getRepositoryChoice: workspaceRepositoryChoice,
     getWorkspaceName: workspaceName,
     getWorkspaceDescription: workspaceDescription,
+    getRepositoryUrl: workspaceCloneUrl,
     invoke,
     createWorkspace,
     navigationData: getNavigationData,
@@ -443,15 +454,34 @@ export function createNewWork({
       workspaceCatalogLoading,
       workspaceEmptySelected: () =>
         workspaceRepositoryChoice() === EMPTY_WORKSPACE_REPOSITORY,
+      workspaceCloneSelected: () =>
+        workspaceRepositoryChoice() === CLONE_WORKSPACE_REPOSITORY,
       emptyWorkspaceChoice: EMPTY_WORKSPACE_REPOSITORY,
+      cloneWorkspaceChoice: CLONE_WORKSPACE_REPOSITORY,
+      workspaceCloneUrl,
+      onWorkspaceCloneUrlChange: (url) => {
+        setWorkspaceCloneUrl(url);
+        const suggestion = workspaceTitleFromRepositoryName(
+          repositoryNameFromGitUrl(url),
+        );
+        if (!workspaceName() || workspaceName() === workspaceSuggestedName())
+          setWorkspaceName(suggestion);
+        setWorkspaceSuggestedName(suggestion);
+        setWorkspaceError("");
+      },
       onWorkspaceRepositoryChange: (repositoryId) => {
         setWorkspaceRepositoryChoice(repositoryId);
+        setWorkspaceCloneUrl("");
+        setWorkspaceSuggestedName("");
         const repository = workspaceRepositories().find(
           (item) => item.id === repositoryId,
         );
         if (repository)
           setWorkspaceName(workspaceTitleFromRepositoryName(repository.name));
-        else if (repositoryId === EMPTY_WORKSPACE_REPOSITORY)
+        else if (
+          repositoryId === EMPTY_WORKSPACE_REPOSITORY ||
+          repositoryId === CLONE_WORKSPACE_REPOSITORY
+        )
           setWorkspaceName("");
         setWorkspaceError("");
       },

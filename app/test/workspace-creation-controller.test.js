@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createWorkspaceCreationController,
+  CLONE_WORKSPACE_REPOSITORY,
   EMPTY_WORKSPACE_REPOSITORY,
 } from "../src/features/new-work/modal/workspaceCreationController.js";
 
@@ -70,6 +71,25 @@ test("empty repository creation rejects a blank description before invoking Rust
   assert.deepEqual(calls, [
     ["error", "A short description is required for an empty workspace."],
   ]);
+});
+
+test("clone creation requires a URL and sends the trimmed URL without a repository id", async () => {
+  const missing = setup({
+    getRepositoryChoice: () => CLONE_WORKSPACE_REPOSITORY,
+    getRepositoryUrl: () => "  ",
+  });
+  await missing.controller.create();
+  assert.deepEqual(missing.calls, [["error", "Repository URL is required."]]);
+
+  const { controller, calls } = setup({
+    getRepositoryChoice: () => CLONE_WORKSPACE_REPOSITORY,
+    getRepositoryUrl: () => "  https://github.com/example/my-repo.git  ",
+  });
+  await controller.create();
+  assert.deepEqual(
+    calls.find(([key]) => key === "create"),
+    ["create", "invoke", "Name", null, null, "https://github.com/example/my-repo.git"],
+  );
 });
 
 test("command errors keep the form open and restore the busy state", async () => {

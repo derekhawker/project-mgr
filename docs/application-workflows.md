@@ -22,11 +22,11 @@ filesystem.
 ## Direct Workspace creation
 
 The New Work menu keeps **Workspace** and **Quick Request** as separate flows.
-Workspace opens a direct form with two choices: link a repository registered in
-the Repositories view, or create an empty repository. The title is editable and
-is suggested from a selected repository name by splitting hyphens, underscores,
-and lowercase-to-uppercase boundaries. Empty-repository creation also requires
-a short description.
+Workspace opens a direct form with choices to link a repository registered in
+the Repositories view, create an empty repository, or **Clone a repository from
+URL**. The title is editable and is suggested from the selected or cloned
+repository name by splitting hyphens, underscores, and lowercase-to-uppercase
+boundaries. Empty-repository creation also requires a short description.
 
 Rust owns validation and persistence. A registered choice is re-inspected and
 identity-checked, then associated directly; no clone or symlink is made. For an
@@ -34,6 +34,13 @@ empty Workspace, Rust initializes and registers a repository at
 `<configured repository-library root>/<username>/<workspace-slug>/`, creating
 the username directory if needed. The Workspace has no separate home directory,
 and its session/ticket working directory is the linked repository root.
+For a cloned Workspace, Rust runs `git clone` with the supplied URL and a
+destination of `<configured repository-library root>/<org>/<repo>`, then
+inspects and registers the clone through the repository discovery sync logic
+before associating it with the Workspace. The final two URL path components
+provide `<org>/<repo>`; Git receives the original URL unchanged. Git uses the
+user's configured authentication. Clone or setup errors are shown to the user;
+partial directories are not cleaned up.
 Workspace creation does not start or require OpenCode. On success, the app
 selects the Workspace and shows its ticket view; **Work** starts or resumes the
 ticket's OpenCode session later. Errors leave the form open and are shown to the

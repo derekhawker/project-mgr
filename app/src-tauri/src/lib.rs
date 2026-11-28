@@ -2591,6 +2591,7 @@ struct WorkspaceCreateCommand {
     name: String,
     description: Option<String>,
     repository_id: Option<String>,
+    repository_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -3069,28 +3070,167 @@ async fn workspace_create(
             .description
             .map(|description| description.trim().to_owned())
             .filter(|description| !description.is_empty());
-        if request.repository_id.is_none() && description.is_none() {
+        if request
+            .repository_url
+            .as_deref()
+            .is_some_and(|url| url.trim().is_empty())
+        {
+            return Err("Repository URL is required.".into());
+        }
+        let repository_url = request.repository_url.map(|url| url.trim().to_owned());
+        if request.repository_id.is_some() && repository_url.is_some() {
+            return Err("Choose a registered repository or a repository URL, not both.".into());
+        }
+        if request.repository_id.is_none() && repository_url.is_none() && description.is_none() {
             return Err("A short description is required for an empty workspace.".into());
         }
         let slug = store
             .suggest_workspace_slug(&name)
             .map_err(|error| error.to_string())?;
-        store
-            .create_single_repository_workspace(
-                &management::NewWorkspace {
-                    id: format!("workspace-{}", request_id()),
-                    name,
-                    slug,
-                    description,
-                    kind: management::WorkspaceKind::Regular,
-                    created_at: now_millis(),
-                },
-                request.repository_id.as_deref(),
-            )
-            .map(|(workspace, _)| workspace)
-            .map_err(|error| error.to_string())
+        let input = management::NewWorkspace {
+            id: format!("workspace-{}", request_id()),
+            name,
+            slug,
+            description,
+            kind: management::WorkspaceKind::Regular,
+            created_at: now_millis(),
+        };
+        if let Some(repository_url) = repository_url {
+            let destination = clone_repository_into_library(&store, &repository_url)?;
+            let repository = register_cloned_repository(&store, &destination)?;
+            store
+                .create_single_repository_workspace(&input, Some(&repository.id))
+                .map(|(workspace, _)| workspace)
+                .map_err(|error| error.to_string())
+        } else {
+            store
+                .create_single_repository_workspace(&input, request.repository_id.as_deref())
+                .map(|(workspace, _)| workspace)
+                .map_err(|error| error.to_string())
+        }
     })
     .await
+}
+
+fn register_cloned_repository(
+    store: &ManagementStore,
+    destination: &std::path::Path,
+) -> Result<management::Repository, String> {
+    let inspection =
+        safety::inspect_repository_for_discovery(destination).map_err(|error| error.to_string())?;
+    if inspection.canonical_root != destination
+        || !safety::is_independent_repository_checkout(destination, &inspection)
+            .map_err(|error| error.to_string())?
+    {
+        return Err("Cloned path is not an independent Git repository checkout.".into());
+    }
+    let canonical_path = inspection.canonical_root.to_string_lossy().to_string();
+    if store
+        .repository_is_disallowed(&canonical_path)
+        .map_err(|error| error.to_string())?
+        || store
+            .repository_is_soft_deleted(&canonical_path)
+            .map_err(|error| error.to_string())?
+    {
+        return Err("Cloned repository is not available for Workspace creation.".into());
+    }
+    store
+        .catalog_discovered_repository_from_inspection(
+            &format!("repo-{}", request_id()),
+            &inspection,
+            None,
+            now_millis(),
+        )
+        .map_err(|error| error.to_string())
+}
+
+fn clone_repository_into_library(
+    store: &ManagementStore,
+    repository_url: &str,
+) -> Result<std::path::PathBuf, String> {
+    let (organization, repository) = repository_location_from_url(repository_url)?;
+    let library = store
+        .resolved_repository_library_root()
+        .map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&library)
+        .map_err(|error| format!("Could not create repository library: {error}"))?;
+    let library = std::fs::canonicalize(&library)
+        .map_err(|error| format!("Could not resolve repository library: {error}"))?;
+    let organization_path = library.join(&organization);
+    match std::fs::symlink_metadata(&organization_path) {
+        Ok(metadata) if metadata.file_type().is_dir() => {}
+        Ok(_) => return Err("Organization path is not a regular directory.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir(&organization_path)
+                .map_err(|error| format!("Could not create organization directory: {error}"))?;
+        }
+        Err(error) => return Err(format!("Could not inspect organization directory: {error}")),
+    }
+    let organization_path = std::fs::canonicalize(&organization_path)
+        .map_err(|error| format!("Could not resolve organization directory: {error}"))?;
+    if !organization_path.starts_with(&library) {
+        return Err("Organization directory is outside the repository library.".into());
+    }
+    let destination = organization_path.join(repository);
+    if std::fs::symlink_metadata(&destination).is_ok() {
+        return Err(format!(
+            "Repository destination already exists: {}",
+            destination.display()
+        ));
+    }
+    let output = std::process::Command::new("git")
+        .arg("clone")
+        .arg("--")
+        .arg(repository_url)
+        .arg(&destination)
+        .output()
+        .map_err(|error| format!("Could not run git clone: {error}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if detail.is_empty() {
+            format!("git clone failed with status {}.", output.status)
+        } else {
+            format!("git clone failed: {detail}")
+        });
+    }
+    Ok(destination)
+}
+
+fn repository_location_from_url(url: &str) -> Result<(String, String), String> {
+    let remote_path = if let Some((_, authority_and_path)) = url.split_once("://") {
+        authority_and_path
+            .split_once('/')
+            .map(|(_, path)| path)
+            .unwrap_or_default()
+    } else if let Some((_, path)) = url.split_once(':') {
+        // SCP-style Git URLs use the colon after the host.
+        path
+    } else {
+        url
+    };
+    let normalized = remote_path.split(['?', '#']).next().unwrap_or_default();
+    let mut segments = normalized.split('/').filter(|segment| !segment.is_empty());
+    let all = segments.by_ref().collect::<Vec<_>>();
+    if all.len() < 2 {
+        return Err("Repository URL must include an organization and repository name.".into());
+    }
+    let (Some(repository), Some(organization)) = (all.last(), all.get(all.len().saturating_sub(2)))
+    else {
+        return Err("Repository URL must include an organization and repository name.".into());
+    };
+    let repository = repository.strip_suffix(".git").unwrap_or(repository);
+    for segment in [*organization, repository] {
+        if segment.is_empty()
+            || segment == "."
+            || segment == ".."
+            || segment.contains('\\')
+            || segment.contains('\0')
+            || segment.chars().any(char::is_control)
+        {
+            return Err("Repository URL has an invalid organization or repository name.".into());
+        }
+    }
+    Ok(((*organization).to_owned(), repository.to_string()))
 }
 
 #[tauri::command]
@@ -4924,6 +5064,89 @@ mod tests {
     use super::*;
 
     #[test]
+    fn repository_location_from_url_accepts_https_and_scp_git_urls() {
+        assert_eq!(
+            repository_location_from_url("https://github.com/example/my-repo.git").unwrap(),
+            ("example".into(), "my-repo".into())
+        );
+        assert_eq!(
+            repository_location_from_url("git@github.com:example/my_repo.git").unwrap(),
+            ("example".into(), "my_repo".into())
+        );
+    }
+
+    #[test]
+    fn repository_location_from_url_rejects_missing_or_unsafe_names() {
+        for url in [
+            "",
+            "https://github.com/example",
+            "https://github.com/../repo",
+        ] {
+            assert!(repository_location_from_url(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn cloned_repository_is_placed_registered_and_linked_to_a_workspace() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        std::fs::create_dir(&home).unwrap();
+        let source = root.path().join("origin/example/project");
+        std::fs::create_dir_all(&source).unwrap();
+        let initialized = std::process::Command::new("git")
+            .args(["init", "--quiet"])
+            .arg(&source)
+            .status()
+            .unwrap();
+        assert!(initialized.success());
+
+        let library = home.join("repository-library");
+        let store = ManagementStore::open_with_paths(
+            root.path().join("management.sqlite"),
+            &home,
+            root.path(),
+        )
+        .unwrap();
+        store
+            .set_repository_library_root(library.to_str().unwrap(), 1_700_000_000_000)
+            .unwrap();
+
+        let destination = clone_repository_into_library(&store, source.to_str().unwrap()).unwrap();
+        assert_eq!(destination, library.join("example/project"));
+        assert!(destination.join(".git").is_dir());
+        let repository = register_cloned_repository(&store, &destination).unwrap();
+        assert_eq!(
+            repository.repository_path,
+            destination.to_string_lossy().to_string()
+        );
+
+        let (workspace, _) = store
+            .create_single_repository_workspace(
+                &management::NewWorkspace {
+                    id: "workspace-from-clone".into(),
+                    name: "Project".into(),
+                    slug: "project".into(),
+                    description: None,
+                    kind: management::WorkspaceKind::Regular,
+                    created_at: 1_700_000_000_000,
+                },
+                Some(&repository.id),
+            )
+            .unwrap();
+        assert_eq!(
+            workspace.home_path,
+            destination.to_string_lossy().to_string()
+        );
+        assert_eq!(
+            store
+                .list_workspace_repository_bindings(&workspace.id)
+                .unwrap()[0]
+                .checkout_path,
+            destination.to_string_lossy().to_string()
+        );
+    }
+
+    #[test]
     fn ticket_status_reconnect_backoff_grows_caps_and_resets_after_stable_connection() {
         use std::time::Duration;
 
@@ -6110,11 +6333,18 @@ mod tests {
     }
 
     #[test]
-    fn workspace_create_accepts_only_title_description_and_catalog_repository_id() {
+    fn workspace_create_accepts_a_catalog_repository_id_or_clone_url() {
         assert!(serde_json::from_value::<WorkspaceCreateCommand>(json!({
             "name": "Workspace",
             "description": "A short description",
             "repositoryId": "repo-1"
+        }))
+        .is_ok());
+        assert!(serde_json::from_value::<WorkspaceCreateCommand>(json!({
+            "name": "Cloned Workspace",
+            "description": null,
+            "repositoryId": null,
+            "repositoryUrl": "git@github.com:example/repo.git"
         }))
         .is_ok());
         assert!(serde_json::from_value::<WorkspaceCreateCommand>(json!({
