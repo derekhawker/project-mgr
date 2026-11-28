@@ -91,6 +91,40 @@ test("FilterableSelect filters grouped options and supports listbox keyboard sel
   view.dispose();
 });
 
+test("Modal can disable close requests while work is in progress", () => {
+  const [busy, setBusy] = createSignal(true);
+  let closeRequests = 0;
+  const view = mount(() =>
+    component(Modal, {
+      open: true,
+      title: "Startup",
+      get closeDisabled() {
+        return busy();
+      },
+      get closeLabel() {
+        return busy() ? "Startup in progress" : "Close dialog";
+      },
+      onCloseRequest: () => closeRequests++,
+      children: "Starting…",
+    }),
+  );
+  const dialog = view.host.querySelector("dialog");
+  const close = view.host.querySelector('[aria-label="Startup in progress"]');
+  assert.equal(close.disabled, true);
+  close.click();
+  const escape = new Event("cancel", { cancelable: true });
+  dialog.dispatchEvent(escape);
+  assert.equal(escape.defaultPrevented, true);
+  assert.equal(closeRequests, 0);
+
+  setBusy(false);
+  const enabledClose = view.host.querySelector('[aria-label="Close dialog"]');
+  assert.equal(enabledClose.disabled, false);
+  enabledClose.click();
+  assert.equal(closeRequests, 1);
+  view.dispose();
+});
+
 test("FilterableSelect opens on ArrowDown and Escape keeps focus in its input", async () => {
   const view = mount(() =>
     component(FilterableSelect, {

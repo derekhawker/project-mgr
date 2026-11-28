@@ -124,7 +124,9 @@ without `open` for an existing imperative lifecycle owner. Do not mix the two
 opening modes. Its `title` names the dialog and appears beside a labelled close
 icon. `children` occupy the scrollable body; optional `footer` actions stay
 visible with the header. `size="compact"` (default) and `size="wide"` change
-width, never force height. Native attributes such as `id` and `aria-describedby`
+width, never force height. `closeDisabled` disables the close icon and ignores
+keyboard close requests; `closeLabel` customizes its accessible label. Native
+attributes such as `id` and `aria-describedby`
 are forwarded. Tab/Shift+Tab wrap within visible enabled controls; closure
 returns focus to the opener (or its disclosure trigger when opened from a menu).
 TabList and Tabs use controlled `value` and `onChange`, and accept either `label`

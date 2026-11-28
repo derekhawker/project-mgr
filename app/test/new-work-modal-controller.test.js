@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createNewWorkModalController } from "../src/features/new-work/modal/newWorkModalController.js";
 
-function setup(session = null, failClose = false) {
+function setup(session = null, failClose = false, busy = () => false) {
   const calls = [];
   const controller = createNewWorkModalController({
     getProposalSessionId: () => session,
@@ -15,6 +15,7 @@ function setup(session = null, failClose = false) {
       calls.push(["cleanup"]);
       if (failClose) throw Error();
     },
+    isBusy: busy,
   });
   return { controller, calls };
 }
@@ -46,4 +47,12 @@ test("back returns to capture and focuses prompt", () => {
   const { controller, calls } = setup();
   controller.backToCapture();
   assert.deepEqual(calls, [["view", "capture"], ["focus"]]);
+});
+
+test("open, cancel, and back are ignored while startup is busy", async () => {
+  const { controller, calls } = setup(null, false, () => true);
+  controller.open("quick_request");
+  await controller.cancel();
+  controller.backToCapture();
+  assert.deepEqual(calls, []);
 });
