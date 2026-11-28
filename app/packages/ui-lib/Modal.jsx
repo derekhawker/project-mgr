@@ -18,6 +18,7 @@ export function Modal(props) {
     "title",
     "titleId",
     "closeLabel",
+    "closeDisabled",
     "onCloseRequest",
     "renderContent",
     "children",
@@ -96,6 +97,7 @@ export function Modal(props) {
 
   const requestClose = (event) => {
     event?.preventDefault();
+    if (local.closeDisabled) return;
     local.onCloseRequest?.();
   };
 
@@ -155,6 +157,7 @@ export function Modal(props) {
           type="button"
           variant="ghost"
           class={styles.close}
+          disabled={local.closeDisabled}
           onClick={requestClose}
           label={local.closeLabel || "Close dialog"}
         >
