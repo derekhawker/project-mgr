@@ -1020,6 +1020,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn discovery_inspection_matches_full_inspection_for_paths_with_spaces() {
+        let fixture = tempdir().unwrap();
+        let repository = fixture.path().join("repository with spaces");
+        fs::create_dir(&repository).unwrap();
+        git(&repository, &["init", "--initial-branch=main"]);
+
+        let discovery = inspect_repository_for_discovery(&repository).unwrap();
+        let full = inspect_repository(&repository).unwrap();
+        let canonical_root = fs::canonicalize(&repository).unwrap();
+        assert_eq!(discovery.canonical_root, full.repository.canonical_root);
+        assert_eq!(discovery.identity, full.repository.identity);
+        assert_eq!(discovery.canonical_root, canonical_root);
+        assert_eq!(
+            discovery.identity,
+            format!("git-common-dir:{}", canonical_root.join(".git").display())
+        );
+    }
+
     fn git(path: &Path, args: &[&str]) {
         let output = Command::new("git")
             .arg("-C")

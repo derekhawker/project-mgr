@@ -10,8 +10,10 @@ export function createNewWorkModalController({
   focusPrompt,
   focusWorkspace,
   closeProposalSession,
+  isBusy = () => false,
 }) {
   async function cancel() {
+    if (isBusy()) return;
     const hasProposalSession = Boolean(getProposalSessionId());
     setView("closed");
     if (hasProposalSession) {
@@ -25,6 +27,7 @@ export function createNewWorkModalController({
   }
   return {
     open(workType = "workspace") {
+      if (isBusy()) return;
       if (!acceptedTypes.has(workType)) return;
       setWorkType(workType);
       if (workType === "workspace") {
@@ -40,6 +43,7 @@ export function createNewWorkModalController({
     },
     cancel,
     backToCapture() {
+      if (isBusy()) return;
       setView("capture");
       focusPrompt();
     },

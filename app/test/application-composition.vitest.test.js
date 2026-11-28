@@ -486,6 +486,15 @@ test("application composes, saves new ticket labels through the Rust boundary, a
     $("#proposal-create").click();
     await waitFor(() => globalThis.__quickRequestCreateCalls === 1);
     assert.equal($("#proposal-create").disabled, true);
+    assert.equal($("#proposal-back").disabled, true);
+    assert.equal($("#proposal-cancel").disabled, true);
+    const startupClose = $('[aria-label="Startup in progress"]');
+    assert.equal(startupClose.disabled, true);
+    startupClose.click();
+    $("#proposal-back").click();
+    $("#proposal-cancel").click();
+    assert.equal($("#new-work-modal").open, true);
+    assert.equal($("#new-work-review").hidden, false);
     $("#proposal-create").click();
     assert.equal(globalThis.__quickRequestCreateCalls, 1);
     globalThis.__rejectQuickRequestCreate(
@@ -526,12 +535,14 @@ test("application composes, saves new ticket labels through the Rust boundary, a
     await waitFor(repositoryFilter);
     input('[aria-label="Filter repositories"]', "Example repository");
     await waitFor(() =>
-      window
-        .document.querySelector('[role="option"]')
+      window.document
+        .querySelector('[role="option"]')
         ?.textContent.includes("Example repository"),
     );
     window.document.querySelector('[role="option"]').click();
-    await waitFor(() => window.document.querySelector("#workspace-create-name"));
+    await waitFor(() =>
+      window.document.querySelector("#workspace-create-name"),
+    );
     input("#workspace-create-name", "Composition Workspace");
     $("#workspace-create-form").dispatchEvent(
       new window.Event("submit", { bubbles: true, cancelable: true }),

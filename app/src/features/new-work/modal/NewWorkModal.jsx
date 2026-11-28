@@ -34,6 +34,7 @@ export function NewWorkModal(props) {
   const proposal = () => props.proposal();
   const recoveringQuickRequest = () =>
     Boolean(props.quickRequestRecoveryRecord?.());
+  const ownerSetupBusy = () => Boolean(props.ownerSetupBusy?.());
   const progressDestination = () =>
     newWorkProgressDestination(
       props.captureVisible(),
@@ -62,6 +63,8 @@ export function NewWorkModal(props) {
       }
       titleId={props.reviewVisible() ? "proposal-title" : "new-work-title"}
       size={props.reviewVisible() ? "wide" : "compact"}
+      closeDisabled={ownerSetupBusy()}
+      closeLabel={ownerSetupBusy() ? "Startup in progress" : undefined}
       onCloseRequest={props.onCancel}
       footer={
         <>
@@ -119,6 +122,7 @@ export function NewWorkModal(props) {
                     type="button"
                     id="proposal-cancel"
                     class={styles.cancel}
+                    disabled={ownerSetupBusy()}
                     onClick={props.onCancel}
                   >
                     Cancel
@@ -126,6 +130,7 @@ export function NewWorkModal(props) {
                   <Button
                     type="button"
                     id="proposal-back"
+                    disabled={ownerSetupBusy()}
                     onClick={props.onBack}
                   >
                     Back
@@ -134,7 +139,9 @@ export function NewWorkModal(props) {
                     variant="primary"
                     type="button"
                     id="proposal-create"
-                    disabled={props.proposalCreateDisabled()}
+                    disabled={
+                      props.proposalCreateDisabled() || ownerSetupBusy()
+                    }
                     onClick={props.onConfirm}
                   >
                     {proposal().createLabel}
@@ -146,6 +153,7 @@ export function NewWorkModal(props) {
                 type="button"
                 id="proposal-cancel"
                 class={styles.cancel}
+                disabled={ownerSetupBusy()}
                 onClick={props.onCancel}
               >
                 Cancel

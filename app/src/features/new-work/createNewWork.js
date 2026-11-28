@@ -187,6 +187,7 @@ export function createNewWork({
     focusWorkspace: () =>
       newWorkModal?.querySelector("#workspace-repository-select")?.focus(),
     closeProposalSession,
+    isBusy: quickRequestRecoveryBusy,
   });
 
   async function refreshQuickRequestDirectoryPath() {
@@ -376,6 +377,7 @@ export function createNewWork({
   }
 
   function openNewWork(type) {
+    if (quickRequestRecoveryBusy()) return;
     if (type !== "workspace" && type !== "quick_request") return;
     if (quickRequestRecoveryRecord()) {
       modalGeneration++;
@@ -420,6 +422,7 @@ export function createNewWork({
     return result;
   }
   async function cancelNewWork() {
+    if (quickRequestRecoveryBusy()) return;
     modalGeneration++;
     await modalController.cancel();
   }
@@ -474,6 +477,7 @@ export function createNewWork({
       proposalError,
       quickRequestRecoveryRecord,
       quickRequestRecoveryBusy,
+      ownerSetupBusy: quickRequestRecoveryBusy,
       proposalCreateDisabled,
       proposalModelDisabled,
       proposalModels,
