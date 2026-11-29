@@ -62,6 +62,26 @@ file diff:
 - Make each repository's comparison target visible and allow a conventional
   unified/split presentation. Remember the selected presentation across tab
   switches and application restarts; use unified by default.
+- Offer visibility layers for **Tests**, **Dependencies**, **Tooling**, **Docs**,
+  **Generated / mechanical**, and **Other changes**. All layers are visible on
+  first use; each may be toggled independently, and **Show all** restores the
+  complete set. Persist the visible-layer set across tab switches and app
+  restarts. A file may belong to more than one layer; combined layers show its
+  file and diff only once. Layer visibility does not change its **Viewed** state.
+- Classify whole files using explicit conventions. Test files are recognized by
+  `test`, `tests`, or `__tests__` path segments; JS/TS `*.test.*` and `*.spec.*`
+  names; Go `*_test.go`; and Rust test paths or test attributes present in the
+  changed diff. CSS is a test only through the path/name conventions. Dependency
+  files are `package.json`, npm lockfiles, `Cargo.toml`, `Cargo.lock`, `go.mod`,
+  and `go.sum`. Tooling includes known CI, script, tools, editor, agent, Make/Task,
+  Docker, and `*.config.*` paths/files. Docs includes Markdown/MDX/RST/AsciiDoc
+  files and files under `doc` or `docs`. Generated/mechanical includes explicit
+  generated markers present in the diff, `generated` path segments,
+  `.generated.*`, `*_generated.rs`, `*_generated.go`, `.pb.go`, `.gen.rs`,
+  `.gen.go`, and diffs where every added/removed line is whitespace-only. Do
+  not infer generation from broad `build`, `dist`, or `vendor` directories. Files
+  unmatched by these rules belong to **Other changes**. Rules may overlap;
+  classification never removes a file from the complete review.
 - Use the light workspace screen palette for the diff, color additions and removals
   distinctly, show line numbers and align split changes. Automatically load full
   file context for the selected tracked text file. Untracked text already appears in full.

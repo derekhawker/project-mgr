@@ -4774,6 +4774,20 @@
           "properties": {
             "mode": {
               "type": "string"
+            },
+            "visibleLayers": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "tests",
+                  "dependencies",
+                  "tooling",
+                  "docs",
+                  "generatedMechanical",
+                  "otherChanges"
+                ]
+              }
             }
           }
         }
@@ -4882,6 +4896,43 @@
       }
     }
   },
+  "presentation_preferences_set_change_review_visible_layers": {
+    "payload": {
+      "type": "object",
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "required": ["visibleLayers"],
+          "properties": {
+            "visibleLayers": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "tests",
+                  "dependencies",
+                  "tooling",
+                  "docs",
+                  "generatedMechanical",
+                  "otherChanges"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["shared", "changeReview"],
+      "properties": {
+        "shared": { "type": "object", "additionalProperties": true },
+        "changeReview": { "type": "object", "additionalProperties": true }
+      }
+    }
+  },
   "change_review_full_diff": {
     "payload": {
       "type": "object",
@@ -4974,6 +5025,20 @@
                 "path": {
                   "type": "string"
                 },
+                "layers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "tests",
+                      "dependencies",
+                      "tooling",
+                      "docs",
+                      "generatedMechanical",
+                      "otherChanges"
+                    ]
+                  }
+                },
                 "status": {
                   "type": "string"
                 },
@@ -4995,6 +5060,7 @@
               },
               "required": [
                 "path",
+                "layers",
                 "status",
                 "changeSource",
                 "diff",

@@ -5,13 +5,14 @@ import {
   loadPresentationPreferences,
   saveFileNavigatorWidth,
   saveChangeReviewMode,
+  saveChangeReviewVisibleLayers,
 } from "../src/services/presentationPreferences.js";
 
 test("preference adapters use the checked command contract", async () => {
   const calls = [];
   const value = {
     shared: { fileNavigator: { width: 320 } },
-    changeReview: { mode: "split" },
+    changeReview: { mode: "split", visibleLayers: ["tests", "docs"] },
   };
   const invoke = (name, payload) =>
     invokeCommand(
@@ -25,6 +26,10 @@ test("preference adapters use the checked command contract", async () => {
   assert.deepEqual(await loadPresentationPreferences(invoke), value);
   assert.deepEqual(await saveFileNavigatorWidth(invoke, 320), value);
   assert.deepEqual(await saveChangeReviewMode(invoke, "split"), value);
+  assert.deepEqual(
+    await saveChangeReviewVisibleLayers(invoke, ["tests", "docs"]),
+    value,
+  );
   assert.deepEqual(calls, [
     ["presentation_preferences_get", undefined],
     [
@@ -34,6 +39,10 @@ test("preference adapters use the checked command contract", async () => {
     [
       "presentation_preferences_set_change_review_mode",
       { request: { mode: "split" } },
+    ],
+    [
+      "presentation_preferences_set_change_review_visible_layers",
+      { request: { visibleLayers: ["tests", "docs"] } },
     ],
   ]);
   await assert.rejects(
