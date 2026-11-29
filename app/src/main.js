@@ -43,7 +43,9 @@ import {
   loadPresentationPreferences,
   saveFileNavigatorWidth,
   saveChangeReviewMode,
+  saveChangeReviewVisibleLayers,
 } from "./services/presentationPreferences.js";
+import { ALL_REVIEW_LAYER_IDS } from "./views/workspace/change-review/reviewLayers.js";
 import { createChangeReviewController } from "./views/workspace/change-review/changeReviewController.js";
 import {
   createRepositoryToolsActionForwarders,
@@ -816,10 +818,14 @@ const [changeReviewRepositories, setChangeReviewRepositories] = createSignal(
 );
 const [changeReviewError, setChangeReviewError] = createSignal("");
 const [changeReviewMode, setChangeReviewMode] = createSignal("unified");
+const [changeReviewVisibleLayers, setChangeReviewVisibleLayers] = createSignal([
+  ...ALL_REVIEW_LAYER_IDS,
+]);
 const [changeReviewSummary, setChangeReviewSummary] = createSignal("");
 const [navigatorWidth, setNavigatorWidth] = createSignal(285);
 let navigatorWidthChanged = false;
 let changeReviewModeChanged = false;
+let changeReviewVisibleLayersChanged = false;
 let preferenceSave = Promise.resolve();
 void loadPresentationPreferences(invoke)
   .then((preferences) => {
@@ -827,6 +833,10 @@ void loadPresentationPreferences(invoke)
       setNavigatorWidth(preferences.shared.fileNavigator.width);
     if (!changeReviewModeChanged)
       setChangeReviewMode(preferences.changeReview.mode);
+    if (!changeReviewVisibleLayersChanged)
+      setChangeReviewVisibleLayers(
+        preferences.changeReview.visibleLayers ?? [...ALL_REVIEW_LAYER_IDS],
+      );
   })
   .catch(() => setAppNotice("Could not load display preferences."));
 function savePreference(operation, message) {
@@ -853,6 +863,14 @@ function selectChangeReviewMode(mode) {
     "Could not save diff layout.",
   );
 }
+function selectChangeReviewVisibleLayers(visibleLayers) {
+  changeReviewVisibleLayersChanged = true;
+  setChangeReviewVisibleLayers(visibleLayers);
+  savePreference(
+    () => saveChangeReviewVisibleLayers(invoke, visibleLayers),
+    "Could not save visible change layers.",
+  );
+}
 const changeReview = () =>
   ChangeReviewPanel({
     repositories: changeReviewRepositories,
@@ -860,10 +878,12 @@ const changeReview = () =>
     loading: changeReviewLoading,
     error: changeReviewError,
     mode: changeReviewMode,
+    visibleLayers: changeReviewVisibleLayers,
     summary: changeReviewSummary,
     navigatorWidth,
     onNavigatorResize: resizeNavigator,
     onMode: selectChangeReviewMode,
+    onVisibleLayers: selectChangeReviewVisibleLayers,
     onFileViewed: async (repositoryId, path, viewed) => {
       const ownerId = selectedWorkspace?.id;
       const ticketFilename = selectedTicketFilename();

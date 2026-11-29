@@ -3,17 +3,35 @@ import styles from "../../../application/workArea.module.css";
 import { MultiFileDiffView } from "./MultiFileDiffView.jsx";
 import { FileTree } from "../../../components/file-navigation/FileTree.jsx";
 import { FileNavigatorDivider } from "../../../components/file-navigation/FileNavigatorDivider.jsx";
+import { ReviewLayerControls } from "./ReviewLayerControls.jsx";
+import { ALL_REVIEW_LAYER_IDS } from "./reviewLayers.js";
 
 export function ChangeReviewPanel(props) {
   const [selectedFile, setSelectedFile] = createSignal(null);
   const [search, setSearch] = createSignal("");
   const repositories = createMemo(() => props.repositories() || []);
+  const visibleLayerIds = () => props.visibleLayers?.() ?? ALL_REVIEW_LAYER_IDS;
   createEffect(() => {
     repositories();
     setSelectedFile(null);
   });
-  const allFiles = () => repositories().flatMap((repo) => repo.files);
-  const file = () => selectedFile() || allFiles()[0] || null;
+  const visibleFiles = (repository) =>
+    repository.files.filter((entry) =>
+      (entry.layers ?? ["otherChanges"]).some((layer) =>
+        visibleLayerIds().includes(layer),
+      ),
+    );
+  const filteredRepositories = createMemo(() =>
+    repositories().map((repository) => ({
+      ...repository,
+      totalFileCount: repository.files.length,
+      files: visibleFiles(repository),
+    })),
+  );
+  const allFiles = () => repositories().flatMap(visibleFiles);
+  const file = () =>
+    (allFiles().includes(selectedFile()) ? selectedFile() : allFiles()[0]) ||
+    null;
   const selectedRepository = () =>
     repositories().find((repository) => repository.files.includes(file())) ||
     (repositories().length === 1 ? repositories()[0] : null);
@@ -52,6 +70,18 @@ export function ChangeReviewPanel(props) {
           <p role="status">{props.summary()}</p>
         </Show>
         <div class="change-review-actions">
+          <ReviewLayerControls
+            visibleLayers={visibleLayerIds}
+            onToggle={(layer, visible) => {
+              const current = visibleLayerIds();
+              props.onVisibleLayers(
+                visible
+                  ? [...current, layer]
+                  : current.filter((entry) => entry !== layer),
+              );
+            }}
+            onChange={props.onVisibleLayers}
+          />
           <label class="change-review-mode">
             <span>Split diff</span>
             <input
@@ -86,15 +116,15 @@ export function ChangeReviewPanel(props) {
                 onInput={(event) => setSearch(event.currentTarget.value)}
               />
             </label>
-            <For each={repositories()}>
+            <For each={filteredRepositories()}>
               {(repository) => (
                 <section class="change-review-repository">
                   <Show when={repositories().length > 1}>
                     <h2
                       title={repository.path}
-                      aria-label={`${repository.name}, ${repository.path}, ${repository.files.length} files`}
+                      aria-label={`${repository.name}, ${repository.path}, ${repository.totalFileCount} files`}
                     >
-                      {repository.name} ({repository.files.length})
+                      {repository.name} ({repository.totalFileCount})
                     </h2>
                   </Show>
                   <Show when={repository.comparisonError}>
@@ -103,7 +133,7 @@ export function ChangeReviewPanel(props) {
                     </p>
                   </Show>
                   <Show
-                    when={repository.files.length > 0}
+                    when={repository.totalFileCount > 0}
                     fallback={
                       <p>
                         {repository.comparisonError
@@ -112,57 +142,70 @@ export function ChangeReviewPanel(props) {
                       </p>
                     }
                   >
-                    <For
-                      each={[
-                        {
-                          source: "branch",
-                          label: "Branch changes",
-                          files: repository.files.filter(
-                            (entry) => entry.changeSource === "branch",
-                          ),
-                        },
-                        {
-                          source: "workingTree",
-                          label: "Local changes",
-                          files: repository.files.filter(
-                            (entry) => entry.changeSource !== "branch",
-                          ),
-                        },
-                      ].filter((group) => group.files.length > 0)}
+                    <Show
+                      when={repository.files.length > 0}
+                      fallback={<p>No changes match the visible layers.</p>}
                     >
-                      {(group) => {
-                        const matchingFiles = () =>
-                          group.files.filter((entry) =>
-                            entry.path
-                              .toLocaleLowerCase()
-                              .includes(search().trim().toLocaleLowerCase()),
+                      <For
+                        each={[
+                          {
+                            source: "branch",
+                            label: "Branch changes",
+                            files: repository.files.filter(
+                              (entry) => entry.changeSource === "branch",
+                            ),
+                          },
+                          {
+                            source: "workingTree",
+                            label: "Local changes",
+                            files: repository.files.filter(
+                              (entry) => entry.changeSource !== "branch",
+                            ),
+                          },
+                        ].filter((group) => group.files.length > 0)}
+                      >
+                        {(group) => {
+                          const matchingFiles = createMemo(() =>
+                            group.files.filter((entry) =>
+                              entry.path
+                                .toLocaleLowerCase()
+                                .includes(search().trim().toLocaleLowerCase()),
+                            ),
                           );
-                        return (
-                          <details open>
-                            <summary>
-                              {group.label} ({group.files.length})
-                            </summary>
-                            <Show
-                              when={matchingFiles().length}
-                              fallback={
-                                <p class="change-review-empty-search">
-                                  No matching files.
-                                </p>
-                              }
-                            >
-                              <FileTree
-                                files={matchingFiles()}
-                                isSelected={(entry) => file() === entry}
-                                onSelect={setSelectedFile}
-                                renderFile={(entry, name) =>
-                                  `${name} · ${entry.status}`
+                          return (
+                            <details open>
+                              <summary>
+                                {group.label} ({group.files.length})
+                              </summary>
+                              <Show
+                                when={
+                                  matchingFiles().length
+                                    ? matchingFiles()
+                                    : null
                                 }
-                              />
-                            </Show>
-                          </details>
-                        );
-                      }}
-                    </For>
+                                keyed
+                                fallback={
+                                  <p class="change-review-empty-search">
+                                    No matching files.
+                                  </p>
+                                }
+                              >
+                                {(files) => (
+                                  <FileTree
+                                    files={files}
+                                    isSelected={(entry) => file() === entry}
+                                    onSelect={setSelectedFile}
+                                    renderFile={(entry, name) =>
+                                      `${name} · ${entry.status}`
+                                    }
+                                  />
+                                )}
+                              </Show>
+                            </details>
+                          );
+                        }}
+                      </For>
+                    </Show>
                   </Show>
                 </section>
               )}
@@ -179,7 +222,7 @@ export function ChangeReviewPanel(props) {
             onResize={props.onNavigatorResize}
           />
           <MultiFileDiffView
-            repositories={repositories}
+            repositories={filteredRepositories}
             selectedFile={file}
             mode={props.mode}
             visible={props.visible}

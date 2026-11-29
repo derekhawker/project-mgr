@@ -3,6 +3,14 @@
 const timestamp = 1700000000000;
 let navigatorWidth = 285;
 let changeReviewMode = "unified";
+let changeReviewVisibleLayers = [
+  "tests",
+  "dependencies",
+  "tooling",
+  "docs",
+  "generatedMechanical",
+  "otherChanges",
+];
 const viewedReviewFiles = new Map();
 let defaultModel = { providerId: "fixture", id: "model" };
 let createdWorkspaceTickets = [];
@@ -604,7 +612,10 @@ export async function invokeBrowserFixture(name, payload = {}) {
     case "presentation_preferences_get":
       result = {
         shared: { fileNavigator: { width: navigatorWidth } },
-        changeReview: { mode: changeReviewMode },
+        changeReview: {
+          mode: changeReviewMode,
+          visibleLayers: changeReviewVisibleLayers,
+        },
         ports: { selection: portSelection },
       };
       break;
@@ -612,7 +623,10 @@ export async function invokeBrowserFixture(name, payload = {}) {
       navigatorWidth = payload.request.width;
       result = {
         shared: { fileNavigator: { width: navigatorWidth } },
-        changeReview: { mode: changeReviewMode },
+        changeReview: {
+          mode: changeReviewMode,
+          visibleLayers: changeReviewVisibleLayers,
+        },
         ports: { selection: portSelection },
       };
       break;
@@ -622,7 +636,21 @@ export async function invokeBrowserFixture(name, payload = {}) {
       changeReviewMode = payload.request.mode;
       result = {
         shared: { fileNavigator: { width: navigatorWidth } },
-        changeReview: { mode: changeReviewMode },
+        changeReview: {
+          mode: changeReviewMode,
+          visibleLayers: changeReviewVisibleLayers,
+        },
+        ports: { selection: portSelection },
+      };
+      break;
+    case "presentation_preferences_set_change_review_visible_layers":
+      changeReviewVisibleLayers = payload.request.visibleLayers;
+      result = {
+        shared: { fileNavigator: { width: navigatorWidth } },
+        changeReview: {
+          mode: changeReviewMode,
+          visibleLayers: changeReviewVisibleLayers,
+        },
         ports: { selection: portSelection },
       };
       break;
@@ -661,6 +689,7 @@ export async function invokeBrowserFixture(name, payload = {}) {
         const next = `export const value = ${index + 1};`;
         return {
           path,
+          layers: ["otherChanges"],
           status: "M",
           changeSource: "branch",
           viewed: viewedFiles.has(path),
@@ -679,6 +708,7 @@ export async function invokeBrowserFixture(name, payload = {}) {
           files: [
             {
               path: "src/example.js",
+              layers: ["otherChanges"],
               status: "M",
               changeSource: "branch",
               viewed: viewedFiles.has("src/example.js"),

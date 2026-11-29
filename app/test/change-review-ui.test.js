@@ -17,6 +17,7 @@ const sample = [
     files: [
       {
         path: "src/a.js",
+        layers: ["otherChanges"],
         status: "M",
         changeSource: "branch",
         viewed: false,
@@ -36,6 +37,7 @@ const sample = [
     files: [
       {
         path: "new.txt",
+        layers: ["otherChanges"],
         status: "untracked",
         changeSource: "workingTree",
         viewed: false,

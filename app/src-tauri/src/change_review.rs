@@ -15,11 +15,152 @@ thread_local! {
 #[serde(rename_all = "camelCase")]
 pub struct ReviewFile {
     pub path: String,
+    pub layers: Vec<ReviewLayer>,
     pub status: String,
     pub change_source: String,
     pub diff: Option<String>,
     pub diff_error: Option<String>,
     pub viewed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReviewLayer {
+    Tests,
+    Dependencies,
+    Tooling,
+    Docs,
+    GeneratedMechanical,
+    OtherChanges,
+}
+
+pub const ALL_REVIEW_LAYERS: [ReviewLayer; 6] = [
+    ReviewLayer::Tests,
+    ReviewLayer::Dependencies,
+    ReviewLayer::Tooling,
+    ReviewLayer::Docs,
+    ReviewLayer::GeneratedMechanical,
+    ReviewLayer::OtherChanges,
+];
+
+fn classify_layers(path: &str, diff: Option<&str>) -> Vec<ReviewLayer> {
+    let normalized = path.replace('\\', "/");
+    let lower = normalized.to_ascii_lowercase();
+    let basename = lower.rsplit('/').next().unwrap_or(&lower);
+    let components = lower.split('/').collect::<Vec<_>>();
+    let mut layers = Vec::new();
+
+    let in_test_directory = components
+        .iter()
+        .any(|part| matches!(*part, "test" | "tests" | "__tests__"));
+    let test_name = [".test.", ".spec."]
+        .iter()
+        .any(|marker| basename.contains(marker));
+    let test_language_rule = basename.ends_with("_test.go")
+        || (basename.ends_with(".rs")
+            && diff.is_some_and(|text| {
+                text.contains("#[cfg(test)]")
+                    || text.contains("#[test]")
+                    || text.contains("#[tokio::test]")
+            }));
+    if in_test_directory || test_name || test_language_rule {
+        layers.push(ReviewLayer::Tests);
+    }
+
+    if matches!(
+        basename,
+        "package.json"
+            | "package-lock.json"
+            | "npm-shrinkwrap.json"
+            | "pnpm-lock.yaml"
+            | "yarn.lock"
+            | "cargo.toml"
+            | "cargo.lock"
+            | "go.mod"
+            | "go.sum"
+    ) {
+        layers.push(ReviewLayer::Dependencies);
+    }
+
+    let tooling_path = components.iter().any(|part| {
+        matches!(
+            *part,
+            ".github"
+                | ".buildkite"
+                | ".circleci"
+                | ".husky"
+                | ".vscode"
+                | ".devcontainer"
+                | ".agents"
+                | ".opencode"
+                | "scripts"
+                | "tools"
+        )
+    });
+    let tooling_file = matches!(
+        basename,
+        "agents.md"
+            | "makefile"
+            | "gnumakefile"
+            | "justfile"
+            | "taskfile.yml"
+            | "taskfile.yaml"
+            | "dockerfile"
+            | ".gitlab-ci.yml"
+            | ".pre-commit-config.yaml"
+            | ".editorconfig"
+            | "rustfmt.toml"
+            | "clippy.toml"
+    ) || basename.starts_with("dockerfile.")
+        || basename.contains(".config.")
+        || basename.starts_with("tsconfig");
+    if tooling_path || tooling_file {
+        layers.push(ReviewLayer::Tooling);
+    }
+
+    if matches!(
+        basename.rsplit('.').next(),
+        Some("md" | "mdx" | "rst" | "adoc")
+    ) || components
+        .iter()
+        .any(|part| matches!(*part, "docs" | "doc"))
+    {
+        layers.push(ReviewLayer::Docs);
+    }
+
+    let generated_path = components.contains(&"generated")
+        || basename.contains(".generated.")
+        || basename.ends_with("_generated.rs")
+        || basename.ends_with("_generated.go")
+        || basename.ends_with(".pb.go")
+        || basename.ends_with(".gen.rs")
+        || basename.ends_with(".gen.go");
+    let generated_marker = diff.is_some_and(|text| {
+        let lower = text.to_ascii_lowercase();
+        lower.contains("@generated")
+            || lower.contains("code generated")
+            || lower.contains("do not edit")
+    });
+    let whitespace_only = diff.is_some_and(is_whitespace_only_diff);
+    if generated_path || generated_marker || whitespace_only {
+        layers.push(ReviewLayer::GeneratedMechanical);
+    }
+
+    if layers.is_empty() {
+        layers.push(ReviewLayer::OtherChanges);
+    }
+    layers
+}
+
+fn is_whitespace_only_diff(diff: &str) -> bool {
+    let changed = diff
+        .lines()
+        .filter(|line| {
+            (line.starts_with('+') && !line.starts_with("+++"))
+                || (line.starts_with('-') && !line.starts_with("---"))
+        })
+        .collect::<Vec<_>>();
+    !changed.is_empty() && changed.iter().all(|line| line[1..].trim().is_empty())
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -249,6 +390,7 @@ pub fn review_repository(repository_id: &str, name: &str, path: &Path) -> Review
             let (diff, diff_error) =
                 diff_for(path, &file, &status, merge_base.as_deref(), Some("HEAD"));
             ReviewFile {
+                layers: classify_layers(&file, diff.as_deref()),
                 path: file,
                 status,
                 change_source: "branch".into(),
@@ -267,6 +409,7 @@ pub fn review_repository(repository_id: &str, name: &str, path: &Path) -> Review
                 diff_for(path, &file, &status, Some("HEAD"), None)
             };
             ReviewFile {
+                layers: classify_layers(&file, diff.as_deref()),
                 path: file,
                 status,
                 change_source: "workingTree".into(),
@@ -597,6 +740,71 @@ mod tests {
     use super::*;
     use crate::management::{NewWorkspace, WorkspaceKind};
     use tempfile::TempDir;
+
+    #[test]
+    fn classifies_review_layers_by_explicit_file_conventions() {
+        assert_eq!(
+            classify_layers("src/view.test.ts", None),
+            vec![ReviewLayer::Tests]
+        );
+        assert_eq!(
+            classify_layers("tests/widget.css", None),
+            vec![ReviewLayer::Tests]
+        );
+        assert_eq!(
+            classify_layers("internal/server_test.go", None),
+            vec![ReviewLayer::Tests]
+        );
+        assert_eq!(
+            classify_layers("src/server.rs", Some("+#[cfg(test)]")),
+            vec![ReviewLayer::Tests]
+        );
+        assert_eq!(
+            classify_layers("package.json", None),
+            vec![ReviewLayer::Dependencies]
+        );
+        assert_eq!(
+            classify_layers(".github/workflows/check.yml", None),
+            vec![ReviewLayer::Tooling]
+        );
+        assert_eq!(
+            classify_layers("docs/guide.md", None),
+            vec![ReviewLayer::Docs]
+        );
+        assert_eq!(
+            classify_layers("src/generated/api.rs", None),
+            vec![ReviewLayer::GeneratedMechanical]
+        );
+        assert_eq!(
+            classify_layers("src/component.css", None),
+            vec![ReviewLayer::OtherChanges]
+        );
+    }
+
+    #[test]
+    fn classifies_layers_as_overlapping_and_uses_other_as_a_catch_all() {
+        assert_eq!(
+            classify_layers("AGENTS.md", None),
+            vec![ReviewLayer::Tooling, ReviewLayer::Docs]
+        );
+        assert_eq!(
+            classify_layers("src/format.rs", Some("-  \n+\n")),
+            vec![ReviewLayer::GeneratedMechanical]
+        );
+        assert_eq!(
+            classify_layers("src/blank-line.rs", Some("-\n+  \n")),
+            vec![ReviewLayer::GeneratedMechanical]
+        );
+        assert_eq!(
+            classify_layers("src/content.rs", Some("-let x = 1;\n+letx = 1;\n")),
+            vec![ReviewLayer::OtherChanges]
+        );
+        assert_eq!(
+            classify_layers("src/indent.rs", Some("-  let x = 1;\n+let x = 1;\n")),
+            vec![ReviewLayer::OtherChanges]
+        );
+        assert_eq!(ALL_REVIEW_LAYERS.len(), 6);
+    }
 
     fn run(path: &Path, args: &[&str]) {
         let output = Command::new("git")
@@ -1075,6 +1283,7 @@ mod tests {
             merge_base: Some("abc123".into()),
             comparison_error: None,
             files: vec![ReviewFile {
+                layers: vec![ReviewLayer::OtherChanges],
                 path: "file.txt".into(),
                 status: "M".into(),
                 change_source: "workingTree".into(),

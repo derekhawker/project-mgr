@@ -307,6 +307,7 @@ pub fn run() {
             presentation_preferences_get,
             presentation_preferences_set_navigator_width,
             presentation_preferences_set_change_review_mode,
+            presentation_preferences_set_change_review_visible_layers,
             presentation_preferences_set_port_selection,
             docs_list,
             docs_read,
@@ -1299,6 +1300,20 @@ fn presentation_preferences_set_change_review_mode(
     store: State<'_, ManagementStore>,
 ) -> Result<presentation_preferences::PresentationPreferences, String> {
     presentation_preferences::set_change_review_mode(&store, request.mode)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ChangeReviewVisibleLayersRequest {
+    visible_layers: Vec<change_review::ReviewLayer>,
+}
+
+#[tauri::command]
+fn presentation_preferences_set_change_review_visible_layers(
+    request: ChangeReviewVisibleLayersRequest,
+    store: State<'_, ManagementStore>,
+) -> Result<presentation_preferences::PresentationPreferences, String> {
+    presentation_preferences::set_change_review_visible_layers(&store, request.visible_layers)
 }
 
 #[tauri::command]

@@ -1,3 +1,4 @@
+use crate::change_review::{ReviewLayer, ALL_REVIEW_LAYERS};
 use crate::management::ManagementStore;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -43,12 +44,23 @@ pub enum ChangeReviewMode {
     Split,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ChangeReviewPreferences {
     pub mode: ChangeReviewMode,
+    pub visible_layers: Vec<ReviewLayer>,
     #[serde(flatten)]
     pub other: BTreeMap<String, serde_json::Value>,
+}
+
+impl Default for ChangeReviewPreferences {
+    fn default() -> Self {
+        Self {
+            mode: ChangeReviewMode::default(),
+            visible_layers: ALL_REVIEW_LAYERS.to_vec(),
+            other: BTreeMap::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -158,6 +170,18 @@ pub fn set_change_review_mode(
     save(store, preferences)
 }
 
+pub fn set_change_review_visible_layers(
+    store: &ManagementStore,
+    visible_layers: Vec<ReviewLayer>,
+) -> Result<PresentationPreferences, String> {
+    let mut preferences = load(store)?;
+    preferences.change_review.visible_layers = ALL_REVIEW_LAYERS
+        .into_iter()
+        .filter(|layer| visible_layers.contains(layer))
+        .collect();
+    save(store, preferences)
+}
+
 fn save(
     store: &ManagementStore,
     preferences: PresentationPreferences,
@@ -218,5 +242,36 @@ mod tests {
             )
             .unwrap();
         assert_eq!(load(&store).unwrap().shared.file_navigator.width, 600);
+    }
+
+    #[test]
+    fn review_layer_visibility_defaults_to_all_and_persists_selection() {
+        let store = ManagementStore::in_memory().unwrap();
+        assert_eq!(
+            load(&store).unwrap().change_review.visible_layers,
+            ALL_REVIEW_LAYERS
+        );
+        set_change_review_visible_layers(&store, vec![ReviewLayer::Tests, ReviewLayer::Docs])
+            .unwrap();
+        assert_eq!(
+            load(&store).unwrap().change_review.visible_layers,
+            vec![ReviewLayer::Tests, ReviewLayer::Docs]
+        );
+    }
+
+    #[test]
+    fn old_change_review_preferences_default_to_all_layers() {
+        let store = ManagementStore::in_memory().unwrap();
+        store
+            .set_setting(
+                "presentation_preferences",
+                r#"{"changeReview":{"mode":"unified"}}"#,
+                1,
+            )
+            .unwrap();
+        assert_eq!(
+            load(&store).unwrap().change_review.visible_layers,
+            ALL_REVIEW_LAYERS
+        );
     }
 }
