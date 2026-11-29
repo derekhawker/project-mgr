@@ -46,7 +46,6 @@ import {
   saveChangeReviewMode,
   saveChangeReviewVisibleLayers,
 } from "./services/presentationPreferences.js";
-import { ALL_REVIEW_LAYER_IDS } from "./views/workspace/change-review/reviewLayers.js";
 import { createChangeReviewController } from "./views/workspace/change-review/changeReviewController.js";
 import {
   createRepositoryToolsActionForwarders,
@@ -819,9 +818,9 @@ const [changeReviewRepositories, setChangeReviewRepositories] = createSignal(
 );
 const [changeReviewError, setChangeReviewError] = createSignal("");
 const [changeReviewMode, setChangeReviewMode] = createSignal("unified");
-const [changeReviewVisibleLayers, setChangeReviewVisibleLayers] = createSignal([
-  ...ALL_REVIEW_LAYER_IDS,
-]);
+const [changeReviewVisibleLayers, setChangeReviewVisibleLayers] = createSignal(
+  [],
+);
 const [changeReviewSummary, setChangeReviewSummary] = createSignal("");
 const [navigatorWidth, setNavigatorWidth] = createSignal(285);
 let navigatorWidthChanged = false;
@@ -836,7 +835,7 @@ void loadPresentationPreferences(invoke)
       setChangeReviewMode(preferences.changeReview.mode);
     if (!changeReviewVisibleLayersChanged)
       setChangeReviewVisibleLayers(
-        preferences.changeReview.visibleLayers ?? [...ALL_REVIEW_LAYER_IDS],
+        preferences.changeReview.visibleLayers ?? [],
       );
   })
   .catch(() => setAppNotice("Could not load display preferences."));

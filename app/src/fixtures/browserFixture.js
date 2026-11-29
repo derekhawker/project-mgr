@@ -3,14 +3,7 @@
 const timestamp = 1700000000000;
 let navigatorWidth = 285;
 let changeReviewMode = "unified";
-let changeReviewVisibleLayers = [
-  "tests",
-  "dependencies",
-  "tooling",
-  "docs",
-  "generatedMechanical",
-  "otherChanges",
-];
+let changeReviewVisibleLayers = [];
 const viewedReviewFiles = new Map();
 let defaultModel = { providerId: "fixture", id: "model" };
 let createdWorkspaceTickets = [];
@@ -689,7 +682,7 @@ export async function invokeBrowserFixture(name, payload = {}) {
         const next = `export const value = ${index + 1};`;
         return {
           path,
-          layers: ["otherChanges"],
+          layers: ["sourceCode"],
           status: "M",
           changeSource: "branch",
           viewed: viewedFiles.has(path),
@@ -697,6 +690,35 @@ export async function invokeBrowserFixture(name, payload = {}) {
           diffError: null,
         };
       });
+      const layerFixtureFiles = [
+        {
+          path: "tools/review/native.rs",
+          layers: ["sourceCode"],
+        },
+        {
+          path: "tests/review/layers.test.ts",
+          layers: ["sourceCode", "tests"],
+        },
+        { path: "package.json", layers: ["dependencies"] },
+        {
+          path: ".github/workflows/check.yml",
+          layers: ["tooling"],
+        },
+        { path: "docs/review-guide.md", layers: ["docs"] },
+        {
+          path: "src/generated/api.rs",
+          layers: ["sourceCode", "generatedMechanical"],
+        },
+        { path: "assets/logo.bin", layers: ["otherChanges"] },
+      ].map(({ path, layers }, index) => ({
+        path,
+        layers,
+        status: "M",
+        changeSource: "workingTree",
+        viewed: false,
+        diff: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old fixture ${index}\n+new fixture ${index}\n`,
+        diffError: null,
+      }));
       result = [
         {
           repositoryId: repository.id,
@@ -708,7 +730,7 @@ export async function invokeBrowserFixture(name, payload = {}) {
           files: [
             {
               path: "src/example.js",
-              layers: ["otherChanges"],
+              layers: ["sourceCode"],
               status: "M",
               changeSource: "branch",
               viewed: viewedFiles.has("src/example.js"),
@@ -716,6 +738,7 @@ export async function invokeBrowserFixture(name, payload = {}) {
               diffError: null,
             },
             ...additionalReviewFiles,
+            ...layerFixtureFiles,
           ],
         },
       ];

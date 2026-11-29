@@ -57,7 +57,7 @@ impl Default for ChangeReviewPreferences {
     fn default() -> Self {
         Self {
             mode: ChangeReviewMode::default(),
-            visible_layers: ALL_REVIEW_LAYERS.to_vec(),
+            visible_layers: Vec::new(),
             other: BTreeMap::new(),
         }
     }
@@ -245,12 +245,13 @@ mod tests {
     }
 
     #[test]
-    fn review_layer_visibility_defaults_to_all_and_persists_selection() {
+    fn review_layer_selection_defaults_to_empty_and_persists_selection() {
         let store = ManagementStore::in_memory().unwrap();
-        assert_eq!(
-            load(&store).unwrap().change_review.visible_layers,
-            ALL_REVIEW_LAYERS
-        );
+        assert!(load(&store)
+            .unwrap()
+            .change_review
+            .visible_layers
+            .is_empty());
         set_change_review_visible_layers(&store, vec![ReviewLayer::Tests, ReviewLayer::Docs])
             .unwrap();
         assert_eq!(
@@ -260,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn old_change_review_preferences_default_to_all_layers() {
+    fn old_change_review_preferences_default_to_no_saved_layer_selection() {
         let store = ManagementStore::in_memory().unwrap();
         store
             .set_setting(
@@ -269,9 +270,10 @@ mod tests {
                 1,
             )
             .unwrap();
-        assert_eq!(
-            load(&store).unwrap().change_review.visible_layers,
-            ALL_REVIEW_LAYERS
-        );
+        assert!(load(&store)
+            .unwrap()
+            .change_review
+            .visible_layers
+            .is_empty());
     }
 }

@@ -1029,14 +1029,18 @@ Git status, without a conflict-resolution interface. If no remote or local
 list, report the comparison error, and continue loading other repositories.
 Review is read-only and does not create or consume terminal sessions.
 Rust classifies each changed file into overlapping whole-file review layers:
-Tests, Dependencies, Tooling, Docs, Generated/Mechanical, and Other Changes as
-the catch-all. The selected visible-layer set is a presentation preference;
-first use shows all layers. The GUI displays the union of visible layers without
-duplicate files, and visibility does not change ticket-scoped Viewed state.
-Classification uses path/name conventions, recognized manifests/configuration,
-explicit generated markers, and whitespace-only diffs; it does not infer
-semantic behavior. See [the Change Review screen rules](ux/screen-change-review.md)
-for the exact conventions.
+Source code, Tests, Dependencies, Tooling, Docs, Generated/Mechanical, and
+Other Changes as the catch-all. The selected-layer set is a presentation
+preference. The navigator presents each layer as an accordion with its file tree;
+normal click selects one layer, Shift-click toggles additional selected layers,
+and empty layers are disabled. First use selects Source code when populated,
+otherwise the first populated layer. A file may be listed in multiple layer
+trees, but combined selection includes its diff once. Layer selection does not
+change ticket-scoped Viewed state. Classification uses source extensions,
+path/name conventions, recognized manifests/configuration, explicit generated
+markers, and whitespace-only diffs; it does not infer semantic behavior. See
+[the Change Review screen rules](ux/screen-change-review.md) for the exact
+conventions.
 For a selected tracked text file, the user may request full context. Rust
 resolves the verified repository from the Workspace owner and generates one
 full-context Git patch, limiting each input and the output to 1 MiB and the
