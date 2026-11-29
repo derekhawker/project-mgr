@@ -38,6 +38,7 @@ import {
 import {
   loadChangeReview,
   loadFullDiff,
+  setChangeReviewFileViewed,
 } from "./views/workspace/change-review/changeReviewUi.js";
 import {
   loadPresentationPreferences,
