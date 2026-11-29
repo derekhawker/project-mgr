@@ -26,6 +26,7 @@ pub struct ReviewFile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReviewLayer {
+    SourceCode,
     Tests,
     Dependencies,
     Tooling,
@@ -34,7 +35,8 @@ pub enum ReviewLayer {
     OtherChanges,
 }
 
-pub const ALL_REVIEW_LAYERS: [ReviewLayer; 6] = [
+pub const ALL_REVIEW_LAYERS: [ReviewLayer; 7] = [
+    ReviewLayer::SourceCode,
     ReviewLayer::Tests,
     ReviewLayer::Dependencies,
     ReviewLayer::Tooling,
@@ -49,6 +51,69 @@ fn classify_layers(path: &str, diff: Option<&str>) -> Vec<ReviewLayer> {
     let basename = lower.rsplit('/').next().unwrap_or(&lower);
     let components = lower.split('/').collect::<Vec<_>>();
     let mut layers = Vec::new();
+
+    let extension = basename.rsplit_once('.').map(|(_, extension)| extension);
+    let source_code = matches!(
+        extension,
+        Some(
+            "rs" | "go"
+                | "js"
+                | "jsx"
+                | "mjs"
+                | "cjs"
+                | "ts"
+                | "tsx"
+                | "mts"
+                | "cts"
+                | "css"
+                | "scss"
+                | "sass"
+                | "less"
+                | "html"
+                | "htm"
+                | "vue"
+                | "svelte"
+                | "astro"
+                | "py"
+                | "pyi"
+                | "java"
+                | "kt"
+                | "kts"
+                | "swift"
+                | "c"
+                | "h"
+                | "cc"
+                | "hh"
+                | "cpp"
+                | "hpp"
+                | "cxx"
+                | "hxx"
+                | "cs"
+                | "fs"
+                | "fsx"
+                | "php"
+                | "rb"
+                | "r"
+                | "scala"
+                | "sc"
+                | "clj"
+                | "cljs"
+                | "cljc"
+                | "ex"
+                | "exs"
+                | "erl"
+                | "hrl"
+                | "hs"
+                | "lhs"
+                | "lua"
+                | "sql"
+                | "pl"
+                | "pm"
+        )
+    );
+    if source_code {
+        layers.push(ReviewLayer::SourceCode);
+    }
 
     let in_test_directory = components
         .iter()
@@ -114,7 +179,7 @@ fn classify_layers(path: &str, diff: Option<&str>) -> Vec<ReviewLayer> {
     ) || basename.starts_with("dockerfile.")
         || basename.contains(".config.")
         || basename.starts_with("tsconfig");
-    if tooling_path || tooling_file {
+    if (tooling_path && !source_code) || tooling_file {
         layers.push(ReviewLayer::Tooling);
     }
 
@@ -745,19 +810,19 @@ mod tests {
     fn classifies_review_layers_by_explicit_file_conventions() {
         assert_eq!(
             classify_layers("src/view.test.ts", None),
-            vec![ReviewLayer::Tests]
+            vec![ReviewLayer::SourceCode, ReviewLayer::Tests]
         );
         assert_eq!(
             classify_layers("tests/widget.css", None),
-            vec![ReviewLayer::Tests]
+            vec![ReviewLayer::SourceCode, ReviewLayer::Tests]
         );
         assert_eq!(
             classify_layers("internal/server_test.go", None),
-            vec![ReviewLayer::Tests]
+            vec![ReviewLayer::SourceCode, ReviewLayer::Tests]
         );
         assert_eq!(
             classify_layers("src/server.rs", Some("+#[cfg(test)]")),
-            vec![ReviewLayer::Tests]
+            vec![ReviewLayer::SourceCode, ReviewLayer::Tests]
         );
         assert_eq!(
             classify_layers("package.json", None),
@@ -768,16 +833,32 @@ mod tests {
             vec![ReviewLayer::Tooling]
         );
         assert_eq!(
+            classify_layers("tools/format.rs", None),
+            vec![ReviewLayer::SourceCode]
+        );
+        assert_eq!(
+            classify_layers("scripts/check.sh", None),
+            vec![ReviewLayer::Tooling]
+        );
+        assert_eq!(
             classify_layers("docs/guide.md", None),
             vec![ReviewLayer::Docs]
         );
         assert_eq!(
             classify_layers("src/generated/api.rs", None),
-            vec![ReviewLayer::GeneratedMechanical]
+            vec![ReviewLayer::SourceCode, ReviewLayer::GeneratedMechanical]
         );
         assert_eq!(
             classify_layers("src/component.css", None),
-            vec![ReviewLayer::OtherChanges]
+            vec![ReviewLayer::SourceCode]
+        );
+        assert_eq!(
+            classify_layers("src/component.rs", None),
+            vec![ReviewLayer::SourceCode]
+        );
+        assert_eq!(
+            classify_layers("src/component.js", None),
+            vec![ReviewLayer::SourceCode]
         );
     }
 
@@ -789,21 +870,21 @@ mod tests {
         );
         assert_eq!(
             classify_layers("src/format.rs", Some("-  \n+\n")),
-            vec![ReviewLayer::GeneratedMechanical]
+            vec![ReviewLayer::SourceCode, ReviewLayer::GeneratedMechanical]
         );
         assert_eq!(
             classify_layers("src/blank-line.rs", Some("-\n+  \n")),
-            vec![ReviewLayer::GeneratedMechanical]
+            vec![ReviewLayer::SourceCode, ReviewLayer::GeneratedMechanical]
         );
         assert_eq!(
             classify_layers("src/content.rs", Some("-let x = 1;\n+letx = 1;\n")),
-            vec![ReviewLayer::OtherChanges]
+            vec![ReviewLayer::SourceCode]
         );
         assert_eq!(
             classify_layers("src/indent.rs", Some("-  let x = 1;\n+let x = 1;\n")),
-            vec![ReviewLayer::OtherChanges]
+            vec![ReviewLayer::SourceCode]
         );
-        assert_eq!(ALL_REVIEW_LAYERS.len(), 6);
+        assert_eq!(ALL_REVIEW_LAYERS.len(), 7);
     }
 
     fn run(path: &Path, args: &[&str]) {
