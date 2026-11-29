@@ -522,19 +522,11 @@ test("Docs puts the special ticket first with its icon and omits the repository 
     '[aria-label="Selected ticket: Sample ticket"]',
   );
   assert.equal(
-    ticketHeading.className,
-    workspaceTicketContent.querySelector(":scope > header > h2").className,
-  );
-  assert.equal(ticketContent.className, workspaceTicketContent.className);
-  assert.equal(
-    markdown.className,
-    workspaceTicketContent.querySelector(":scope > div").className,
+    workspaceTicketContent.textContent,
+    ticketContent.textContent,
+    "Docs and the Workspace show the same selected-ticket content",
   );
   assert.match(markdown.textContent, /Ticket body/);
-  assert.ok(
-    ticketContent.className && ticketContent.className !== "docs-content",
-    "the shared ticket detail surface owns its styling, not the Docs pane",
-  );
   const metadata = ticketContent.querySelector(
     ":scope > section[aria-label='Ticket metadata']",
   );

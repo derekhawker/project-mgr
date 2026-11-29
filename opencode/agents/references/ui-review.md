@@ -17,7 +17,9 @@ Use this guidance when reviewing changes that affect application screens or shar
 
 ## Validation and ownership
 
-- Review tests for user-visible behavior and contracts rather than CSS spelling. DOM or screenshot checks can help verify presentation, but a finding should identify a concrete behavior or usability problem.
+- Automated UI tests cover semantics and interaction, not CSS declarations or
+  layout measurements. Verify presentation with browser screenshots at relevant
+  sizes; use computed styles only to diagnose a visual mismatch.
 - Follow `docs/ux/index.md` and the affected screen specification for UX requirements. Before reviewing product-behavior changes, consult `docs/application-workflows.md`.
 - Respect the application boundary: Rust owns application behavior, validation, state changes, persistence, and process ownership; frontend code presents the UI and adapts Tauri commands.
 

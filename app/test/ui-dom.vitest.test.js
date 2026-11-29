@@ -287,11 +287,6 @@ test("Heading separates semantic level from its shared visual size", () => {
   assert.ok(heading);
   assert.equal(heading.id, "page-title");
   assert.equal(heading.textContent, "Quick Requests");
-  assert.equal(
-    heading.className.trim().split(/\s+/).length,
-    2,
-    "heading includes shared base and size classes",
-  );
   mounted.dispose();
 });
 
@@ -541,8 +536,6 @@ test("Workspace creation presents direct repository choices in the native dialog
     "The popup layer is mounted inside the native dialog",
   );
   assert.equal(dialog.hasAttribute("data-ui-popup-open"), true);
-  assert.equal(repositoryList.parentElement.style.position, "absolute");
-  assert.equal(repositoryList.parentElement.style.zIndex, "1000");
   assert.equal(
     mounted.host.querySelectorAll('[role="group"]').length,
     0,

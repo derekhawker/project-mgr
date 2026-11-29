@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { render } from "solid-js/web";
 import { createComponent, createSignal } from "solid-js";
 import { NewWorkMenu } from "../src/features/new-work/NewWorkMenu.jsx";
@@ -11,7 +9,6 @@ import { QuickRequestList } from "../src/views/quick-requests/QuickRequestList.j
 import { DirectoriesNavigationButton } from "../src/views/directories/DirectoriesNavigationButton.jsx";
 import { QuickRequestHistoryButton } from "../src/views/quick-requests/QuickRequestHistoryButton.jsx";
 import { ApplicationRoot } from "../src/application/ApplicationRoot.jsx";
-const root = resolve(import.meta.dirname, "..");
 function mount(Component, props) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -685,12 +682,6 @@ test("Recent groups only consecutive normalized labels without changing modified
   assert.ok(
     [...view.host.querySelectorAll("button")].some((button) => {
       if (button.textContent.trim() !== "Create ticket") return false;
-      assert.match(
-        button.className,
-        /primary/u,
-        "shared primary Button variant remains applied",
-      );
-      assert.equal(button.getAttribute("data-ui-variant"), "primary");
       return true;
     }),
     "Recent exposes ticket creation above its list",
@@ -703,7 +694,6 @@ test("Recent groups only consecutive normalized labels without changing modified
   const ticketGroup = ticketRow.closest("li").parentElement.closest("li");
   assert.equal(ticketGroup.querySelector("h3")?.textContent, "Launch");
   assert.equal(ticketRow.textContent.trim(), "Ship feature");
-  assert.match(ticketRow.className, /flatTicketButton/);
   assert.deepEqual(
     [...view.host.querySelectorAll("#workspace-list > li > h3")].map(
       (heading) => heading.textContent,
@@ -775,15 +765,6 @@ test("Recent groups only consecutive normalized labels without changing modified
   workspaceRow.click();
   assert.deepEqual(worked, []);
   view.dispose();
-});
-
-test("navigation list CSS does not reset the shared primary Button surface", async () => {
-  const styles = await readFile(resolve(root, "src/styles.css"), "utf8");
-  assert.doesNotMatch(
-    styles,
-    /\.navigation li button\s*\{[^}]*\bbackground\s*:/su,
-    "broad navigation button rule must not override @ui-lib Button variants",
-  );
 });
 
 test("Workspaces hides tickets without a session and keeps its status visibility rules", () => {

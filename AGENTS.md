@@ -56,6 +56,12 @@
 - For ticket work, do not create pull requests. After required checks and final manual verification pass, push the ticket branch and fast-forward `main` to its tip; do not squash-merge. Publish the updated `main`, then verify the main worktree is clean and up to date before removing the ticket worktree and local branch. Preserve its work and ask before proceeding if it is dirty. Remote branch deletion is separate and is not implied.
 
 ## Testing
+- CSS is configuration, not application behavior: do not add automated tests
+  that read CSS files or assert selectors, declarations, computed styles, or
+  layout measurements. Test UI semantics and interaction. For visual changes,
+  run the app in a browser, capture and inspect screenshots at relevant window
+  sizes, and use computed styles only to diagnose a mismatch; use native Wayland
+  for final platform-specific appearance checks.
 - **NEVER run `node --test` directly or through another shell command in this repository. A runaway test can exhaust RAM and swap and kill the user's session.** For app tests use the bounded runner: `npm test --prefix app`. For selected files, use `npm test --prefix app -- test/ui-dom.vitest.test.js test/navigation-dom.vitest.test.js`; for a named test, add `--name='pattern'` (a regular expression). Paths can also start with `app/`. Tests run in hard-limited Linux systemd scopes; Vitest files can share a scope. `npm run test:browser --prefix app` and `npm run test:all --prefix app` explicitly opt in to browser and native integration cohorts. For plugin tests, use `npm test --prefix opencode/plugins/agent-loop` or `npm test --prefix opencode/plugins/agent-loop-model-gate`; append `-- filename.test.js` or `-- --name='pattern'` to filter. Do not bypass or disable the limit if it fails; stop and report the problem.
 - Avoid end-to-end tests; their cost is not justified.
 - Test application behavior below the Tauri command-handler layer. Do not call Tauri handlers from tests, since that duplicates framework testing.
