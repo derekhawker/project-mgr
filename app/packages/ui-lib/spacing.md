@@ -62,6 +62,7 @@ into fractional values. Browser zoom, device scaling, font metrics, percentage
 layout, and animation can still produce fractional physical positions or sizes;
 this scale does not promise device-pixel alignment for every rendered edge.
 
-Verify computed spacing in browser checks, not CSS-source or layout unit tests.
-Review compact and narrow-window layouts, wrapping, dialogs, and menus manually
-on native Wayland before visual acceptance.
+Do not test CSS tokens, declarations, or layout measurements. For spacing
+changes, capture and inspect browser screenshots at relevant window sizes; use
+computed spacing only to diagnose mismatches. Review compact and narrow-window
+layouts, wrapping, dialogs, and menus on native Wayland before visual acceptance.

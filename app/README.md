@@ -38,9 +38,10 @@ overcount shared memory, so use the results to compare tests rather than as exac
 cgroup measurements.
 
 `npm run test:browser --prefix app` uses isolated agent-browser sessions and
-temporary Vite mock servers to check icons, control typography, and New Work
-modal sizing, scrolling, validation, dismissal, and keyboard focus. It does not
-launch Tauri or use application data; native Wayland acceptance remains separate.
+temporary Vite mock servers for modal interactions, routing, and port-input
+behavior. CSS and layout are verified with screenshots, not automated tests.
+The browser suite does not launch Tauri or use application data; native Wayland
+acceptance remains separate.
 
 **Live data:** `npm run live --prefix app` launches the current native Tauri
 build in development mode. It picks a stable, worktree-specific local port so
