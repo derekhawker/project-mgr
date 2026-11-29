@@ -11,6 +11,7 @@ export function MultiFileDiffView(props) {
   let viewerItems = [];
   let itemByFile = new Map();
   let fileByDiff = new Map();
+  let fileByDiffKey = new Map();
   let generation = 0;
   let lastSelectedFile;
 
@@ -33,6 +34,7 @@ export function MultiFileDiffView(props) {
             renderHeaderPrefix: (fileDiff) =>
               createReviewHeaderPrefix({
                 fileByDiff,
+                fileByDiffKey,
                 itemByFile,
                 items: viewerItems,
                 viewer,
@@ -50,6 +52,7 @@ export function MultiFileDiffView(props) {
         const review = buildReviewItems(repositories, parsePatchFiles);
         itemByFile = review.itemByFile;
         fileByDiff = review.fileByDiff;
+        fileByDiffKey = review.fileByDiffKey;
         viewerItems = review.items;
         viewer.setItems(review.items);
         if (props.selectedFile()) scrollToFile(props.selectedFile());
