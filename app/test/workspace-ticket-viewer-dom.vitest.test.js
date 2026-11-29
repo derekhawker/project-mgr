@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { insert, render } from "solid-js/web";
 import { createComponent, createSignal } from "solid-js";
 import { WorkspaceTicketViewer } from "../src/views/workspace/tickets/WorkspaceTicketViewer.jsx";
 import { CreateTicketIdeaModal } from "../src/views/workspace/tickets/CreateTicketIdeaModal.jsx";
 import { DeleteWorkspaceModal } from "../src/views/workspace/tickets/DeleteWorkspaceModal.jsx";
 import { ActionMenu } from "../packages/ui-lib/ActionMenu.jsx";
-
-const root = resolve(import.meta.dirname, "..");
 
 function mount(props) {
   const host = document.createElement("div");
@@ -60,14 +56,6 @@ function mountDeleteWorkspaceModal(props) {
 }
 
 const longContent = "x".repeat(1300);
-const ticketHeadingStyles = await readFile(
-  resolve(root, "src/views/workspace/tickets/WorkspaceTicketViewer.module.css"),
-  "utf8",
-);
-const statusBadgeStyles = await readFile(
-  resolve(root, "src/views/workspace/tickets/TicketStatusBadge.module.css"),
-  "utf8",
-);
 const tickets = [
   {
     filename: "one.md",
@@ -653,7 +641,6 @@ test("ticket viewer keeps workspace tools available with no selected ticket", ()
       deleteTrigger.closest("header")?.contains(deleteTrigger),
       true,
     );
-    assert.doesNotMatch(deleteTrigger.className, /danger/);
   } finally {
     view.dispose();
   }
@@ -947,7 +934,6 @@ test("workspace deletion always warns, archives active tickets, and recovers fro
     const deleteButton = [...dialog.querySelectorAll("button")].find((button) =>
       button.textContent.includes("Delete workspace"),
     );
-    assert.ok(deleteButton.className.includes("danger"));
     assert.ok(deleteButton.querySelector('svg[aria-hidden="true"]'));
     assert.match(
       dialog.textContent,
@@ -1279,7 +1265,6 @@ test("ticket browser keeps selection separate from Work, renders the complete sa
       1,
       "Resume shows the session icon",
     );
-    assert.match(resumeAction.lastElementChild.className, /muted/);
     resumeAction.click();
     assert.deepEqual(calls.slice(-2), [
       ["select", "one-session.md"],
@@ -1307,18 +1292,6 @@ test("ticket browser keeps selection separate from Work, renders the complete sa
   } finally {
     view.dispose();
   }
-});
-
-test("ticket heading keeps its prefix together while allowing a long title to wrap", () => {
-  assert.match(
-    ticketHeadingStyles,
-    /\.ticketHeading\s*\{[^}]*overflow-wrap:\s*anywhere/s,
-  );
-  assert.doesNotMatch(
-    ticketHeadingStyles,
-    /\.ticketProjectLabel\s*\{[^}]*white-space:\s*nowrap/s,
-  );
-  assert.match(statusBadgeStyles, /\.badge\s*\{[^}]*white-space:\s*nowrap/s);
 });
 
 test("archive toggle reports state and clears selection; create opens the first modal step", () => {

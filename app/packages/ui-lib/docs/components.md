@@ -171,9 +171,10 @@ ownership. Its external submit button targets the capture form with the native
 `form` attribute, preserving validation and keyboard submission. Directories uses
 shared form and checkbox controls, and Quick Request search uses the shared input.
 
-Component tests cover interaction and semantics, not CSS or layout. Check
-visual appearance, focus, native overlays, and window behavior manually on
-Wayland.
+Component tests cover interaction and semantics, not CSS or layout. For visual
+changes, run the app in a browser and capture/inspect screenshots at relevant
+window sizes; computed styles are diagnostic evidence, not test assertions.
+Check native overlays and platform-specific appearance manually on Wayland.
 
 ## Tab strips and panels
 
