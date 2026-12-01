@@ -66,6 +66,7 @@ test("legacy DOM Quick Request binding submits through the command boundary with
       "quick_request_create",
       {
         prompt: "Keep my request context",
+        summary: "Keep my request context",
         model: { providerId: "openai", id: "gpt-test" },
         repositoryId: null,
       },

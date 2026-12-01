@@ -784,6 +784,9 @@ export async function invokeBrowserFixture(name, payload = {}) {
         schemaVersion: 1,
         workType: request.workType || "quick_request",
         repositories: [],
+        summary:
+          request.originalPrompt?.trim().split(/\s+/u).slice(0, 14).join(" ") ||
+          "Quick Request",
         suggestedPrompt: `Clarify this Quick Request: ${request.originalPrompt}`,
       };
       break;
@@ -809,7 +812,7 @@ export async function invokeBrowserFixture(name, payload = {}) {
       const task = {
         id,
         workspaceId: "fixture-quick-requests",
-        name: `Quick Request ${nextQuickRequest - 1}`,
+        name: request.summary || `Quick Request ${nextQuickRequest - 1}`,
         slug: id,
         description: null,
         homePath: directory,

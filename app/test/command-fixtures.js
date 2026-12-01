@@ -89,6 +89,8 @@ export const newWorkProposal = {
   schemaVersion: 1,
   workType: "quick_request",
   repositories: [],
+  summary: "A concise Quick Request title",
+  suggestedPrompt: "Clarify this Quick Request",
 };
 
 export const cleanupJobs = [];

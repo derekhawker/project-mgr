@@ -259,9 +259,11 @@ export function createQuickRequest(
   repositoryId = null,
   directory = null,
   startingPrompt = undefined,
+  summary = prompt.trim().split(/\s+/u).slice(0, 14).join(" "),
 ) {
   return invokeCommand(invoke, "quick_request_create", {
     prompt,
+    summary,
     ...(startingPrompt === undefined ? {} : { startingPrompt }),
     model,
     repositoryId,
@@ -311,6 +313,7 @@ export async function submitResolvedQuickRequestFlow({
   invoke,
   originalPrompt,
   startingPrompt = originalPrompt,
+  summary,
   model,
   repositoryId,
   directory,
@@ -328,6 +331,7 @@ export async function submitResolvedQuickRequestFlow({
     repositoryId,
     directory,
     startingPrompt === originalPrompt ? undefined : startingPrompt,
+    summary,
   );
   onCreated(record);
   const sessionId = record.session?.openCodeSessionId;

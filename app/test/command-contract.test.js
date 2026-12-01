@@ -890,7 +890,10 @@ test("Workspace creation form links, initializes empty, or clones repositories",
   assert.match(newWorkModal, /form="workspace-create-form"/);
   assert.match(
     readFileSync(
-      join(process.cwd(), "src/features/new-work/modal/workspaceCreationController.js"),
+      join(
+        process.cwd(),
+        "src/features/new-work/modal/workspaceCreationController.js",
+      ),
       "utf8",
     ),
     /createWorkspace\(\.\.\.args\)/,
@@ -1232,7 +1235,10 @@ test("Workspace creation links a repository without creating an OpenCode session
     controller,
     /isEmptyWorkspace \|\| isCloningRepository \? null : choice/,
   );
-  assert.match(controller, /if \(isCloningRepository\) args\.push\(repositoryUrl\)/);
+  assert.match(
+    controller,
+    /if \(isCloningRepository\) args\.push\(repositoryUrl\)/,
+  );
   assert.doesNotMatch(
     controller,
     /createSession|workspace_session_create|submit.*Prompt/,
@@ -1444,14 +1450,24 @@ test("recursive validation rejects missing, null, nested, and unknown values", a
   await assert.rejects(
     () =>
       invokeCommand(() => null, "quick_request_create", {
-        request: { prompt: "hello", model: validModel, extra: true },
+        request: {
+          prompt: "hello",
+          summary: "Hello",
+          model: validModel,
+          extra: true,
+        },
       }),
     /unknown field/,
   );
   await assert.rejects(
     () =>
       invokeCommand(() => null, "quick_request_create", {
-        request: { prompt: null, model: validModel, repositoryId: null },
+        request: {
+          prompt: null,
+          summary: "Hello",
+          model: validModel,
+          repositoryId: null,
+        },
       }),
     /prompt must not be null/,
   );
@@ -1460,6 +1476,7 @@ test("recursive validation rejects missing, null, nested, and unknown values", a
       invokeCommand(() => null, "quick_request_create", {
         request: {
           prompt: "hello",
+          summary: "Hello",
           model: { providerId: "openai", id: 3 },
           repositoryId: null,
         },
@@ -1469,7 +1486,7 @@ test("recursive validation rejects missing, null, nested, and unknown values", a
   await assert.rejects(
     () =>
       invokeCommand(() => null, "quick_request_create", {
-        request: { model: validModel, repositoryId: null },
+        request: { summary: "Hello", model: validModel, repositoryId: null },
       }),
     /missing prompt/,
   );
@@ -1515,6 +1532,7 @@ test("Quick Request proposal result contract accepts the suggested prompt", asyn
     schemaVersion: 1,
     workType: "quick_request",
     repositories: [],
+    summary: "Review the request",
     suggestedPrompt: "Summarize the request clearly.",
   };
   const result = await invokeCommand(() => proposal, "new_work_proposal_run", {
@@ -1523,6 +1541,7 @@ test("Quick Request proposal result contract accepts the suggested prompt", asyn
     workType: "quick_request",
   });
   assert.equal(result.suggestedPrompt, proposal.suggestedPrompt);
+  assert.equal(result.summary, proposal.summary);
 });
 
 test("command tagging and nested quick-request shape are enforced", async () => {

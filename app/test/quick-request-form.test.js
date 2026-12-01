@@ -136,7 +136,12 @@ test(
     assert.deepEqual(f.calls, [
       [
         "quick_request_create",
-        { prompt: originalPrompt, model, repositoryId: null },
+        {
+          prompt: originalPrompt,
+          summary: "Keep this exact text and trailing whitespace",
+          model,
+          repositoryId: null,
+        },
       ],
       ["quick_request_start_prompt", { requestId: "quick-signal", model }],
     ]);

@@ -1481,6 +1481,7 @@ test("confirmed Quick Request flow stores the original and starts with the selec
     },
     originalPrompt,
     startingPrompt: "A lightly improved prompt",
+    summary: "Preserve Quick Request context",
     model,
     repositoryId: "repo-1",
     waitForTerminal: async () => events.push(["terminal-ready"]),
@@ -1503,6 +1504,7 @@ test("confirmed Quick Request flow stores the original and starts with the selec
     "quick_request_create",
     {
       prompt: originalPrompt,
+      summary: "Preserve Quick Request context",
       startingPrompt: "A lightly improved prompt",
       model,
       repositoryId: "repo-1",

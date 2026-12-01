@@ -308,6 +308,7 @@ export function createNewWork({
       quickRequestPromptChoice() === "original"
         ? newWorkPromptValue()
         : quickRequestSuggestedPrompt() || newWorkPromptValue(),
+    getQuickRequestSummary: () => currentProposal?.summary,
     getSelectedModel: proposalSelectedModel,
     getRepositoryId: () =>
       customQuickDirectory() === defaultQuickDirectory()
