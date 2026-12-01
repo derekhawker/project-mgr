@@ -3,7 +3,7 @@
 The full-list search field and action buttons use shared UI controls with compact
 gray styling and the shared whole-CSS-pixel
 [spacing weights](../../app/packages/ui-lib/spacing.md) for page and row insets
-and control gaps. Filtering behavior is unchanged. Verify appearance on Wayland.
+and control gaps. Verify appearance on Wayland.
 
 ## Navigation
 
@@ -31,16 +31,20 @@ and control gaps. Filtering behavior is unchanged. Verify appearance on Wayland.
 ## Full-list screen
 
 Use the shared title-only masthead **Quick Requests / All**. Keep page actions
-below it in the content area. Use a simple list of all retained Quick Requests,
-including those older than 24 hours. Each row has a folder-icon **Open** button on the left, the original
+below it in the content area. Show all retained Quick Requests, including those
+older than 24 hours, newest first. Group them into **Last 48 hours**, **Last 7
+days**, and **Older**. These are mutually exclusive rolling windows measured from
+the current time: 0–48 hours, over 48 hours through 7 days, and over 7 days.
+Keep all three group headings visible while filtering, including groups with no
+matches. Each row has a folder-icon **Open** button on the left, the original
 prompt as non-clickable text wrapped and clamped to three lines, and an icon-only
 Delete action. Activating a row's Delete action enters bulk-delete mode with that
 row checked; checkboxes appear on every row and a danger-styled **Delete selected**
 button appears above the list. Confirm once before deleting all checked requests.
 Cancel exits the mode without deleting anything. Keep spacing compact
 throughout the application; avoid large padding around navigation links, list
-rows, and controls. Provide a search field above the rows. Search matches the
-original prompt using a case-insensitive literal substring; leading and
+rows, and controls. Provide a search field above the groups. Search matches the
+Quick Request title (task name) using a case-insensitive literal substring; leading and
 trailing query whitespace is ignored, and an empty or whitespace-only query
 shows every retained request. Keep matching in the full-list view only. When a
 non-empty query has no matches, show **No Quick Requests match your search.**
@@ -62,9 +66,12 @@ available for leaving the destination.
 ```text
 ┌ Quick Requests ───────────────────────────────────────────────┐
 │ Quick Requests                         [New Quick Request]   │
-│ [Search Quick Requests…]                                    │
+│ [Search Quick Request titles…]                              │
+│ Last 48 hours                                                │
 │ [folder] Chord diagram ideas                         [trash]   │
+│ Last 7 days                                                  │
 │ [folder] Compare API approaches                      [trash]   │
+│ Older                                                        │
 │ [folder] Review dependency update                    [trash]   │
 └───────────────────────────────────────────────────────────────┘
 ```

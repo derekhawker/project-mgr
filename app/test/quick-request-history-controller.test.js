@@ -8,11 +8,14 @@ test("history controller preserves list filtering, open, delete ownership, and d
     state = { selected: { id: "qr-1" }, query: "  ALPHA " };
   const records = [
     {
-      task: { id: "qr-1", workspaceId: "quick" },
+      task: { id: "qr-1", workspaceId: "quick", name: "Alpha request" },
       session: { openCodeSessionId: "ses-1" },
       prompt: "Alpha request",
     },
-    { task: { id: "qr-2", workspaceId: "quick" }, prompt: "Beta request" },
+    {
+      task: { id: "qr-2", workspaceId: "quick", name: "Beta request" },
+      prompt: "Beta request",
+    },
   ];
   const controller = createQuickRequestHistoryController({
     invoke: () => {},

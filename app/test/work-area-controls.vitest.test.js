@@ -3,6 +3,7 @@ import { test, vi } from "vitest";
 import { render } from "solid-js/web";
 import { createComponent, createSignal } from "solid-js";
 import { QuickRequestHistoryPage } from "../src/views/quick-requests/QuickRequestHistoryPage.jsx";
+import { filterQuickRequests } from "../src/views/quick-requests/quickRequestSearch.js";
 import { DocsPane } from "../src/views/workspace/docs/DocsPane.jsx";
 import { WorkspaceTicketContent } from "../src/views/workspace/tickets/WorkspaceTicketContent.jsx";
 import { ChangeReviewPanel } from "../src/views/workspace/change-review/ChangeReviewPanel.jsx";
@@ -43,7 +44,10 @@ function mount(component, props) {
 }
 
 test("Quick Request search and actions retain their callbacks and labels", () => {
-  const record = { task: { id: "one" }, prompt: "Original prompt" };
+  const record = {
+    task: { id: "one", name: "Request title", createdAt: Date.now() },
+    prompt: "Original prompt",
+  };
   const calls = [];
   const view = mount(QuickRequestHistoryPage, {
     visible: () => true,
@@ -58,6 +62,11 @@ test("Quick Request search and actions retain their callbacks and labels", () =>
     },
   });
   const input = view.host.querySelector("input");
+  assert.equal(input.placeholder, "Search Quick Request titles…");
+  assert.deepEqual(
+    [...view.host.querySelectorAll("h2")].map((heading) => heading.textContent),
+    ["Last 48 hours", "Last 7 days", "Older"],
+  );
   input.value = "find";
   input.dispatchEvent(new Event("input", { bubbles: true }));
   view.host.querySelector("#new-quick-request").click();
@@ -77,6 +86,67 @@ test("Quick Request search and actions retain their callbacks and labels", () =>
     .find((button) => button.textContent.startsWith("Delete selected"))
     .click();
   assert.deepEqual(calls, ["find", "new", record, ["one"]]);
+  view.dispose();
+});
+
+test("title search leaves empty rolling-group headings visible and row actions usable", () => {
+  const now = Date.now();
+  const records = [
+    {
+      task: { id: "recent", name: "Keep this request", createdAt: now },
+      prompt: "Original prompt",
+    },
+    {
+      task: {
+        id: "older",
+        name: "Other title",
+        createdAt: now - 8 * 24 * 60 * 60 * 1000,
+      },
+      prompt: "Other prompt",
+    },
+  ];
+  const [visibleRecords, setVisibleRecords] = createSignal(records);
+  let searchQuery = "";
+  const opened = [];
+  const deletedIds = [];
+  const view = mount(QuickRequestHistoryPage, {
+    visible: () => true,
+    records: visibleRecords,
+    selectedId: () => null,
+    onNew: () => {},
+    onSearch: (query) => {
+      searchQuery = query;
+      setVisibleRecords(filterQuickRequests(records, query));
+    },
+    onOpen: (record) => opened.push(record),
+    onDeleteMany: (ids) => {
+      deletedIds.push(ids);
+      return Promise.resolve();
+    },
+  });
+
+  const input = view.host.querySelector('input[type="search"]');
+  input.value = "  KEEP  ";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+
+  assert.equal(searchQuery, "  KEEP  ");
+  assert.deepEqual(
+    [...view.host.querySelectorAll("h2")].map((heading) => heading.textContent),
+    ["Last 48 hours", "Last 7 days", "Older"],
+  );
+  assert.equal(view.host.querySelectorAll("li").length, 1);
+  view.host
+    .querySelector('[aria-label="Open Quick Request: Original prompt"]')
+    .click();
+  view.host
+    .querySelector('[aria-label="Delete Quick Request: Original prompt"]')
+    .click();
+  assert.equal(view.host.querySelector('input[type="checkbox"]').checked, true);
+  [...view.host.querySelectorAll("button")]
+    .find((button) => button.textContent.startsWith("Delete selected"))
+    .click();
+  assert.deepEqual(opened, [records[0]]);
+  assert.deepEqual(deletedIds, [["recent"]]);
   view.dispose();
 });
 

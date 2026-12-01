@@ -1,7 +1,8 @@
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { Button, Checkbox, Input } from "@ui-lib";
 import { AppPageLayout } from "../../components/page/AppPageLayout.jsx";
 import { QuickRequestList } from "./QuickRequestList.jsx";
+import { groupQuickRequests } from "./quickRequestGroups.js";
 import pageStyles from "./QuickRequestHistoryPage.module.css";
 import styles from "../../application/workArea.module.css";
 
@@ -9,6 +10,7 @@ export function QuickRequestHistoryPage(props) {
   const [query, setQuery] = createSignal("");
   const [deleteMode, setDeleteMode] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal(new Set());
+  const groups = createMemo(() => groupQuickRequests(props.records()));
   const startDelete = (record) => {
     setSelectedIds(new Set([record.task.id]));
     setDeleteMode(true);
@@ -46,12 +48,12 @@ export function QuickRequestHistoryPage(props) {
           </Button>
         </div>
         <label class="visually-hidden" for="quick-request-search">
-          Search Quick Requests
+          Search Quick Request titles
         </label>
         <Input
           id="quick-request-search"
           type="search"
-          placeholder="Search Quick Requests…"
+          placeholder="Search Quick Request titles…"
           autocomplete="off"
           onInput={(event) => {
             setQuery(event.currentTarget.value);
@@ -72,19 +74,29 @@ export function QuickRequestHistoryPage(props) {
             </Button>
           </div>
         </Show>
-        <ul class="quick-request-full-items">
-          <QuickRequestList
-            records={props.records}
-            history={() => true}
-            query={query}
-            selectedId={props.selectedId}
-            onOpen={props.onOpen}
-            onDelete={startDelete}
-            deleteMode={deleteMode}
-            selectedDeleteIds={selectedIds}
-            onToggleDelete={toggleDelete}
-          />
-        </ul>
+        <For each={groups()}>
+          {(group) => (
+            <section class={pageStyles.group} aria-label={group.label}>
+              <h2 class={pageStyles.groupHeading}>{group.label}</h2>
+              <ul class="quick-request-full-items">
+                <QuickRequestList
+                  records={() => group.records}
+                  history={() => true}
+                  query={query}
+                  selectedId={props.selectedId}
+                  onOpen={props.onOpen}
+                  onDelete={startDelete}
+                  deleteMode={deleteMode}
+                  selectedDeleteIds={selectedIds}
+                  onToggleDelete={toggleDelete}
+                />
+              </ul>
+            </section>
+          )}
+        </For>
+        <Show when={query().trim() && props.records().length === 0}>
+          <p>No Quick Requests match your search.</p>
+        </Show>
       </AppPageLayout>
     </section>
   );
