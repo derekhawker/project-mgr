@@ -36,11 +36,14 @@ older than 24 hours, newest first. Group them into **Last 48 hours**, **Last 7
 days**, and **Older**. These are mutually exclusive rolling windows measured from
 the current time: 0–48 hours, over 48 hours through 7 days, and over 7 days.
 Keep all three group headings visible while filtering, including groups with no
-matches. Each row has a folder-icon **Open** button on the left, the original
-prompt as non-clickable text wrapped and clamped to three lines, and an icon-only
-Delete action. Activating a row's Delete action enters bulk-delete mode with that
-row checked; checkboxes appear on every row and a danger-styled **Delete selected**
-button appears above the list. Confirm once before deleting all checked requests.
+matches. Use compact, flat rows with subtle bottom separators, aligned columns,
+and restrained spacing, following the Workspace Tickets list treatment. Each row
+shows the Quick Request title, its creation date, a folder-icon **Open** button,
+and an icon-only Delete action. Format dates in local time without a year for the
+current year; include the year otherwise. Activating a row's Delete action enters
+bulk-delete mode with that row checked; checkboxes appear on every row and a
+danger-styled **Delete selected** button appears above the list. Confirm once
+before deleting all checked requests.
 Cancel exits the mode without deleting anything. Keep spacing compact
 throughout the application; avoid large padding around navigation links, list
 rows, and controls. Provide a search field above the groups. Search matches the
@@ -55,10 +58,10 @@ This is the full Quick Requests destination, not a
 separate generic History destination.
 
 The application lists Quick Request records from its management store. It reads
-the displayed original prompt from the dedicated Quick Request prompt record
-linked to each request. It does not read OpenCode's private database or copy the
-conversation transcript into application storage; only the Quick Request's
-original prompt is retained there.
+the displayed title and creation time from the task record and retains the
+original prompt in the dedicated Quick Request prompt record for other product
+flows. It does not read OpenCode's private database or copy the conversation
+transcript into application storage.
 
 The full-list destination has no Back button. The persistent navigation remains
 available for leaving the destination.
@@ -68,11 +71,11 @@ available for leaving the destination.
 │ Quick Requests                         [New Quick Request]   │
 │ [Search Quick Request titles…]                              │
 │ Last 48 hours                                                │
-│ [folder] Chord diagram ideas                         [trash]   │
+│ Chord diagram ideas            Jun 12  [folder]       [trash] │
 │ Last 7 days                                                  │
-│ [folder] Compare API approaches                      [trash]   │
+│ Compare API approaches         Jun 10  [folder]       [trash] │
 │ Older                                                        │
-│ [folder] Review dependency update                    [trash]   │
+│ Review dependency update   May 14, 2025  [folder]     [trash] │
 └───────────────────────────────────────────────────────────────┘
 ```
 

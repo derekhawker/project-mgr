@@ -1,12 +1,12 @@
 .row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 9rem) max-content max-content;
   align-items: center;
-  gap: var(--ui-space-6);
+  column-gap: var(--ui-space-8);
   min-width: 0;
-  padding: var(--ui-space-6);
-  border: 1px solid var(--ui-border-light);
-  border-radius: 0;
-  background: var(--ui-surface-raised);
+  min-height: 40px;
+  padding: var(--ui-space-4) var(--ui-space-8);
+  border-bottom: 1px solid var(--ui-border-light);
 }
 
 .navigationPrompt {
@@ -17,22 +17,30 @@
   white-space: nowrap;
 }
 
-.prompt {
+.title {
   min-width: 0;
-  flex: 1;
   overflow: hidden;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ui-muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
 }
 
 .select {
   min-width: 0;
-  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--ui-space-6);
   cursor: pointer;
+}
+
+.select .title {
+  flex: 1;
 }
