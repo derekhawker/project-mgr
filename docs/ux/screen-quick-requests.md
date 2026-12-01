@@ -59,7 +59,9 @@ separate generic History destination.
 
 The application lists Quick Request records from its management store. The task
 name is a model-generated summary of fewer than 15 words; it supplies the
-displayed title. Creation time also comes from the task record. The app retains the
+displayed title. For legacy records with a generic `Quick Request` task name,
+display the first 14 words of the original prompt as a fallback title. Creation
+time also comes from the task record. The app retains the
 original prompt in the dedicated Quick Request prompt record for other product
 flows. It does not read OpenCode's private database or copy the conversation
 transcript into application storage.

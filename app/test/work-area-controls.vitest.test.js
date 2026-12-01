@@ -3,6 +3,7 @@ import { test, vi } from "vitest";
 import { render } from "solid-js/web";
 import { createComponent, createSignal } from "solid-js";
 import { QuickRequestHistoryPage } from "../src/views/quick-requests/QuickRequestHistoryPage.jsx";
+import { QuickRequestList } from "../src/views/quick-requests/QuickRequestList.jsx";
 import { filterQuickRequests } from "../src/views/quick-requests/quickRequestSearch.js";
 import { DocsPane } from "../src/views/workspace/docs/DocsPane.jsx";
 import { WorkspaceTicketContent } from "../src/views/workspace/tickets/WorkspaceTicketContent.jsx";
@@ -97,6 +98,31 @@ test("Quick Request search and actions retain their callbacks and labels", () =>
     .find((button) => button.textContent.startsWith("Delete selected"))
     .click();
   assert.deepEqual(calls, ["find", "new", record, ["one"]]);
+  view.dispose();
+});
+
+test("legacy generic task names display a concise prompt-derived title", () => {
+  const record = {
+    task: { id: "legacy", name: "Quick Request", createdAt: Date.now() },
+    prompt: "Investigate repeated failures in the OpenCode tool calls",
+  };
+  const view = mount(QuickRequestList, {
+    history: () => true,
+    records: () => [record],
+    selectedId: () => null,
+    selectedDeleteIds: () => new Set(),
+    onOpen: () => {},
+    onDelete: () => {},
+  });
+
+  assert.match(
+    view.host.querySelector("li").textContent,
+    /Investigate repeated failures/,
+  );
+  assert.doesNotMatch(
+    view.host.querySelector("li").textContent,
+    /Quick Request/,
+  );
   view.dispose();
 });
 

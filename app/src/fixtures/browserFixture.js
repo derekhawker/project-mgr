@@ -98,7 +98,7 @@ const quickRequests = [
     task: {
       id: seededQuickRequestId,
       workspaceId: "fixture-quick-requests",
-      name: "Fixture Quick Request",
+      name: "Quick Request",
       slug: seededQuickRequestId,
       description: null,
       homePath: "/fixture/Quick Requests",
@@ -149,7 +149,7 @@ if (
           createdAt: Date.now(),
         },
       },
-      prompt: `Quick Request ${index}`,
+      prompt: `Review dependency update ${index} for compatibility and required migration work.`,
     });
   }
 }
