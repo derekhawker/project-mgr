@@ -7,7 +7,8 @@ import pageStyles from "./QuickRequestHistoryPage.module.css";
 import styles from "../../application/workArea.module.css";
 
 export function QuickRequestHistoryPage(props) {
-  const [query, setQuery] = createSignal("");
+  const [localQuery, setLocalQuery] = createSignal("");
+  const query = () => props.query?.() ?? localQuery();
   const [deleteMode, setDeleteMode] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal(new Set());
   const groups = createMemo(() => groupQuickRequests(props.records()));
@@ -53,10 +54,11 @@ export function QuickRequestHistoryPage(props) {
         <Input
           id="quick-request-search"
           type="search"
+          value={query()}
           placeholder="Search Quick Request titles…"
           autocomplete="off"
           onInput={(event) => {
-            setQuery(event.currentTarget.value);
+            setLocalQuery(event.currentTarget.value);
             props.onSearch?.(event.currentTarget.value);
           }}
         />

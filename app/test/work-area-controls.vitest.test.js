@@ -10,6 +10,8 @@ import { WorkspaceTicketContent } from "../src/views/workspace/tickets/Workspace
 import { ChangeReviewPanel } from "../src/views/workspace/change-review/ChangeReviewPanel.jsx";
 import { WorkspaceOwnerPanel } from "../src/views/workspace/sessions/WorkspaceOwnerPanel.jsx";
 import { TerminalSurface } from "../src/views/workspace/sessions/TerminalSurface.jsx";
+import { RouteOutlet } from "../src/application/RouteOutlet.jsx";
+import { createQuickRequests } from "../src/views/quick-requests/createQuickRequests.js";
 
 vi.mock("@pierre/diffs", () => ({
   CodeView: class {
@@ -184,6 +186,94 @@ test("title search leaves empty rolling-group headings visible and row actions u
     .click();
   assert.deepEqual(opened, [records[0]]);
   assert.deepEqual(deletedIds, [["recent"]]);
+  view.dispose();
+});
+
+test("Quick Requests search text is restored after leaving and returning to its route", async () => {
+  const now = Date.now();
+  const makeRecord = (id, name) => ({
+    task: {
+      id,
+      workspaceId: "quick-requests",
+      name,
+      slug: id,
+      description: null,
+      homePath: "/fixture/Quick Requests",
+      status: "active",
+      setupStatus: "ready",
+      createdAt: now,
+      completedAt: null,
+      quickRequest: {
+        createdAt: now,
+        dismissedAt: null,
+        expiresAt: null,
+        expiredAt: null,
+        promotedAt: null,
+      },
+      setupOperationId: null,
+      setupSessionId: null,
+      setupCancelledAt: null,
+      setupCancellationDetail: null,
+    },
+    session: null,
+    prompt: `Prompt for ${name}`,
+  });
+  const records = [
+    makeRecord("one", "Keep this request"),
+    makeRecord("two", "Other request"),
+  ];
+  const quickRequests = createQuickRequests({
+    invoke: async () => records,
+    selection: {
+      selectedQuickRequest: () => null,
+      selectedId: () => null,
+    },
+    getNavigationData: () => ({ workspaces: [] }),
+    selectQuickRequest: () => {},
+    showSession: async () => {},
+    forgetDeletedQuickRequestTerminal: async () => {},
+    confirm: () => true,
+    setAppNotice: () => {},
+    setOwnerStatus: () => {},
+    setError: () => {},
+    refreshNavigation: async () => {},
+    openNewWork: () => {},
+    destination: {
+      visible: () => true,
+      isQuickRequestVisible: () => true,
+      clearSelectedRequest: () => {},
+      showHistory: () => {},
+    },
+  });
+  await quickRequests.refreshRequests(true);
+  const [location, setLocation] = createSignal({ destination: "history" });
+  let notifyLocation;
+  const view = mount(RouteOutlet, {
+    location,
+    subscribe: (listener) => {
+      notifyLocation = listener;
+      return () => {};
+    },
+    render: (route) =>
+      route.destination === "history"
+        ? quickRequests.historyPage()
+        : document.createElement("div"),
+  });
+
+  const search = view.host.querySelector('input[type="search"]');
+  search.value = "Keep";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  await vi.waitFor(() => {
+    assert.equal(view.host.querySelectorAll("li").length, 1);
+  });
+
+  setLocation({ destination: "other" });
+  notifyLocation(location());
+  setLocation({ destination: "history" });
+  notifyLocation(location());
+
+  assert.equal(view.host.querySelector('input[type="search"]').value, "Keep");
+  assert.equal(view.host.querySelectorAll("li").length, 1);
   view.dispose();
 });
 

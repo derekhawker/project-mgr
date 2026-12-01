@@ -29,13 +29,13 @@ export function createQuickRequests({
 }) {
   const [recentQuickRequests, setRecentQuickRequests] = createSignal([]);
   const [allQuickRequests, setAllQuickRequests] = createSignal([]);
-  let historyQuery = "";
+  const [historyQuery, setHistoryQuery] = createSignal("");
   const controller = createQuickRequestHistoryController({
     invoke,
     listQuickRequests,
     restoreQuickRequest,
     deleteQuickRequest,
-    getHistoryQuery: () => historyQuery,
+    getHistoryQuery: historyQuery,
     getNavigationData,
     getSelectedQuickRequest: selection.selectedQuickRequest,
     isQuickRequestVisible: destination.isQuickRequestVisible,
@@ -81,10 +81,11 @@ export function createQuickRequests({
       QuickRequestHistoryPage({
         visible: destination.visible,
         records: allQuickRequests,
+        query: historyQuery,
         selectedId: selection.selectedId,
         onNew: () => openNewWork("quick_request"),
         onSearch: (query) => {
-          historyQuery = query;
+          setHistoryQuery(query);
           void refreshRequests(true).catch((error) =>
             setAppNotice(formatWorkspaceError("Search Quick Requests", error)),
           );
