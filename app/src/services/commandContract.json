@@ -1172,6 +1172,9 @@
             "prompt": {
               "type": "string"
             },
+            "summary": {
+              "type": "string"
+            },
             "startingPrompt": {
               "type": "string"
             },
@@ -1197,7 +1200,7 @@
               "nullable": true
             }
           },
-          "required": ["prompt", "model", "repositoryId"],
+          "required": ["prompt", "summary", "model", "repositoryId"],
           "additionalProperties": false
         }
       },
@@ -2409,11 +2412,20 @@
             "additionalProperties": false
           }
         },
+        "summary": {
+          "type": "string"
+        },
         "suggestedPrompt": {
           "type": "string"
         }
       },
-      "required": ["schemaVersion", "workType", "repositories"],
+      "required": [
+        "schemaVersion",
+        "workType",
+        "repositories",
+        "summary",
+        "suggestedPrompt"
+      ],
       "additionalProperties": false
     }
   },

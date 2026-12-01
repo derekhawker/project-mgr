@@ -5,7 +5,7 @@ import { createQuickRequestCreationController } from "../src/features/new-work/m
 function setup(overrides = {}) {
   const calls = [];
   const deps = {
-    getProposal: () => ({}),
+    getProposal: () => ({ summary: "Review failed tool calls" }),
     modelsReady: () => true,
     quickRequestDirectoryReady: () => true,
     getOriginalPrompt: () => " original\n",
@@ -54,6 +54,7 @@ test("passes exact prompt/model/repository and completes callbacks in order", as
   const args = calls.find(([key]) => key === "submit")[1];
   assert.equal(args.originalPrompt, " original\n");
   assert.equal(args.startingPrompt, " improved prompt");
+  assert.equal(args.summary, "Review failed tool calls");
   assert.deepEqual(args.model, { providerId: "p", id: "m" });
   assert.equal(args.repositoryId, "repo");
   assert.deepEqual(
