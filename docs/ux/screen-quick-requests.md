@@ -37,8 +37,9 @@ days**, and **Older**. These are mutually exclusive rolling windows measured fro
 the current time: 0–48 hours, over 48 hours through 7 days, and over 7 days.
 Keep all three group headings visible while filtering, including groups with no
 matches. Use compact, flat rows with subtle bottom separators, aligned columns,
-and restrained spacing, following the Workspace Tickets list treatment. Each row
-shows the Quick Request title, its creation date, a folder-icon **Open** button,
+and restrained spacing, following the Workspace Tickets list treatment. Draw a
+bottom border at every group boundary, including groups with no matching rows.
+Each row shows the Quick Request title, its creation date, a folder-icon **Open** button,
 and an icon-only Delete action. Format dates in local time without a year for the
 current year; include the year otherwise. Activating a row's Delete action enters
 bulk-delete mode with that row checked; checkboxes appear on every row and a
