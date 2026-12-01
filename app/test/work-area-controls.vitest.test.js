@@ -67,20 +67,31 @@ test("Quick Request search and actions retain their callbacks and labels", () =>
     [...view.host.querySelectorAll("h2")].map((heading) => heading.textContent),
     ["Last 48 hours", "Last 7 days", "Older"],
   );
+  const row = view.host.querySelector("li");
+  assert.match(row.textContent, /Request title/);
+  assert.doesNotMatch(row.textContent, /Original prompt/);
+  assert.equal(
+    row.querySelector("time").dateTime,
+    new Date(record.task.createdAt).toISOString(),
+  );
   input.value = "find";
   input.dispatchEvent(new Event("input", { bubbles: true }));
   view.host.querySelector("#new-quick-request").click();
   view.host
-    .querySelector('[aria-label="Open Quick Request: Original prompt"]')
+    .querySelector('[aria-label="Open Quick Request: Request title"]')
     .click();
   view.host
-    .querySelector('[aria-label="Delete Quick Request: Original prompt"]')
+    .querySelector('[aria-label="Delete Quick Request: Request title"]')
     .click();
   const checkbox = view.host.querySelector('input[type="checkbox"]');
   assert.equal(
     checkbox.checked,
     true,
     "the row whose Delete action was used starts selected",
+  );
+  assert.equal(
+    checkbox.getAttribute("aria-label"),
+    "Select Quick Request for deletion: Request title",
   );
   [...view.host.querySelectorAll("button")]
     .find((button) => button.textContent.startsWith("Delete selected"))
@@ -136,10 +147,10 @@ test("title search leaves empty rolling-group headings visible and row actions u
   );
   assert.equal(view.host.querySelectorAll("li").length, 1);
   view.host
-    .querySelector('[aria-label="Open Quick Request: Original prompt"]')
+    .querySelector('[aria-label="Open Quick Request: Keep this request"]')
     .click();
   view.host
-    .querySelector('[aria-label="Delete Quick Request: Original prompt"]')
+    .querySelector('[aria-label="Delete Quick Request: Keep this request"]')
     .click();
   assert.equal(view.host.querySelector('input[type="checkbox"]').checked, true);
   [...view.host.querySelectorAll("button")]

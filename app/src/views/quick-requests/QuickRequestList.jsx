@@ -1,8 +1,9 @@
-import { Index, Show } from "solid-js";
+import { createMemo, Index, Show } from "solid-js";
 import { Button, Checkbox, Icon, IconButton } from "@ui-lib";
 import { DeleteButton } from "../../components/DeleteButton.jsx";
 import { NavigationItem } from "../../components/NavigationItem.jsx";
 import { OpenItemButton } from "../../components/OpenItemButton.jsx";
+import { formatQuickRequestDate } from "./quickRequestDate.js";
 import styles from "./QuickRequestList.module.css";
 
 export function QuickRequestList(props) {
@@ -18,6 +19,12 @@ export function QuickRequestList(props) {
       <Index each={records()}>
         {(record) => {
           const prompt = () => record().prompt ?? "Prompt unavailable";
+          const title = () => record().task.name || "Quick Request";
+          const date = createMemo(() =>
+            formatQuickRequestDate(
+              record().task.quickRequest?.createdAt ?? record().task.createdAt,
+            ),
+          );
           return (
             <li
               classList={{
@@ -37,26 +44,38 @@ export function QuickRequestList(props) {
               <Show when={props.history() && props.deleteMode?.()}>
                 <label class={styles.select}>
                   <Checkbox
-                    aria-label={`Select Quick Request for deletion: ${prompt()}`}
+                    aria-label={`Select Quick Request for deletion: ${title()}`}
                     checked={props.selectedDeleteIds().has(record().task.id)}
                     onChange={() => props.onToggleDelete(record().task.id)}
                   />
-                  <span class={styles.prompt}>{prompt()}</span>
+                  <span class={styles.title}>{title()}</span>
                 </label>
               </Show>
               <Show when={props.history() && !props.deleteMode?.()}>
-                <span class={styles.prompt}>{prompt()}</span>
+                <span class={styles.title} title={title()}>
+                  {title()}
+                </span>
+              </Show>
+              <Show when={props.history()}>
+                <time
+                  class={styles.date}
+                  dateTime={date().dateTime}
+                  aria-label={`Created ${date().label}`}
+                  title={date().label}
+                >
+                  {date().label}
+                </time>
               </Show>
               <Show when={props.history()}>
                 <OpenItemButton
                   itemType="Quick Request"
-                  itemName={prompt()}
+                  itemName={title()}
                   onClick={() => props.onOpen(record())}
                 />
               </Show>
               <Show when={props.history() && !props.deleteMode?.()}>
                 <DeleteButton
-                  itemName={`Quick Request: ${prompt()}`}
+                  itemName={`Quick Request: ${title()}`}
                   onClick={() => props.onDelete(record())}
                 />
               </Show>

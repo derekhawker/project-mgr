@@ -14,17 +14,18 @@
 
 .page :global(.quick-request-full-items) {
   display: grid;
-  gap: var(--ui-space-4);
+  gap: 0;
   padding: 0;
   list-style: none;
 }
 
-.group {
-  margin-bottom: var(--ui-space-8);
+.group + .group {
+  margin-top: var(--ui-space-8);
 }
 
 .groupHeading {
-  margin: 0 0 var(--ui-space-4);
+  margin: 0;
+  padding: var(--ui-space-4) var(--ui-space-8);
   font-size: var(--ui-font-size-small);
   font-weight: 600;
 }
