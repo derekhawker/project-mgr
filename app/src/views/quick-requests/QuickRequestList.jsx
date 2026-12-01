@@ -4,6 +4,7 @@ import { DeleteButton } from "../../components/DeleteButton.jsx";
 import { NavigationItem } from "../../components/NavigationItem.jsx";
 import { OpenItemButton } from "../../components/OpenItemButton.jsx";
 import { formatQuickRequestDate } from "./quickRequestDate.js";
+import { quickRequestTitle } from "./quickRequestTitle.js";
 import styles from "./QuickRequestList.module.css";
 
 export function QuickRequestList(props) {
@@ -19,7 +20,7 @@ export function QuickRequestList(props) {
       <Index each={records()}>
         {(record) => {
           const prompt = () => record().prompt ?? "Prompt unavailable";
-          const title = () => record().task.name || "Quick Request";
+          const title = () => quickRequestTitle(record());
           const date = createMemo(() =>
             formatQuickRequestDate(
               record().task.quickRequest?.createdAt ?? record().task.createdAt,
