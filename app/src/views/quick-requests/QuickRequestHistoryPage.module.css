@@ -23,6 +23,14 @@
   margin-top: var(--ui-space-8);
 }
 
+.group {
+  border-bottom: 1px solid var(--ui-border-light);
+}
+
+.group :global(.quick-request-full-items > li:last-child) {
+  border-bottom: 0;
+}
+
 .groupHeading {
   margin: 0;
   padding: var(--ui-space-4) var(--ui-space-8);
