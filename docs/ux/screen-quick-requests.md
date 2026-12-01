@@ -52,7 +52,9 @@ Quick Request title (task name) using a case-insensitive literal substring; lead
 trailing query whitespace is ignored, and an empty or whitespace-only query
 shows every retained request. Keep matching in the full-list view only. When a
 non-empty query has no matches, show **No Quick Requests match your search.**
-Clearing the field restores all rows. Search does not change or persist records.
+Clearing the field restores all rows. Preserve the query and show it in the field
+when navigating away and returning to the full list. Search does not change or
+persist records.
 After a confirmed deletion, remove the request from both the full list and
 recent navigation. If it was selected, keep the full-list destination visible.
 This is the full Quick Requests destination, not a
