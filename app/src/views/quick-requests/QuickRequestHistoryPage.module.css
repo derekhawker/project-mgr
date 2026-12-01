@@ -19,6 +19,16 @@
   list-style: none;
 }
 
+.group {
+  margin-bottom: var(--ui-space-8);
+}
+
+.groupHeading {
+  margin: 0 0 var(--ui-space-4);
+  font-size: var(--ui-font-size-small);
+  font-weight: 600;
+}
+
 .bulkActions {
   display: flex;
   justify-content: flex-end;
