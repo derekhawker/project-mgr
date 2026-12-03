@@ -2105,6 +2105,88 @@ pub fn set_ticket_label(directory: &Path, filename: &str, label: &str) -> Result
     Ok(label)
 }
 
+/// Rename a Workspace and synchronize ticket labels that still equal its old
+/// name. Labels are Markdown-owned; tickets with a custom label are untouched,
+/// while unlabeled tickets continue to derive their label from the Workspace.
+pub fn rename_workspace(
+    store: &crate::management::ManagementStore,
+    app_data: &Path,
+    workspace_id: &str,
+    name: &str,
+) -> Result<crate::management::Workspace, String> {
+    let _guard = ticket_work_lock()?;
+    let workspace = store
+        .get_workspace(workspace_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Workspace was not found".to_owned())?;
+    let name = name.trim();
+    crate::safety::validate_name(name).map_err(|error| error.to_string())?;
+
+    let mut changes = Vec::<(PathBuf, String, String)>::new();
+    if workspace.kind == crate::management::WorkspaceKind::Regular && workspace.name != name {
+        let directory = workspace_ticket_dir(app_data, &workspace.slug)?;
+        let old_label = workspace.name.trim().to_lowercase();
+        for tickets_directory in [directory.clone(), directory.join("archived")] {
+            if !tickets_directory.is_dir() {
+                continue;
+            }
+            for ticket in list(&tickets_directory)? {
+                let Some(label) = ticket.project_label.as_deref() else {
+                    continue;
+                };
+                if label.trim().to_lowercase() != old_label {
+                    continue;
+                }
+                let updated = set_project_label(&ticket.content, Some(name))?;
+                if updated != ticket.content {
+                    let path = canonical_ticket(&tickets_directory, &ticket.filename)?;
+                    changes.push((path, ticket.content, updated));
+                }
+            }
+        }
+    }
+
+    let mut written = 0;
+    for (path, original, updated) in &changes {
+        if let Err(error) = write_ticket_markdown_safely(path, original, updated) {
+            let rollback_errors = rollback_workspace_label_changes(&changes[..written]);
+            return Err(workspace_rename_error(error, rollback_errors));
+        }
+        written += 1;
+    }
+
+    match store.rename_workspace_name(workspace_id, name) {
+        Ok(workspace) => Ok(workspace),
+        Err(error) => {
+            let rollback_errors = rollback_workspace_label_changes(&changes[..written]);
+            Err(workspace_rename_error(error.to_string(), rollback_errors))
+        }
+    }
+}
+
+fn rollback_workspace_label_changes(changes: &[(PathBuf, String, String)]) -> Vec<String> {
+    changes
+        .iter()
+        .rev()
+        .filter_map(|(path, original, updated)| {
+            write_ticket_markdown_safely(path, updated, original)
+                .err()
+                .map(|error| format!("{}: {error}", path.display()))
+        })
+        .collect()
+}
+
+fn workspace_rename_error(error: String, rollback_errors: Vec<String>) -> String {
+    if rollback_errors.is_empty() {
+        error
+    } else {
+        format!(
+            "{error}; some ticket labels could not be rolled back: {}",
+            rollback_errors.join("; ")
+        )
+    }
+}
+
 /// Without a runtime, fail closed for tickets with session bindings.
 pub fn cancel_ticket(directory: &Path, filename: &str, archived: bool) -> Result<(), String> {
     cancel_ticket_with_session_check(directory, filename, archived, |_| {
@@ -4763,6 +4845,127 @@ mod tests {
                     workspace_count: 1,
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn renaming_workspace_updates_matching_active_and_archived_labels_only() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        let store = crate::management::ManagementStore::open_with_paths(
+            root.path().join("management.sqlite"),
+            &home,
+            root.path(),
+        )
+        .unwrap();
+        store
+            .create_workspace(&crate::management::NewWorkspace {
+                id: "workspace-rename-labels".into(),
+                name: "Old Workspace".into(),
+                slug: "old-workspace".into(),
+                description: None,
+                kind: crate::management::WorkspaceKind::Regular,
+                created_at: 1,
+            })
+            .unwrap();
+        let original_home = store
+            .get_workspace("workspace-rename-labels")
+            .unwrap()
+            .unwrap()
+            .home_path;
+        store.set_project_home_root("moved-projects", 2).unwrap();
+
+        let directory = workspace_ticket_dir(root.path(), "old-workspace").unwrap();
+        let archived = directory.join("archived");
+        fs::create_dir_all(&archived).unwrap();
+        let active_matching =
+            "---\ntitle: Matching\nstatus: draft\nproject_label: \"old workspace\"\n---\nBody\n";
+        let active_custom =
+            "---\ntitle: Custom\nstatus: draft\nproject_label: Initiative\n---\nBody\n";
+        let active_unlabeled = "---\ntitle: Derived\nstatus: draft\n---\nBody\n";
+        let archived_matching =
+            "---\ntitle: Archived\nstatus: done\nproject_label: Old Workspace\n---\nBody\n";
+        fs::write(directory.join("matching.md"), active_matching).unwrap();
+        fs::write(directory.join("custom.md"), active_custom).unwrap();
+        fs::write(directory.join("derived.md"), active_unlabeled).unwrap();
+        fs::write(archived.join("archived.md"), archived_matching).unwrap();
+
+        let renamed = rename_workspace(
+            &store,
+            root.path(),
+            "workspace-rename-labels",
+            "New Workspace",
+        )
+        .unwrap();
+
+        assert_eq!(renamed.name, "New Workspace");
+        assert_eq!(renamed.home_path, original_home);
+        assert!(fs::read_to_string(directory.join("matching.md"))
+            .unwrap()
+            .contains("project_label: \"New Workspace\""));
+        assert_eq!(
+            fs::read_to_string(directory.join("custom.md")).unwrap(),
+            active_custom
+        );
+        assert_eq!(
+            fs::read_to_string(directory.join("derived.md")).unwrap(),
+            active_unlabeled
+        );
+        assert!(fs::read_to_string(archived.join("archived.md"))
+            .unwrap()
+            .contains("project_label: \"New Workspace\""));
+    }
+
+    #[test]
+    fn workspace_rename_preflights_ticket_frontmatter_before_writing_or_updating_sql() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        let store = crate::management::ManagementStore::open_with_paths(
+            root.path().join("management.sqlite"),
+            &home,
+            root.path(),
+        )
+        .unwrap();
+        store
+            .create_workspace(&crate::management::NewWorkspace {
+                id: "workspace-rename-preflight".into(),
+                name: "Old Workspace".into(),
+                slug: "old-workspace-preflight".into(),
+                description: None,
+                kind: crate::management::WorkspaceKind::Regular,
+                created_at: 1,
+            })
+            .unwrap();
+        let directory = workspace_ticket_dir(root.path(), "old-workspace-preflight").unwrap();
+        let archived = directory.join("archived");
+        fs::create_dir_all(&archived).unwrap();
+        let active =
+            "---\ntitle: Matching\nstatus: draft\nproject_label: Old Workspace\n---\nBody\n";
+        let malformed = "---\ntitle: Invalid\nstatus: done\nproject_label: First\nproject_label: Second\n---\nBody\n";
+        fs::write(directory.join("matching.md"), active).unwrap();
+        fs::write(archived.join("malformed.md"), malformed).unwrap();
+
+        assert!(rename_workspace(
+            &store,
+            root.path(),
+            "workspace-rename-preflight",
+            "New Workspace"
+        )
+        .is_err());
+
+        assert_eq!(
+            store
+                .get_workspace("workspace-rename-preflight")
+                .unwrap()
+                .unwrap()
+                .name,
+            "Old Workspace"
+        );
+        assert_eq!(
+            fs::read_to_string(directory.join("matching.md")).unwrap(),
+            active
         );
     }
 

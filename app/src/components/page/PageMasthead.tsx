@@ -21,6 +21,7 @@ export function PageMasthead(props) {
         ) : (
           <span>{props.name}</span>
         )}
+        {props.nameAction}
         {props.segments?.map((segment) => <>
           <span class={styles.separator} aria-hidden="true">/</span>
           <span class={segment.title ? styles.ticketTitle : undefined} title={segment.title}>{segment.label}</span>

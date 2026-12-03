@@ -877,6 +877,15 @@ export async function invokeBrowserFixture(name, payload = {}) {
       result = workspace;
       break;
     }
+    case "workspace_rename": {
+      const workspace = workspaces.find((item) => item.id === request.workspaceId);
+      if (!workspace) throw new Error("Workspace was not found");
+      const name = request.name.trim();
+      if (!name) throw new Error("Workspace name is required.");
+      workspace.name = name;
+      result = workspace;
+      break;
+    }
     case "opencode_session_restore":
       result = sessions.find((s) => s.openCodeSessionId === payload.sessionId);
       if (!result) throw new Error("Unknown fixture session");

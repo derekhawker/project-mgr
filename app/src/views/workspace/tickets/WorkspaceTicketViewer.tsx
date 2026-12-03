@@ -26,6 +26,7 @@ import { recordUiDiagnostic } from "../../../lib/uiDiagnostics.ts";
 import { WorkspaceTicketContent } from "./WorkspaceTicketContent.tsx";
 import { TicketActionsMenu } from "./TicketActionsMenu.tsx";
 import { DeleteWorkspaceModal } from "./DeleteWorkspaceModal.tsx";
+import { WorkspaceNameModal } from "../WorkspaceNameModal.tsx";
 import styles from "./WorkspaceTicketViewer.module.css";
 import repositoryToolsStyles from "../repository-tools/RepositoryToolsMenu.module.css";
 
@@ -118,6 +119,14 @@ export function WorkspaceTicketViewer(props) {
       name={props.workspaceName?.()}
       segments={[{ label: "Tickets" }]}
       id="workspace-ticket-title"
+      nameAction={
+        <Show when={props.canRenameWorkspace?.()}>
+          <WorkspaceNameModal
+            workspaceName={props.workspaceName}
+            onSave={props.onRenameWorkspace}
+          />
+        </Show>
+      }
       class={styles.page}
       fullWidth
       fill

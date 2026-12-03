@@ -23,6 +23,7 @@ const icons = {
   questionBubble:
     "M1.5 2.5h13v9H8l-3.5 3v-3h-3zM5.5 5.2a2 2 0 1 1 3.5 1.4C8 7.3 7.5 7.7 7.5 8.7m0 1.2v.1",
   trash: "M2.5 4h11M6 4V2.5h4V4m2.5 0-.7 9.5h-7.6L3.5 4m3 2.5v4m3-4v4",
+  pencil: "m10.8 2.2 3 3L6 13l-3.5.5L3 10l7.8-7.8ZM9.5 3.5l3 3",
 };
 
 /** Renders a decorative inline SVG icon at a consistent size. */

@@ -323,6 +323,7 @@ pub fn run() {
             new_work_proposal_run,
             new_work_proposal_close,
             workspace_create,
+            workspace_rename,
             workspace_complete,
             workspace_reactivate,
             workspace_delete,
@@ -3146,6 +3147,29 @@ async fn workspace_create(
                 .map(|(workspace, _)| workspace)
                 .map_err(|error| error.to_string())
         }
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WorkspaceRenameCommand {
+    workspace_id: String,
+    name: String,
+}
+
+#[tauri::command]
+async fn workspace_rename(
+    app: AppHandle,
+    request: WorkspaceRenameCommand,
+) -> Result<management::Workspace, String> {
+    run_ports_work(move || {
+        let store = app.state::<ManagementStore>();
+        let app_data = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?;
+        workspace_tickets::rename_workspace(&store, &app_data, &request.workspace_id, &request.name)
     })
     .await
 }
