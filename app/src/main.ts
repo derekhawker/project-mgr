@@ -14,6 +14,7 @@ import {
   archiveWorkspaceTicketsForRemoval,
   previewWorkspaceTicketsForRemoval,
   deleteWorkspace,
+  renameWorkspace,
   listWorkspaceTicketLabels,
   setWorkspaceTicketLabel,
   workOnWorkspaceTicket,
@@ -85,6 +86,7 @@ import { createPortsController } from "./views/ports/portsController.ts";
 import { PortsPage } from "./views/ports/PortsPage.tsx";
 import { PortsNavigationButton } from "./views/ports/PortsNavigationButton.tsx";
 import { createApplicationRouter } from "./application/applicationRouter.ts";
+import { canEditWorkspaceName } from "./views/workspace/workspaceNameEligibility.ts";
 
 const browserFixture = isBrowserFixture(
   import.meta.env.DEV,
@@ -567,9 +569,26 @@ async function handleTicketCreated({ ticket, workspaceId, startWork }) {
     await workWorkspaceTicket(workspaceId, ticket.filename, false, true);
 }
 
+function canRenameSelectedWorkspace() {
+  return canEditWorkspaceName(
+    selectedWorkspace,
+    Boolean(selectedQuickRequest()),
+    ownerTitle(),
+  );
+}
+
+async function renameSelectedWorkspace(name) {
+  const updated = await renameWorkspace(invoke, selectedWorkspace.id, name);
+  selectedWorkspace = updated;
+  setOwnerTitle(updated.name);
+  await refreshNavigation();
+}
+
 const workspaceTicketViewerProps = {
   workspaceId: () => selectedWorkspace?.id ?? "",
   workspaceName: ownerTitle,
+  canRenameWorkspace: canRenameSelectedWorkspace,
+  onRenameWorkspace: renameSelectedWorkspace,
   tickets: ticketItems,
   selectedFilename: selectedTicketFilename,
   loading: ticketLoading,
@@ -790,6 +809,9 @@ const workspaceShell = () =>
       )?.title,
     onWorkspaceClick: () => {
       docsController.showTerminal();
+      setSelectedTicketFilename(null);
+      setTicketSessionScope(null);
+      setTicketWorkbenchActive(false);
       setWorkspaceShellVisible(false);
       setTicketViewerVisible(true);
       sessions.hide();

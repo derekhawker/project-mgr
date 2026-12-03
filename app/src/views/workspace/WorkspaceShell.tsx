@@ -6,7 +6,9 @@ export function WorkspaceShell(props) {
   const ticketTitle = () => props.ticketTitle?.();
   const shortenedTicketTitle = () => {
     const title = ticketTitle();
-    return title && title.length > 38 ? `${title.slice(0, 35).trimEnd()}…` : title;
+    return title && title.length > 38
+      ? `${title.slice(0, 35).trimEnd()}…`
+      : title;
   };
   return (
     <div id="workspace-shell" hidden={!props.visible()}>
@@ -14,8 +16,19 @@ export function WorkspaceShell(props) {
         type="Workspace"
         name={props.workspaceName?.()}
         onNameClick={ticketTitle() ? props.onWorkspaceClick : undefined}
-        nameActionLabel={ticketTitle() ? `Back to tickets for ${props.workspaceName?.()}` : undefined}
-        segments={ticketTitle() ? [{ label: "Tickets" }, { label: shortenedTicketTitle(), title: ticketTitle() }] : []}
+        nameActionLabel={
+          ticketTitle()
+            ? `Back to tickets for ${props.workspaceName?.()}`
+            : undefined
+        }
+        segments={
+          ticketTitle()
+            ? [
+                { label: "Tickets" },
+                { label: shortenedTicketTitle(), title: ticketTitle() },
+              ]
+            : []
+        }
         id="workspace-title"
         fullWidth
         adornment={

@@ -25,6 +25,8 @@ flexible title, and a fixed action column. Long wrapped titles expand their row
 without forcing horizontal page overflow.
 The browser uses the shared page masthead, `Workspace / <workspace name> / Tickets`;
 the selected ticket title appears in the reader, not in this container heading.
+Place the Workspace name edit action beside this masthead title and keep it
+available when a ticket is selected. Do not place it in the post-Work masthead.
 
 Above the browser, show the app-wide **Default Model** control from OpenCode's
 enabled catalog. Use the shared ActionMenu for the model dropdown. If its saved
