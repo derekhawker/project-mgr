@@ -3062,6 +3062,40 @@
       "additionalProperties": false
     }
   },
+  "workspace_rename": {
+    "payload": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "workspaceId": { "type": "string" },
+            "name": { "type": "string" }
+          },
+          "required": ["workspaceId", "name"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["request"],
+      "additionalProperties": false
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" },
+        "description": { "type": "string", "nullable": true },
+        "homePath": { "type": "string" },
+        "kind": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "completedAt": { "type": "number", "nullable": true }
+      },
+      "required": ["id", "name", "slug", "description", "homePath", "kind", "status", "createdAt", "completedAt"],
+      "additionalProperties": false
+    }
+  },
   "workspace_complete": {
     "payload": {
       "type": "object",

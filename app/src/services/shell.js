@@ -544,6 +544,10 @@ export function createWorkspace(
   return invokeCommand(invoke, "workspace_create", request);
 }
 
+export function renameWorkspace(invoke, workspaceId, name) {
+  return invokeCommand(invoke, "workspace_rename", { workspaceId, name });
+}
+
 export function completeWorkspace(invoke, workspaceId) {
   return invokeCommand(invoke, "workspace_complete", { workspaceId });
 }

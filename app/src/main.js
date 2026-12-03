@@ -14,6 +14,7 @@ import {
   archiveWorkspaceTicketsForRemoval,
   previewWorkspaceTicketsForRemoval,
   deleteWorkspace,
+  renameWorkspace,
   listWorkspaceTicketLabels,
   setWorkspaceTicketLabel,
   workOnWorkspaceTicket,
@@ -567,9 +568,28 @@ async function handleTicketCreated({ ticket, workspaceId, startWork }) {
     await workWorkspaceTicket(workspaceId, ticket.filename, false, true);
 }
 
+function canRenameSelectedWorkspace() {
+  return Boolean(
+    selectedWorkspace &&
+      selectedWorkspace.kind === "regular" &&
+      !selectedQuickRequest() &&
+      !selectedTicketFilename() &&
+      selectedWorkspace.name === ownerTitle(),
+  );
+}
+
+async function renameSelectedWorkspace(name) {
+  const updated = await renameWorkspace(invoke, selectedWorkspace.id, name);
+  selectedWorkspace = updated;
+  setOwnerTitle(updated.name);
+  await refreshNavigation();
+}
+
 const workspaceTicketViewerProps = {
   workspaceId: () => selectedWorkspace?.id ?? "",
   workspaceName: ownerTitle,
+  canRenameWorkspace: canRenameSelectedWorkspace,
+  onRenameWorkspace: renameSelectedWorkspace,
   tickets: ticketItems,
   selectedFilename: selectedTicketFilename,
   loading: ticketLoading,
@@ -784,6 +804,8 @@ const workspaceShell = () =>
   WorkspaceShell({
     visible: workspaceShellVisible,
     workspaceName: ownerTitle,
+    canRenameWorkspace: canRenameSelectedWorkspace,
+    onRenameWorkspace: renameSelectedWorkspace,
     ticketTitle: () =>
       ticketItems().find(
         (ticket) => ticket.filename === selectedTicketFilename(),

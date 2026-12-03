@@ -15,6 +15,7 @@ export function AppPageLayout(props) {
         name={props.name}
         onNameClick={props.onNameClick}
         nameActionLabel={props.nameActionLabel}
+        nameAction={props.nameAction}
         id={props.id}
         segments={props.segments}
         adornment={props.adornment}

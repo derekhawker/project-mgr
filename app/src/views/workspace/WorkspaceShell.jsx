@@ -1,7 +1,9 @@
 import { Icon, IconButton, Tab, TabList } from "@ui-lib";
+import { Show } from "solid-js";
 import { AppPageLayout } from "../../components/page/AppPageLayout.jsx";
 import repositoryToolsStyles from "./repository-tools/RepositoryToolsMenu.module.css";
 import styles from "./WorkspaceShell.module.css";
+import { WorkspaceNameModal } from "./WorkspaceNameModal.jsx";
 export function WorkspaceShell(props) {
   const ticketTitle = () => props.ticketTitle?.();
   const shortenedTicketTitle = () => {
@@ -17,6 +19,12 @@ export function WorkspaceShell(props) {
         nameActionLabel={ticketTitle() ? `Back to tickets for ${props.workspaceName?.()}` : undefined}
         segments={ticketTitle() ? [{ label: "Tickets" }, { label: shortenedTicketTitle(), title: ticketTitle() }] : []}
         id="workspace-title"
+        nameAction={<Show when={props.canRenameWorkspace?.()}>
+          <WorkspaceNameModal
+            workspaceName={props.workspaceName}
+            onSave={props.onRenameWorkspace}
+          />
+        </Show>}
         fullWidth
         adornment={
           props.workspaceRepositoryCount?.() > 0 && (
