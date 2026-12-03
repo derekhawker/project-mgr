@@ -4,7 +4,7 @@ import {
   loadChangeReview,
   loadFullDiff,
   setChangeReviewFileViewed,
-} from "../src/views/workspace/change-review/changeReviewUi.js";
+} from "../src/views/workspace/change-review/changeReviewUi.ts";
 
 const sample = [
   {

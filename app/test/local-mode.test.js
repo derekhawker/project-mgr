@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import {
   recordCommandFailure,
   getDiagnostics,
-} from "../src/lib/diagnostics.js";
-import { isBrowserFixture } from "../src/lib/runtimeMode.js";
+} from "../src/lib/diagnostics.ts";
+import { isBrowserFixture } from "../src/lib/runtimeMode.ts";
 
 test("local entry points do not start Tauri and live is explicit without recursive beforeDevCommand", () => {
   const pkg = JSON.parse(

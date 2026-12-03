@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNewWorkModalController } from "../src/features/new-work/modal/newWorkModalController.js";
+import { createNewWorkModalController } from "../src/features/new-work/modal/newWorkModalController.ts";
 
 function setup(session = null, failClose = false, busy = () => false) {
   const calls = [];

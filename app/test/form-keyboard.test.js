@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Window } from "happy-dom";
-import { handleEnterToSubmit } from "../src/lib/formKeyboard.js";
+import { handleEnterToSubmit } from "../src/lib/formKeyboard.ts";
 
 function setup() {
   const window = new Window();

@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { render } from "solid-js/web";
 import { createComponent, createSignal } from "solid-js";
-import { SessionTabList } from "../src/views/workspace/sessions/SessionTabList.jsx";
-import { WorkspaceShell } from "../src/views/workspace/WorkspaceShell.jsx";
+import { SessionTabList } from "../src/views/workspace/sessions/SessionTabList.tsx";
+import { WorkspaceShell } from "../src/views/workspace/WorkspaceShell.tsx";
 import { TabList } from "@ui-lib";
-import { RepositoryToolsMenu } from "../src/views/workspace/repository-tools/RepositoryToolsMenu.jsx";
-import { isRepositoryToolsMenuOpen } from "../src/views/workspace/repository-tools/repositoryToolsController.js";
-import { WorkspaceOwnerPanel } from "../src/views/workspace/sessions/WorkspaceOwnerPanel.jsx";
-import { TerminalSurface } from "../src/views/workspace/sessions/TerminalSurface.jsx";
-import { NewWorkModal } from "../src/features/new-work/modal/NewWorkModal.jsx";
-import { createQuickRequestCreationController } from "../src/features/new-work/modal/quickRequestCreationController.js";
+import { RepositoryToolsMenu } from "../src/views/workspace/repository-tools/RepositoryToolsMenu.tsx";
+import { isRepositoryToolsMenuOpen } from "../src/views/workspace/repository-tools/repositoryToolsController.ts";
+import { WorkspaceOwnerPanel } from "../src/views/workspace/sessions/WorkspaceOwnerPanel.tsx";
+import { TerminalSurface } from "../src/views/workspace/sessions/TerminalSurface.tsx";
+import { NewWorkModal } from "../src/features/new-work/modal/NewWorkModal.tsx";
+import { createQuickRequestCreationController } from "../src/features/new-work/modal/quickRequestCreationController.ts";
 
 function mount(Component, props) {
   const host = document.createElement("div");

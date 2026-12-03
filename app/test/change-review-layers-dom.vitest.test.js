@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
-import { ChangeReviewPanel } from "../src/views/workspace/change-review/ChangeReviewPanel.jsx";
+import { ChangeReviewPanel } from "../src/views/workspace/change-review/ChangeReviewPanel.tsx";
 
 function mount(factory) {
   const host = document.createElement("div");

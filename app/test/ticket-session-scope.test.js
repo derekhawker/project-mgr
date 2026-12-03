@@ -7,7 +7,7 @@ import {
   sessionInTicketScope,
   ticketFilenameForSessionClose,
   TICKET_SESSION_TAB_LABEL,
-} from "../src/views/workspace/sessions/ticketSessionScope.js";
+} from "../src/views/workspace/sessions/ticketSessionScope.ts";
 
 test("Workspace sessions and tools are visible only in their ticket scope", () => {
   const one = { ownerKey: "workspace:w", ticketScope: "one.md" };

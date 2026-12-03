@@ -6,8 +6,8 @@ import test from "node:test";
 import {
   initializeModelSelector,
   modelSelectorChoices,
-} from "../src/lib/modelSelector.js";
-import { invokeCommand } from "../src/services/commandContract.js";
+} from "../src/lib/modelSelector.ts";
+import { invokeCommand } from "../src/services/commandContract.ts";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = resolve(appRoot, "src-tauri/Cargo.toml");

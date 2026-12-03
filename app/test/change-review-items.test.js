@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePatchFiles } from "@pierre/diffs";
-import { buildReviewItems } from "../src/views/workspace/change-review/reviewItems.js";
+import { buildReviewItems } from "../src/views/workspace/change-review/reviewItems.ts";
 
 test("review items keep branch and working-tree diffs distinct by file identity", () => {
   const repository = {

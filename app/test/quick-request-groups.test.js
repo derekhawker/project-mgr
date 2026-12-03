@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupQuickRequests } from "../src/views/quick-requests/quickRequestGroups.js";
+import { groupQuickRequests } from "../src/views/quick-requests/quickRequestGroups.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const now = 10_000 * DAY_MS;

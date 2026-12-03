@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTerminalSurfaceRegistry } from "../src/terminal/terminalSurfaceRegistry.js";
+import { createTerminalSurfaceRegistry } from "../src/terminal/terminalSurfaceRegistry.ts";
 
 function surface() {
   return {

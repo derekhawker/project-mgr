@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
-import { invokeCommand } from "../src/services/commandContract.js";
+import { invokeCommand } from "../src/services/commandContract.ts";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = resolve(appRoot, "src-tauri/Cargo.toml");

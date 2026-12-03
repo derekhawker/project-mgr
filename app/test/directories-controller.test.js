@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDirectoriesController } from "../src/views/directories/directoriesController.js";
+import { createDirectoriesController } from "../src/views/directories/directoriesController.ts";
 
 test("Directories controller refreshes repository/library state through production adapters", async () => {
   const calls = [];

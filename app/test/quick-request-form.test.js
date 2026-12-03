@@ -4,7 +4,7 @@ import { createSignal } from "solid-js";
 import {
   createQuickRequestFormView,
   createQuickRequestSubmitHandler,
-} from "../src/views/quick-requests/quickRequestForm.js";
+} from "../src/views/quick-requests/quickRequestForm.ts";
 import { task, session } from "./command-fixtures.js";
 
 // Executes the production signal view, submit handler, flow and command adapter.

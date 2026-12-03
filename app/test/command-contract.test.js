@@ -6,7 +6,7 @@ import {
   COMMAND_CONTRACT,
   COMMAND_NAMES,
   invokeCommand,
-} from "../src/services/commandContract.js";
+} from "../src/services/commandContract.ts";
 import { resultForCommand } from "./command-fixtures.js";
 
 const root = join(process.cwd(), "src-tauri", "src", "lib.rs");
@@ -26,77 +26,77 @@ const rustAttributes = [
 ].map((match) => match[1]);
 const html = readFileSync(join(process.cwd(), "index.html"), "utf8");
 const newWorkMenu = readFileSync(
-  join(process.cwd(), "src/features/new-work/NewWorkMenu.jsx"),
+  join(process.cwd(), "src/features/new-work/NewWorkMenu.tsx"),
   "utf8",
 );
 const newWorkModal = readFileSync(
-  join(process.cwd(), "src/features/new-work/modal/NewWorkModal.jsx"),
+  join(process.cwd(), "src/features/new-work/modal/NewWorkModal.tsx"),
   "utf8",
 );
 const ownerPanel = readFileSync(
-  join(process.cwd(), "src/views/workspace/sessions/WorkspaceOwnerPanel.jsx"),
+  join(process.cwd(), "src/views/workspace/sessions/WorkspaceOwnerPanel.tsx"),
   "utf8",
 );
 const terminalSurface = readFileSync(
-  join(process.cwd(), "src/views/workspace/sessions/TerminalSurface.jsx"),
+  join(process.cwd(), "src/views/workspace/sessions/TerminalSurface.tsx"),
   "utf8",
 );
 const appNotice = readFileSync(
-  join(process.cwd(), "src/application/AppNotice.jsx"),
+  join(process.cwd(), "src/application/AppNotice.tsx"),
   "utf8",
 );
 const quickRequestHistoryPage = readFileSync(
-  join(process.cwd(), "src/views/quick-requests/QuickRequestHistoryPage.jsx"),
+  join(process.cwd(), "src/views/quick-requests/QuickRequestHistoryPage.tsx"),
   "utf8",
 );
 const repositoryToolsMenu = readFileSync(
   join(
     process.cwd(),
-    "src/views/workspace/repository-tools/RepositoryToolsMenu.jsx",
+    "src/views/workspace/repository-tools/RepositoryToolsMenu.tsx",
   ),
   "utf8",
 );
 const directoriesPageMarkup = readFileSync(
-  join(process.cwd(), "src/views/directories/DirectoriesPage.jsx"),
+  join(process.cwd(), "src/views/directories/DirectoriesPage.tsx"),
   "utf8",
 );
 const workspaceShell = readFileSync(
-  join(process.cwd(), "src/views/workspace/WorkspaceShell.jsx"),
+  join(process.cwd(), "src/views/workspace/WorkspaceShell.tsx"),
   "utf8",
 );
 const rightContentShell = readFileSync(
-  join(process.cwd(), "src/application/RightContentShell.jsx"),
+  join(process.cwd(), "src/application/RightContentShell.tsx"),
   "utf8",
 );
 const commandResult = readFileSync(
-  join(process.cwd(), "src/application/CommandResult.jsx"),
+  join(process.cwd(), "src/application/CommandResult.tsx"),
   "utf8",
 );
 const applicationShellStatus = readFileSync(
-  join(process.cwd(), "src/application/ApplicationShellStatus.jsx"),
+  join(process.cwd(), "src/application/ApplicationShellStatus.tsx"),
   "utf8",
 );
 const applicationShellView = readFileSync(
-  join(process.cwd(), "src/application/applicationShellView.js"),
+  join(process.cwd(), "src/application/applicationShellView.ts"),
   "utf8",
 );
 const shell = readFileSync(
-  join(process.cwd(), "src/services/shell.js"),
+  join(process.cwd(), "src/services/shell.ts"),
   "utf8",
 );
-const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
 const workspaceSessions = readFileSync(
   join(
     process.cwd(),
-    "src/views/workspace/sessions/createWorkspaceSessions.js",
+    "src/views/workspace/sessions/createWorkspaceSessions.ts",
   ),
   "utf8",
 );
 const frontendFiles = readdirSync(join(process.cwd(), "src"), {
   recursive: true,
-}).filter((name) => /\.(?:js|jsx)$/.test(name));
+}).filter((name) => /\.(?:ts|tsx)$/.test(name));
 const directoriesNavigationButton = readFileSync(
-  join(process.cwd(), "src/views/directories/DirectoriesNavigationButton.jsx"),
+  join(process.cwd(), "src/views/directories/DirectoriesNavigationButton.tsx"),
   "utf8",
 );
 const uiMarkup = `${html}\n${workspaceShell}\n${rightContentShell}\n${newWorkMenu}\n${newWorkModal}\n${ownerPanel}\n${terminalSurface}\n${appNotice}\n${quickRequestHistoryPage}\n${repositoryToolsMenu}\n${directoriesPageMarkup}\n${directoriesNavigationButton}\n${commandResult}\n${applicationShellStatus}`;
@@ -126,12 +126,12 @@ test("startup and command result feedback share the production Solid shell view"
   const workspaceSessions = readFileSync(
     join(
       process.cwd(),
-      "src/views/workspace/sessions/createWorkspaceSessions.js",
+      "src/views/workspace/sessions/createWorkspaceSessions.ts",
     ),
     "utf8",
   );
   const newWorkState = readFileSync(
-    join(process.cwd(), "src/features/new-work/createNewWork.js"),
+    join(process.cwd(), "src/features/new-work/createNewWork.ts"),
     "utf8",
   );
   assert.match(workspaceSessions, /setCommandResultMessage\(message\)/);
@@ -230,25 +230,25 @@ test("workspace navigation accepts the persisted OpenCode status on ticket rows"
 });
 
 test("the production screen mounts one component tree without selector-based mount targets", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   assert.match(html, /<div id="app-root"><\/div>/);
   assert.doesNotMatch(main, /document\.querySelector\(/);
   assert.doesNotMatch(main, /#[a-z-]+-root/);
 });
 
 test("repository tool action status and availability are Solid-owned", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/views/workspace/repository-tools/repositoryToolsController.js",
+      "src/views/workspace/repository-tools/repositoryToolsController.ts",
     ),
     "utf8",
   );
   const installControl = readFileSync(
     join(
       process.cwd(),
-      "src/views/workspace/repository-tools/InstallControl.jsx",
+      "src/views/workspace/repository-tools/InstallControl.tsx",
     ),
     "utf8",
   );
@@ -274,13 +274,13 @@ test("repository tool action status and availability are Solid-owned", () => {
 });
 
 test("Directories repository toggle pending and checked state are Solid-owned", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const component = readFileSync(
-    join(process.cwd(), "src/views/directories/RepositoryRow.jsx"),
+    join(process.cwd(), "src/views/directories/RepositoryRow.tsx"),
     "utf8",
   );
   const directories = readFileSync(
-    join(process.cwd(), "src/views/directories/createDirectories.js"),
+    join(process.cwd(), "src/views/directories/createDirectories.ts"),
     "utf8",
   );
   assert.match(component, /checked=\{props\.entry\.enabled\}/);
@@ -300,7 +300,7 @@ test("Directories repository toggle pending and checked state are Solid-owned", 
 });
 
 test("ticket Workbench selection does not expose tools until row Work is activated", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   assert.doesNotMatch(
     ownerPanel,
     /Workspace options|attach-repository|complete-workspace|reactivate-workspace|workspace-session-form/,
@@ -320,11 +320,11 @@ test("ticket Workbench selection does not expose tools until row Work is activat
 });
 
 test("proposal owner mode is presented and identified through the Solid signal", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/newWorkProposalController.js",
+      "src/features/new-work/modal/newWorkProposalController.ts",
     ),
     "utf8",
   );
@@ -339,7 +339,7 @@ test("proposal owner mode is presented and identified through the Solid signal",
   );
   assert.match(
     readFileSync(
-      join(process.cwd(), "src/features/new-work/createNewWork.js"),
+      join(process.cwd(), "src/features/new-work/createNewWork.ts"),
       "utf8",
     ),
     /setProposalSessionId: \(id\) => \{\s*proposalSessionId = id;/,
@@ -355,7 +355,7 @@ test("proposal owner mode is presented and identified through the Solid signal",
 });
 
 test("Quick Request model and submit disabled/busy attributes are Solid-owned", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   assert.match(
     ownerPanel,
     /id="quick-model"[\s\S]*?aria-busy=\{String\(props\.modelBusy\(\)\)\}[\s\S]*?disabled=\{props\.modelDisabled\(\)\}/,
@@ -401,11 +401,11 @@ test("Quick Request model and submit disabled/busy attributes are Solid-owned", 
 });
 
 test("New-work dialog class and accessible name derive from Solid view and proposal state", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/newWorkModalController.js",
+      "src/features/new-work/modal/newWorkModalController.ts",
     ),
     "utf8",
   );
@@ -427,23 +427,23 @@ test("New-work dialog class and accessible name derive from Solid view and propo
 });
 
 test("New-work capture alert is rendered from its Solid signal and controller setters", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const dialogController = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/newWorkModalController.js",
+      "src/features/new-work/modal/newWorkModalController.ts",
     ),
     "utf8",
   );
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/newWorkProposalController.js",
+      "src/features/new-work/modal/newWorkProposalController.ts",
     ),
     "utf8",
   );
   const state = readFileSync(
-    join(process.cwd(), "src/features/new-work/createNewWork.js"),
+    join(process.cwd(), "src/features/new-work/createNewWork.ts"),
     "utf8",
   );
   assert.match(
@@ -467,19 +467,19 @@ test("New-work capture alert is rendered from its Solid signal and controller se
 
 test("New-work proposal-create disabled presentation is Solid-owned", () => {
   const state = readFileSync(
-    join(process.cwd(), "src/features/new-work/createNewWork.js"),
+    join(process.cwd(), "src/features/new-work/createNewWork.ts"),
     "utf8",
   );
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/quickRequestCreationController.js",
+      "src/features/new-work/modal/quickRequestCreationController.ts",
     ),
     "utf8",
   );
   assert.match(
     newWorkModal,
-    /id="proposal-create"[\s\S]*?disabled=\{props\.proposalCreateDisabled\(\)\}[\s\S]*?onClick=\{props\.onConfirm\}/,
+    /id="proposal-create"[\s\S]*?disabled=\{\s*props\.proposalCreateDisabled\(\)\s*\|\|\s*ownerSetupBusy\(\)\s*\}[\s\S]*?onClick=\{props\.onConfirm\}/,
   );
   assert.match(state, /proposalCreateDisabled/);
   assert.doesNotMatch(state, /proposalCreate\.disabled\s*=/);
@@ -491,7 +491,7 @@ test("New-work proposal-create disabled presentation is Solid-owned", () => {
 
 test("New-work proposal model selector disabled state is Solid-owned", () => {
   const state = readFileSync(
-    join(process.cwd(), "src/features/new-work/createNewWork.js"),
+    join(process.cwd(), "src/features/new-work/createNewWork.ts"),
     "utf8",
   );
   assert.match(
@@ -516,20 +516,20 @@ test("New-work proposal model selector disabled state is Solid-owned", () => {
 
 test("New-work capture Continue busy state is Solid-owned by controller setters", () => {
   const state = readFileSync(
-    join(process.cwd(), "src/features/new-work/createNewWork.js"),
+    join(process.cwd(), "src/features/new-work/createNewWork.ts"),
     "utf8",
   );
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/newWorkProposalController.js",
+      "src/features/new-work/modal/newWorkProposalController.ts",
     ),
     "utf8",
   );
   const quickRequestController = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/quickRequestCreationController.js",
+      "src/features/new-work/modal/quickRequestCreationController.ts",
     ),
     "utf8",
   );
@@ -554,27 +554,27 @@ test("New-work capture Continue busy state is Solid-owned by controller setters"
 
 test("New-work original prompt is Solid-owned and passed unchanged through capture and Quick Request confirmation", () => {
   const state = readFileSync(
-    join(process.cwd(), "src/features/new-work/createNewWork.js"),
+    join(process.cwd(), "src/features/new-work/createNewWork.ts"),
     "utf8",
   );
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/newWorkProposalController.js",
+      "src/features/new-work/modal/newWorkProposalController.ts",
     ),
     "utf8",
   );
   const quickRequestController = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/quickRequestCreationController.js",
+      "src/features/new-work/modal/quickRequestCreationController.ts",
     ),
     "utf8",
   );
   const dialogController = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/newWorkModalController.js",
+      "src/features/new-work/modal/newWorkModalController.ts",
     ),
     "utf8",
   );
@@ -602,11 +602,11 @@ test("New-work original prompt is Solid-owned and passed unchanged through captu
 });
 
 test("Change Review toolbar availability and selection are WorkspaceShell state", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/views/workspace/change-review/changeReviewController.js",
+      "src/views/workspace/change-review/changeReviewController.ts",
     ),
     "utf8",
   );
@@ -626,7 +626,7 @@ test("Change Review toolbar availability and selection are WorkspaceShell state"
 });
 
 test("Docs data and view wiring remain at the command adapter boundary", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   assert.doesNotMatch(main, /changeReviewButton\.disabled/);
   assert.match(
     main,
@@ -637,13 +637,13 @@ test("Docs data and view wiring remain at the command adapter boundary", () => {
   assert.match(main, /view: docsView/);
   assert.match(main, /DocsPane\(\{\s*\.\.\.docsView/);
   const pane = readFileSync(
-    join(process.cwd(), "src/views/workspace/docs/DocsPane.jsx"),
+    join(process.cwd(), "src/views/workspace/docs/DocsPane.tsx"),
     "utf8",
   );
   assert.match(pane, /createDocContentAdapter\(document\.defaultView\)/);
   assert.doesNotMatch(
     readFileSync(
-      join(process.cwd(), "src/views/workspace/docs/docsController.js"),
+      join(process.cwd(), "src/views/workspace/docs/docsController.ts"),
       "utf8",
     ),
     /button\.disabled\s*=\s*(?:true|false|files\.length)/,
@@ -651,11 +651,11 @@ test("Docs data and view wiring remain at the command adapter boundary", () => {
 });
 
 test("Tools toolbar disabled state is presented by the repository-tools component from a Solid signal", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/views/workspace/repository-tools/repositoryToolsController.js",
+      "src/views/workspace/repository-tools/repositoryToolsController.ts",
     ),
     "utf8",
   );
@@ -676,20 +676,20 @@ test("Tools toolbar disabled state is presented by the repository-tools componen
 });
 
 test("New-work progress is composed by Solid with shared rows, not a reparented child root", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/workspaceCreationController.js",
+      "src/features/new-work/modal/workspaceCreationController.ts",
     ),
     "utf8",
   );
   const progress = readFileSync(
-    join(process.cwd(), "src/features/new-work/modal/SetupProgressPanel.jsx"),
+    join(process.cwd(), "src/features/new-work/modal/SetupProgressPanel.tsx"),
     "utf8",
   );
   const progressList = readFileSync(
-    join(process.cwd(), "src/features/new-work/modal/SetupProgressList.jsx"),
+    join(process.cwd(), "src/features/new-work/modal/SetupProgressList.tsx"),
     "utf8",
   );
   assert.match(
@@ -714,14 +714,14 @@ test("New-work progress is composed by Solid with shared rows, not a reparented 
   assert.equal((newWorkModal.match(/<SetupProgressPanel\b/g) || []).length, 2);
   assert.match(
     readFileSync(
-      join(process.cwd(), "src/features/new-work/createNewWork.js"),
+      join(process.cwd(), "src/features/new-work/createNewWork.ts"),
       "utf8",
     ),
     /progressRows,[\s\S]*captureError: newWorkCaptureError/,
   );
   assert.match(
     readFileSync(
-      join(process.cwd(), "src/features/new-work/createNewWork.js"),
+      join(process.cwd(), "src/features/new-work/createNewWork.ts"),
       "utf8",
     ),
     /function setProgress\(/,
@@ -733,7 +733,7 @@ test("New-work progress is composed by Solid with shared rows, not a reparented 
   assert.match(main, /["']workspace-setup-progress["']/);
   assert.match(
     readFileSync(
-      join(process.cwd(), "src/features/new-work/createNewWork.js"),
+      join(process.cwd(), "src/features/new-work/createNewWork.ts"),
       "utf8",
     ),
     /setProgressRows\(\(rows\) =>\s*new Map\(rows\)\.set\(key, \{ label, status, detail \}\),?\s*\)/,
@@ -746,15 +746,15 @@ test("New-work progress is composed by Solid with shared rows, not a reparented 
 });
 
 test("Workspace navigation exposes busy state on its current tab panel", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const applicationRoot = readFileSync(
-    join(process.cwd(), "src/application/ApplicationRoot.jsx"),
+    join(process.cwd(), "src/application/ApplicationRoot.tsx"),
     "utf8",
   );
   const navigation = readFileSync(
     join(
       process.cwd(),
-      "src/views/workspace/navigation/WorkspaceNavigation.jsx",
+      "src/views/workspace/navigation/WorkspaceNavigation.tsx",
     ),
     "utf8",
   );
@@ -784,7 +784,7 @@ test("Workspace navigation exposes busy state on its current tab panel", () => {
 
 test("repository directory management is a page opened from top navigation", () => {
   const applicationRoot = readFileSync(
-    join(process.cwd(), "src/application/ApplicationRoot.jsx"),
+    join(process.cwd(), "src/application/ApplicationRoot.tsx"),
     "utf8",
   );
   const nav =
@@ -798,12 +798,12 @@ test("repository directory management is a page opened from top navigation", () 
   );
   assert.match(rightContentShell, /props\.directoriesPage\?\.\(\)/);
   const directoriesPage = readFileSync(
-    join(process.cwd(), "src/views/directories/DirectoriesPage.jsx"),
+    join(process.cwd(), "src/views/directories/DirectoriesPage.tsx"),
     "utf8",
   );
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const controller = readFileSync(
-    join(process.cwd(), "src/views/directories/directoriesController.js"),
+    join(process.cwd(), "src/views/directories/directoriesController.ts"),
     "utf8",
   );
   assert.match(
@@ -817,13 +817,13 @@ test("repository directory management is a page opened from top navigation", () 
   );
   assert.match(
     readFileSync(
-      join(process.cwd(), "src/views/directories/createDirectories.js"),
+      join(process.cwd(), "src/views/directories/createDirectories.ts"),
       "utf8",
     ),
     /const \[repositoryStatus, setRepositoryStatus\]\s*=\s*createSignal\(""\)/,
   );
   const directoriesState = readFileSync(
-    join(process.cwd(), "src/views/directories/createDirectories.js"),
+    join(process.cwd(), "src/views/directories/createDirectories.ts"),
     "utf8",
   );
   assert.match(
@@ -851,7 +851,7 @@ test("repository directory management is a page opened from top navigation", () 
   assert.doesNotMatch(main, /#directories-page['"]\)\.hidden/);
   assert.match(directoriesPage, /props\.libraryForm\?\.\(\)/);
   const directoriesForm = readFileSync(
-    join(process.cwd(), "src/views/directories/DirectoriesLibraryForm.jsx"),
+    join(process.cwd(), "src/views/directories/DirectoriesLibraryForm.tsx"),
     "utf8",
   );
   assert.match(
@@ -894,7 +894,7 @@ test("Workspace creation form links, initializes empty, or clones repositories",
     readFileSync(
       join(
         process.cwd(),
-        "src/features/new-work/modal/workspaceCreationController.js",
+        "src/features/new-work/modal/workspaceCreationController.ts",
       ),
       "utf8",
     ),
@@ -905,13 +905,13 @@ test("Workspace creation form links, initializes empty, or clones repositories",
     /proposal-repositories|workspace-review-directory|proposal-prompt-preview/,
   );
   const createWork = readFileSync(
-    join(process.cwd(), "src/features/new-work/createNewWork.js"),
+    join(process.cwd(), "src/features/new-work/createNewWork.ts"),
     "utf8",
   );
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/workspaceCreationController.js",
+      "src/features/new-work/modal/workspaceCreationController.ts",
     ),
     "utf8",
   );
@@ -928,19 +928,19 @@ test("Workspace creation form links, initializes empty, or clones repositories",
 });
 
 test("Quick Requests use a dedicated available-height page with a visible way back and no owner controls", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const quickLists = readFileSync(
-    join(process.cwd(), "src/views/quick-requests/QuickRequestList.jsx"),
+    join(process.cwd(), "src/views/quick-requests/QuickRequestList.tsx"),
     "utf8",
   );
   const applicationRoot = readFileSync(
-    join(process.cwd(), "src/application/ApplicationRoot.jsx"),
+    join(process.cwd(), "src/application/ApplicationRoot.tsx"),
     "utf8",
   );
   const quickHistoryController = readFileSync(
     join(
       process.cwd(),
-      "src/views/quick-requests/quickRequestHistoryController.js",
+      "src/views/quick-requests/quickRequestHistoryController.ts",
     ),
     "utf8",
   );
@@ -958,7 +958,7 @@ test("Quick Requests use a dedicated available-height page with a visible way ba
   const historyButton = readFileSync(
     join(
       process.cwd(),
-      "src/views/quick-requests/QuickRequestHistoryButton.jsx",
+      "src/views/quick-requests/QuickRequestHistoryButton.tsx",
     ),
     "utf8",
   );
@@ -1010,14 +1010,14 @@ test("Quick Requests use a dedicated available-height page with a visible way ba
     quickHistoryController,
     /Delete this Quick Request from the app\?/,
   );
-  assert.match(quickLists, /class=\{styles\.prompt\}/);
+  assert.match(quickLists, /class=\{styles\.navigationPrompt\}/);
   assert.match(
     quickLists,
     /<DeleteButton[\s\S]*?itemName=\{`Quick Request:[\s\S]*?onClick=\{\(\) => props\.onDelete\(record\(\)\)\}/,
   );
   assert.match(
     quickLists,
-    /<OpenItemButton\s+itemType="Quick Request"\s+itemName=\{prompt\(\)\}\s+onClick=\{\(\) => props\.onOpen\(record\(\)\)\}/,
+    /<OpenItemButton\s+itemType="Quick Request"\s+itemName=\{title\(\)\}\s+onClick=\{\(\) => props\.onOpen\(record\(\)\)\}/,
   );
   assert.match(
     quickHistoryController,
@@ -1028,13 +1028,13 @@ test("Quick Requests use a dedicated available-height page with a visible way ba
 
 test("Quick Requests heading has a separate chevron button to open the full list", () => {
   const quickLists = readFileSync(
-    join(process.cwd(), "src/views/quick-requests/QuickRequestList.jsx"),
+    join(process.cwd(), "src/views/quick-requests/QuickRequestList.tsx"),
     "utf8",
   );
   assert.doesNotMatch(quickLists, /See all Quick Requests/);
   const historyButton = readFileSync(
     new URL(
-      "../src/views/quick-requests/QuickRequestHistoryButton.jsx",
+      "../src/views/quick-requests/QuickRequestHistoryButton.tsx",
       import.meta.url,
     ),
     "utf8",
@@ -1048,7 +1048,7 @@ test("Quick Requests heading has a separate chevron button to open the full list
   assert.match(historyButton, /onClick=\{props\.onShow\}/);
   const quickRequestFactory = readFileSync(
     new URL(
-      "../src/views/quick-requests/createQuickRequests.js",
+      "../src/views/quick-requests/createQuickRequests.ts",
       import.meta.url,
     ),
     "utf8",
@@ -1085,18 +1085,18 @@ test("Quick Requests heading has a separate chevron button to open the full list
 });
 
 test("New-work offers direct Workspace creation and a separate Quick Request proposal flow", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/newWorkModalController.js",
+      "src/features/new-work/modal/newWorkModalController.ts",
     ),
     "utf8",
   );
   const quickRequestController = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/quickRequestCreationController.js",
+      "src/features/new-work/modal/quickRequestCreationController.ts",
     ),
     "utf8",
   );
@@ -1134,7 +1134,7 @@ test("New-work offers direct Workspace creation and a separate Quick Request pro
   assert.match(main, /createNewWork\(/);
   assert.match(
     readFileSync(
-      join(process.cwd(), "src/application/NoSelection.jsx"),
+      join(process.cwd(), "src/application/NoSelection.tsx"),
       "utf8",
     ),
     /Select a Workspace, or choose New work to start\./,
@@ -1143,7 +1143,7 @@ test("New-work offers direct Workspace creation and a separate Quick Request pro
 });
 
 test("New-work offers only Workspace and Quick Request creation, not legacy Task creation", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   assert.match(
     newWorkMenu,
     /data-new-work-type="workspace"[\s\S]*data-new-work-type="quick_request"/,
@@ -1154,7 +1154,7 @@ test("New-work offers only Workspace and Quick Request creation, not legacy Task
   );
   const dialogController = readFileSync(
     new URL(
-      "../src/features/new-work/modal/newWorkModalController.js",
+      "../src/features/new-work/modal/newWorkModalController.ts",
       import.meta.url,
     ),
     "utf8",
@@ -1167,15 +1167,15 @@ test("New-work offers only Workspace and Quick Request creation, not legacy Task
 });
 
 test("regular Workspace navigation does not render retained legacy Task records", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const applicationRoot = readFileSync(
-    join(process.cwd(), "src/application/ApplicationRoot.jsx"),
+    join(process.cwd(), "src/application/ApplicationRoot.tsx"),
     "utf8",
   );
   const navigation = readFileSync(
     join(
       process.cwd(),
-      "src/views/workspace/navigation/WorkspaceNavigation.jsx",
+      "src/views/workspace/navigation/WorkspaceNavigation.tsx",
     ),
     "utf8",
   );
@@ -1183,7 +1183,7 @@ test("regular Workspace navigation does not render retained legacy Task records"
     main.match(/function renderNavigation\(data\) \{([\s\S]*?)\n\}/)?.[1] || "";
   assert.match(
     navigation,
-    /\(props\.data\(\)\?\.workspaces \|\| \[\]\)\.filter/,
+    /\(props\.data\(\)\?\.workspaces \|\| \[\]\)\s*\.filter/,
   );
   assert.match(main, /const workspaceNavigationProps = \{/);
   assert.match(
@@ -1203,9 +1203,9 @@ test("regular Workspace navigation does not render retained legacy Task records"
 });
 
 test("Workspace ticket viewer is mounted as a Solid component", () => {
-  const main = readFileSync(join(process.cwd(), "src/main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src/main.ts"), "utf8");
   const shell = readFileSync(
-    join(process.cwd(), "src/application/RightContentShell.jsx"),
+    join(process.cwd(), "src/application/RightContentShell.tsx"),
     "utf8",
   );
   assert.match(main, /const workspaceTicketViewerProps = \{/);
@@ -1218,13 +1218,13 @@ test("Workspace ticket viewer is mounted as a Solid component", () => {
 
 test("Workspace creation links a repository without creating an OpenCode session", () => {
   const createNewWork = readFileSync(
-    join(process.cwd(), "src/features/new-work/createNewWork.js"),
+    join(process.cwd(), "src/features/new-work/createNewWork.ts"),
     "utf8",
   );
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/features/new-work/modal/workspaceCreationController.js",
+      "src/features/new-work/modal/workspaceCreationController.ts",
     ),
     "utf8",
   );
@@ -1257,11 +1257,11 @@ test("Workspace creation links a repository without creating an OpenCode session
 });
 
 test("pending starting-prompt editor and submit busy state are WorkspaceOwnerPanel signals", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const controller = readFileSync(
     join(
       process.cwd(),
-      "src/views/workspace/sessions/pendingStartingPromptController.js",
+      "src/views/workspace/sessions/pendingStartingPromptController.ts",
     ),
     "utf8",
   );
@@ -1293,9 +1293,9 @@ test("pending starting-prompt editor and submit busy state are WorkspaceOwnerPan
 });
 
 test("terminal card contains only the terminal viewport and has no surrounding inset", () => {
-  const main = readFileSync(join(process.cwd(), "src", "main.js"), "utf8");
+  const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   const pendingList = readFileSync(
-    join(process.cwd(), "src/views/workspace/sessions/PendingInputList.jsx"),
+    join(process.cwd(), "src/views/workspace/sessions/PendingInputList.tsx"),
     "utf8",
   );
   const terminalCard =
@@ -1365,7 +1365,7 @@ test("boundary catches the historical flat quick-request payload before Tauri", 
 
 test("production frontend has no raw invoke call outside the boundary module", () => {
   const files = frontendFiles.filter(
-    (name) => name !== "services/commandContract.js",
+    (name) => name !== "services/commandContract.ts",
   );
   for (const file of files) {
     const source = readFileSync(join(process.cwd(), "src", file), "utf8");

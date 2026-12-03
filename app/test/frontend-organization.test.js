@@ -37,7 +37,7 @@ test("frontend root contains only the entry and global styles", () => {
       .filter((entry) => entry.isFile())
       .map((entry) => entry.name)
       .sort(),
-    ["main.js", "styles.css"],
+    ["main.ts", "styles.css"],
   );
   assert.deepEqual(
     entries
@@ -68,26 +68,27 @@ test("view directories reflect destinations and nested workspace features", () =
   assert.deepEqual(directories(new URL("views/workspace/", source)), [
     "change-review", "docs", "navigation", "repository-tools", "sessions", "tickets",
   ]);
-  assert.ok(existsSync(new URL("features/new-work/modal/NewWorkModal.jsx", source)));
-  assert.ok(existsSync(new URL("features/new-work/NewWorkMenu.jsx", source)));
-  assert.ok(existsSync(new URL("components/page/AppPageLayout.jsx", source)));
-  assert.ok(existsSync(new URL("components/file-navigation/FileTree.jsx", source)));
+  assert.ok(existsSync(new URL("features/new-work/modal/NewWorkModal.tsx", source)));
+  assert.ok(existsSync(new URL("features/new-work/NewWorkMenu.tsx", source)));
+  assert.ok(existsSync(new URL("components/page/AppPageLayout.tsx", source)));
+  assert.ok(existsSync(new URL("components/file-navigation/FileTree.tsx", source)));
 });
 
 test("component files match their exported component names; plain modules use camelCase", () => {
   for (const file of [...filesIn(source), ...uiSourceFiles()]) {
     const name = basename(file, extname(file));
-    if (file.endsWith(".jsx")) {
+    if (file.endsWith(".jsx") || file.endsWith(".tsx")) {
       assert.match(name, /^[A-Z][A-Za-z0-9]*$/, file);
       const components = componentNames(readFileSync(file, "utf8"));
       assert.deepEqual(components, [name], file);
-    } else if (/\.(?:js|json|css)$/.test(file)) {
+    } else if (/\.(?:js|ts|json|css)$/.test(file)) {
       assert.match(
         name.replace(/\.module$/, ""),
         /^[A-Za-z][A-Za-z0-9]*$/,
         file,
       );
-      if (file.endsWith(".js")) assert.match(name, /^[a-z]/, file);
+      if (file.endsWith(".js") || file.endsWith(".ts"))
+        assert.match(name, /^[a-z]/, file);
     }
   }
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createQuickRequestCreationController } from "../src/features/new-work/modal/quickRequestCreationController.js";
+import { createQuickRequestCreationController } from "../src/features/new-work/modal/quickRequestCreationController.ts";
 
 function setup(overrides = {}) {
   const calls = [];

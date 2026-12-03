@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocsController } from "../src/views/workspace/docs/docsController.js";
-import { createDocsView } from "../src/views/workspace/docs/docsView.js";
+import { createDocsController } from "../src/views/workspace/docs/docsController.ts";
+import { createDocsView } from "../src/views/workspace/docs/docsView.ts";
 
 const files = [
   { path: "README.md", repositoryId: "api", repositoryName: "api" },

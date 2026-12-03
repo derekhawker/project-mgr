@@ -23,7 +23,7 @@ async function checkSelection() {
   const assert = (await import("node:assert/strict")).default;
   const { createRoot, createComputed } = await import("solid-js");
   const { createQuickRequestSelection } =
-    await import("./src/views/quick-requests/quickRequestSelection.js");
+    await import("./src/views/quick-requests/quickRequestSelection.ts");
   const selection = createQuickRequestSelection();
   const records = [{ task: { id: "qr-1" } }, { task: { id: "qr-2" } }];
   const observations = [];

@@ -1,0 +1,5 @@
+npm run lint --prefix app
+
+if [ "$(git branch --show-current)" = "main" ]; then
+  npm test --prefix app
+fi

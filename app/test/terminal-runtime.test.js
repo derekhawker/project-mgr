@@ -3,13 +3,13 @@ import test from "node:test";
 globalThis.self = globalThis;
 const { default: xterm } = await import("@xterm/xterm");
 const { registerXtGetTcapHandler } =
-  await import("../src/terminal/terminalProtocol.js");
+  await import("../src/terminal/terminalProtocol.ts");
 const {
   TerminalEventBuffer,
   TerminalAttachmentRouter,
   TerminalRuntime,
   resolveTerminalConstructor,
-} = await import("../src/terminal/terminalRuntime.js");
+} = await import("../src/terminal/terminalRuntime.ts");
 const nullResult = () => Promise.resolve(null);
 
 test("resolves xterm Terminal from the namespace Vite serves for the CommonJS package", () => {

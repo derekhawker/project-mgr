@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 
-vi.mock("../src/terminal/terminalRuntime.js", () => {
+vi.mock("../src/terminal/terminalRuntime.ts", () => {
   class TerminalRuntime {
     constructor(options) {
       this.options = options;
@@ -38,7 +38,7 @@ vi.mock("../src/terminal/terminalRuntime.js", () => {
   return { TerminalRuntime };
 });
 
-vi.mock("../src/fixtures/browserFixture.js", async (importOriginal) => {
+vi.mock("../src/fixtures/browserFixture.ts", async (importOriginal) => {
   const { invokeBrowserFixture: invoke } = await importOriginal();
   let calls = 0;
   function invokeBrowserFixture(name, payload) {
@@ -107,7 +107,7 @@ test("application composes, saves new ticket labels through the Rust boundary, a
     },
   );
   try {
-    const { terminalRuntime } = await import("../src/main.js");
+    const { terminalRuntime } = await import("../src/main.ts");
     const runtime = await terminalRuntime;
     const $ = (selector) => {
       const element = window.document.querySelector(selector);
@@ -288,16 +288,19 @@ test("application composes, saves new ticket labels through the Rust boundary, a
         workspaceId: "fixture-workspace",
         filename: "example-active.md",
         acknowledgeUnavailableWorktree: false,
+        startWork: false,
       },
       {
         workspaceId: "fixture-workspace",
         filename: "example-active.md",
         acknowledgeUnavailableWorktree: false,
+        startWork: false,
       },
       {
         workspaceId: "fixture-workspace",
         filename: "example-active.md",
         acknowledgeUnavailableWorktree: true,
+        startWork: false,
       },
     ]);
     globalThis.__ticketWorkWarningEnabled = false;
@@ -443,7 +446,7 @@ test("application composes, saves new ticket labels through the Rust boundary, a
       [...$("#quick-request-title").children]
         .slice(0, 3)
         .map((part) => part.textContent),
-      ["Quick Request", "/", "Fixture Quick Request"],
+      ["Quick Request", "/", "Quick Request"],
     );
     activeTicket().click();
     await waitFor(() => $("#selected-owner"));
@@ -533,13 +536,16 @@ test("application composes, saves new ticket labels through the Rust boundary, a
     const repositoryFilter = () =>
       window.document.querySelector('[aria-label="Filter repositories"]');
     await waitFor(repositoryFilter);
+    repositoryFilter().click();
     input('[aria-label="Filter repositories"]', "Example repository");
     await waitFor(() =>
       window.document
-        .querySelector('[role="option"]')
+        .querySelector('#workspace-repository-select-listbox [role="option"]')
         ?.textContent.includes("Example repository"),
     );
-    window.document.querySelector('[role="option"]').click();
+    window.document
+      .querySelector('#workspace-repository-select-listbox [role="option"]')
+      .click();
     await waitFor(() =>
       window.document.querySelector("#workspace-create-name"),
     );

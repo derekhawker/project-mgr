@@ -17,14 +17,14 @@ import {
   Switch,
   FilterableSelect,
 } from "@ui-lib";
-import { DeleteButton } from "../src/components/DeleteButton.jsx";
-import { OpenItemButton } from "../src/components/OpenItemButton.jsx";
-import { QuickRequestHistoryButton } from "../src/views/quick-requests/QuickRequestHistoryButton.jsx";
-import { AppNotice } from "../src/application/AppNotice.jsx";
-import { NoSelection } from "../src/application/NoSelection.jsx";
-import { DirectoriesLibraryForm } from "../src/views/directories/DirectoriesLibraryForm.jsx";
-import { RepositoryDirectories } from "../src/views/directories/RepositoryDirectories.jsx";
-import { NewWorkModal } from "../src/features/new-work/modal/NewWorkModal.jsx";
+import { DeleteButton } from "../src/components/DeleteButton.tsx";
+import { OpenItemButton } from "../src/components/OpenItemButton.tsx";
+import { QuickRequestHistoryButton } from "../src/views/quick-requests/QuickRequestHistoryButton.tsx";
+import { AppNotice } from "../src/application/AppNotice.tsx";
+import { NoSelection } from "../src/application/NoSelection.tsx";
+import { DirectoriesLibraryForm } from "../src/views/directories/DirectoriesLibraryForm.tsx";
+import { RepositoryDirectories } from "../src/views/directories/RepositoryDirectories.tsx";
+import { NewWorkModal } from "../src/features/new-work/modal/NewWorkModal.tsx";
 // happy-dom supplies real dialog elements but not the native modal methods.
 window.HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
@@ -524,6 +524,7 @@ test("Workspace creation presents direct repository choices in the native dialog
     repositoryFilter,
     "Workspace creation focuses the repository filter when it opens",
   );
+  repositoryFilter.click();
   assert.ok(repositoryList, "Repository choices open with the modal");
   assert.equal(
     repositoryList.closest("[data-modal-body]"),
@@ -537,7 +538,7 @@ test("Workspace creation presents direct repository choices in the native dialog
   );
   assert.equal(dialog.hasAttribute("data-ui-popup-open"), true);
   assert.equal(
-    mounted.host.querySelectorAll('[role="group"]').length,
+    repositoryList.querySelectorAll('[role="group"]').length,
     0,
     "New Workspace repository choices are flat",
   );

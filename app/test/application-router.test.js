@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createApplicationRouter } from "../src/application/applicationRouter.js";
+import { createApplicationRouter } from "../src/application/applicationRouter.ts";
 
 test("navigation atomically replaces destination context and invalidates old work", () => {
   const router = createApplicationRouter("no-selection");

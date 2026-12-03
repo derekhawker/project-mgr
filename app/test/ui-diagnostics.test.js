@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   getUiDiagnostics,
   recordUiDiagnostic,
-} from "../src/lib/uiDiagnostics.js";
+} from "../src/lib/uiDiagnostics.ts";
 
 test("UI diagnostics aggregate fixed labels without storing navigation data", () => {
   recordUiDiagnostic("WorkspaceNavigation", "workspace-pointer-enter");

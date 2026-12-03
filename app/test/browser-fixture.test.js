@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { invokeBrowserFixture } from "../src/fixtures/browserFixture.js";
+import { invokeBrowserFixture } from "../src/fixtures/browserFixture.ts";
 import {
   createQuickRequest,
   createWorkspaceTicket,
@@ -10,8 +10,8 @@ import {
   resolveQuickRequestDirectory,
   restoreQuickRequest,
   startQuickRequestPrompt,
-} from "../src/services/shell.js";
-import { invokeCommand } from "../src/services/commandContract.js";
+} from "../src/services/shell.ts";
+import { invokeCommand } from "../src/services/commandContract.ts";
 
 test("browser fixture is deterministic, isolated, and blocks unimplemented effects without logging payloads", async () => {
   const first = await invokeBrowserFixture("workspace_navigation");

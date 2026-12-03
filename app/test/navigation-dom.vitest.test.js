@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { render } from "solid-js/web";
 import { createComponent, createSignal } from "solid-js";
-import { NewWorkMenu } from "../src/features/new-work/NewWorkMenu.jsx";
-import { WorkspaceNavigation } from "../src/views/workspace/navigation/WorkspaceNavigation.jsx";
-import { TicketSidebarTabs } from "../src/views/workspace/navigation/TicketSidebarTabs.jsx";
-import { QuickRequestList } from "../src/views/quick-requests/QuickRequestList.jsx";
-import { DirectoriesNavigationButton } from "../src/views/directories/DirectoriesNavigationButton.jsx";
-import { QuickRequestHistoryButton } from "../src/views/quick-requests/QuickRequestHistoryButton.jsx";
-import { ApplicationRoot } from "../src/application/ApplicationRoot.jsx";
+import { NewWorkMenu } from "../src/features/new-work/NewWorkMenu.tsx";
+import { WorkspaceNavigation } from "../src/views/workspace/navigation/WorkspaceNavigation.tsx";
+import { TicketSidebarTabs } from "../src/views/workspace/navigation/TicketSidebarTabs.tsx";
+import { QuickRequestList } from "../src/views/quick-requests/QuickRequestList.tsx";
+import { DirectoriesNavigationButton } from "../src/views/directories/DirectoriesNavigationButton.tsx";
+import { QuickRequestHistoryButton } from "../src/views/quick-requests/QuickRequestHistoryButton.tsx";
+import { ApplicationRoot } from "../src/application/ApplicationRoot.tsx";
 function mount(Component, props) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -261,7 +261,14 @@ test("Workspaces applies existing visibility rules; Tickets sorts session ticket
     [...view.host.querySelectorAll("li")].map((item) =>
       item.textContent.trim(),
     ),
-    ["CancelledAlpha", "NewestBeta", "BlockedAlpha", "OlderAlpha"],
+    [
+      "Create ticketCreate a ticket",
+      "BetaNewest",
+      "Newest",
+      "AlphaBlockedOlder",
+      "Blocked",
+      "Older",
+    ],
   );
   assert.doesNotMatch(view.host.textContent, /Blocked without session/);
   setViewMode("workspaces");
@@ -422,7 +429,10 @@ test("ticket context menu is limited to ticket rows and invokes label editing", 
 });
 
 test("Quick Request navigation item exposes its selected state and opens the record", () => {
-  const record = { task: { id: "request-1" }, prompt: "A request" };
+  const record = {
+    task: { id: "request-1", createdAt: "2025-01-01T00:00:00Z" },
+    prompt: "A request",
+  };
   const [selectedId] = createSignal(record.task.id);
   let opened;
   const view = mount(QuickRequestList, {
@@ -441,7 +451,10 @@ test("Quick Request navigation item exposes its selected state and opens the rec
 
 test("Quick Request refreshes preserve the positional row and update click data", () => {
   const [records, setRecords] = createSignal([
-    { task: { id: "request-1" }, prompt: "Before refresh" },
+    {
+      task: { id: "request-1", createdAt: "2025-01-01T00:00:00Z" },
+      prompt: "Before refresh",
+    },
   ]);
   const [selectedId] = createSignal(null);
   let opened;
@@ -454,7 +467,7 @@ test("Quick Request refreshes preserve the positional row and update click data"
   });
   const row = view.host.querySelector("button");
   const refreshedRecord = {
-    task: { id: "request-1" },
+    task: { id: "request-1", createdAt: "2025-01-01T00:00:00Z" },
     prompt: "After refresh",
   };
 
@@ -511,6 +524,7 @@ test("Recent create-ticket picker ranks completed workspaces before alphabetized
     [...view.host.querySelectorAll("button")]
       .find((button) => button.textContent.trim() === "Create ticket")
       .click();
+    view.host.querySelector('[aria-label="Filter workspaces"]').click();
     await Promise.resolve();
     const options = [...view.host.querySelectorAll('[role="option"]')].map(
       (option) => option.textContent.trim(),
@@ -557,6 +571,7 @@ test("Recent create-ticket picker caps recency at twenty and leaves undated work
     [...view.host.querySelectorAll("button")]
       .find((button) => button.textContent.trim() === "Create ticket")
       .click();
+    view.host.querySelector('[aria-label="Filter workspaces"]').click();
     await Promise.resolve();
     const groups = [...view.host.querySelectorAll('[role="group"]')];
     assert.deepEqual(

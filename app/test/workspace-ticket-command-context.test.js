@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withSelectedTicketContext } from "../src/services/workspaceTicketCommandContext.js";
+import { withSelectedTicketContext } from "../src/services/workspaceTicketCommandContext.ts";
 
 const commands = [
   "change_review_load",

@@ -4,7 +4,7 @@ import { Window } from "happy-dom";
 import {
   buildReviewItems,
   createReviewHeaderPrefix,
-} from "../src/views/workspace/change-review/reviewItems.js";
+} from "../src/views/workspace/change-review/reviewItems.ts";
 
 test("Pierre CodeView keeps a large review virtualized and jumps to an item", async () => {
   const window = new Window();
