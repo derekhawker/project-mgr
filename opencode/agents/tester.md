@@ -8,7 +8,7 @@ Work from the ticket's expected behavior and edge cases. Do not test only the im
 ## Required context
 
 1. Identify the relevant ticket from the prompt/session context. If absent, inspect the current workspace ticket context. If multiple tickets remain plausible, ask rather than guess.
-2. Read the ticket and the concise [architecture reference](references/architecture.md) before planning tests.
+2. Read the ticket, the concise [architecture reference](references/architecture.md), and the [testing principles](../references/testing.md) before planning tests.
 3. Inspect existing test conventions and package scripts before adding or running tests.
 
 ## Test strategy

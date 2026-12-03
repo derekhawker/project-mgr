@@ -108,8 +108,8 @@ function isRecoveryNotice(message) {
   return message?.type === "synthetic" && message.text === RECOVERY_NOTICE;
 }
 
-function promptText({ ticket, todo, id }) {
-  return `Continue the approved ticket using @agent-loop. Reread the authoritative ticket ${JSON.stringify(ticket)} and TODO ${JSON.stringify(todo)}, including after compaction. The ticket defines outcomes and acceptance; the TODO is a short queue of open work. After each item, continue with the next ready approved item. If the queue is empty while ticket outcomes remain open, rebuild it from those gaps and continue. An empty queue means complete only when all ticket outcomes meet acceptance. Group connected steps into useful user journeys; replace finished actions with next actions, and keep evidence in tests/artifacts rather than TODO history. Leave permissions, forms, destructive actions, user-data cutover, and closeout to the user; arming is not approval for them. Report concrete work and checks briefly, then end with “Agent loop checkpoint: ${id} ready”, using blocked only when a decision, permission, access, or missing record prevents progress, or complete when all ticket outcomes meet acceptance.`;
+function promptText({ ticket, id }) {
+  return `Continue the approved ticket using @agent-loop. Reread the authoritative ticket ${JSON.stringify(ticket)}, including after compaction. The ticket defines outcomes and acceptance; its "## Tasks" section is a short queue of open work. After each item, continue with the next ready approved item. If the queue is empty while ticket outcomes remain open, rebuild it from those gaps and continue. An empty queue means complete only when all ticket outcomes meet acceptance. Group connected steps into useful user journeys; replace finished actions with next actions, and keep evidence in tests/artifacts rather than task history. Leave permissions, forms, destructive actions, user-data cutover, and closeout to the user; arming is not approval for them. Report concrete work and checks briefly, then end with “Agent loop checkpoint: ${id} ready”, using blocked only when a decision, permission, access, or missing record prevents progress, or complete when all ticket outcomes meet acceptance.`;
 }
 
 export function createLoop({
@@ -321,7 +321,7 @@ export function createLoop({
           ]);
           if (!verified.ok) return verified;
           if (verified.signature !== r.turn.signature)
-            return { reason: "todo-changed-before-admission" };
+            return { reason: "tasks-changed-before-admission" };
           if (
             !Array.isArray(latest.messages) ||
             (latest.messages[0]?.id ?? null) !== r.turn.baseline ||
@@ -354,7 +354,7 @@ export function createLoop({
       const gate = await read(r, async () => {
         const scope = await api.scope(r, r.abort.signal);
         if (!scope.ok) return scope;
-        if (scope.signature !== r.turn.signature) return { reason: "todo-changed-before-admission" };
+        if (scope.signature !== r.turn.signature) return { reason: "tasks-changed-before-admission" };
         const evidence = await replay(r);
         if (evidence.reason) return evidence;
         if (evidence.shutdowns) waitForResume(r);
@@ -438,7 +438,7 @@ export function createLoop({
       // than retry a prompt that was demonstrably delivered.
       if (evidence.delivered) return { recheck: true };
       if (scope.signature !== r.turn.signature)
-        return { reason: "todo-changed-before-admission" };
+        return { reason: "tasks-changed-before-admission" };
       return { ...await api.snapshot(r, r.abort.signal),
         ...(recoveringShutdown && {
           resumedCursor: evidence.cursor,
@@ -655,7 +655,7 @@ export function createLoop({
     void drive(r);
   }
   return {
-    start({ sessionID, location, ticket, todo }) {
+    start({ sessionID, location, ticket }) {
       if (closed) return { state: "off", reason: "controller-closed" };
       if (run?.pending || run?.unsaved)
         return run.sessionID === sessionID
@@ -666,7 +666,6 @@ export function createLoop({
         sessionID,
         location,
         ticket,
-        todo,
         runID: randomUUID(),
         started,
         deadline: started + maxAge,
@@ -682,10 +681,10 @@ export function createLoop({
     },
     restore(record, location) {
       if (!record || run || closed) return;
-      const { phase, runID, sessionID, ticket, todo, started, deadline,
+      const { phase, runID, sessionID, ticket, started, deadline,
         initialDeadline, initialLogAfter, limit, turns, stalls, turn, reason, signatures } = record;
       const r = {
-        runID, sessionID, ticket, todo, started, deadline, initialDeadline, initialLogAfter,
+        runID, sessionID, ticket, started, deadline, initialDeadline, initialLogAfter,
         limit, turns, stalls, reason, location, turn: turn ?? undefined,
         signatures: new Set(signatures), journaled: true,
         recovering: true, firstPoll: true,

@@ -17,10 +17,9 @@ export async function setup(
     verify: api.verify,
     now,
   });
-  const claim = ({ sessionID, ticket, todo, deadline }) => ({
+  const claim = ({ sessionID, ticket, deadline }) => ({
     sessionID,
     ticket,
-    todo,
     deadline,
   });
   const journal = ctx.storage && createJournal(ctx.storage, ctx.location);

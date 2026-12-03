@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { MAX_AGE, TURN_LIMIT } from "./loop.js";
-import { companionPath } from "./workspace.js";
+import { isTicketPath } from "./workspace.js";
 
 const version = 1;
 const hash = (text) => createHash("sha256").update(text).digest("hex");
@@ -70,7 +70,7 @@ export function createJournal(storage, location) {
       if (
         r?.version !== version || r.location !== identity ||
         !sessionID(r.sessionID) || !messageID(r.runID) ||
-        !companionPath(r.ticket) || companionPath(r.ticket) !== r.todo ||
+        !isTicketPath(r.ticket) ||
         !Number.isSafeInteger(r.started) || !Number.isSafeInteger(r.deadline) ||
         r.deadline <= r.started || r.deadline - r.started > MAX_AGE ||
         !Number.isSafeInteger(r.initialDeadline) ||
@@ -99,7 +99,7 @@ export function createJournal(storage, location) {
     save(r) {
       return storage.set(key, {
         version, location: identity, runID: r.runID, sessionID: r.sessionID,
-        ticket: r.ticket, todo: r.todo, started: r.started, deadline: r.deadline,
+        ticket: r.ticket, started: r.started, deadline: r.deadline,
         initialDeadline: r.initialDeadline, limit: r.limit, turns: r.turns,
         ...(r.initialLogAfter !== undefined && { initialLogAfter: r.initialLogAfter }),
         phase: r.state === "paused" ? "terminal" : r.turn ? "turn" : "initial",

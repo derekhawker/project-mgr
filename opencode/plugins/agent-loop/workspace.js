@@ -1,13 +1,11 @@
 import { basename, dirname, isAbsolute, normalize } from "node:path";
 
-export function companionPath(ticket) {
+export function isTicketPath(ticket) {
   return typeof ticket === "string" &&
     isAbsolute(ticket) &&
     normalize(ticket) === ticket &&
     !/[\x00-\x1f\x7f]/.test(ticket) &&
-    /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(basename(ticket))
-    ? `${ticket.slice(0, -3)}.todo`
-    : undefined;
+    /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(basename(ticket));
 }
 
 // The project-mgr Work action writes this string to the session's keyed entry.
@@ -42,10 +40,9 @@ export async function discoverWorkspaceTicket(list, sessionID) {
     );
   if (!fields) return { ok: false, reason: "workspace-ticket-entry-malformed" };
   const [, ticket, directory] = fields;
-  const todo = companionPath(ticket);
-  if (!todo || directory !== dirname(ticket))
+  if (!isTicketPath(ticket) || directory !== dirname(ticket))
     return { ok: false, reason: "workspace-ticket-entry-malformed" };
-  return { ok: true, ticket, todo };
+  return { ok: true, ticket };
 }
 
 export async function verifyWorkspaceTicket(list, sessionID, ticket) {

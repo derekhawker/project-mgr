@@ -9,7 +9,8 @@ Review changes against the task's ticket, not just the implementation prompt.
 
 1. Identify the relevant ticket from the prompt/session context. If absent, inspect the current workspace ticket context. If multiple tickets remain plausible, ask rather than guess.
 2. Read the ticket and the [architecture reference](references/architecture.md) before reviewing. For UI changes, also read the [UI review reference](references/ui-review.md). Follow any linked product requirements relevant to the change.
-3. Inspect surrounding components and callers before drawing conclusions.
+3. Read the [code review principles](../references/code-review.md); when the change includes tests, also the [testing principles](../references/testing.md).
+4. Inspect surrounding components and callers before drawing conclusions.
 
 ## Review focus
 

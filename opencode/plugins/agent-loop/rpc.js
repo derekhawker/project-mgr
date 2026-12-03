@@ -15,7 +15,6 @@ const binding = object(
     ok: { type: "boolean" },
     reason: { type: "string" },
     ticket: path,
-    todo: path,
   },
   ["ok"],
 );
@@ -40,11 +39,7 @@ export const control = Rpc.define({
   methods: {
     discover: method(object({ sessionID }), binding),
     start: method(
-      object({ sessionID, ticket: path, todo: path }, [
-        "sessionID",
-        "ticket",
-        "todo",
-      ]),
+      object({ sessionID, ticket: path }, ["sessionID", "ticket"]),
     ),
     status: method(object({ sessionID })),
     stop: method(object({ sessionID })),

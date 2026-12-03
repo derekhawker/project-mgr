@@ -8,36 +8,52 @@ teaches the workflow but does not arm it.
 
 ## Install globally
 
-From the repository root, after review:
+From the repository's main worktree, set `repo` to its absolute path and link the
+plugin and skill:
 
-```sh
-repo="$PWD"
+```bash
+set -e
+repo="$(cd /path/to/project-mgr && pwd -P)"
 config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 mkdir -p "$config/local-plugins" "$config/skills"
-ln -s "$repo/opencode/plugins/agent-loop" "$config/local-plugins/agent-loop"
-ln -s "$repo/opencode/skills/agent-loop" "$config/skills/agent-loop"
+
+link_if_missing() {
+  if [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ]; then
+    return 0
+  fi
+  if [ -e "$2" ] || [ -L "$2" ]; then
+    printf 'Destination exists; inspect before linking: %s\n' "$2" >&2
+    return 1
+  fi
+  ln -s "$1" "$2"
+}
+
+link_if_missing "$repo/opencode/plugins/agent-loop" "$config/local-plugins/agent-loop"
+link_if_missing "$repo/opencode/skills/agent-loop" "$config/skills/agent-loop"
 ```
 
-Add `"./local-plugins/agent-loop"` to `plugins` in that directory's
-`opencode.jsonc`. [OpenCode V2 resolves local plugin directories relative to
-that config file](https://opencode.ai/v2/docs/plugins#configure). If needed, use
-`/reload`. No npm install is needed. To uninstall, remove the config entry and
-both links.
+These commands do not replace existing files or links. Inspect and resolve any
+destination conflict yourself. Add `"./local-plugins/agent-loop"` to the
+`plugins` array in `$config/opencode.jsonc`; preserve any existing entries. No
+npm install is needed; use `/reload` if needed. To uninstall, remove the config
+entry and the two links you created.
 
 ## Start, check, or pause
 
 1. Open the ticket's own session at its worktree. Wait for it to finish any
    current turn, and choose the model and appropriate permissions.
 2. Run `/agent-loop-start`. It reads the ticket path from the target session's
-   `workspace-ticket` instruction entry and derives its `<slug>.todo`
-   companion. No paths or prompt budget are requested. Select **Arm loop** only
-   after checking the preview of the session, location, both paths, and fixed
-   limit. The ticket must be `in_progress`, record that exact `work_session_id`,
-   and reference its readable TODO companion. The server supplies the
-   paths for the preview and rechecks the binding and files before each prompt.
-   A missing, unreadable, malformed, or changed binding blocks admission. Open
-   or resume the ticket through project-mgr's **Work** action, or continue
-   manually after checking the canonical records.
+   `workspace-ticket` instruction entry. No paths or prompt budget are requested.
+   Select **Arm loop** only after checking the preview of the session, location,
+   ticket, and fixed limit. The ticket must be `in_progress`, record that exact
+   `work_session_id`, and hold its task queue in `## Tasks` (items under
+   `### Explore later`, `### Follow-ups`, or `### Deferred` are ignored). The
+   server supplies the paths for the preview and rechecks the binding and
+   ticket before each prompt. A missing, unreadable, malformed, or changed binding blocks admission.
+   Open or resume the ticket through project-mgr's **Work** action, or continue
+   manually after checking the canonical ticket. After upgrading from the
+   `.todo` version, reload both the server and the TUI together and re-arm any
+   run that was in flight; its saved fingerprints no longer match.
 3. `/agent-loop-status` queries the server for the state, reason, and prompt
    count. `/agent-loop-stop` prevents further scheduling and revokes the lease
    for the current session. It does not cancel an admitted turn; use OpenCode's
@@ -58,7 +74,7 @@ the loop pauses and requires a fresh opt-in.
 OpenCode V2 plugin storage saves armed intent and an admission record before
 each prompt call. When OpenCode next loads the plugin at the same location, it
 automatically reacquires authorization, checks the exact session and current
-ticket/TODO, and reconciles durable inbox and history. It adopts an already
+ticket, and reconciles durable inbox and history. It adopts an already
 admitted prompt by ID even if the admission reply was lost. If neither inbox nor
 history can confirm admission, it keeps watching and retries the **same**
 reserved ID after a short delay, once fresh checks confirm an unchanged
@@ -71,8 +87,8 @@ watermark captured when arming and at each turn boundary. Recovery replays later
 foreign input still vetoes the loop even if it was cancelled while unloaded.
 An older in-flight record without a watermark pauses as
 `recovery-log-boundary-missing`; it cannot safely reconstruct that gap.
-Retries also require the same TODO fingerprint as the reserved turn, including
-dependency and blocker notes but excluding the `Explore later` section.
+Retries also require the same task-queue fingerprint as the reserved turn,
+including dependency and blocker notes.
 Retries do not spend another turn. Recovery uses the original deadline, turn
 count, and progress fingerprints; downtime counts against the deadline.
 The journal stores paths, IDs, and run metadata, not prompt contents,
@@ -133,9 +149,9 @@ does not install a supervisor, start OpenCode, or change configuration.
   permissions restrictive and do not use `--auto`. Destructive actions,
   user-data cutover, and closeout are excluded by the prompt and skill, not
   enforced by a tool sandbox.
-- Two turns without a changed, previously unseen approved-TODO queue stop the
+- Two turns without a changed, previously unseen approved task queue stop the
   loop. This is a continuation heuristic, not proof of implementation progress;
-  a TODO edit or agent report is not independent verification.
+  a task edit or agent report is not independent verification.
 - V2 does not offer an atomic “only queue if idle and unchanged” operation.
   Another input, move, stop, or interruption can race final checks and
   admission. If a permission/form request is opened and resolved between polls

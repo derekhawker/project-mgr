@@ -32,8 +32,11 @@ const nativeSession = {
   time: { created: 1, updated: 1, idle: 1 },
 };
 const auth = { sessionID };
-const field = (id = sessionID, status = "in_progress") =>
-  `---\ntitle: Fixture\nstatus: ${status}\nwork_session_id: ${id}\n---\n[TODO](fixture.todo)\n`;
+const defaultTasks = "- [ ] First\n\n### Explore later\n- Compare later\n";
+const field = (id = sessionID, status = "in_progress", tasks = defaultTasks) =>
+  `---\ntitle: Fixture\nstatus: ${status}\nwork_session_id: ${id}\n---\n## Tasks\n${tasks}`;
+const setTasks = (input, tasks, id = sessionID, status = "in_progress") =>
+  writeFile(input.ticket, field(id, status, tasks));
 const entry = (ticket, directory = dirname(ticket)) => ({
   key: "workspace-ticket",
   value: `Work on ticket Fixture (fixture.md). Exact OpenCode session ID: ${sessionID}. Canonical ticket Markdown: ${ticket}. Current status: in_progress. Workspace ticket directory: ${directory}. Workspace repository root: /work.`,
@@ -43,10 +46,8 @@ async function records(t) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "agent-loop-test-")));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const ticket = join(dir, "fixture.md");
-  const todo = join(dir, "fixture.todo");
   await writeFile(ticket, field());
-  await writeFile(todo, "# TODO\n- [ ] First\n\n## Explore later\n- Compare later\n");
-  return { sessionID, ticket, todo };
+  return { sessionID, ticket };
 }
 
 async function eventually(read, predicate) {
@@ -252,7 +253,6 @@ test("start requires confirmation; server waits for active-to-idle and keeps run
     sessionID,
     location.directory,
     input.ticket,
-    input.todo,
     `Up to ${TURN_LIMIT} prompts`,
   ])
     assert.ok(first.preview().includes(value));
@@ -272,18 +272,18 @@ test("start requires confirmation; server waits for active-to-idle and keeps run
   assert.match(prompt.id, /^msg_/);
   assert.deepEqual(prompt.skills, [{ id: "agent-loop" }]);
   assert.ok(
-    prompt.text.includes(input.ticket) && prompt.text.includes(input.todo),
+    prompt.text.includes(input.ticket),
   );
 
   const signature = (await validateRecords(input)).signature;
-  await writeFile(
-    input.todo,
-    "# TODO\n- [ ] First\n\n## Explore later\n- [ ] Explore a different topic\n",
+  await setTasks(
+    input,
+    "- [ ] First\n\n### Explore later\n- [ ] Explore a different topic\n",
   );
   assert.equal((await validateRecords(input)).signature, signature);
-  await writeFile(
-    input.todo,
-    "# TODO\n- [ ] First\n- [ ] Second\n\n## Explore later\n- Explore a different topic\n",
+  await setTasks(
+    input,
+    "- [ ] First\n- [ ] Second\n\n### Explore later\n- Explore a different topic\n",
   );
   assert.notEqual((await validateRecords(input)).signature, signature);
   f.messages = [
@@ -377,7 +377,7 @@ const completed = (id, checkpoint = "ready", baseline = []) => [
   ...baseline,
 ];
 
-test("automatically adopts an admitted prompt across teardown before its receipt, then continues once", async (t) => {
+test("automatically adopts an admitted prompt and continues with an empty task queue", async (t) => {
   const input = await records(t);
   const storage = durable();
   let receipt;
@@ -405,7 +405,7 @@ test("automatically adopts an admitted prompt across teardown before its receipt
   await recovered.waitReason("waiting-for-pending-prompt");
   assert.deepEqual(recovered.prompts, []);
   receipt(f.prompts[0]);
-  await writeFile(input.todo, "# TODO\n- [ ] Second\n");
+  await setTasks(input, "");
   recovered.messages = completed(id);
   recovered.inbox = [];
   await eventually(recovered.status, (s) => s.turns === 2 && s.reason === "waiting-for-turn");
@@ -440,16 +440,16 @@ test("teardown after journal reservation but before first call recovers the orig
   assert.deepEqual([...storage.records.values()], [{ ...reserved, turn: { ...reserved.turn, attempted: true } }]);
 });
 
-test("same-ID recovery fingerprints approved TODO notes but ignores Explore later", async (t) => {
-  for (const { name, todo, reason, retries } of [
+test("same-ID recovery fingerprints approved task notes but ignores Explore later", async (t) => {
+  for (const { name, tasks, reason, retries } of [
     {
       name: "blocker note vetoes",
-      todo: "## Blockers\n- Wait for approval.\n",
-      reason: "todo-changed-before-admission", retries: false,
+      tasks: "### Blockers\n- Wait for approval.\n",
+      reason: "tasks-changed-before-admission", retries: false,
     },
     {
       name: "unapproved scratchpad edit still retries",
-      todo: "## Explore later\n- Compare a different approach later\n",
+      tasks: "### Explore later\n- Compare a different approach later\n",
       reason: "waiting-for-turn", retries: true,
     },
   ]) await t.test(name, async (t) => {
@@ -468,7 +468,7 @@ test("same-ID recovery fingerprints approved TODO notes but ignores Explore late
     release();
     await closing;
     const [reserved] = storage.records.values();
-    await writeFile(input.todo, `# TODO\n- [ ] First\n\n${todo}`);
+    await setTasks(input, `- [ ] First\n\n${tasks}`);
     const recovered = await install(t, input, { storage });
     const status = await recovered.waitReason(reason);
     assert.equal(status.state, retries ? "active" : "paused");
@@ -614,7 +614,7 @@ test("shutdown waits for a resumed exact turn; user interrupt is a durable veto"
     }
     await resumed.waitReason("waiting-for-server-resume");
     assert.deepEqual(resumed.prompts, []);
-    await writeFile(input.todo, "# TODO\n- [ ] Next\n");
+    await setTasks(input, "- [ ] Next\n");
     resumed.log.push({ type: "session.execution.started", durable: { aggregateID: sessionID, seq: 2 }, data: { sessionID } });
     resumed.messages = [...completed(id).slice(0, 2), ...interrupted];
     await eventually(() => resumed.prompts.length, (n) => n === 1);
@@ -660,7 +660,7 @@ test("interrupt during the final retry snapshot vetoes prompt admission", async 
     const prior = snapshots;
     await eventually(() => snapshots, (count) => count > prior);
     assert.deepEqual(recovered.prompts, []);
-    await writeFile(input.todo, "# TODO\n- [ ] Next\n");
+    await setTasks(input, "- [ ] Next\n");
     recovered.messages = completed(id);
     await eventually(() => recovered.prompts.length, (count) => count === 1);
     assert.notEqual(recovered.prompts[0].id, id);
@@ -707,7 +707,7 @@ test("shutdown found only by the continuation read never advances the previous w
   await original.waitReason("waiting-for-turn");
   const [{ id }] = original.prompts;
   const [before] = storage.records.values();
-  await writeFile(input.todo, "# TODO\n- [ ] Next\n");
+  await setTasks(input, "- [ ] Next\n");
   let snapshots = 0;
   original.readActive = () => {
     if (++snapshots === 2) original.log.push(execution("interrupted", 1, "shutdown"));
@@ -747,7 +747,7 @@ test("shutdown in the post-reservation snapshot resumes an unsubmitted ID after 
   await original.controls.start(input);
   await original.waitReason("waiting-for-turn");
   const [{ id }] = original.prompts;
-  await writeFile(input.todo, "# TODO\n- [ ] Next\n");
+  await setTasks(input, "- [ ] Next\n");
   original.messages = completed(id);
   original.active = {};
   await reached.promise;
@@ -792,7 +792,7 @@ test("interrupted idle waits for shutdown evidence; a user interrupt first stays
     }
     assert.equal(f.prompts.length, 1);
     f.log = [execution("interrupted", 1, "shutdown"), execution("started", 2)];
-    await writeFile(input.todo, "# TODO\n- [ ] Next\n");
+    await setTasks(input, "- [ ] Next\n");
     f.messages = [...completed(id).slice(0, 2), ...paused];
     if (userFirst) {
       assert.equal((await f.status()).reason, "execution-interrupted");
@@ -922,7 +922,7 @@ test("recovery does not resend a durably delivered ID while its history is still
   assert.deepEqual(recovered.prompts, []);
   assert.equal((await recovered.status()).turns, 1);
 
-  await writeFile(input.todo, "# TODO\n- [ ] Next\n");
+  await setTasks(input, "- [ ] Next\n");
   recovered.messages = completed(id);
   await eventually(() => recovered.prompts.length, (n) => n === 1);
   assert.notEqual(recovered.prompts[0].id, id);
@@ -992,12 +992,12 @@ test("lost receipt while still loaded reconciles durable history rather than pau
   assert.equal(f.prompts.length, 1);
 });
 
-test("recovery preserves exact session/location, canonical binding, TODO, and safety gates", async (t) => {
+test("recovery preserves exact session/location, canonical binding, tasks, and safety gates", async (t) => {
   for (const [reason, mutate] of [
     ["session-not-eligible", (f) => { f.session = { ...nativeSession, location: { ...location, workspaceID: "moved" } }; }],
     ["workspace-ticket-path-mismatch", (f, input) => { f.entries = [entry(join(dirname(input.ticket), "wrong.md"))]; }],
     ["ticket-not-active-for-session", (_f, input) => writeFile(input.ticket, field("ses_other"))],
-    ["todo-list-required", (_f, input) => writeFile(input.todo, "# Invalid\n")],
+    ["tasks-list-required", (_f, input) => writeFile(input.ticket, field().replace("## Tasks", "## Plan"))],
     ["permission-requested", (f) => { f.permissions = [{}]; }],
     ["form-requested", (f) => { f.forms = [{}]; }],
     ["other-input-pending", (f) => { f.inbox = [{ id: "msg_other" }]; }],
@@ -1085,8 +1085,8 @@ test("recovery counts pre-reload stalls and recognizes previously seen progress"
   await original.controls.start(input);
   await original.waitReason("waiting-for-turn");
   const [{ id: first }] = original.prompts;
-  const originalTodo = "# TODO\n- [ ] First\n\n## Explore later\n- Compare later\n";
-  await writeFile(input.todo, "# TODO\n- [ ] Second\n");
+  const originalTasks = defaultTasks;
+  await setTasks(input, "- [ ] Second\n");
   original.messages = completed(first);
   original.active = {};
   await eventually(original.status, (s) => s.turns === 2 && s.reason === "waiting-for-turn");
@@ -1099,7 +1099,7 @@ test("recovery counts pre-reload stalls and recognizes previously seen progress"
   await eventually(original.status, (s) => s.turns === 3 && s.reason === "waiting-for-turn");
   const [, , { id: third }] = original.prompts;
   await original.cleanup();
-  await writeFile(input.todo, originalTodo);
+  await setTasks(input, originalTasks);
 
   const recovered = await install(t, input, {
     storage,
@@ -1212,9 +1212,9 @@ test("confirmed paths are independently revalidated before any server prompt", a
   await f.waitReason("workspace-ticket-path-mismatch");
   assert.equal(f.prompts.length, 0);
   const original = await validateRecords(input);
-  await writeFile(
-    input.todo,
-    "# TODO\n- [ ] First\n\n## Explore later\n- Different scratchpad only\n",
+  await setTasks(
+    input,
+    "- [ ] First\n\n### Explore later\n- Different scratchpad only\n",
   );
   assert.equal((await validateRecords(input)).signature, original.signature);
   await writeFile(input.ticket, field("ses_other"));
@@ -1227,23 +1227,71 @@ test("confirmed paths are independently revalidated before any server prompt", a
     (await validateRecords(input)).reason,
     "ticket-not-active-for-session",
   );
-  await writeFile(input.ticket, field());
-  await writeFile(input.todo, "# TODO\n\n## Explore later\n- [ ] Future task\n");
-  assert.equal(
-    (await validateRecords(input)).reason,
-    "todo-list-required",
-  );
-  await writeFile(input.todo, "Not a TODO list.");
-  assert.equal((await validateRecords(input)).reason, "todo-list-required");
-  await writeFile(input.todo, `# TODO\n- [ ] ${"x".repeat(32 * 1024)}\n`);
+   await setTasks(input, "### Explore later\n- [ ] Future task\n");
+   assert.equal((await validateRecords(input)).ok, true);
+  await setTasks(input, "Not a task list.");
+  assert.equal((await validateRecords(input)).ok, true);
+  await setTasks(input, `- [ ] ${"x".repeat(256 * 1024)}\n`);
   assert.equal(
     (await validateRecords(input)).reason,
     "records-unreadable-or-noncanonical",
   );
   assert.equal(
-    (await validateRecords({ ...input, todo: input.ticket })).reason,
+    (await validateRecords({ ...input, ticket: "relative.md" })).reason,
     "invalid-record-paths-or-session",
   );
+});
+
+test("task queue ignores deferred and fenced items and non-queue edits", async (t) => {
+  const input = await records(t);
+  const signature = async (tasks, outside = "") => {
+    await writeFile(input.ticket, `${field(sessionID, "in_progress", tasks)}${outside}`);
+    return validateRecords(input);
+  };
+  const base = await signature("- [ ] First\n");
+  assert.equal(base.ok, true);
+  for (const heading of ["Explore later", "Follow-ups", "Followups", "deferred"])
+    assert.equal((await signature(`- [ ] First\n\n### ${heading}\n- [ ] x\n`)).signature, base.signature);
+  assert.equal((await signature("- [ ] First\n", "\n## Notes\nchanged\n")).signature, base.signature);
+  assert.notEqual((await signature("- [ ] First\n\n### Blockers\n- Wait\n")).signature, base.signature);
+  assert.notEqual((await signature("- [x] First\n")).signature, base.signature);
+  assert.equal((await signature("```\n- [ ] example\n```\n")).ok, true);
+  const empty = await signature("");
+  assert.equal(empty.ok, true);
+  assert.equal((await signature("### Deferred\n- [ ] later\n")).signature, empty.signature);
+
+  const fencedHeading = await signature(
+    "- [ ] First\n\n```md\n## Notes\n```\n- [ ] Second\n",
+  );
+  assert.notEqual(
+    (await signature("- [ ] First\n\n```md\n## Notes\n```\n- [ ] Third\n")).signature,
+    fencedHeading.signature,
+  );
+
+  const unclosedFence = await signature(
+    "- [ ] First\n\n````md\n### Deferred\n",
+  );
+  assert.notEqual(
+    (await signature("- [ ] First\n\n````md\n### Deferred\n- [ ] Second\n")).signature,
+    unclosedFence.signature,
+  );
+
+  const fenceLikeContent = await signature(
+    "- [ ] First\n\n````md\n```` not-a-close\n## Notes\n````\n- [ ] Second\n",
+  );
+  assert.notEqual(
+    (await signature("- [ ] First\n\n````md\n```` not-a-close\n## Notes\n````\n- [ ] Third\n")).signature,
+    fenceLikeContent.signature,
+  );
+
+  await writeFile(
+    input.ticket,
+    `${field().replace("## Tasks\n", "## Example\n```md\n## Tasks\n- [ ] fake\n```\n## Tasks\n- [ ] Real\n")}`,
+  );
+  assert.equal((await validateRecords(input)).ok, true);
+
+  await writeFile(input.ticket, field().replace("## Tasks", "## Plan"));
+  assert.equal((await validateRecords(input)).reason, "tasks-list-required");
 });
 
 test("foreign stops, mismatched releases and stale tokens cannot revoke a lease", async () => {

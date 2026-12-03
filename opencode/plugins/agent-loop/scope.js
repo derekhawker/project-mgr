@@ -1,12 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
-import { basename } from "node:path";
 import { MAX_AGE } from "./loop.js";
-import { companionPath } from "./workspace.js";
+import { isTicketPath } from "./workspace.js";
 
 const MAX_RECORD_BYTES = 256 * 1024;
-const MAX_TODO_BYTES = 32 * 1024;
 async function readRecord(path, maxBytes = MAX_RECORD_BYTES) {
   if ((await realpath(path)) !== path) throw new Error("noncanonical-path");
   const handle = await open(
@@ -38,13 +36,57 @@ async function readRecord(path, maxBytes = MAX_RECORD_BYTES) {
   }
 }
 
-export async function validateRecords({ sessionID, ticket, todo }) {
-  const companion = companionPath(ticket);
-  if (
-    !companion ||
-    companion !== todo ||
-    !/^ses[_a-zA-Z0-9-]+$/.test(sessionID)
-  )
+const DEFERRED = /^###\s+(explore later|follow[ -]?ups?|deferred)\s*#*\s*$/i;
+const fenceMarker = (line) => /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+const closesFence = (match, fence) =>
+  match &&
+  match[1][0] === fence[0] &&
+  match[1].length >= fence.length &&
+  /^\s*$/.test(match[2]);
+
+// The approved queue is the ticket's `## Tasks` section minus deferred
+// subsections, which are unapproved scratchpad.
+function taskQueue(markdown) {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  let heading = -1;
+  let end = lines.length;
+  let fence;
+  for (let i = 0; i < lines.length; i++) {
+    const marker = fenceMarker(lines[i]);
+    if (fence) {
+      if (closesFence(marker, fence)) fence = undefined;
+      continue;
+    }
+    if (marker) {
+      fence = marker[1];
+      continue;
+    }
+    if (heading < 0 && /^##\s+Tasks\s*#*\s*$/i.test(lines[i])) heading = i;
+    else if (heading >= 0 && /^#{1,2}\s/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  if (heading < 0) return;
+  const queue = [];
+  let deferred = false;
+  fence = undefined;
+  for (const line of lines.slice(heading + 1, end < 0 ? undefined : end)) {
+    const marker = fenceMarker(line);
+    if (fence) {
+      if (closesFence(marker, fence)) fence = undefined;
+    } else if (marker) {
+      fence = marker[1];
+    } else {
+      if (/^#{1,3}\s/.test(line)) deferred = DEFERRED.test(line);
+    }
+    if (!deferred) queue.push(line);
+  }
+  return { queue };
+}
+
+export async function validateRecords({ sessionID, ticket }) {
+  if (!isTicketPath(ticket) || !/^ses[_a-zA-Z0-9-]+$/.test(sessionID))
     return { ok: false, reason: "invalid-record-paths-or-session" };
   try {
     const markdown = await readRecord(ticket);
@@ -63,34 +105,11 @@ export async function validateRecords({ sessionID, ticket, todo }) {
       field("work_session_id") !== sessionID
     )
       return { ok: false, reason: "ticket-not-active-for-session" };
-    if (!markdown.slice(frontmatter[0].length).includes(basename(todo)))
-      return { ok: false, reason: "todo-not-linked" };
-    const todoText = await readRecord(todo, MAX_TODO_BYTES);
-    const lines = todoText.replace(/\r\n/g, "\n").split("\n");
-    const todoHeading = lines.findIndex((line) => /^# TODO\s*$/i.test(line));
-    const exploreSection =
-      todoHeading < 0
-        ? -1
-        : lines.findIndex(
-            (line, index) => index > todoHeading && /^##\s+Explore later\s*$/i.test(line),
-          );
-    const exploreEnd = exploreSection < 0 ? -1 : lines.findIndex(
-      (line, index) => index > exploreSection && /^#{1,2}\s/.test(line),
-    );
-    const todoSection =
-      todoHeading < 0
-        ? []
-        : lines.slice(todoHeading + 1, exploreSection < 0 ? undefined : exploreSection);
-    if (exploreEnd >= 0) todoSection.push(...lines.slice(exploreEnd));
-    const checklist = todoSection
-      .map((line) =>
-        /^\s*(?:[-+*]|\d+\.)\s+\[([ xX])\]\s+([^\r\n]+)$/.exec(line),
-      )
-      .filter(Boolean);
-    if (!checklist.length) return { ok: false, reason: "todo-list-required" };
+    const parsed = taskQueue(markdown.slice(frontmatter[0].length));
+    if (!parsed) return { ok: false, reason: "tasks-list-required" };
     // Include ordering, dependencies, blockers, subheadings and checklist
-    // state. Only the explicitly unapproved scratchpad is excluded.
-    const tasks = todoSection.join("\n").trimEnd();
+    // state. Only deferred subsections are excluded.
+    const tasks = parsed.queue.join("\n").trimEnd();
     return {
       ok: true,
       signature: createHash("sha256").update(JSON.stringify(tasks)).digest("hex"),
