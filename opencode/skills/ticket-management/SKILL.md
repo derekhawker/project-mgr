@@ -1,28 +1,51 @@
 ---
 name: ticket-management
-description: "Use when creating, clarifying, grooming, working, resuming, recovering, completing, cancelling, or archiving a Workspace ticket."
+description: "Use when creating, clarifying, grooming, working, resuming, recovering, verifying, completing, cancelling, or archiving a Workspace ticket, or when a session has a workspace-ticket instruction."
 ---
 
 # Ticket Management
 
 Workspace tickets are Markdown files owned by the application, outside the
-repository. The Markdown file is authoritative for status and work-session ID.
-Use the applicable reference for the requested workflow.
+repository. The ticket is authoritative for status, scope, decisions, tasks, and
+work-session ID. This is the only workflow skill for ticket work.
+
+Use the Workspace's canonical ticket directory from session instructions. Never
+create tickets in the repository or infer ticket identity from the repository or
+UI selection. Read the canonical Markdown before acting.
 
 ## Route the request
 
-- **Create or clarify:** read [capture](references/capture.md) and
-  [ticket-format](references/ticket-format.md). Preserve uncertainty and create
-  or refine a `draft`; a draft may continue to be clarified.
-- **Groom:** read [grooming](references/grooming.md) and the format. Keep the
-  ticket in `draft` while material decisions or approval are open.
-- **Work, resume, or recover:** read [workflow](references/workflow.md) and
-  [ticket-format](references/ticket-format.md). Read the canonical ticket before
-  acting; use its recorded session when available.
-- **Complete, cancel, or archive:** read [workflow](references/workflow.md)
-  and [ticket-format](references/ticket-format.md).
+- **Create or clarify:** [capture](references/capture.md) and
+  [ticket-format](references/ticket-format.md). Preserve uncertainty; keep `draft`.
+- **Groom:** [grooming](references/grooming.md) and the format.
+- **Work, resume, verify, recover, complete, cancel, archive:** read
+  [workflow](references/workflow.md) in full and the format. Loading this skill
+  is not reading the workflow.
+- **Investigation only** (research, review, discussion): no checkout, status
+  change, or approval ceremony. Report findings and stop.
 
-Use the Workspace's canonical ticket directory supplied in session instructions;
-never create tickets in the repository or infer ticket identity from the shared
-repository or UI selection. Read the canonical Markdown for current content and
-status.
+## Hard rules
+
+1. **Gate before the first edit.** Before the first repository edit, build, test
+   run, commit, or implementation subagent, complete "Start work" in the
+   workflow. A user's "go ahead" or decisions on a `draft` ticket count as
+   approval to start. Never edit the main checkout.
+2. **Use OpenCode's tools for checkouts.** They run inside `execute`, so they are
+   not in the normal tool list: `tools.opencode.worktree_create({ name })`,
+   `worktree_list()`, `worktree_remove({ directory })`, and
+   `session_move({ directory })`. Never `git worktree add`; never choose a path
+   (OpenCode's `worktree.directory` decides; ignore "sibling directory" advice).
+3. **Move the session to do active work.** After creating the worktree, call
+   `session_move` into it, in its own `execute` call. The move lands at a later
+   boundary, so until confirmed use absolute paths or `workdir` for every
+   command. All editing, building, testing, and committing happens from that
+   directory. Search, reading, and research need no move.
+4. **Keep the ticket current.** After each round of user decisions, and at each
+   checkpoint, reconcile status, `## Tasks`, and the recorded checkout in the
+   ticket before replying.
+5. **Stay inside approved scope.** Record discoveries; do not implement
+   unapproved follow-ups. Never mark work done without its proof.
+6. **Orchestrate; delegate bounded work to a cheap model.** See "Orchestration"
+   in the workflow. The main session plans, keeps the ticket, and reviews.
+7. **Do not end turns asking permission for an inferable next step.** Continue
+   ready approved work; ask only for real decisions, blockers, or approvals.

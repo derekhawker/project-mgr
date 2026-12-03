@@ -41,16 +41,16 @@ export function setup(context) {
         if (!stillTargeting())
           return show({ state: "off", reason: "session-changed" });
         if (!binding.ok) return show({ state: "off", reason: binding.reason });
-        const { ticket, todo } = binding;
+        const { ticket } = binding;
         const confirmed = await context.ui.dialog.confirm({
           title: "Arm ticket agent loop?",
-          message: `Session: ${original.sessionID}\nLocation: ${original.location.directory}\nTicket: ${ticket}\nTodo: ${todo}\nUp to 400 prompts or 48 hours. The server can continue after this terminal closes. This does not approve any human gate.`,
+          message: `Session: ${original.sessionID}\nLocation: ${original.location.directory}\nTicket: ${ticket}\nUp to 400 prompts or 48 hours. The server can continue after this terminal closes. This does not approve any human gate.`,
           label: { confirm: "Arm loop", cancel: "Cancel" },
         });
         if (!confirmed || closed) return;
         if (!stillTargeting())
           return show({ state: "off", reason: "session-changed" });
-        show(await rpc(original, "start", { ticket, todo }));
+        show(await rpc(original, "start", { ticket }));
       } finally {
         confirming = false;
       }

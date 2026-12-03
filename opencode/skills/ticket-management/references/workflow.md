@@ -2,90 +2,170 @@
 
 ## Authority and location
 
-Use the canonical Workspace ticket directory provided in session instructions.
-Tickets are `<slug>.md` outside the repository; closed tickets move to
-`archived/<slug>.md`. The ticket owns status, scope, outcomes, decisions, and
-session ID, and actionable tasks. Keep a concise `## Tasks` checklist in the
-ticket; update statuses and add, change, or remove tasks as the plan evolves.
-Keep notes to the current state, material decisions, blockers, and verification.
+Tickets are `<slug>.md` in the canonical Workspace ticket directory, outside the
+repository; closed tickets move to `archived/<slug>.md`. The ticket owns status,
+outcomes, scope, decisions, session ID, checkout, and a concise `## Tasks`
+checklist. Keep notes to current state, material decisions, blockers, and
+verification. Put evidence in tests or artifacts and reference it only when it
+affects acceptance.
 
 ## Status lifecycle
 
-- `draft`: captured or being clarified/groomed; not approved for execution.
+- `draft`: captured or being groomed; not approved for execution.
 - `in_progress`: approved work is underway.
-- `blocked`: a recorded external blocker prevents progress; preserve the last
-  useful state and next step.
-- `done`: approved work and required checks are complete; terminal before
-  archival.
-- `cancelled`: work is abandoned; record the reason and disposition of completed
-  and remaining work; terminal before archival.
+- `blocked`: a recorded external blocker prevents progress; keep the last useful
+  state and next step. Return to `in_progress` when resolved.
+- `done`: approved work and required checks are complete.
+- `cancelled`: abandoned; record the reason and disposition of completed and
+  remaining work.
 
-Keep status in Markdown. Move `draft` to `in_progress` only when approved work
-begins. Use `blocked` when progress cannot proceed, then return to
-`in_progress` when resolved. If evidence requires renewed grooming or approval,
-return to `draft`. Move to `done` only after approved work and required checks;
-move to `cancelled` only with its disposition recorded. Archive closed tickets
-under `archived/<slug>.md` after closeout. The application displays status and
-does not change it.
+Status lives in the ticket Markdown. Return to `draft` if evidence requires
+renewed grooming. The application displays status and does not change it; the
+Work action does not change it either.
 
-## Work and recovery
+## Start work
 
-Each ticket has one OpenCode work session. The ticket's YAML front matter records
-its exact session ID. For selected ticket work, use the shared ticket-workflow
-defaults for the checkout arrangement: a dedicated worktree and branch unless
-project instructions specify another arrangement. A replacement session should
-resume from the ticket's recorded checkout and branch when the project tracks
-them.
-Name ticket worktrees with the repository name as a prefix, followed by the
-ticket slug (for example, `project-mgr-<ticket-slug>`). Keep the name within the
-configured worktree directory; choose a disambiguating suffix only if that name
-is already in use.
+Applies before the first edit, build, test run, commit, or implementation
+subagent. Investigation-only turns (reading, searching, reproducing without
+changing files) skip it. Reproducing a bug by running tests in main is not
+investigation; implementation that an investigation prompt allows still passes
+this gate.
 
-Before work, read the canonical Markdown ticket, confirm its identity and status,
-and follow its approved scope. Present the proposed high-level outcomes and
-acceptance criteria for user approval. When approved work begins or resumes,
-reconcile the ticket's tasks with approved scope, checkout, and checks. If it
-links a legacy companion, incorporate relevant open tasks and blockers in the
-ticket; preserve the companion and do not continue updating it. When a session
-is created or resumed, ensure its durable
-`workspace-ticket` instruction entry identifies only
-the ticket title/slug, filename and canonical path, current status, ticket
-directory, repository root, and this global skill.
-Do not duplicate ticket body in the entry. Direct OpenCode to read the canonical
-file for content, latest status, and actionable work.
-Refresh the entry after session creation and before opening the
-terminal, and refresh status when selecting/resuming. A replacement session
-receives a new entry keyed to its new exact session ID and replaces the ID in the
-ticket front matter. Ensure the OpenCode process can read and write the ticket
-path.
+1. **Approval.** Confirm outcomes, scope, non-goals, and acceptance checks with
+   the user, reusing earlier answers that already cover them. Research tickets
+   need only the question and the form of the answer. The user's decisions or
+   "go ahead" are approval; do not ask twice. List each distinct ask from the
+   request with a disposition (in scope, follow-up, needs clarification, not
+   applicable) and never silently drop one. An approved experiment authorizes
+   only that experiment, not production work.
+2. **Reuse.** `worktree_list()`. If the ticket records a worktree and branch that
+   exist, resume there: run steps 5–7. Reconcile the ticket's existing status,
+   tasks, and approval with the actual checkout; preserve valid work and do not
+   rewrite the approved scope.
+3. **Create.** `worktree_create({ name })` with `name` = `<repo>-<ticket-slug>`
+   (for example `project-mgr-ticket-sidebar`); add a disambiguating suffix only
+   if taken. It leaves a detached HEAD at the main checkout's current HEAD,
+   which may itself be a detached verification candidate or stale, so never
+   build on it.
+4. **Branch.** In the worktree: `git switch -c <ticket-slug> <base>`. The base is
+   the project's policy; where it is silent, the local default branch (so a later
+   fast-forward of it works), after `git fetch origin` and checking whether the
+   remote is ahead. Project-mgr: local `main`.
+5. **Move.** `session_move({ directory })` in its own `execute` call. It takes
+   effect at the next safe boundary, not within that call or necessarily the
+   rest of the turn. Until the move is confirmed, give every command an absolute
+   path or `workdir` set to the worktree; never use relative paths or the
+   original checkout.
+6. **Verify.** Once moved (or using `git -C <worktree>` before): `git rev-parse
+   --show-toplevel`, `git branch --show-current`, `git status`.
+7. **Ticket.** For new work, set `status: in_progress` and write `## Tasks` from
+   approved scope. For resumed work, reconcile existing tasks with approved
+   outcomes and the actual checkout without discarding valid tasks or evidence.
+   The app's observer may already have written `worktree_path` when
+   `worktree_create` ran; check before writing, add the missing
+   `worktree_branch`, and quote values. If a legacy `<slug>.todo` companion is
+   linked, incorporate its relevant open tasks and blockers, then leave the
+   companion unchanged. If any step fails, leave the ticket `draft` or `blocked`
+   with the reason.
 
-The Work action itself does not change status. Perform status transitions through
-OpenCode and persist them in the Markdown ticket. If a recorded session is
-unavailable, start a replacement session and update the ticket's session ID.
+If edits already exist on the main checkout, inspect and preserve them. Do not
+revert, move, or otherwise alter changes you did not make. If the work requires
+moving or reapplying existing changes, ask before doing so. Never symlink
+`node_modules`; install dependencies in the worktree.
 
-Reconcile tasks at checkpoints. Continue with the next ready approved task; add
-tasks for remaining acceptance gaps. An empty list means completion only when
-acceptance checks pass. Keep status and any explanation concise and current.
+A replacement session resumes from the recorded worktree and branch: compare
+recorded progress with the actual diff and branch, and record its new exact
+session ID as `work_session_id`. Resuming does not widen approved scope. The
+application owns the session's `workspace-ticket` instruction entry (ticket
+identity, path, status, directories); it holds no ticket body, so read the
+canonical file for content.
+
+## Execute
+
+Work in coherent user journeys: connect the steps needed to deliver and exercise
+one useful outcome rather than isolated pieces. At each checkpoint, reconcile
+`## Tasks` against approved outcomes and the actual checkout, then take the next
+ready task. If the list is empty but acceptance checks remain open, add tasks for
+the gaps; an empty list means completion only when every acceptance check passes.
+Stop at verified completion, a blocker, a consequential decision, or the approval
+boundary. When implementation reveals a new decision, record it and return to
+the user; do not widen scope.
+
+Park unapproved ideas under `### Explore later` (or `### Follow-ups`,
+`### Deferred`) inside `## Tasks`; the agent loops ignore those. Promote one
+only after approval.
+
+Checkpoint after approval, a material plan change, a blocker, a failed check that
+changes readiness, each round of user decisions, and before stopping. Record net
+state, not activity history.
+
+### Orchestration
+
+The main session is the orchestrator: it holds the plan and the ticket, makes
+design decisions, and reviews results. Delegate bounded work to a cheap model
+subagent (`RDSec/luna` or `RDSec/claude-haiku-aws`; pick the cheapest capable):
+mechanical edits, scoped implementation, test runs, searches, inventories.
+
+- Give each delegate: the worktree path (it must `cd` or use `workdir` there;
+  subagents do not inherit the session move), the file scope, the expected
+  result, and a proof command.
+- Keep design choices, ambiguous work, and tiny edits in the main session.
+- Delegate independent work in parallel. Verify returned work yourself
+  (diff, tests) before treating it as done.
+- Use a stronger model only for review or a problem a cheap model has failed.
+- Project rules for review and tester agents still apply.
+- Do not wait on a delegate for specs or other output you could write faster
+  yourself.
+
+## Verify (UI work)
+
+For projects with a UI, test against an already-running live build that
+hot-reloads; reuse it rather than starting another or restarting it. Skip this
+section for projects without a UI.
+
+1. When the work nears completion, commit the candidate in the ticket worktree.
+2. Locate the main worktree (`git worktree list`) and confirm it is clean; if
+   dirty, preserve its changes and ask only if switching would affect them.
+3. Check out that exact commit in main, detached (`git checkout --detach
+   <commit>`). The live build hot-reloads it. Never check out the ticket branch
+   and never edit in main.
+4. On each round of user feedback: fix and commit in the ticket worktree, then
+   point main at the new commit. Repeat until accepted.
+5. If the live build cannot show the candidate after its normal reload, stop and
+   report the blocker; do not restart it or use another lane.
+6. Record the verified commit and result in the ticket. A changed candidate needs
+   re-verification before completion.
+
+Committing the candidate on the ticket branch and checking it out in main are
+part of approved ticket work; do not ask for separate approval.
+
+Follow project instructions where they differ. Use a browser or other tools for
+checks the environment allows, and record checks that could not run. A tool
+limitation is not a pass, and an unavailable required check leaves the work
+incomplete: record its impact and next action.
 
 ## Closeout
 
-Before beginning the closeout sequence, obtain the user's explicit confirmation
-to proceed. This confirmation is a prerequisite to the entire sequence, not a
-per-action approval gate.
+Obtain the user's explicit confirmation to begin (`/end-ticket` counts); it
+covers the whole sequence, not each action.
 
-For completion, finish required checks, delivery, and cleanup before closing the
-ticket. Follow project-specific delivery instructions; where none override them,
-apply shared ticket-workflow defaults. Do not assume a shared merge strategy when
-project policy specifies one. If delivery or cleanup is unsafe or blocked,
-preserve the worktree and ticket; leave the ticket open or blocked
-with the reason and next step recorded. Remote branch deletion is not implied.
-After completion prerequisites pass, record verification and any remaining-work
-disposition in the ticket and persist
-`done`.
+For completion: finish required checks, verification, delivery, and cleanup
+before closing. Follow project delivery instructions and do not assume a merge
+strategy. If delivery or cleanup is unsafe or blocked, preserve the worktree and
+ticket and record the reason and next step.
 
-For cancellation, record why work stopped, relevant progress and evidence, and the
-disposition of completed and remaining work in the ticket; then persist
-`cancelled`. After either terminal status is recorded, archive the ticket under
-`archived/<slug>.md`. Never
-archive an active ticket. Before moving a terminal ticket into `archived/`, add
-`archived_at` to its YAML front matter as a quoted ISO 8601 date-time string.
+Cleanup: first move the session out of the worktree (for example
+`session_move` to the main checkout), since removing the session's own directory
+breaks it. `worktree_remove` is assumed to remove only worktrees OpenCode
+recorded (older raw-git worktrees are common); if it refuses, report that and ask
+before using raw git. Never pass `force` without the user's confirmation. It
+may not delete the ticket branch, so delete the local branch explicitly where
+project policy requires it. Remote branch deletion is not implied. Then record verification and any
+remaining-work disposition and persist `done`.
+
+For cancellation: record why work stopped, progress and evidence, and the
+disposition of completed and remaining work; persist `cancelled`.
+
+After a terminal status, add `archived_at` (quoted ISO 8601 date-time) to the
+front matter and move the ticket to `archived/<slug>.md`. Never archive an
+active ticket.

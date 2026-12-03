@@ -7,7 +7,6 @@ const target = {
   sessionID: "ses_target",
   location: { directory: "/work" },
   ticket: "/tickets/test.md",
-  todo: "/tickets/test.todo",
 };
 const marker = (outcome = "succeeded", id = "idle1") => ({
   id,

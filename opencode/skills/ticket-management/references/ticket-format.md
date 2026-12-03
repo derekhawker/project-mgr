@@ -5,9 +5,17 @@ canonical Workspace ticket directory. Closed tickets use
 `archived/<slug>.md`.
 
 New tickets start in `draft` and include YAML front matter with a title and
-status. Include a session ID field when a work session is associated; it is the
-exact OpenCode session ID used to resume that ticket. Keep the Markdown file the
-source of truth for status and session identity.
+status. Keep the Markdown file the source of truth for status and session
+identity. Front-matter keys:
+
+- `title`, `status`: required.
+- `work_session_id`: the exact OpenCode session ID that resumes the ticket. Use
+  this key only (not `session`); the app reads and writes it.
+- `worktree_path`, `worktree_branch`: the ticket's checkout. Record both when work
+  starts; a branch without a path is invalid.
+- `project_label`: optional grouping label.
+- `opencode-status`, `archived_at`: written by the app or at archival; do not
+  edit `opencode-status`.
 
 A concise initial ticket can use:
 
