@@ -11,7 +11,7 @@ import {
 import { StepProgress } from "../../../components/StepProgress.jsx";
 import styles from "./CreateTicketIdeaModal.module.css";
 
-/** Captures an idea, reviews generated content, then asks the owner to save it. */
+/** Captures intent, reviews generated content, then creates a draft ticket. */
 export function CreateTicketIdeaModal(props) {
   const [open, setOpen] = createSignal(false);
   const [workspaceId, setWorkspaceId] = createSignal("");
@@ -53,8 +53,7 @@ export function CreateTicketIdeaModal(props) {
           const [idea, setIdea] = createSignal("");
           const [title, setTitle] = createSignal("");
           const [body, setBody] = createSignal("");
-          const [startInvestigation, setStartInvestigation] =
-            createSignal(false);
+          const [startWork, setStartWork] = createSignal(false);
           const [busy, setBusy] = createSignal(false);
           const [error, setError] = createSignal("");
           const currentWorkspaceId = () =>
@@ -71,6 +70,7 @@ export function CreateTicketIdeaModal(props) {
               const workspace = currentWorkspaceId();
               const proposal = await props.onPropose(
                 idea(),
+                startWork(),
                 ...(workspace ? [workspace] : []),
               );
               if (!isCurrent()) return;
@@ -93,18 +93,19 @@ export function CreateTicketIdeaModal(props) {
             setError("");
             try {
               const workspace = currentWorkspaceId();
-              const ticket = await props.onCreate(
+              const result = await props.onCreate(
                 title(),
                 body(),
-                startInvestigation(),
+                startWork(),
                 ...(workspace ? [workspace] : []),
               );
               if (!isCurrent()) return;
-              await props.onTicketCreated?.(
-                workspace ? { ...ticket, workspaceId: workspace } : ticket,
-              );
-              if (!isCurrent()) return;
+              const createdTicket = {
+                ...(workspace ? { ...result, workspaceId: workspace } : result),
+                startWork: startWork(),
+              };
               closeDialog();
+              await props.onTicketCreated?.(createdTicket);
             } catch (cause) {
               if (isCurrent())
                 setError(
@@ -117,17 +118,17 @@ export function CreateTicketIdeaModal(props) {
 
           const footer = (
             <div class={styles.actions}>
-              <Show when={step() === 2}>
-                <label class={styles.investigationOption}>
+              <Show when={step() === 1}>
+                <label class={styles.startWorkOption}>
                   <Checkbox
-                    checked={startInvestigation()}
+                    checked={startWork()}
                     disabled={busy()}
                     onChange={(event) =>
-                      setStartInvestigation(event.currentTarget.checked)
+                      setStartWork(event.currentTarget.checked)
                     }
                   />
                   <span>
-                    <strong>Start ticket</strong>
+                    <strong>Create and start work</strong>
                   </span>
                 </label>
               </Show>
@@ -163,7 +164,13 @@ export function CreateTicketIdeaModal(props) {
                   disabled={busy() || !title().trim() || !body().trim()}
                   onClick={create}
                 >
-                  {busy() ? "Creating…" : "Create ticket"}
+                  {busy()
+                    ? startWork()
+                      ? "Starting work…"
+                      : "Creating…"
+                    : startWork()
+                      ? "Create and start work"
+                      : "Create ticket"}
                 </Button>
               </Show>
             </div>

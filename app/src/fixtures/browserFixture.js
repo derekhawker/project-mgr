@@ -486,15 +486,12 @@ export async function invokeBrowserFixture(name, payload = {}) {
         )
       )
         filename = `${base}-${suffix++}.md`;
-      const investigationSessionId = request.startInvestigation
-        ? `ses-fixture-ticket-${++ticketSessionSequence}`
-        : null;
-      const content = `---\ntitle: ${JSON.stringify(request.title)}\nstatus: draft\nproject_label: ${JSON.stringify(workspace.name)}\n${investigationSessionId ? `work_session_id: ${investigationSessionId}\n` : ""}---\n\n${request.body}\n`;
+      const content = `---\ntitle: ${JSON.stringify(request.title)}\nstatus: draft\nproject_label: ${JSON.stringify(workspace.name)}\n---\n\n${request.body}\n`;
       const ticket = {
         filename,
         title: request.title,
         status: "draft",
-        hasWorkSession: Boolean(investigationSessionId),
+        hasWorkSession: false,
         opencodeStatus: null,
         projectLabel: workspace.name,
         content,
@@ -504,9 +501,6 @@ export async function invokeBrowserFixture(name, payload = {}) {
       createdWorkspaceTickets.push({ ...ticket, workspaceId: workspace.id });
       result = {
         ticket,
-        investigationSessionId,
-        investigationStarted: Boolean(investigationSessionId),
-        investigationFailureStage: null,
       };
       break;
     }
@@ -522,6 +516,18 @@ export async function invokeBrowserFixture(name, payload = {}) {
           : `fixture-ticket-work-${workspace.id}-${payload.filename}`;
       const ids = ticketSessions.get(key) || [id];
       ticketSessions.set(key, ids);
+      const createdTicket = createdWorkspaceTickets.find(
+        (ticket) =>
+          ticket.workspaceId === workspace.id &&
+          ticket.filename === payload.filename,
+      );
+      if (createdTicket && !createdTicket.hasWorkSession) {
+        createdTicket.hasWorkSession = true;
+        createdTicket.content = createdTicket.content.replace(
+          "\n---\n",
+          `\nwork_session_id: ${ids.at(-1)}\n---\n`,
+        );
+      }
       const entries = ids.map((sessionId) => {
         let session = sessions.find(
           (item) => item.openCodeSessionId === sessionId,

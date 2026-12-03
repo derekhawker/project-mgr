@@ -243,9 +243,6 @@ export function resultForCommand(name) {
           modifiedAt: 1,
           archivedAt: null,
         },
-        investigationSessionId: null,
-        investigationStarted: false,
-        investigationFailureStage: null,
       };
     case "app_shell_info":
       return {

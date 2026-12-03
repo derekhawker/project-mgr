@@ -33,18 +33,16 @@ selecting another model. The primary **Create ticket** action opens a two-step
 dialog. Its progress indicator shows connected numbered circles **1** and **2**,
 fills both circles, colors the active circle with the primary accent, leaves the
 other grey, and places one summary below:
-**Description** or **Review**. The first
-step captures an idea; the second displays an editable title and Markdown body
-with the app-managed `draft` status read-only. The footer offers an unchecked by
-default **Start ticket** checkbox to the left of **Create ticket**.
-Its helper text says implementation proceeds only for clearly defined,
-low-effort tasks with one obvious solution. Cancel creates no file.
-Confirmation creates the ticket in external Workspace storage. When selected,
-the app starts a persistent investigation in a ticket-bound session without
-opening its terminal or workbench. Success closes the dialog and selects the
-refreshed ticket, while ticket-creation failure keeps the review step and edits
-visible. An investigation setup failure is reported without inviting duplicate
-submission.
+**Description** or **Review**. The first step captures an idea and offers an
+unchecked **Create and start work** option; this choice selects a tailored
+actionable-ticket proposal prompt. The second step displays an editable title
+and Markdown body with the app-managed `draft` status read-only. **Back** retains
+the selected mode. Cancel creates no file. Confirmation creates the ticket in
+external Workspace storage. In create-and-start mode, the app immediately opens
+the ticket workbench, starts an interactive implementation session, and sends
+its initial prompt only after the terminal is ready. Ticket-creation failure
+keeps the review step and edits visible. A failure after ticket creation leaves
+the draft selected and recoverable without inviting duplicate submission.
 
 The ticket browser's **Tools** menu is available even with no selected ticket.
 It offers only external-terminal, IntelliJ, and folder actions, using the

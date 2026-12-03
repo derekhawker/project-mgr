@@ -16,13 +16,9 @@ discussions. For workflow behavior beyond the UX vocabulary, see
 - **Ticket idea proposal:** Transient OpenCode-generated title and Markdown
   content shown for review before Rust creates a new `draft` ticket. It is not a
   ticket record or an interactive session.
-- **Ticket investigation:** An opt-in research turn started when a draft ticket
-  is created. It uses a persistent ticket-bound OpenCode session to identify
-  requirements gaps, unclear or changing behavior, integration risks, and
-  readiness questions. It may implement only when the task is clearly defined,
-  low-effort (a small, localized change using existing patterns), and has one
-  obvious narrow solution; otherwise it stops for discussion. It does not
-  automatically open its terminal/workbench.
+- **Create and start work:** The ticket-creation choice that generates an
+  actionable proposal, then starts an interactive implementation session and
+  opens the ticket workbench after the user confirms the reviewed ticket.
 - **Legacy Task record:** A retained pre-refactor database record, not a target
   product concept or a creation option. Existing archived metadata remains
   internal compatibility data and is not exposed as an in-app destination.
@@ -39,8 +35,8 @@ discussions. For workflow behavior beyond the UX vocabulary, see
 ## OpenCode interaction
 
 - **OpenCode session:** One OpenCode conversation, with history owned by
-  OpenCode. Except for internal proposal steps and an opt-in ticket
-  investigation, a session runs attached to an interactive terminal.
+  OpenCode. Except for internal proposal steps, a session runs attached to an
+  interactive terminal.
 - **Waiting for input:** An OpenCode session with one or more pending question
   forms or permission decisions. This is a session attention state, separate from
   the ticket's workflow status; the user responds in the interactive terminal.

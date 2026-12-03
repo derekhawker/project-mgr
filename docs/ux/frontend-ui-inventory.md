@@ -163,15 +163,17 @@ Workspace-level Tools menu, and the primary **Create ticket** action.
   explicit available choice rather than silently substituting another model.
   Ticket creation/Work actions that need a model are unavailable until one is
   selected.
-- **Create ticket** opens a two-step dialog titled **Create a ticket**. Step 1 captures the idea and asks
-  OpenCode to propose a ticket. Step 2 shows editable title and Markdown body;
-  the app-managed `draft` status is read-only. **Back** returns to the idea.
-- The optional **Start ticket** checkbox is off by default. If selected, ticket
-  creation also starts the bounded ticket investigation described by the
-  workflow; it does not open the terminal/workbench. The created draft is
+- **Create ticket** opens a two-step dialog titled **Create a ticket**. Step 1
+  captures the idea and offers an unchecked **Create and start work** option
+  before asking OpenCode to propose a ticket. Step 2 shows editable title and
+  Markdown body; the app-managed `draft` status is read-only. **Back** returns to
+  the idea and preserves the chosen mode.
+- Create-only uses the existing capture proposal. Create-and-start uses a
+  tailored actionable-ticket proposal, then starts an interactive implementation
+  session and opens the workbench after confirmation. The created draft is
   selected. A proposal failure stays in the dialog; a create failure preserves
-  edits. An investigation setup failure is reported without inviting a second
-  create that could duplicate the ticket.
+  edits. A startup failure after creation leaves the draft recoverable without
+  inviting duplicate submission.
 
 ![Ticket idea capture dialog](ui-audit-ticket-proposal.png)
 

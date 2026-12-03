@@ -33,6 +33,7 @@ import {
   setDefaultModel,
   proposeWorkspaceTicket,
   createWorkspaceTicket,
+  workOnWorkspaceTicket,
   listWorkspaceTicketLabels,
   setWorkspaceTicketLabel,
   followUpQuickRequest,
@@ -1292,20 +1293,20 @@ test("Workspace ticket proposal and confirmation adapters preserve their explici
     invoke,
     "workspace-1",
     "An idea",
+    true,
   );
   const ticket = await createWorkspaceTicket(
     invoke,
     "workspace-1",
     "Fixture proposal",
     "Edited body",
-    true,
   );
   assert.equal(proposal.title, "Fixture proposal");
   assert.equal(ticket.ticket.status, "draft");
   assert.deepEqual(calls, [
     [
       "workspace_ticket_proposal",
-      { workspaceId: "workspace-1", idea: "An idea" },
+      { workspaceId: "workspace-1", idea: "An idea", startWork: true },
     ],
     [
       "workspace_ticket_create",
@@ -1313,7 +1314,26 @@ test("Workspace ticket proposal and confirmation adapters preserve their explici
         workspaceId: "workspace-1",
         title: "Fixture proposal",
         body: "Edited body",
-        startInvestigation: true,
+      },
+    ],
+  ]);
+});
+
+test("Workspace ticket start work flag is explicit in the Rust command payload", async () => {
+  const calls = [];
+  const invoke = (...args) => {
+    calls.push(args);
+    return Promise.resolve(resultForCommand(args[0]));
+  };
+  await workOnWorkspaceTicket(invoke, "workspace-1", "ticket.md", false, true);
+  assert.deepEqual(calls, [
+    [
+      "workspace_ticket_work",
+      {
+        workspaceId: "workspace-1",
+        filename: "ticket.md",
+        acknowledgeUnavailableWorktree: false,
+        startWork: true,
       },
     ],
   ]);

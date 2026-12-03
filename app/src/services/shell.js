@@ -723,25 +723,24 @@ export function createWorkspaceSession(invoke, workspaceId, prompt, model) {
   });
 }
 
-export function proposeWorkspaceTicket(invoke, workspaceId, idea) {
+export function proposeWorkspaceTicket(
+  invoke,
+  workspaceId,
+  idea,
+  startWork = false,
+) {
   return invokeCommand(invoke, "workspace_ticket_proposal", {
     workspaceId,
     idea,
+    startWork,
   });
 }
 
-export function createWorkspaceTicket(
-  invoke,
-  workspaceId,
-  title,
-  body,
-  startInvestigation = false,
-) {
+export function createWorkspaceTicket(invoke, workspaceId, title, body) {
   return invokeCommand(invoke, "workspace_ticket_create", {
     workspaceId,
     title,
     body,
-    startInvestigation,
   });
 }
 
@@ -807,11 +806,13 @@ export function workOnWorkspaceTicket(
   workspaceId,
   filename,
   acknowledgeUnavailableWorktree = false,
+  startWork = false,
 ) {
   return invokeCommand(invoke, "workspace_ticket_work", {
     workspaceId,
     filename,
     acknowledgeUnavailableWorktree,
+    startWork,
   });
 }
 
