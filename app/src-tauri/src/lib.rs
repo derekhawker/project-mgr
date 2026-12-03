@@ -3165,23 +3165,11 @@ async fn workspace_rename(
 ) -> Result<management::Workspace, String> {
     run_ports_work(move || {
         let store = app.state::<ManagementStore>();
-        let workspace = store
-            .get_workspace(&request.workspace_id)
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "Workspace was not found".to_owned())?;
-        let name = request.name.trim();
-        if name.is_empty() {
-            return Err("Workspace name is required.".to_owned());
-        }
-        store
-            .update_workspace_details(
-                &workspace.id,
-                name,
-                &workspace.slug,
-                workspace.description.as_deref(),
-                &workspace.home_path,
-            )
-            .map_err(|error| error.to_string())
+        let app_data = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?;
+        workspace_tickets::rename_workspace(&store, &app_data, &request.workspace_id, &request.name)
     })
     .await
 }

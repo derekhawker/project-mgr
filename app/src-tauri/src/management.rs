@@ -1976,6 +1976,23 @@ impl ManagementStore {
             .ok_or_else(|| ManagementStoreError::NotFound(format!("workspace {id}")))
     }
 
+    /// Changes only the display name. A rename does not move or authorize access
+    /// to the workspace's home path, which may be a repository checkout or a
+    /// path retained from an earlier project-home setting.
+    pub fn rename_workspace_name(&self, id: &str, name: &str) -> StoreResult<Workspace> {
+        safety::validate_name(name)?;
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        transaction.execute(
+            "UPDATE workspaces SET name = ?2 WHERE id = ?1",
+            params![id, name],
+        )?;
+        let workspace = Self::get_workspace_from(&transaction, id)?
+            .ok_or_else(|| ManagementStoreError::NotFound(format!("workspace {id}")))?;
+        transaction.commit()?;
+        Ok(workspace)
+    }
+
     pub fn complete_workspace(&self, id: &str, completed_at: i64) -> StoreResult<Workspace> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -8531,6 +8548,33 @@ mod tests {
                 .updated_at,
             CREATED + 100
         );
+    }
+
+    #[test]
+    fn workspace_rename_succeeds_when_configured_home_root_has_changed() {
+        let fixture = tempdir().unwrap();
+        let home = fixture.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        let store = ManagementStore::open_with_paths(
+            fixture.path().join("management.sqlite"),
+            &home,
+            fixture.path(),
+        )
+        .unwrap();
+        store
+            .create_workspace(&workspace("w-rename-root", "rename-root"))
+            .unwrap();
+        let prior = store.get_workspace("w-rename-root").unwrap().unwrap();
+        store
+            .set_project_home_root("moved-projects", CREATED + 1)
+            .unwrap();
+
+        let renamed = store
+            .rename_workspace_name(&prior.id, "Renamed workspace")
+            .expect("a name-only rename must not depend on the current workspace home root");
+
+        assert_eq!(renamed.name, "Renamed workspace");
+        assert_eq!(renamed.home_path, prior.home_path);
     }
 
     #[test]

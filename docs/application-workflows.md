@@ -52,6 +52,14 @@ the independent Quick Request proposal and session flow remains current.
 
 ## Workspace ticket browser and ticket creation
 
+Renaming a Workspace updates its SQLite display name without changing its
+stable slug or persisted home path. For regular Workspaces, Rust also updates
+active and archived ticket `project_label` frontmatter values that match the old
+Workspace name (case-insensitively). Other explicit labels remain independent;
+tickets without an explicit label continue to derive their label from the
+Workspace name. Ticket frontmatter is preflighted before writes, and a failed
+rename rolls back label changes where the files remain unchanged.
+
 The ticket browser shows the app-wide remembered OpenCode default used for
 ticket work. Its model list comes from OpenCode's enabled catalog. Work on a
 ticket uses the saved model only when Rust creates a new session; a valid
