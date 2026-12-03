@@ -34,6 +34,7 @@ export function WorkspaceNameModal(props) {
     <>
       <IconButton
         type="button"
+        class={styles.editButton}
         label="Edit workspace name"
         onClick={openDialog}
       >
