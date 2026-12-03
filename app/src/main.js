@@ -812,6 +812,9 @@ const workspaceShell = () =>
       )?.title,
     onWorkspaceClick: () => {
       docsController.showTerminal();
+      setSelectedTicketFilename(null);
+      setTicketSessionScope(null);
+      setTicketWorkbenchActive(false);
       setWorkspaceShellVisible(false);
       setTicketViewerVisible(true);
       sessions.hide();
