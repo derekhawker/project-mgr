@@ -5696,9 +5696,17 @@
         },
         "acknowledgeUnavailableWorktree": {
           "type": "boolean"
+        },
+        "startWork": {
+          "type": "boolean"
         }
       },
-      "required": ["workspaceId", "filename", "acknowledgeUnavailableWorktree"],
+      "required": [
+        "workspaceId",
+        "filename",
+        "acknowledgeUnavailableWorktree",
+        "startWork"
+      ],
       "additionalProperties": false
     },
     "result": {
@@ -5907,9 +5915,12 @@
             },
             "idea": {
               "type": "string"
+            },
+            "startWork": {
+              "type": "boolean"
             }
           },
-          "required": ["workspaceId", "idea"],
+          "required": ["workspaceId", "idea", "startWork"],
           "additionalProperties": false
         }
       },
@@ -5945,12 +5956,9 @@
             },
             "body": {
               "type": "string"
-            },
-            "startInvestigation": {
-              "type": "boolean"
             }
           },
-          "required": ["workspaceId", "title", "body", "startInvestigation"],
+          "required": ["workspaceId", "title", "body"],
           "additionalProperties": false
         }
       },
@@ -6006,25 +6014,9 @@
             "archivedAt"
           ],
           "additionalProperties": false
-        },
-        "investigationSessionId": {
-          "type": "string",
-          "nullable": true
-        },
-        "investigationStarted": {
-          "type": "boolean"
-        },
-        "investigationFailureStage": {
-          "type": "string",
-          "nullable": true
         }
       },
-      "required": [
-        "ticket",
-        "investigationSessionId",
-        "investigationStarted",
-        "investigationFailureStage"
-      ],
+      "required": ["ticket"],
       "additionalProperties": false
     }
   }

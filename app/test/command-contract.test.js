@@ -172,6 +172,7 @@ test("ticket session commands validate the single-session and close wire shapes"
     workspaceId: "workspace-1",
     filename: "ticket.md",
     acknowledgeUnavailableWorktree: false,
+    startWork: false,
   });
   assert.deepEqual(Object.keys(work), ["session"]);
   assert.equal(work.session.openCodeSessionId, "ses-1");
@@ -180,6 +181,7 @@ test("ticket session commands validate the single-session and close wire shapes"
     workspaceId: "workspace-1",
     filename: "ticket.md",
     acknowledgeUnavailableWorktree: true,
+    startWork: true,
   });
   assert.deepEqual(warning, workResult);
   const created = await invokeCommand(

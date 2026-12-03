@@ -658,8 +658,8 @@ test("ticket idea modal marks both current steps, keeps failed edits open, and c
         body: "# Proposed title\n\nOriginal body",
       };
     },
-    onCreate: async (title, body, startInvestigation) => {
-      creations.push([title, body, startInvestigation]);
+    onCreate: async (title, body, startWork) => {
+      creations.push([title, body, startWork]);
       if (failures-- > 0) throw new Error("disk unavailable");
     },
   });
@@ -769,8 +769,8 @@ test("sidebar ticket creation selects a Workspace before using the existing prop
         options: [{ value: "beta", label: "Beta" }],
       },
     ],
-    onPropose: async (idea, workspaceId) => {
-      proposed.push([idea, workspaceId]);
+    onPropose: async (idea, startWork, workspaceId) => {
+      proposed.push([idea, startWork, workspaceId]);
       return { title: "Ticket", body: "Ticket body" };
     },
     onCreate: async (title, body, start, workspaceId) => {
@@ -858,7 +858,7 @@ test("sidebar ticket creation selects a Workspace before using the existing prop
     idea.dispatchEvent(new Event("input", { bubbles: true }));
     view.host.querySelector('button[type="submit"]').click();
     await flush();
-    assert.deepEqual(proposed, [["Capture an idea", "beta"]]);
+    assert.deepEqual(proposed, [["Capture an idea", false, "beta"]]);
     view.host.querySelector("#ticket-title").value = "Ticket";
     view.host
       .querySelector("#ticket-title")
@@ -871,6 +871,73 @@ test("sidebar ticket creation selects a Workspace before using the existing prop
     await flush();
     assert.deepEqual(created[0], ["Ticket", "Ticket body", false, "beta"]);
     assert.equal(created[1].workspaceId, "beta");
+  } finally {
+    view.dispose();
+  }
+});
+
+test("ticket start choice is made before proposal and survives proposal back navigation", async () => {
+  const proposed = [];
+  const created = [];
+  const view = mountIdeaModal({
+    onPropose: async (idea, startWork) => {
+      proposed.push([idea, startWork]);
+      return { title: "Ticket", body: "Ticket body" };
+    },
+    onCreate: async (...args) => {
+      created.push(args);
+      return { ticket: { filename: "ticket.md" } };
+    },
+    onTicketCreated: async (result) => {
+      created.push(result);
+      throw new Error("workbench startup failed");
+    },
+  });
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  try {
+    view.host.querySelector("button").click();
+    const startWork = view.host.querySelector('input[type="checkbox"]');
+    assert.ok(startWork, "choose create-and-start up front");
+    assert.equal(startWork.checked, false, "create-only is the default");
+    startWork.click();
+
+    const idea = view.host.querySelector("#ticket-idea");
+    idea.value = "Investigate onboarding";
+    idea.dispatchEvent(new Event("input", { bubbles: true }));
+    view.host.querySelector('button[type="submit"]').click();
+    await flush();
+    assert.deepEqual(proposed, [["Investigate onboarding", true]]);
+    assert.equal(
+      created.length,
+      0,
+      "proposal generation does not create or start work",
+    );
+
+    [...view.host.querySelectorAll("dialog footer button")]
+      .find((button) => button.textContent.trim() === "Back")
+      .click();
+    await flush();
+    assert.equal(startWork.checked, true, "Back retains the initial mode");
+    view.host.querySelector('button[type="submit"]').click();
+    await flush();
+    view.host.querySelector("dialog footer button:last-child").click();
+    await flush();
+    assert.equal(
+      created[0][2],
+      true,
+      "confirmed create-and-start reaches creation",
+    );
+    assert.equal(
+      created[1].startWork,
+      true,
+      "work intent reaches post-create flow",
+    );
+    assert.equal(
+      view.host.querySelector("dialog").open,
+      false,
+      "post-create startup failure cannot leave a retryable creation form",
+    );
+    assert.equal(created.filter(Array.isArray).length, 1);
   } finally {
     view.dispose();
   }
@@ -1000,7 +1067,7 @@ test("workspace deletion with no active tickets skips archiving and opens delete
   }
 });
 
-test("ticket creation investigation checkbox is opt-in and resets for each new ticket", async () => {
+test("ticket start-work choice is opt-in in the first step and resets for each ticket", async () => {
   const creations = [];
   const view = mountIdeaModal({
     onPropose: async () => ({ title: "Ticket", body: "Ticket body" }),
@@ -1009,51 +1076,22 @@ test("ticket creation investigation checkbox is opt-in and resets for each new t
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
   try {
     view.host.querySelector("button").click();
+    const option = view.host.querySelector('input[type="checkbox"]');
+    assert.ok(option);
+    assert.equal(option.checked, false);
+    assert.match(option.closest("label").textContent, /Create and start work/);
     const idea = view.host.querySelector("#ticket-idea");
     idea.value = "Investigate this";
     idea.dispatchEvent(new Event("input", { bubbles: true }));
+    option.click();
     view.host.querySelector('button[type="submit"]').click();
     await flush();
-    const option = [
-      ...view.host.querySelectorAll('input[type="checkbox"]'),
-    ].find((input) =>
-      input.closest("label")?.textContent.includes("Start ticket"),
-    );
-    assert.ok(option);
-    assert.equal(option.checked, false);
-    const optionLabel = option.closest("label");
-    assert.equal(
-      optionLabel.parentElement,
-      view.host.querySelector("dialog footer > div"),
-    );
-    assert.doesNotMatch(
-      optionLabel.textContent,
-      /clear, low-effort, and one obvious path/,
-    );
-    const footerItems = [...optionLabel.parentElement.children];
-    const createButton = footerItems.find((item) =>
-      item.textContent.includes("Create ticket"),
-    );
-    assert.ok(
-      footerItems.indexOf(optionLabel) < footerItems.indexOf(createButton),
-    );
-    option.checked = true;
-    option.dispatchEvent(new Event("change", { bubbles: true }));
     view.host.querySelector("dialog footer button:last-child").click();
     await flush();
     assert.deepEqual(creations, [["Ticket", "Ticket body", true]]);
 
     view.host.querySelector("button").click();
-    const reopenedIdea = view.host.querySelector("#ticket-idea");
-    reopenedIdea.value = "Another idea";
-    reopenedIdea.dispatchEvent(new Event("input", { bubbles: true }));
-    view.host.querySelector('button[type="submit"]').click();
-    await flush();
-    const reopenedOption = [
-      ...view.host.querySelectorAll('input[type="checkbox"]'),
-    ].find((input) =>
-      input.closest("label")?.textContent.includes("Start ticket"),
-    );
+    const reopenedOption = view.host.querySelector('input[type="checkbox"]');
     assert.equal(reopenedOption.checked, false);
   } finally {
     view.dispose();

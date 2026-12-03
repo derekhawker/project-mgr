@@ -85,53 +85,48 @@ the shared trash SVG icon and destructive styling; the toolbar trigger remains
 neutral.
 
 Creating a ticket uses a two-step dialog. The first step captures the user's
-idea and asks OpenCode for a proposal in the Workspace's sole verified
-repository. The request explicitly invokes the ticket-management skill's
-capture and format guidance, treats the idea as untrusted input, and requests
-JSON ticket content only. Rust creates a non-interactive OpenCode proposal
-session with tool permissions denied, submits the request through the normal
-session prompt endpoint, and collects the completed assistant text from session
-history. This avoids the generation endpoint, which returned HTTP 200 with empty
-text for the selected provider during diagnosis. Rust deletes the temporary
-session after collecting the response and validates the returned title/body
-schema. It does not attach a terminal, add an application session association,
-or write a ticket during proposal generation. Prompt content is transient and
-is not written to application logs; failures log only session and error-category
-metadata.
+idea and chooses **Create ticket** (default) or **Create and start work** before
+asking OpenCode for a proposal in the Workspace's sole verified repository. The
+request explicitly invokes the ticket-management skill's capture and format
+guidance, treats the idea as untrusted input, and requests JSON ticket content
+only. Rust creates a non-interactive OpenCode proposal session with tool
+permissions denied, submits the request through the normal session prompt
+endpoint, and collects the completed assistant text from session history. This
+avoids the generation endpoint, which returned HTTP 200 with empty text for the
+selected provider during diagnosis. Rust deletes the temporary session after
+collecting the response and validates the returned title/body schema. It does
+not attach a terminal, add an application session association, or write a ticket
+during proposal generation. Prompt content is transient and is not written to
+application logs; failures log only session and error-category metadata.
 
-The review step lets the user edit the title and Markdown body; `status: draft`
-is displayed read-only. A **Start ticket** checkbox is unchecked
-by default. Canceling creates no ticket. Confirmation rechecks the active
-regular Workspace and verified repository, derives a safe filename from the
-reviewed title, and creates a new Markdown file exclusively under the
-Workspace's canonical external ticket directory. Existing files are never
-overwritten. With the checkbox off, this is the existing draft-only flow. With
-it on, Rust creates a persistent OpenCode session in the Workspace repository,
-adds its exact ID to the draft ticket, and submits an investigation prompt. The
-session receives read-only access to the external ticket directory and is not
-attached to a terminal. The prompt asks OpenCode to inspect requirements,
-unclear behavior, behavior changes, and integration risks; assess readiness for
-implementation; and identify questions and needed decisions. For complex work
-or new library integrations it asks for deeper analysis and subagents when
-helpful. It uses a conservative gate: most tasks need discussion. After
-investigation, it permits implementation only when the task is clearly defined,
-low-effort (a small, localized change using existing patterns), and has one
-obvious, narrow solution. A straightforward bug fix may qualify. Redesigns and
-tasks with plausible alternatives stop for discussion rather than guessing a
-direction. Creating the session does not open the ticket workbench or terminal;
-the user can later use **Work** to open/resume the saved session. The ticket
-remains `draft`.
+The proposal prompt is mode-specific. **Create ticket** preserves the existing
+capture behavior and leaves unspecified scope and acceptance checks open.
+**Create and start work** asks for a concise actionable implementation ticket
+with an observable outcome and acceptance checks when supported by the idea;
+it preserves material uncertainty and does not turn routine implementation
+details into questions. The review step lets the user edit the title and
+Markdown body; `status: draft` is displayed read-only, and the selected mode
+survives Back navigation. Canceling creates no ticket.
 
-Investigation prompt delivery runs on the bounded blocking worker pool so model
-research does not keep the creation dialog open. If session setup fails after
-ticket creation, the draft remains created and selected; the UI reports that
-investigation setup failed rather than keeping a retryable create form that
-could create a duplicate. If prompt delivery fails asynchronously, the session
-binding remains for inspection through **Work**. Failures are logged to the
-application log with session/error-category metadata only, never prompt
-contents. A ticket creation failure keeps the review step and edits visible.
-The ticket list refreshes and selects the created draft after a successful
-create command.
+Confirmation rechecks the active regular Workspace and verified repository,
+derives a safe filename from the reviewed title, and creates a new Markdown file
+exclusively under the Workspace's canonical external ticket directory. Existing
+files are never overwritten. In **Create ticket** mode, the draft is selected
+without a session. In **Create and start work** mode, the app immediately opens
+the ticket workbench and starts a new interactive ticket session with an initial
+implementation prompt. Rust records the exact session ID in the draft before
+prompt delivery; it attaches the terminal and waits until it is ready before
+sending the prompt. A resumed session never receives a duplicate initial
+prompt. The implementation prompt directs OpenCode to follow the reviewed ticket,
+use existing project patterns for routine details, and stop only for a material
+requirement or safety decision not resolved by the ticket or project guidance.
+The ticket remains `draft`.
+
+If ticket creation fails, the review step and edits remain visible. If a failure
+occurs after ticket creation, the draft remains selected and is not recreated;
+any session binding remains recoverable through **Work**, and the UI reports
+that startup failed. Prompt delivery failures log only session and error-category
+metadata, never prompt contents.
 
 Each ticket tracks at most one OpenCode work session in `work_session_id`.
 Starting **New session** creates and attaches the replacement before updating

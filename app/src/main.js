@@ -360,6 +360,7 @@ async function workWorkspaceTicket(
   workspaceId,
   filename,
   acknowledgeUnavailableWorktree = false,
+  startWork = false,
 ) {
   if (ticketWorking() || !workspaceId) return;
   const workspace = navigationData.workspaces.find(
@@ -395,6 +396,7 @@ async function workWorkspaceTicket(
       workspaceId,
       filename,
       acknowledgeUnavailableWorktree,
+      startWork,
     );
     recordUiDiagnostic("WorkspaceTicketWork", "command-success");
     if (!isCurrent()) return;
@@ -422,7 +424,12 @@ async function workWorkspaceTicket(
     if (!isCurrent()) return;
     setTicketViewerVisible(true);
     setWorkspaceShellVisible(false);
-    setTicketError(formatWorkspaceError("Work on ticket", error));
+    const detail = formatWorkspaceError("Work on ticket", error);
+    setTicketError(
+      startWork
+        ? `Ticket created, but work could not be started. Use Work to reopen its session and continue. ${detail}`
+        : detail,
+    );
   } finally {
     setTicketWorking(false);
   }
@@ -520,11 +527,7 @@ async function startNewWorkspaceTicketSession() {
     setTicketWorking(false);
   }
 }
-async function handleTicketCreated({
-  ticket,
-  workspaceId,
-  investigationFailureStage,
-}) {
+async function handleTicketCreated({ ticket, workspaceId, startWork }) {
   const workspace = (navigationData.workspaces || []).find(
     (item) => item.id === workspaceId && item.kind === "regular",
   );
@@ -553,13 +556,15 @@ async function handleTicketCreated({
     setTicketError(loadError);
     setTicketLoading(false);
   }
-  if (selectedWorkspace?.id !== workspaceId) return;
+  if (selectedWorkspace?.id !== workspaceId) {
+    if (startWork)
+      await workWorkspaceTicket(workspaceId, ticket.filename, false, true);
+    return;
+  }
   setSelectedTicketFilename(ticket.filename);
-  if (investigationFailureStage)
-    setTicketError(
-      "Ticket created, but its investigation could not be started. You can open the ticket with Work and continue manually.",
-    );
-  else if (!loadError) setTicketError("");
+  if (!loadError) setTicketError("");
+  if (startWork)
+    await workWorkspaceTicket(workspaceId, ticket.filename, false, true);
 }
 
 const workspaceTicketViewerProps = {
@@ -631,6 +636,7 @@ const workspaceTicketViewerProps = {
   },
   onProposeTicket: async (
     idea,
+    startWork,
     requestedWorkspaceId = selectedWorkspace?.id,
   ) => {
     const workspaceId = requestedWorkspaceId;
@@ -639,12 +645,12 @@ const workspaceTicketViewerProps = {
       throw new Error(
         "Choose an enabled OpenCode model before creating a ticket.",
       );
-    return proposeWorkspaceTicket(invoke, workspaceId, idea);
+    return proposeWorkspaceTicket(invoke, workspaceId, idea, startWork);
   },
   onCreateTicket: async (
     title,
     body,
-    startInvestigation,
+    startWork,
     requestedWorkspaceId = selectedWorkspace?.id,
   ) => {
     const workspaceId = requestedWorkspaceId;
@@ -654,10 +660,9 @@ const workspaceTicketViewerProps = {
       workspaceId,
       title,
       body,
-      startInvestigation,
     );
     workspaceTicketCache.invalidate();
-    return { ...result, workspaceId };
+    return { ...result, workspaceId, startWork };
   },
   onTicketCreated: handleTicketCreated,
 };
