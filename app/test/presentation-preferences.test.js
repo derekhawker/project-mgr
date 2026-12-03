@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { invokeCommand } from "../src/services/commandContract.js";
+import { invokeCommand } from "../src/services/commandContract.ts";
 import {
   loadPresentationPreferences,
   saveFileNavigatorWidth,
   saveChangeReviewMode,
   saveChangeReviewVisibleLayers,
-} from "../src/services/presentationPreferences.js";
+} from "../src/services/presentationPreferences.ts";
 
 test("preference adapters use the checked command contract", async () => {
   const calls = [];

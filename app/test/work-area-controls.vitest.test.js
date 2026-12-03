@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { render } from "solid-js/web";
 import { createComponent, createSignal } from "solid-js";
-import { QuickRequestHistoryPage } from "../src/views/quick-requests/QuickRequestHistoryPage.jsx";
-import { QuickRequestList } from "../src/views/quick-requests/QuickRequestList.jsx";
-import { filterQuickRequests } from "../src/views/quick-requests/quickRequestSearch.js";
-import { DocsPane } from "../src/views/workspace/docs/DocsPane.jsx";
-import { WorkspaceTicketContent } from "../src/views/workspace/tickets/WorkspaceTicketContent.jsx";
-import { ChangeReviewPanel } from "../src/views/workspace/change-review/ChangeReviewPanel.jsx";
-import { WorkspaceOwnerPanel } from "../src/views/workspace/sessions/WorkspaceOwnerPanel.jsx";
-import { TerminalSurface } from "../src/views/workspace/sessions/TerminalSurface.jsx";
-import { RouteOutlet } from "../src/application/RouteOutlet.jsx";
-import { createQuickRequests } from "../src/views/quick-requests/createQuickRequests.js";
+import { QuickRequestHistoryPage } from "../src/views/quick-requests/QuickRequestHistoryPage.tsx";
+import { QuickRequestList } from "../src/views/quick-requests/QuickRequestList.tsx";
+import { filterQuickRequests } from "../src/views/quick-requests/quickRequestSearch.ts";
+import { DocsPane } from "../src/views/workspace/docs/DocsPane.tsx";
+import { WorkspaceTicketContent } from "../src/views/workspace/tickets/WorkspaceTicketContent.tsx";
+import { ChangeReviewPanel } from "../src/views/workspace/change-review/ChangeReviewPanel.tsx";
+import { WorkspaceOwnerPanel } from "../src/views/workspace/sessions/WorkspaceOwnerPanel.tsx";
+import { TerminalSurface } from "../src/views/workspace/sessions/TerminalSurface.tsx";
+import { RouteOutlet } from "../src/application/RouteOutlet.tsx";
+import { createQuickRequests } from "../src/views/quick-requests/createQuickRequests.ts";
 
 vi.mock("@pierre/diffs", () => ({
   CodeView: class {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Window } from "happy-dom";
-import { bindQuickRequestForm } from "../src/views/quick-requests/quickRequestForm.js";
+import { bindQuickRequestForm } from "../src/views/quick-requests/quickRequestForm.ts";
 import { task, session } from "./command-fixtures.js";
 
 // Legacy DOM fallback/event binding only. Production uses the Solid signal view;

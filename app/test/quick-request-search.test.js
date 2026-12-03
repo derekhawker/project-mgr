@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterQuickRequests } from "../src/views/quick-requests/quickRequestSearch.js";
-import { quickRequestTitle } from "../src/views/quick-requests/quickRequestTitle.js";
+import { filterQuickRequests } from "../src/views/quick-requests/quickRequestSearch.ts";
+import { quickRequestTitle } from "../src/views/quick-requests/quickRequestTitle.ts";
 
 const records = [
   {

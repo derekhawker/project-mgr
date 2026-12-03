@@ -1,0 +1,257 @@
+import { createSignal, Show } from "solid-js";
+import {
+  Button,
+  Checkbox,
+  ErrorMessage,
+  FilterableSelect,
+  Input,
+  Modal,
+  TextArea,
+} from "@ui-lib";
+import { StepProgress } from "../../../components/StepProgress.tsx";
+import styles from "./CreateTicketIdeaModal.module.css";
+
+/** Captures intent, reviews generated content, then creates a draft ticket. */
+export function CreateTicketIdeaModal(props) {
+  const [open, setOpen] = createSignal(false);
+  const [workspaceId, setWorkspaceId] = createSignal("");
+  let generation = 0;
+  const disabled = () =>
+    typeof props.disabled === "function" ? props.disabled() : props.disabled;
+  const openDialog = () => {
+    generation++;
+    setWorkspaceId(props.workspaceId?.() ?? "");
+    setOpen(true);
+  };
+  const closeDialog = () => {
+    generation++;
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <Button
+        id={props.triggerId}
+        type="button"
+        variant="primary"
+        disabled={Boolean(disabled())}
+        onClick={openDialog}
+      >
+        {props.triggerLabel ?? "Create ticket…"}
+      </Button>
+      <Modal
+        open={() => open()}
+        title="Create a ticket"
+        size="wide"
+        onCloseRequest={closeDialog}
+        renderContent={() => {
+          // This render factory runs inside Modal's open-scoped Show owner. Its
+          // workflow state is therefore discarded whenever the dialog closes.
+          const contentGeneration = generation;
+          const isCurrent = () => open() && generation === contentGeneration;
+          const [step, setStep] = createSignal(1);
+          const [idea, setIdea] = createSignal("");
+          const [title, setTitle] = createSignal("");
+          const [body, setBody] = createSignal("");
+          const [startWork, setStartWork] = createSignal(false);
+          const [busy, setBusy] = createSignal(false);
+          const [error, setError] = createSignal("");
+          const currentWorkspaceId = () =>
+            props.workspaceSelector ? workspaceId() : props.workspaceId?.();
+          const workspaceAvailable = () =>
+            !props.workspaceSelector || Boolean(currentWorkspaceId());
+
+          async function propose(event) {
+            event.preventDefault();
+            if (!idea().trim() || !workspaceAvailable() || busy()) return;
+            setBusy(true);
+            setError("");
+            try {
+              const workspace = currentWorkspaceId();
+              const proposal = await props.onPropose(
+                idea(),
+                startWork(),
+                ...(workspace ? [workspace] : []),
+              );
+              if (!isCurrent()) return;
+              setTitle(proposal.title);
+              setBody(proposal.body);
+              setStep(2);
+            } catch (cause) {
+              if (isCurrent())
+                setError(
+                  `Could not prepare a ticket proposal: ${String(cause)}`,
+                );
+            } finally {
+              if (isCurrent()) setBusy(false);
+            }
+          }
+
+          async function create() {
+            if (busy()) return;
+            setBusy(true);
+            setError("");
+            try {
+              const workspace = currentWorkspaceId();
+              const result = await props.onCreate(
+                title(),
+                body(),
+                startWork(),
+                ...(workspace ? [workspace] : []),
+              );
+              if (!isCurrent()) return;
+              const createdTicket = {
+                ...(workspace ? { ...result, workspaceId: workspace } : result),
+                startWork: startWork(),
+              };
+              closeDialog();
+              await props.onTicketCreated?.(createdTicket);
+            } catch (cause) {
+              if (isCurrent())
+                setError(
+                  `Could not create the ticket. Your edits are still here. ${String(cause)}`,
+                );
+            } finally {
+              if (isCurrent()) setBusy(false);
+            }
+          }
+
+          const footer = (
+            <div class={styles.actions}>
+              <Show when={step() === 1}>
+                <label class={styles.startWorkOption}>
+                  <Checkbox
+                    checked={startWork()}
+                    disabled={busy()}
+                    onChange={(event) =>
+                      setStartWork(event.currentTarget.checked)
+                    }
+                  />
+                  <span>
+                    <strong>Create and start work</strong>
+                  </span>
+                </label>
+              </Show>
+              <Show when={step() === 2}>
+                <Button
+                  type="button"
+                  disabled={busy()}
+                  onClick={() => {
+                    setStep(1);
+                    setError("");
+                  }}
+                >
+                  Back
+                </Button>
+              </Show>
+              <Button type="button" onClick={closeDialog}>
+                Cancel
+              </Button>
+              <Show when={step() === 1}>
+                <Button
+                  type="submit"
+                  form="ticket-idea-form"
+                  variant="primary"
+                  disabled={busy() || !idea().trim() || !workspaceAvailable()}
+                >
+                  {busy() ? "Preparing…" : "Review proposal"}
+                </Button>
+              </Show>
+              <Show when={step() === 2}>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={busy() || !title().trim() || !body().trim()}
+                  onClick={create}
+                >
+                  {busy()
+                    ? startWork()
+                      ? "Starting work…"
+                      : "Creating…"
+                    : startWork()
+                      ? "Create and start work"
+                      : "Create ticket"}
+                </Button>
+              </Show>
+            </div>
+          );
+
+          return {
+            body: (
+              <>
+                <StepProgress
+                  label="Ticket creation steps"
+                  activeStep={step}
+                  steps={[{ label: "Description" }, { label: "Review" }]}
+                />
+                <ErrorMessage message={error} />
+                <Show when={step() === 1}>
+                  <form
+                    id="ticket-idea-form"
+                    class={styles.form}
+                    onSubmit={propose}
+                  >
+                    <Show when={props.workspaceSelector}>
+                      <FilterableSelect
+                        id="ticket-workspace-select"
+                        label="Workspace"
+                        required
+                        searchLabel="Filter workspaces"
+                        placeholder="Choose a Workspace"
+                        autoFocus={props.workspaceSelector}
+                        value={workspaceId()}
+                        groups={props.workspaceGroups?.() ?? []}
+                        onChange={setWorkspaceId}
+                      />
+                    </Show>
+                    <label for="ticket-idea">
+                      What would you like this ticket to capture?
+                    </label>
+                    <TextArea
+                      id="ticket-idea"
+                      rows="7"
+                      required
+                      autofocus={!props.workspaceSelector}
+                      value={idea()}
+                      disabled={busy()}
+                      onInput={(event) => setIdea(event.currentTarget.value)}
+                      placeholder="Describe the problem, idea, or question…"
+                    />
+                  </form>
+                </Show>
+                <Show when={step() === 2}>
+                  <div class={styles.form}>
+                    <label for="ticket-title">Title</label>
+                    <Input
+                      id="ticket-title"
+                      required
+                      value={title()}
+                      disabled={busy()}
+                      onInput={(event) => setTitle(event.currentTarget.value)}
+                    />
+                    <label for="ticket-status">Status</label>
+                    <Input id="ticket-status" value="draft" readonly />
+                    <label for="ticket-body">Markdown body</label>
+                    <TextArea
+                      id="ticket-body"
+                      rows="15"
+                      required
+                      value={body()}
+                      disabled={busy()}
+                      onInput={(event) => setBody(event.currentTarget.value)}
+                    />
+                    <p class={styles.note}>
+                      The status is managed by the app. Your title and Markdown
+                      body are editable.
+                    </p>
+                  </div>
+                </Show>
+              </>
+            ),
+            footer,
+          };
+        }}
+      />
+    </>
+  );
+}

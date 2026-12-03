@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   buildRepositoryDirectoryTree,
   filterRepositoryDirectoryTree,
-} from "../src/views/directories/directoryGroups.js";
+} from "../src/views/directories/directoryGroups.ts";
 
 const repository = (id, name, path, enabled = true) => ({
   repository: { id, name, repositoryPath: path },

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { render } from "solid-js/web";
 import { createComponent } from "solid-js";
-import { DirectoriesPage } from "../src/views/directories/DirectoriesPage.jsx";
-import { RepositoryDirectories } from "../src/views/directories/RepositoryDirectories.jsx";
+import { DirectoriesPage } from "../src/views/directories/DirectoriesPage.tsx";
+import { RepositoryDirectories } from "../src/views/directories/RepositoryDirectories.tsx";
 
 test("page retains accessible landmarks without a back action", () => {
   const host = document.createElement("div");

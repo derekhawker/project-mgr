@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createApplicationLifetime } from "../src/application/applicationLifetime.js";
+import { createApplicationLifetime } from "../src/application/applicationLifetime.ts";
 
 globalThis.self = globalThis;
-const runtimeModule = await import("../src/terminal/terminalRuntime.js");
+const runtimeModule = await import("../src/terminal/terminalRuntime.ts");
 
 function deferred() {
   let resolve;

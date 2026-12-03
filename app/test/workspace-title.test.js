@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   repositoryNameFromGitUrl,
   workspaceTitleFromRepositoryName,
-} from "../src/features/new-work/modal/workspaceTitle.js";
+} from "../src/features/new-work/modal/workspaceTitle.ts";
 
 test("repository names become editable word-spaced workspace title suggestions", () => {
   const cases = [

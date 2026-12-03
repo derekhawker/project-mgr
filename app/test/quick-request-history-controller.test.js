@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createQuickRequestHistoryController } from "../src/views/quick-requests/quickRequestHistoryController.js";
-import { createQuickRequestSelection } from "../src/views/quick-requests/quickRequestSelection.js";
+import { createQuickRequestHistoryController } from "../src/views/quick-requests/quickRequestHistoryController.ts";
+import { createQuickRequestSelection } from "../src/views/quick-requests/quickRequestSelection.ts";
 
 test("history controller preserves list filtering, open, delete ownership, and destination callbacks", async () => {
   const calls = [],

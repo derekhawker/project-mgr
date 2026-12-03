@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanupErrorText } from "../src/lib/errorEvents.js";
+import { cleanupErrorText } from "../src/lib/errorEvents.ts";
 
 for (const [kind, payload, expected] of [
   [

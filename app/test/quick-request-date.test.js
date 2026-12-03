@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatQuickRequestDate } from "../src/views/quick-requests/quickRequestDate.js";
+import { formatQuickRequestDate } from "../src/views/quick-requests/quickRequestDate.ts";
 
 test("Quick Request date omits the year when it is the current year", () => {
   const now = new Date(2026, 5, 1).getTime();

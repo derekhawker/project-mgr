@@ -4,7 +4,7 @@ import {
   createWorkspaceCreationController,
   CLONE_WORKSPACE_REPOSITORY,
   EMPTY_WORKSPACE_REPOSITORY,
-} from "../src/features/new-work/modal/workspaceCreationController.js";
+} from "../src/features/new-work/modal/workspaceCreationController.ts";
 
 function setup(overrides = {}) {
   const calls = [];

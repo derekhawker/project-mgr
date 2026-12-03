@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { render } from "solid-js/web";
 import { createComponent, createSignal } from "solid-js";
-import { FileTree } from "../src/components/file-navigation/FileTree.jsx";
+import { FileTree } from "../src/components/file-navigation/FileTree.tsx";
 
 test("nested folders start expanded, can collapse, and retain file identity on selection", () => {
   const files = [

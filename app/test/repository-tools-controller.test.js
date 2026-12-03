@@ -5,7 +5,7 @@ import {
   createRepositoryToolsActionForwarders,
   createRepositoryToolsController,
   isRepositoryToolsMenuOpen,
-} from "../src/views/workspace/repository-tools/repositoryToolsController.js";
+} from "../src/views/workspace/repository-tools/repositoryToolsController.ts";
 const vi = {
   fn: (impl = () => {}) => {
     const f = (...args) => {

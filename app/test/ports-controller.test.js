@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPortsController, DEFAULT_PORT_SELECTION, parsePortSelection } from "../src/views/ports/portsController.js";
+import { createPortsController, DEFAULT_PORT_SELECTION, parsePortSelection } from "../src/views/ports/portsController.ts";
 
 const preferenceResult = (selection) => ({shared:{fileNavigator:{width:300}},changeReview:{mode:"unified"},ports:{selection}});
 

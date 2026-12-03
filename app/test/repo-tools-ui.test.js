@@ -6,7 +6,7 @@ import {
   startRepositoryTool,
   startWorkspaceShell,
   launchWorkspaceOsHandoff,
-} from "../src/services/repoToolsUi.js";
+} from "../src/services/repoToolsUi.ts";
 
 const groups = [
   {

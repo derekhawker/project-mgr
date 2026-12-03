@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { repositoryDirectoryPage } from "./command-fixtures.js";
-import { createApplicationShellView } from "../src/application/applicationShellView.js";
+import { createApplicationShellView } from "../src/application/applicationShellView.ts";
 import {
   checkOpenCodeRuntime,
   createSession,
@@ -89,7 +89,7 @@ import {
   controlErrorAttributes,
   createKeyedSingleFlight,
   workspaceSessionTabLabel,
-} from "../src/services/shell.js";
+} from "../src/services/shell.ts";
 
 import {
   resultForCommand,
@@ -1219,12 +1219,18 @@ test("Quick Request adapters preserve command names, explicit payloads, results,
   assert.deepEqual(calls, [
     [
       "quick_request_create",
-      { prompt: "check this", model, repositoryId: "repo-1" },
+      {
+        prompt: "check this",
+        summary: "check this",
+        model,
+        repositoryId: "repo-1",
+      },
     ],
     [
       "quick_request_create",
       {
         prompt: "check this",
+        summary: "check this",
         model,
         repositoryId: null,
         directory: "/chosen folder",

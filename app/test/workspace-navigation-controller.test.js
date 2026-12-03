@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createWorkspaceNavigationController } from "../src/views/workspace/navigation/workspaceNavigationController.js";
-import { createChangeReviewController } from "../src/views/workspace/change-review/changeReviewController.js";
+import { createWorkspaceNavigationController } from "../src/views/workspace/navigation/workspaceNavigationController.ts";
+import { createChangeReviewController } from "../src/views/workspace/change-review/changeReviewController.ts";
 
 function setup({ workspace = null, quickRequest = null } = {}) {
   const state = {

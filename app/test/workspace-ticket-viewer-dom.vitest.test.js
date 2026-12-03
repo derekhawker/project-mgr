@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { insert, render } from "solid-js/web";
 import { createComponent, createSignal } from "solid-js";
-import { WorkspaceTicketViewer } from "../src/views/workspace/tickets/WorkspaceTicketViewer.jsx";
-import { CreateTicketIdeaModal } from "../src/views/workspace/tickets/CreateTicketIdeaModal.jsx";
-import { DeleteWorkspaceModal } from "../src/views/workspace/tickets/DeleteWorkspaceModal.jsx";
+import { WorkspaceTicketViewer } from "../src/views/workspace/tickets/WorkspaceTicketViewer.tsx";
+import { CreateTicketIdeaModal } from "../src/views/workspace/tickets/CreateTicketIdeaModal.tsx";
+import { DeleteWorkspaceModal } from "../src/views/workspace/tickets/DeleteWorkspaceModal.tsx";
 import { ActionMenu } from "../packages/ui-lib/ActionMenu.jsx";
 
 function mount(props) {
