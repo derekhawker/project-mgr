@@ -3,12 +3,13 @@ import { Show } from "solid-js";
 import { AppPageLayout } from "../../components/page/AppPageLayout.jsx";
 import repositoryToolsStyles from "./repository-tools/RepositoryToolsMenu.module.css";
 import styles from "./WorkspaceShell.module.css";
-import { WorkspaceNameModal } from "./WorkspaceNameModal.jsx";
 export function WorkspaceShell(props) {
   const ticketTitle = () => props.ticketTitle?.();
   const shortenedTicketTitle = () => {
     const title = ticketTitle();
-    return title && title.length > 38 ? `${title.slice(0, 35).trimEnd()}…` : title;
+    return title && title.length > 38
+      ? `${title.slice(0, 35).trimEnd()}…`
+      : title;
   };
   return (
     <div id="workspace-shell" hidden={!props.visible()}>
@@ -16,15 +17,20 @@ export function WorkspaceShell(props) {
         type="Workspace"
         name={props.workspaceName?.()}
         onNameClick={ticketTitle() ? props.onWorkspaceClick : undefined}
-        nameActionLabel={ticketTitle() ? `Back to tickets for ${props.workspaceName?.()}` : undefined}
-        segments={ticketTitle() ? [{ label: "Tickets" }, { label: shortenedTicketTitle(), title: ticketTitle() }] : []}
+        nameActionLabel={
+          ticketTitle()
+            ? `Back to tickets for ${props.workspaceName?.()}`
+            : undefined
+        }
+        segments={
+          ticketTitle()
+            ? [
+                { label: "Tickets" },
+                { label: shortenedTicketTitle(), title: ticketTitle() },
+              ]
+            : []
+        }
         id="workspace-title"
-        nameAction={<Show when={props.canRenameWorkspace?.()}>
-          <WorkspaceNameModal
-            workspaceName={props.workspaceName}
-            onSave={props.onRenameWorkspace}
-          />
-        </Show>}
         fullWidth
         adornment={
           props.workspaceRepositoryCount?.() > 0 && (

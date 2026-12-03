@@ -65,6 +65,7 @@ import { render } from "solid-js/web";
 import { attachReplacementBeforeClosingPrevious } from "./views/workspace/sessions/ticketSessionScope.js";
 import { createApplicationLifetime } from "./application/applicationLifetime.js";
 import { createWorkspaceTicketCache } from "./views/workspace/tickets/workspaceTicketCache.js";
+import { canEditWorkspaceName } from "./views/workspace/workspaceNameEligibility.js";
 import { recordUiDiagnostic } from "./lib/uiDiagnostics.js";
 import { ChangeReviewPanel } from "./views/workspace/change-review/ChangeReviewPanel.jsx";
 import { DocsPane } from "./views/workspace/docs/DocsPane.jsx";
@@ -569,12 +570,10 @@ async function handleTicketCreated({ ticket, workspaceId, startWork }) {
 }
 
 function canRenameSelectedWorkspace() {
-  return Boolean(
-    selectedWorkspace &&
-      selectedWorkspace.kind === "regular" &&
-      !selectedQuickRequest() &&
-      !selectedTicketFilename() &&
-      selectedWorkspace.name === ownerTitle(),
+  return canEditWorkspaceName(
+    selectedWorkspace,
+    Boolean(selectedQuickRequest()),
+    ownerTitle(),
   );
 }
 
@@ -804,8 +803,6 @@ const workspaceShell = () =>
   WorkspaceShell({
     visible: workspaceShellVisible,
     workspaceName: ownerTitle,
-    canRenameWorkspace: canRenameSelectedWorkspace,
-    onRenameWorkspace: renameSelectedWorkspace,
     ticketTitle: () =>
       ticketItems().find(
         (ticket) => ticket.filename === selectedTicketFilename(),

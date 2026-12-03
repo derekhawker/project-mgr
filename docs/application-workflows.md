@@ -59,6 +59,9 @@ Workspace name (case-insensitively). Other explicit labels remain independent;
 tickets without an explicit label continue to derive their label from the
 Workspace name. Ticket frontmatter is preflighted before writes, and a failed
 rename rolls back label changes where the files remain unchanged.
+The edit action appears beside the Workspace name in the ticket-list/reader
+heading, including when a ticket is selected; it is not shown in the ticket
+workbench masthead.
 
 The ticket browser shows the app-wide remembered OpenCode default used for
 ticket work. Its model list comes from OpenCode's enabled catalog. Work on a

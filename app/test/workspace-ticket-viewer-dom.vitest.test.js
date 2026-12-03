@@ -6,6 +6,7 @@ import { WorkspaceTicketViewer } from "../src/views/workspace/tickets/WorkspaceT
 import { CreateTicketIdeaModal } from "../src/views/workspace/tickets/CreateTicketIdeaModal.jsx";
 import { DeleteWorkspaceModal } from "../src/views/workspace/tickets/DeleteWorkspaceModal.jsx";
 import { ActionMenu } from "../packages/ui-lib/ActionMenu.jsx";
+import { canEditWorkspaceName } from "../src/views/workspace/workspaceNameEligibility.js";
 
 function mount(props) {
   const host = document.createElement("div");
@@ -1103,6 +1104,13 @@ test("ticket browser keeps selection separate from Work, renders the complete sa
   const calls = [];
   const view = mount({
     workspaceName: () => "Example Workspace",
+    canRenameWorkspace: () =>
+      canEditWorkspaceName(
+        { kind: "regular", name: "Example Workspace" },
+        false,
+        "Example Workspace",
+      ),
+    onRenameWorkspace: async () => {},
     tickets: () => tickets,
     selectedFilename: selected,
     loading: () => false,
@@ -1126,11 +1134,23 @@ test("ticket browser keeps selection separate from Work, renders the complete sa
     onWork: (filename) => calls.push(["work", filename]),
   });
   try {
+    assert.ok(
+      view.host.querySelector('[aria-label="Edit workspace name"]'),
+      "the Workspace page exposes its rename action beside the title",
+    );
     assert.deepEqual(
       [...view.host.querySelector("#workspace-ticket-title").children].map(
         (part) => part.textContent,
       ),
-      ["Workspace", "/", "Example Workspace", "/", "Tickets"],
+      [
+        "Workspace",
+        "/",
+        "Example Workspace",
+        "",
+        "Edit workspace name",
+        "/",
+        "Tickets",
+      ],
     );
     const first = view.host.querySelector("ul li");
     assert.match(first.textContent, /Blocked/);
@@ -1173,6 +1193,10 @@ test("ticket browser keeps selection separate from Work, renders the complete sa
     ].find((button) => button.textContent.includes("First"));
     selectFirst.click();
     assert.deepEqual(calls.at(-1), ["select", "one.md"]);
+    assert.ok(
+      view.host.querySelector('[aria-label="Edit workspace name"]'),
+      "selecting a ticket keeps the Workspace rename action available",
+    );
     const detail = view.host.querySelector("article");
     assert.equal(detail.getAttribute("aria-label"), "Selected ticket: First");
     const titleHeading = detail.querySelector(":scope > header > h2");
