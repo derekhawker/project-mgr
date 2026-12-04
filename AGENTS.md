@@ -53,8 +53,8 @@
 ## Delivery
 
 - Keep a dedicated branch and worktree for each ticket; multiple ticket worktrees may remain open. Do all implementation and revisions in the ticket worktree.
-- Before delivery, ensure the ticket branch includes the latest `main`. If `main` has advanced and the ticket branch cannot fast-forward, merge the latest `main` into the ticket branch and rerun relevant checks. Do not rebase unless the user asks.
-- For ticket work, do not create pull requests. After required checks and final manual verification pass, push the ticket branch and fast-forward `main` to its tip; do not squash-merge. Publish the updated `main`, then verify the main worktree is clean and up to date before removing the ticket worktree and local branch. Preserve its work and ask before proceeding if it is dirty. Remote branch deletion is separate and is not implied.
+- Before delivery, ensure the latest changes from `main` are incorporated and rerun relevant checks.
+- Do not implement or commit from main, except the delivery squash-merge commit. For ticket work, do not create pull requests or push the ticket branch. After required checks and final manual verification pass, squash-merge the ticket into `main` as a single commit, publish `main`, verify the main worktree is clean and up to date, and finish the ticket workflow (remove ticket worktree and local branch; remote branch deletion is not implied). If the squash changes the verified tree or conflicts, re-verify before completing.
 
 ## Testing
 - CSS is configuration, not application behavior: do not add automated tests
