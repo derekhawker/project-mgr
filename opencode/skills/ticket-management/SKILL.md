@@ -45,7 +45,10 @@ UI selection. Read the canonical Markdown before acting.
    ticket before replying.
 5. **Stay inside approved scope.** Record discoveries; do not implement
    unapproved follow-ups. Never mark work done without its proof.
-6. **Orchestrate; delegate bounded work to a cheap model.** See "Orchestration"
-   in the workflow. The main session plans, keeps the ticket, and reviews.
+6. **Orchestrate; delegate bounded work to a cheap model.** Set the subagent
+   `model` to `RDSec/luna` (or `RDSec/claude-haiku-aws` if unavailable); do not
+   use the current session model for implementation delegation. See
+   "Orchestration" in the workflow. The main session plans, keeps the ticket, and
+   reviews.
 7. **Do not end turns asking permission for an inferable next step.** Continue
    ready approved work; ask only for real decisions, blockers, or approvals.

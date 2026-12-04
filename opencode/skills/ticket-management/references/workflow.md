@@ -103,8 +103,10 @@ state, not activity history.
 
 The main session is the orchestrator: it holds the plan and the ticket, makes
 design decisions, and reviews results. Delegate bounded work to a cheap model
-subagent (`RDSec/luna` or `RDSec/claude-haiku-aws`; pick the cheapest capable):
-mechanical edits, scoped implementation, test runs, searches, inventories.
+subagent. Set the subagent `model` to `RDSec/luna` (or
+`RDSec/claude-haiku-aws` if luna is unavailable); do not use the current session
+model for implementation delegation. Good candidates: mechanical edits, scoped
+implementation, test runs, searches, inventories.
 
 - Give each delegate: the worktree path (it must `cd` or use `workdir` there;
   subagents do not inherit the session move), the file scope, the expected
