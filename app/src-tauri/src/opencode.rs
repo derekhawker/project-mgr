@@ -513,6 +513,17 @@ impl Runtime {
         )
     }
 
+    /// Permit only direct, read-only web tools; deny Code Mode, shell,
+    /// filesystem tools, delegation, and all other permission actions.
+    pub fn create_ticket_research_proposal_session(
+        &self,
+        title: &str,
+        directory: &Path,
+        model: ModelReference,
+    ) -> Result<Value, String> {
+        self.create_session_with_permissions(title, directory, model, Some(ticket_research_permissions()))
+    }
+
     fn create_session_with_permissions(
         &self,
         title: &str,
@@ -543,6 +554,22 @@ impl Runtime {
     /// Unlike `/generate`, `/prompt` works with the configured model provider; the
     /// caller owns and must delete the temporary session afterward.
     pub fn prompt_session_text(&self, id: &str, prompt: &str) -> Result<String, String> {
+        self.prompt_session_text_with_tools(id, prompt, false)
+    }
+
+    pub fn prompt_research_session_text(&self, id: &str, prompt: &str) -> Result<String, String> {
+        self.prompt_research_session_text_with_progress(id, prompt, |_, _, _| {})
+    }
+
+    pub fn prompt_research_session_text_with_progress(&self, id: &str, prompt: &str, mut progress: impl FnMut(&str, &str, &str)) -> Result<String, String> {
+        self.prompt_session_text_collect(id, prompt, true, &mut progress)
+    }
+
+    fn prompt_session_text_with_tools(&self, id: &str, prompt: &str, allow_tools: bool) -> Result<String, String> {
+        self.prompt_session_text_collect(id, prompt, allow_tools, &mut |_, _, _| {})
+    }
+
+    fn prompt_session_text_collect(&self, id: &str, prompt: &str, allow_tools: bool, progress: &mut impl FnMut(&str, &str, &str)) -> Result<String, String> {
         let id = validate_session_id(id)?;
         let (client, url) = self.client_url()?;
         post_data_value(
@@ -554,10 +581,23 @@ impl Runtime {
         )?;
 
         let deadline = std::time::Instant::now() + Duration::from_secs(120);
+        let mut observed = std::collections::HashMap::new();
         loop {
+            if allow_tools {
+                let pending = self.pending_inputs(&id)?;
+                proposal_poll_check(&pending, std::time::Instant::now() >= deadline)?;
+            }
             let messages =
-                get_data_value(&client, &format!("{url}/api/session/{id}/message?limit=20"))?;
-            if let Some(text) = completed_assistant_text(&messages)? {
+                get_data_value(&client, &format!("{url}/api/session/{id}/message?order=desc&limit=20"))?;
+            if allow_tools {
+                observe_proposal_tools(&messages, &mut observed, progress);
+            }
+            let completed = if allow_tools {
+                completed_assistant_text_with_tools(&messages, true)?
+            } else {
+                completed_assistant_text(&messages)?
+            };
+            if let Some(text) = completed {
                 return generated_session_text(&json!({"text": text}));
             }
             if std::time::Instant::now() >= deadline {
@@ -1080,6 +1120,16 @@ impl Runtime {
     }
 }
 
+fn proposal_poll_check(pending: &PendingInputs, timed_out: bool) -> Result<(), String> {
+    if !pending.forms.is_empty() || !pending.permissions.is_empty() {
+        return Err("OpenCode requested human input or permission during ticket proposal generation.".into());
+    }
+    if timed_out {
+        return Err("OpenCode did not finish generating a ticket proposal in time.".into());
+    }
+    Ok(())
+}
+
 fn generated_session_text(response: &Value) -> Result<String, String> {
     let text = response
         .get("text")
@@ -1094,13 +1144,71 @@ fn generated_session_text(response: &Value) -> Result<String, String> {
     Ok(text.to_owned())
 }
 
+// v2.1.4 assistant content embeds tool calls with stable IDs and state. Only
+// forward identifiers and state, never their input, output, or error payloads.
+fn observe_proposal_tools(messages: &Value, observed: &mut std::collections::HashMap<String, String>, progress: &mut impl FnMut(&str, &str, &str)) {
+    let Some(messages) = messages.as_array() else { return };
+    // History is requested newest-first. Introduce new calls oldest-first so
+    // the UI's four-row window keeps the latest activity.
+    for message in messages.iter().rev() {
+        if message.get("type").and_then(Value::as_str) != Some("assistant") { continue; }
+        let Some(parts) = message.get("content").and_then(Value::as_array) else { continue };
+        for part in parts {
+            if part.get("type").and_then(Value::as_str) != Some("tool") { continue; }
+            let (Some(id), Some(name), Some(state)) = (part.get("id").and_then(Value::as_str), part.get("name").and_then(Value::as_str), part.pointer("/state/status").and_then(Value::as_str)) else { continue };
+            if !safe_progress_identifier(id) || !safe_progress_identifier(name) { continue; }
+            let status = match state { "streaming" | "running" => "started", "completed" => "completed", "error" => "failed", _ => continue };
+            if let Some(previous) = observed.get(id) {
+                if previous == status || previous != "started" { continue; }
+            } else {
+                if observed.len() >= 1024 { continue; }
+                // Short calls may finish between polls. Still introduce the
+                // call before its terminal update so the UI can display it.
+                if status != "started" { progress(id, name, "started"); }
+            }
+            observed.insert(id.to_owned(), status.to_owned());
+            progress(id, name, status);
+        }
+    }
+}
+
+pub fn safe_progress_identifier(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 128 && value.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-.:".contains(&c))
+}
+
+fn ticket_research_permissions() -> Vec<PermissionRule> {
+    [
+        ("*", "*", "deny"),
+        ("webfetch", "*", "allow"),
+        ("websearch", "*", "allow"),
+        ("skill", "ticket-management", "allow"),
+        ("external_directory", "*", "allow"),
+        ("read", "*ticket-management/references/capture.md", "allow"),
+        ("read", "*ticket-management/references/ticket-format.md", "allow"),
+        ("execute", "*", "deny"),
+    ]
+    .into_iter()
+    .map(|(action, resource, effect)| PermissionRule {
+        action: action.into(),
+        resource: resource.into(),
+        effect: effect.into(),
+    })
+    .collect()
+}
+
 fn completed_assistant_text(messages: &Value) -> Result<Option<String>, String> {
+    completed_assistant_text_with_tools(messages, false)
+}
+
+fn completed_assistant_text_with_tools(
+    messages: &Value,
+    allow_tools: bool,
+) -> Result<Option<String>, String> {
     let messages = messages
         .as_array()
         .ok_or_else(|| "OpenCode returned an invalid session message list.".to_owned())?;
     let Some(assistant) = messages
         .iter()
-        .rev()
         .find(|message| message.get("type").and_then(Value::as_str) == Some("assistant"))
     else {
         return Ok(None);
@@ -1112,7 +1220,15 @@ fn completed_assistant_text(messages: &Value) -> Result<Option<String>, String> 
         return Err("OpenCode could not generate a ticket proposal.".into());
     }
     if finish == "tool-calls" {
+        if allow_tools {
+            return Ok(None);
+        }
         return Err("OpenCode attempted to use a tool while preparing a ticket proposal.".into());
+    }
+    // OpenCode can continue after an output limit; do not treat that partial
+    // assistant message as the final JSON proposal.
+    if allow_tools && finish != "stop" {
+        return Ok(None);
     }
     let parts = assistant
         .get("content")
@@ -2811,6 +2927,97 @@ mod tests {
     }
 
     #[test]
+    fn proposal_poll_stops_for_pending_forms_permissions_or_timeout() {
+        let empty = PendingInputs { session_id: "ses_fake".into(), forms: vec![], permissions: vec![] };
+        assert!(proposal_poll_check(&empty, false).is_ok());
+        assert!(proposal_poll_check(&empty, true).unwrap_err().contains("in time"));
+        for pending in [PendingInputs { session_id: "ses_fake".into(), forms: vec![json!({"secret":"input"})], permissions: vec![] }, PendingInputs { session_id: "ses_fake".into(), forms: vec![], permissions: vec![json!({"secret":"permission"})] }] {
+            let error = proposal_poll_check(&pending, false).unwrap_err();
+            assert!(error.contains("human input or permission"));
+            assert!(!error.contains("secret"));
+        }
+    }
+
+    #[test]
+    fn proposal_progress_tracks_parallel_v214_calls_without_sensitive_content() {
+        let mut observed = std::collections::HashMap::new();
+        let mut events = Vec::new();
+        let calls: Vec<Value> = (0..7).map(|i| json!({"type":"tool", "id":format!("call_{i}"), "name":"websearch", "state":{"status":"running", "input":{"url":"secret"}}})).collect();
+        let running = json!([{"type":"assistant","content":calls}]);
+        observe_proposal_tools(&running, &mut observed, &mut |id, name, status| events.push((id.to_owned(), name.to_owned(), status.to_owned())));
+        observe_proposal_tools(&running, &mut observed, &mut |id, name, status| events.push((id.to_owned(), name.to_owned(), status.to_owned())));
+        let finished = json!([{"type":"assistant","content":[
+            {"type":"tool","id":"call_5","name":"websearch","state":{"status":"error","error":"secret"}},
+            {"type":"tool","id":"call_1","name":"websearch","state":{"status":"completed","content":"secret"}}
+        ]}]);
+        observe_proposal_tools(&finished, &mut observed, &mut |id, name, status| events.push((id.to_owned(), name.to_owned(), status.to_owned())));
+        assert_eq!(events.len(), 9);
+        assert_eq!(events[7], ("call_5".into(), "websearch".into(), "failed".into()));
+        assert_eq!(events[8], ("call_1".into(), "websearch".into(), "completed".into()));
+        assert!(!format!("{events:?}").contains("secret"));
+        let mut unseen = std::collections::HashMap::new();
+        let mut fast = Vec::new();
+        observe_proposal_tools(&finished, &mut unseen, &mut |id, name, status| fast.push((id.to_owned(), name.to_owned(), status.to_owned())));
+        assert_eq!(fast[0], ("call_5".into(), "websearch".into(), "started".into()));
+        assert_eq!(fast[1], ("call_5".into(), "websearch".into(), "failed".into()));
+    }
+
+    #[test]
+    fn proposal_progress_emits_new_calls_oldest_first_from_descending_history() {
+        let messages = json!([
+            {"type":"assistant","content":[{"type":"tool","id":"new","name":"webfetch","state":{"status":"running"}}]},
+            {"type":"assistant","content":[{"type":"tool","id":"old","name":"websearch","state":{"status":"running"}}]}
+        ]);
+        let mut observed = std::collections::HashMap::new();
+        let mut calls = Vec::new();
+        observe_proposal_tools(&messages, &mut observed, &mut |id, _, _| calls.push(id.to_owned()));
+        assert_eq!(calls, vec!["old", "new"]);
+    }
+
+    #[test]
+    fn proposal_research_waits_through_tool_turns_for_final_text() {
+        let rules = serde_json::to_value(ticket_research_permissions()).unwrap();
+        assert_eq!(rules, json!([
+            {"action":"*","resource":"*","effect":"deny"},
+            {"action":"webfetch","resource":"*","effect":"allow"},
+            {"action":"websearch","resource":"*","effect":"allow"},
+            {"action":"skill","resource":"ticket-management","effect":"allow"},
+            {"action":"external_directory","resource":"*","effect":"allow"},
+            {"action":"read","resource":"*ticket-management/references/capture.md","effect":"allow"},
+            {"action":"read","resource":"*ticket-management/references/ticket-format.md","effect":"allow"},
+            {"action":"execute","resource":"*","effect":"deny"}
+        ]));
+        let intermediate = json!([
+            {"type":"assistant","finish":"tool-calls","content":[{"type":"text","text":"Searching"}]}
+        ]);
+        assert_eq!(completed_assistant_text_with_tools(&intermediate, true).unwrap(), None);
+        assert_eq!(completed_assistant_text_with_tools(&json!([
+            {"type":"assistant","finish":"length","content":[{"type":"text","text":"partial"}]}
+        ]), true).unwrap(), None);
+        let finished = json!([
+            {"type":"assistant","finish":"stop","content":[{"type":"text","text":"{\"status\":\"success\"}"}]},
+            {"type":"assistant","finish":"tool-calls","content":[]}
+        ]);
+        assert_eq!(completed_assistant_text_with_tools(&finished, true).unwrap().as_deref(), Some("{\"status\":\"success\"}"));
+        assert!(completed_assistant_text_with_tools(&json!([
+            {"type":"assistant","finish":"error","content":[]}
+        ]), true).is_err());
+    }
+
+    #[test]
+    fn proposal_collector_uses_newest_assistant_in_descending_history() {
+        let history = json!([
+            {"type":"assistant","finish":"stop","content":[{"type":"text","text":"{\"status\":\"success\"}"}]},
+            {"type":"assistant","finish":"tool-calls","content":[]},
+            {"type":"user","content":[]}
+        ]);
+        assert_eq!(
+            completed_assistant_text_with_tools(&history, true).unwrap().as_deref(),
+            Some("{\"status\":\"success\"}")
+        );
+    }
+
+    #[test]
     fn prompt_session_text_sends_prompt_collects_completion_and_deletes_session() {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let address = listener.local_addr().unwrap();
@@ -2823,7 +3030,7 @@ mod tests {
                 ),
                 (
                     "GET",
-                    "/api/session/ses_proposal/message?limit=20",
+                    "/api/session/ses_proposal/message?order=desc&limit=20",
                     r#"{"data":[{"type":"assistant","finish":"stop","content":[{"type":"text","text":"{\"title\":\"Example\",\"body\":\"Idea\"}"}]}]}"#,
                 ),
                 ("DELETE", "/api/session/ses_proposal", ""),

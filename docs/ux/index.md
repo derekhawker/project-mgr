@@ -13,14 +13,13 @@ are screen and interaction decisions, not implementation instructions.
 ```text
 Application shell (fixed to the window)
 ├── Left navigation (fixed; independent navigation)
-│   ├── Quick Requests (top section)
+│   ├── Quick Requests
 │   │   ├── Quick Requests heading and chevron button open the full list
 │   │   └── Recent Quick Requests (created in the last 24 hours)
 │   ├── Ticket Sidebar (Recent or existing Workspace groups)
-│   │   └── Create ticket above the Recent list only
 │   ├── Ports (immediately above Repositories)
 │   ├── Repositories
-│   └── New work (Workspace or Quick Request; primary action pinned to bottom)
+│   └── Create menu (Quick Request, Ticket, Multiple Tickets, Workspace)
 └── Main work area (only this pane scrolls)
     ├── Settings / Repositories page (saved scan roots and enabled/disabled repositories)
     ├── Workspace / name / Tickets masthead (Tools menu; compact list beside a ticket reader)

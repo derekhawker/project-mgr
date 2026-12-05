@@ -389,6 +389,14 @@ export function createNewWork({
   }
 
   function openNewWork(type) {
+    if (type === "ticket") {
+      window.dispatchEvent(new Event("open-ticket-idea"));
+      return;
+    }
+    if (type === "multiple_tickets") {
+      window.dispatchEvent(new Event("open-multiple-tickets"));
+      return;
+    }
     if (quickRequestRecoveryBusy()) return;
     if (type !== "workspace" && type !== "quick_request") return;
     if (quickRequestRecoveryRecord()) {

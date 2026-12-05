@@ -138,13 +138,17 @@ export function WorkspaceTicketViewer(props) {
             <CreateTicketIdeaModal
               triggerId="workspace-create-ticket"
               workspaceId={props.workspaceId}
-              disabled={() =>
-                Boolean(props.modelBusy?.() || !props.selectedModel?.())
-              }
+              disabled={() => Boolean(props.modelBusy?.() || !props.selectedModel?.())}
               onPropose={props.onProposeTicket}
               onCreate={props.onCreateTicket}
               onTicketCreated={props.onTicketCreated}
             />
+            <Button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent("open-multiple-tickets", {
+                detail: { workspaceId: props.workspaceId() },
+              }))}
+            >Create multiple tickets…</Button>
             <DeleteWorkspaceModal
               workspaceName={props.workspaceName}
               onLoadTickets={props.onLoadDeletionTickets}

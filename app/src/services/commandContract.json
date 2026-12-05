@@ -5937,6 +5937,40 @@
     },
     "result": { "type": "string" }
   },
+  "workspace_ticket_proposal_batch": {
+    "payload": { "type": "object", "properties": { "request": { "type": "object", "properties": { "workspaceId": { "type": "string" }, "idea": { "type": "string" }, "multiple": { "type": "boolean" }, "startWork": { "type": "boolean" }, "requestId": { "type": "string" } }, "required": ["workspaceId", "idea", "multiple", "startWork"], "additionalProperties": false } }, "required": ["request"], "additionalProperties": false },
+    "result": { "oneOf": [
+      { "type": "object", "properties": { "status": { "type": "string" }, "tickets": { "type": "array", "items": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } }, "required": ["title", "body"], "additionalProperties": false } } }, "required": ["status", "tickets"], "additionalProperties": false },
+      { "type": "object", "properties": { "status": { "type": "string" }, "reason": { "type": "string" } }, "required": ["status", "reason"], "additionalProperties": false }
+    ] }
+  },
+  "workspace_ticket_create_batch": {
+    "payload": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "workspaceId": { "type": "string" },
+            "tickets": { "type": "array", "items": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" }, "startInvestigation": { "type": "boolean" } }, "required": ["title", "body", "startInvestigation"], "additionalProperties": false } },
+            "previouslySaved": { "type": "array", "items": { "type": "object", "properties": { "filename": { "type": "string" }, "content": { "type": "string" }, "startInvestigation": { "type": "boolean" } }, "required": ["filename", "content", "startInvestigation"], "additionalProperties": false } }
+          },
+          "required": ["workspaceId", "tickets", "previouslySaved"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["request"], "additionalProperties": false
+    },
+    "result": {
+      "type": "object", "properties": {
+        "created": { "type": "array", "items": { "type": "object", "properties": {
+          "ticket": { "type": "object", "properties": { "filename": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "string" }, "hasWorkSession": { "type": "boolean" }, "opencodeStatus": { "type": "string", "nullable": true }, "projectLabel": { "type": "string", "nullable": true }, "content": { "type": "string" }, "modifiedAt": { "type": "number" }, "archivedAt": { "type": "string", "nullable": true } }, "required": ["filename", "title", "status", "hasWorkSession", "opencodeStatus", "projectLabel", "content", "modifiedAt", "archivedAt"], "additionalProperties": false },
+          "investigationSessionId": { "type": "string", "nullable": true }, "investigationStarted": { "type": "boolean" }, "investigationFailureStage": { "type": "string", "nullable": true }, "investigationFailureMessage": { "type": "string", "nullable": true }, "investigationSessionBound": { "type": "boolean", "nullable": true }
+        }, "required": ["ticket", "investigationSessionId", "investigationStarted", "investigationFailureStage", "investigationFailureMessage", "investigationSessionBound"], "additionalProperties": false } },
+        "incompleteFilename": { "type": "string", "nullable": true }, "failedIndex": { "type": "number", "nullable": true }, "saveError": { "type": "string", "nullable": true }, "startBlocked": { "type": "string", "nullable": true }
+      }, "required": ["created", "failedIndex", "saveError", "startBlocked"], "additionalProperties": false
+    }
+  },
   "workspace_ticket_proposal": {
     "payload": {
       "type": "object",

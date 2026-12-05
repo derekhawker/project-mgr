@@ -453,6 +453,58 @@ export async function invokeBrowserFixture(name, payload = {}) {
       result = request.label;
       break;
     }
+    case "workspace_ticket_proposal_batch": {
+      if (!workspaces.some((item) => item.id === request.workspaceId))
+        throw new Error("Workspace was not found");
+      if (request.requestId) {
+        window.dispatchEvent(new CustomEvent("ticket-proposal-progress", {
+          detail: { requestId: request.requestId, callId: "fixture-search", tool: "websearch", status: "started" },
+        }));
+      }
+      if (globalThis.__deferWorkspaceTicketProposal) {
+        await new Promise((resolve) => { globalThis.__resolveWorkspaceTicketProposal = resolve; });
+      }
+      if (request.requestId) {
+        window.dispatchEvent(new CustomEvent("ticket-proposal-progress", {
+          detail: { requestId: request.requestId, callId: "fixture-search", tool: "websearch", status: "completed" },
+        }));
+      }
+      result = {
+        status: "success",
+        tickets: [
+          { title: "Improve workspace onboarding", body: "## Idea\n\nMake first-run setup clearer." },
+          ...(request.multiple ? [{ title: "Document workspace setup", body: "## Idea\n\nExplain the setup process." }] : []),
+        ],
+      };
+      break;
+    }
+    case "workspace_ticket_create_batch": {
+      const prior = (request.previouslySaved ?? []).map((entry) => {
+        const ticket = createdWorkspaceTickets.find((item) => item.workspaceId === request.workspaceId && item.filename === entry.filename);
+        if (!ticket || ticket.content !== entry.content || ticket.hasWorkSession)
+          throw new Error("Saved ticket changed before retry.");
+        return { ticket, startInvestigation: entry.startInvestigation };
+      });
+      const saved = [];
+      for (const item of request.tickets) {
+        const created = await invokeBrowserFixture("workspace_ticket_create", {
+          request: { workspaceId: request.workspaceId, title: item.title, body: item.body, startInvestigation: false },
+        });
+        saved.push({ ticket: created.ticket, startInvestigation: item.startInvestigation });
+      }
+      const created = [...prior, ...saved].map(({ ticket, startInvestigation }) => {
+        const sessionId = startInvestigation ? `ses-fixture-ticket-${++ticketSessionSequence}` : null;
+        if (sessionId) {
+          ticket.hasWorkSession = true;
+          ticket.content = ticket.content.replace("status: draft\n", `status: draft\nwork_session_id: ${sessionId}\n`);
+          const stored = createdWorkspaceTickets.find((item) => item.workspaceId === request.workspaceId && item.filename === ticket.filename);
+          if (stored) Object.assign(stored, ticket);
+        }
+        return { ticket, investigationSessionId: sessionId, investigationStarted: Boolean(sessionId), investigationFailureStage: null, investigationFailureMessage: null, investigationSessionBound: sessionId ? true : null };
+      });
+      result = { created, failedIndex: null, saveError: null, startBlocked: null, incompleteFilename: null };
+      break;
+    }
     case "workspace_ticket_proposal": {
       if (!workspaces.some((item) => item.id === request.workspaceId))
         throw new Error("Workspace was not found");

@@ -21,26 +21,30 @@ function mount(Component, props) {
     },
   };
 }
-test("New work closes the native disclosure before reporting either choice", () => {
+test("Create menu closes the disclosure and reports each choice", () => {
   const choices = [];
   const view = mount(NewWorkMenu, {
     onChoose: (type) =>
       choices.push([type, view.host.querySelector("details").open]),
   });
   const menu = view.host.querySelector("details");
-  assert.equal(menu.querySelector("summary").textContent, "New work…");
+  assert.equal(menu.querySelector("summary").textContent, "Create…");
   assertDecorativeIcon(menu.querySelector("summary"));
   assert.equal(
     menu.querySelector("[role=group]").getAttribute("aria-label"),
-    "Choose work type",
+    "Choose what to create",
   );
-  for (const type of ["workspace", "quick_request"]) {
+  assert.deepEqual([...menu.querySelectorAll("button")].map((item) => item.textContent.trim()), ["Create Quick Request", "Create Ticket", "Create Multiple Tickets", "Create Workspace"]);
+  assert.equal(menu.querySelectorAll("hr").length, 2);
+  for (const type of ["quick_request", "ticket", "multiple_tickets", "workspace"]) {
     menu.open = true;
     menu.querySelector(`[data-new-work-type="${type}"]`).click();
   }
   assert.deepEqual(choices, [
-    ["workspace", false],
     ["quick_request", false],
+    ["ticket", false],
+    ["multiple_tickets", false],
+    ["workspace", false],
   ]);
   view.dispose();
 });
@@ -262,7 +266,6 @@ test("Workspaces applies existing visibility rules; Tickets sorts session ticket
       item.textContent.trim(),
     ),
     [
-      "Create ticketCreate a ticket",
       "BetaNewest",
       "Newest",
       "AlphaBlockedOlder",
@@ -521,9 +524,7 @@ test("Recent create-ticket picker ranks completed workspaces before alphabetized
     onCreateTicket: async () => ({}),
   });
   try {
-    [...view.host.querySelectorAll("button")]
-      .find((button) => button.textContent.trim() === "Create ticket")
-      .click();
+    window.dispatchEvent(new Event("open-ticket-idea"));
     view.host.querySelector('[aria-label="Filter workspaces"]').click();
     await Promise.resolve();
     const options = [...view.host.querySelectorAll('[role="option"]')].map(
@@ -568,9 +569,7 @@ test("Recent create-ticket picker caps recency at twenty and leaves undated work
     onCreateTicket: async () => ({}),
   });
   try {
-    [...view.host.querySelectorAll("button")]
-      .find((button) => button.textContent.trim() === "Create ticket")
-      .click();
+    window.dispatchEvent(new Event("open-ticket-idea"));
     view.host.querySelector('[aria-label="Filter workspaces"]').click();
     await Promise.resolve();
     const groups = [...view.host.querySelectorAll('[role="group"]')];
@@ -694,13 +693,7 @@ test("Recent groups only consecutive normalized labels without changing modified
       .getAttribute("aria-labelledby"),
     "ticket-sidebar-tickets",
   );
-  assert.ok(
-    [...view.host.querySelectorAll("button")].some((button) => {
-      if (button.textContent.trim() !== "Create ticket") return false;
-      return true;
-    }),
-    "Recent exposes ticket creation above its list",
-  );
+  assert.equal([...view.host.querySelectorAll("button")].some((button) => button.textContent.trim() === "Create ticket"), false);
   assert.match(view.host.textContent, /Ship feature/);
   assert.match(view.host.textContent, /Launch/);
   const ticketRow = [...view.host.querySelectorAll("button")].find((button) =>

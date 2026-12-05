@@ -13,6 +13,7 @@ import { TicketSessionIndicator } from "../../../components/TicketSessionIndicat
 import { recordUiDiagnostic } from "../../../lib/uiDiagnostics.ts";
 import { TicketTreeGroup } from "./TicketTreeGroup.tsx";
 import { CreateTicketIdeaModal } from "../tickets/CreateTicketIdeaModal.tsx";
+import { CreateTicketsModal } from "../tickets/CreateTicketsModal.tsx";
 import styles from "./WorkspaceNavigation.module.css";
 
 /** Reactive Workspace navigation list; selection remains owned by the app shell. */
@@ -264,6 +265,26 @@ export function WorkspaceNavigation(props) {
 
   return (
     <>
+      <CreateTicketsModal
+        hideTrigger
+        openEvent="open-multiple-tickets"
+        workspaceSelector
+        workspaceGroups={workspacePickerGroups}
+        disabled={props.ticketCreateDisabled}
+        onProposeBatch={props.onProposeTicketBatch}
+        onCreateBatch={props.onCreateTicketBatch}
+        onTicketsCreated={props.onTicketsCreated}
+      />
+      <CreateTicketIdeaModal
+        hideTrigger
+        openEvent="open-ticket-idea"
+        workspaceSelector
+        workspaceGroups={workspacePickerGroups}
+        disabled={props.ticketCreateDisabled}
+        onPropose={props.onProposeTicket}
+        onCreate={props.onCreateTicket}
+        onTicketCreated={props.onTicketCreated}
+      />
       <div
         id="ticket-sidebar-list"
         role="tabpanel"
@@ -279,7 +300,7 @@ export function WorkspaceNavigation(props) {
             when={regularWorkspaces().length > 0}
             fallback={
               <li class={styles.emptyState}>
-                No workspaces yet. Use <strong>New</strong> below to create one.
+                No workspaces yet. Use <strong>Create</strong> to create one.
               </li>
             }
           >
@@ -287,18 +308,6 @@ export function WorkspaceNavigation(props) {
               when={props.viewMode() === "workspaces"}
               fallback={
                 <>
-                  <li class={styles.createTicketRow}>
-                    <CreateTicketIdeaModal
-                      triggerId="sidebar-create-ticket"
-                      triggerLabel="Create ticket"
-                      workspaceSelector
-                      workspaceGroups={workspacePickerGroups}
-                      disabled={props.ticketCreateDisabled?.()}
-                      onPropose={props.onProposeTicket}
-                      onCreate={props.onCreateTicket}
-                      onTicketCreated={props.onTicketCreated}
-                    />
-                  </li>
                   <Show
                     when={flatTickets().length > 0}
                     fallback={

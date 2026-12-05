@@ -298,6 +298,8 @@ pub fn run() {
             workspace_tickets_archive_for_removal,
             workspace_ticket_proposal,
             workspace_ticket_create,
+            workspace_ticket_create_batch,
+            workspace_ticket_proposal_batch,
             workspace_ticket_work,
             workspace_ticket_session_create,
             workspace_ticket_session_close,
@@ -1094,6 +1096,98 @@ struct WorkspaceTicketCreateCommand {
     body: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WorkspaceTicketBatchCreateCommand {
+    workspace_id: String,
+    tickets: Vec<workspace_tickets::ReviewedTicket>,
+    #[serde(default)]
+    previously_saved: Vec<workspace_tickets::PreviouslySavedTicket>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WorkspaceTicketBatchProposalCommand {
+    workspace_id: String,
+    idea: String,
+    multiple: bool,
+    #[serde(default)]
+    start_work: bool,
+    #[serde(default)]
+    request_id: Option<String>,
+}
+
+#[tauri::command]
+async fn workspace_ticket_proposal_batch(
+    app: AppHandle,
+    request: WorkspaceTicketBatchProposalCommand,
+) -> Result<workspace_tickets::TicketProposalBatch, String> {
+    run_ports_work(move || {
+        let store = app.state::<ManagementStore>();
+        let (workspace, repository) = ticket_workspace_repository(&store, &request.workspace_id)?;
+        let origin = ticket_proposal_origin_hint(&repository);
+        let prompt = workspace_tickets::render_ticket_batch_prompt_with_origin(&request.idea, &workspace.name, request.multiple, request.start_work, origin.as_deref())?;
+        let runtime = app.state::<opencode::Runtime>();
+        let response = runtime.create_ticket_research_proposal_session(&format!("{} ticket idea proposal", workspace.name), &repository, ticket_work_model(&store)?)?;
+        let session_id = ticket_proposal_session_id(&response, |id, event| log_ticket_proposal_event(&app, id, event))?;
+        workspace_tickets::collect_ticket_proposal_batch(
+            &session_id,
+            request.multiple,
+            || runtime.prompt_research_session_text_with_progress(&session_id, &prompt, |call_id, tool, status| {
+                if let Some(request_id) = request.request_id.as_deref().filter(|id| opencode::safe_progress_identifier(id)) {
+                    let _ = app.emit("ticket-proposal-progress", serde_json::json!({
+                        "requestId": request_id, "callId": call_id, "tool": tool, "status": status
+                    }));
+                }
+            }),
+            |id, event| log_ticket_proposal_event(&app, id, event),
+        )
+    }).await
+}
+
+#[tauri::command]
+async fn workspace_ticket_create_batch(
+    app: AppHandle,
+    request: WorkspaceTicketBatchCreateCommand,
+) -> Result<workspace_tickets::BatchCreationResult, String> {
+    run_ports_work(move || {
+        let store = app.state::<ManagementStore>();
+        let (workspace, repository) = ticket_workspace_repository(&store, &request.workspace_id)?;
+        let app_data = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?;
+        let directory = workspace_tickets::workspace_ticket_dir(&app_data, &workspace.slug)?;
+        let runtime = app.state::<opencode::Runtime>();
+        let mut adapter = TicketWorkAdapter {
+            app: app.clone(),
+            store: &store,
+            runtime: &runtime,
+            workspace_id: &workspace.id,
+            session_model: None,
+        };
+        let result = workspace_tickets::resume_draft_batch(
+            &directory,
+            &repository,
+            &workspace.name,
+            &request.previously_saved,
+            &request.tickets,
+            &mut adapter,
+        )?;
+        for item in &result.created {
+            if let Some(stage) = item.investigation_failure_stage.as_deref() {
+                log_ticket_investigation_failure(
+                    &app,
+                    item.investigation_session_id.as_deref(),
+                    stage,
+                );
+            }
+        }
+        Ok(result)
+    })
+    .await
+}
+
 fn ticket_workspace_repository(
     store: &ManagementStore,
     workspace_id: &str,
@@ -1120,6 +1214,58 @@ fn ticket_workspace_repository(
     let repository =
         change_review::validate_repo_root(std::path::Path::new(&bindings[0].checkout_path))?;
     Ok((workspace, repository))
+}
+
+// Only the configured origin is a hint; it is not proof of repository identity.
+fn ticket_proposal_origin_hint(repository: &std::path::Path) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .args(["config", "--local", "--null", "--get-all", "remote.origin.url"])
+        .current_dir(repository)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output().ok()?;
+    if !output.status.success() { return None; }
+    let text = std::str::from_utf8(&output.stdout).ok()?;
+    let value = text.strip_suffix('\0')?;
+    normalize_github_origin(value)
+}
+
+fn normalize_github_origin(origin: &str) -> Option<String> {
+    if origin.chars().any(|c| c.is_control() || c.is_whitespace()) { return None; }
+    let path = origin.strip_prefix("https://github.com/")
+        .or_else(|| origin.strip_prefix("git@github.com:"))?;
+    let (owner, repo) = path.split_once('/')?;
+    let repo = repo.strip_suffix(".git").unwrap_or(repo);
+    if owner.is_empty() || owner.len() > 39 || owner.starts_with('-') || owner.ends_with('-')
+        || !owner.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        || repo.is_empty() || repo == "." || repo == ".." || repo.len() > 100
+        || !repo.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.')) {
+        return None;
+    }
+    Some(format!("https://github.com/{owner}/{repo}"))
+}
+
+#[cfg(test)]
+#[test]
+fn ticket_proposal_origin_parser_accepts_only_unambiguous_public_github_remotes() {
+    for (raw, expected) in [
+        ("https://github.com/acme/project-mgr.git", "https://github.com/acme/project-mgr"),
+        ("git@github.com:acme/project_m.v2", "https://github.com/acme/project_m.v2"),
+    ] {
+        assert_eq!(normalize_github_origin(raw).as_deref(), Some(expected));
+    }
+    for raw in [
+        "https://user:secret@github.com/acme/repo", "https://user@github.com/acme/repo",
+        "https://github.com/acme/repo?token=secret", "https://github.com/acme/repo#fragment",
+        "https://github.com:443/acme/repo", "https://github.com.evil/acme/repo",
+        "https://example.com/acme/repo", "http://github.com/acme/repo",
+        "ssh://git@github.com/acme/repo", "git@github.com:acme/repo/extra",
+        "git@github.com:acme/..", "git@github.com:../repo", "git@github.com:/repo",
+        "git@github.com:acme/.git", "git@github.com:acme/repo\ngit@github.com:other/repo",
+        "git@github.com:acme/repo\0git@github.com:other/repo", "git@github.com:acme/repo ",
+        "https://github.com/acme%2fother/repo", "", "git@github.com:acme/repo\r",
+    ] {
+        assert_eq!(normalize_github_origin(raw), None, "invalid origin should be rejected");
+    }
 }
 
 #[tauri::command]
@@ -1161,21 +1307,10 @@ async fn workspace_ticket_proposal(
             &repository,
             model,
         )?;
-        let session_id = session_id_from_response(&response)?;
+        let session_id = ticket_proposal_session_id(&response, |id, event| log_ticket_proposal_event(&app, id, event))?;
         let text = match runtime.prompt_session_text(&session_id, &prompt) {
             Ok(text) => text,
             Err(error) => {
-                if runtime.delete_session(&session_id).is_err() {
-                    log_ticket_proposal_event(
-                        &app,
-                        &session_id,
-                        "ticket_proposal_session_cleanup_failed",
-                    );
-                    return Err(
-                        "Could not remove the temporary proposal session. No ticket was created."
-                            .into(),
-                    );
-                }
                 log_ticket_proposal_event(&app, &session_id, "ticket_proposal_generation_failed");
                 return Err(error);
             }
@@ -1192,12 +1327,7 @@ async fn workspace_ticket_proposal(
                     return Err(error);
                 }
             };
-        if runtime.delete_session(&session_id).is_err() {
-            log_ticket_proposal_event(&app, &session_id, "ticket_proposal_session_cleanup_failed");
-            return Err(
-                "Could not remove the temporary proposal session. No ticket was created.".into(),
-            );
-        }
+        log_ticket_proposal_event(&app, &session_id, "ticket_proposal_completed_session_retained");
         Ok(proposal)
     })
     .await
@@ -3886,10 +4016,9 @@ fn log_ticket_proposal_event(app: &AppHandle, session_id: &str, event: &str) {
         std::fs::create_dir_all(&directory)?;
         let entry = serde_json::json!({
             "timestamp": now_millis(),
-            "level": "ERROR",
+            "level": if event.contains("failed") || event.contains("invalid") { "ERROR" } else { "INFO" },
             "event": event,
             "sessionId": session_id,
-            "error": "ticket proposal operation failed; details withheld",
         });
         let mut log = OpenOptions::new()
             .create(true)
@@ -4022,6 +4151,22 @@ fn random_proposal_id() -> Result<String, String> {
         .and_then(|mut source| source.read_exact(&mut bytes))
         .map_err(|error| format!("Could not generate a random proposal filename: {error}"))?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn ticket_proposal_session_id(value: &serde_json::Value, log: impl FnOnce(&str, &str)) -> Result<String, String> {
+    let id = session_id_from_response(value)?;
+    log(&id, "ticket_proposal_session_created");
+    Ok(id)
+}
+
+#[cfg(test)]
+#[test]
+fn ticket_proposal_session_id_logs_before_generation_metadata_only() {
+    let events = std::cell::RefCell::new(Vec::new());
+    let response = serde_json::json!({"data": {"id": "ses_exact", "other": "sensitive content"}});
+    let id = ticket_proposal_session_id(&response, |id, event| events.borrow_mut().push((id.to_owned(), event.to_owned()))).unwrap();
+    assert_eq!(id, "ses_exact");
+    assert_eq!(events.into_inner(), vec![("ses_exact".into(), "ticket_proposal_session_created".into())]);
 }
 
 fn session_id_from_response(value: &serde_json::Value) -> Result<String, String> {

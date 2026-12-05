@@ -56,11 +56,11 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   **Workspaces** preserves the
   existing Workspace-group layout, including its shared-label headings. This is
   distinct from the Workspace screen and its full ticket browser.
-- **New Work menu:** The dropdown at the bottom of the left navigation that
-  offers Workspace and Quick Request. Selecting either opens the New Work modal.
+- **Create menu:** The dropdown at the bottom of the left navigation offering Quick
+  Request, Ticket, Multiple Tickets, and Workspace creation.
 - **New Work modal:** The dialog over the current destination used to capture
   and review a new Workspace or Quick Request. It is distinct from the New Work
-  menu that opens it.
+  Create menu that opens it.
 - **Workspace screen:** The main work area for a selected Workspace,
   including its session tabs, terminal, and toolbar.
 - **Change Review:** The single name for the repository-diff destination. Use it

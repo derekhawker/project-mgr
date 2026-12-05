@@ -100,15 +100,28 @@ idea and chooses **Create ticket** (default) or **Create and start work** before
 asking OpenCode for a proposal in the Workspace's sole verified repository. The
 request explicitly invokes the ticket-management skill's capture and format
 guidance, treats the idea as untrusted input, and requests JSON ticket content
-only. Rust creates a non-interactive OpenCode proposal session with tool
-permissions denied, submits the request through the normal session prompt
-endpoint, and collects the completed assistant text from session history. This
-avoids the generation endpoint, which returned HTTP 200 with empty text for the
-selected provider during diagnosis. Rust deletes the temporary session after
-collecting the response and validates the returned title/body schema. It does
-not attach a terminal, add an application session association, or write a ticket
-during proposal generation. Prompt content is transient and is not written to
-application logs; failures log only session and error-category metadata.
+only. Rust creates a non-interactive OpenCode proposal session with scoped web
+search, web fetch and ticket-guidance access; other tools are denied. It submits
+the request through the normal session prompt endpoint and collects the completed
+assistant text from session history. The proposal response is a strict list of
+title/body objects or a structured request for more information. A single ticket
+uses the same list contract with exactly one item. Proposal sessions are retained
+for inspection whether they succeed or fail; their exact IDs are logged as
+metadata without prompt or response content. No
+terminal, application session association, or ticket is created during proposal
+generation. Prompt content is transient and is not written to application logs;
+failures log only session and error-category metadata.
+
+When the configured Git origin unambiguously identifies a GitHub repository, a
+sanitized HTTPS address is provided as an unverified source hint. Unsafe, missing,
+or ambiguous origins are omitted; raw Git configuration is not logged.
+
+While preparing tickets, both creation dialogs show a compact activity area above
+the Workspace selector and idea input, centered. It shows up to four tool-name-only rows and updates each row's
+status; older rows are dropped. Skill and guidance reads are grouped under the
+general preparation indicator. Progress is scoped to the exact request, never
+includes tool inputs or outputs, and is not persisted. Unexpected pending forms
+or permissions stop the wait with an error and retain the proposal session.
 
 The proposal prompt is mode-specific. **Create ticket** preserves the existing
 capture behavior and leaves unspecified scope and acceptance checks open.
@@ -138,6 +151,18 @@ occurs after ticket creation, the draft remains selected and is not recreated;
 any session binding remains recoverable through **Work**, and the UI reports
 that startup failed. Prompt delivery failures log only session and error-category
 metadata, never prompt contents.
+
+The explicit **Create multiple tickets** flow selects one Workspace and reviews
+editable proposals in a split pane with a ticket list and selected-ticket editor.
+For requests based on several source items, proposals capture those concrete items
+rather than a single ticket to review the source. **Start all tickets** selects or clears each
+individual **Start work** choice. Rust saves every reviewed Markdown file before
+starting selected implementation-work sessions; successful batch creation
+returns to the Workspace ticket view. If a save fails partway through, no work
+starts, saved tickets and their start choices remain identifiable, and only the
+unsaved suffix is offered for retry. A potentially incomplete file from a failed
+write is preserved for inspection and blocks an ordinary retry. Recovery can be
+reopened or explicitly abandoned without deleting saved files.
 
 Each ticket tracks at most one OpenCode work session in `work_session_id`.
 Starting **New session** creates and attaches the replacement before updating

@@ -360,7 +360,7 @@ test("NoSelection keeps its workspace prompt conditional on visibility and selec
   assert.equal(emptyState.hidden, false);
   assert.equal(
     mounted.host.querySelector("#workspaces-unselected h1").textContent,
-    "Select a Workspace, or choose New work to start.",
+    "Select a Workspace, or choose Create to start.",
   );
   setWorkspaceSelected(true);
   assert.equal(mounted.host.querySelector("#workspaces-unselected"), null);

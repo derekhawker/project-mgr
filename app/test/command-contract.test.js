@@ -1116,7 +1116,7 @@ test("New-work offers direct Workspace creation and a separate Quick Request pro
   assert.match(controller, /setView\("workspace"\)/);
   assert.match(
     newWorkMenu,
-    /id="new-work-menu"[\s\S]*data-new-work-type="workspace"[\s\S]*data-new-work-type="quick_request"/,
+    /id="new-work-menu"[\s\S]*data-new-work-type="quick_request"[\s\S]*data-new-work-type="workspace"/,
   );
   assert.match(newWorkMenu, /props\.onChoose\(type\)/);
   assert.doesNotMatch(html, /<select id="new-work-type"/);
@@ -1137,16 +1137,16 @@ test("New-work offers direct Workspace creation and a separate Quick Request pro
       join(process.cwd(), "src/application/NoSelection.tsx"),
       "utf8",
     ),
-    /Select a Workspace, or choose New work to start\./,
+    /Select a Workspace, or choose Create to start\./,
   );
   assert.match(newWorkModal, /id="workspace-create-form"/);
 });
 
-test("New-work offers only Workspace and Quick Request creation, not legacy Task creation", () => {
+test("Create menu offers work creation, not legacy Task creation", () => {
   const main = readFileSync(join(process.cwd(), "src", "main.ts"), "utf8");
   assert.match(
     newWorkMenu,
-    /data-new-work-type="workspace"[\s\S]*data-new-work-type="quick_request"/,
+    /data-new-work-type="quick_request"[\s\S]*data-new-work-type="workspace"/,
   );
   assert.doesNotMatch(
     `${newWorkMenu}\n${html}`,

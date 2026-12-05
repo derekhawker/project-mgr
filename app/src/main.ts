@@ -1,13 +1,13 @@
 import "@xterm/xterm/css/xterm.css";
 import { invokeCommand } from "./services/commandContract.ts";
 import { withSelectedTicketContext } from "./services/workspaceTicketCommandContext.ts";
+import { withProposalProgress as runWithProposalProgress } from "./services/proposalProgress.ts";
+import { createSingleTicket, createTicketBatch, proposeSingleTicket, proposeTicketBatch } from "./services/workspaceTicketBatch.ts";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import { open as tauriOpenDirectoryPicker } from "@tauri-apps/plugin-dialog";
 import {
   loadApplicationShell,
   loadWorkspaceNavigation,
-  proposeWorkspaceTicket,
-  createWorkspaceTicket,
   listWorkspaceTickets,
   cancelWorkspaceTicket,
   uncancelWorkspaceTicket,
@@ -92,12 +92,22 @@ const browserFixture = isBrowserFixture(
   import.meta.env.DEV,
   Boolean(window.__TAURI_INTERNALS__),
 );
-const listen = browserFixture ? async () => () => {} : tauriListen;
+const listen = browserFixture
+  ? async (name, callback) => {
+      const handler = (event) => callback({ payload: event.detail });
+      window.addEventListener(name, handler);
+      return () => window.removeEventListener(name, handler);
+    }
+  : tauriListen;
 const openDirectoryPicker = browserFixture
   ? async () => {
       throw new Error("Browser fixture does not access local directories.");
     }
   : tauriOpenDirectoryPicker;
+
+async function withProposalProgress(run, onProgress, signal) {
+  return runWithProposalProgress(listen, run, onProgress, signal);
+}
 
 // Application lifetime and cross-screen composition. Feature-local state and
 // actions live in views/; no feature mounts its own Solid root.
@@ -529,7 +539,11 @@ async function startNewWorkspaceTicketSession() {
     setTicketWorking(false);
   }
 }
-async function handleTicketCreated({ ticket, workspaceId, startWork }) {
+async function handleTicketCreated({ ticket, workspaceId, startWork, startBlocked }) {
+  if (startBlocked) {
+    startWork = false;
+    setAppNotice("Ticket saved, but work could not be started safely. Open the ticket to review it before starting work.");
+  }
   const workspace = (navigationData.workspaces || []).find(
     (item) => item.id === workspaceId && item.kind === "regular",
   );
@@ -657,6 +671,8 @@ const workspaceTicketViewerProps = {
     idea,
     startWork,
     requestedWorkspaceId = selectedWorkspace?.id,
+    onProgress = undefined,
+    signal = undefined,
   ) => {
     const workspaceId = requestedWorkspaceId;
     if (!workspaceId) throw new Error("Select a Workspace first.");
@@ -664,7 +680,7 @@ const workspaceTicketViewerProps = {
       throw new Error(
         "Choose an enabled OpenCode model before creating a ticket.",
       );
-    return proposeWorkspaceTicket(invoke, workspaceId, idea, startWork);
+    return withProposalProgress((requestId) => proposeSingleTicket(invoke, workspaceId, idea, startWork, requestId), onProgress, signal);
   },
   onCreateTicket: async (
     title,
@@ -674,7 +690,7 @@ const workspaceTicketViewerProps = {
   ) => {
     const workspaceId = requestedWorkspaceId;
     if (!workspaceId) throw new Error("Select a Workspace first.");
-    const result = await createWorkspaceTicket(
+    const result = await createSingleTicket(
       invoke,
       workspaceId,
       title,
@@ -682,6 +698,34 @@ const workspaceTicketViewerProps = {
     );
     workspaceTicketCache.invalidate();
     return { ...result, workspaceId, startWork };
+  },
+  onCreateTicketBatch: async (tickets, workspaceId, saved) => {
+    const result = await createTicketBatch(invoke, workspaceId, tickets, saved);
+    workspaceTicketCache.invalidate();
+    return result;
+  },
+  onProposeTicketBatch: async (idea, workspaceId, onProgress, signal) => {
+    if (!workspaceId) throw new Error("Select a Workspace first.");
+    if (!ticketModelSelected()) throw new Error("Choose an enabled OpenCode model before creating tickets.");
+    return withProposalProgress((requestId) => proposeTicketBatch(invoke, workspaceId, idea, true, false, requestId), onProgress, signal);
+  },
+  onTicketsCreated: async (tickets, workspaceId) => {
+    if (!tickets.length) return;
+    workspaceTicketCache.invalidate();
+    const workspace = (navigationData.workspaces || []).find(
+      (item) => item.id === workspaceId && item.kind === "regular",
+    );
+    if (!workspace) {
+      setAppNotice("Tickets created, but their Workspace is no longer available in navigation.");
+      return;
+    }
+    selectWorkspace(workspace, navigationData);
+    try {
+      await Promise.all([refreshNavigation(), workspaceTicketCache.load(workspaceId, false)]);
+    } catch (error) {
+      if (selectedWorkspace?.id === workspaceId)
+        setTicketError(formatWorkspaceError("Load Workspace tickets", error));
+    }
   },
   onTicketCreated: handleTicketCreated,
 };
@@ -704,6 +748,9 @@ const workspaceNavigationProps = {
   ticketCreateDisabled: () => ticketModelBusy() || !ticketModelSelected(),
   onProposeTicket: workspaceTicketViewerProps.onProposeTicket,
   onCreateTicket: workspaceTicketViewerProps.onCreateTicket,
+  onCreateTicketBatch: workspaceTicketViewerProps.onCreateTicketBatch,
+  onProposeTicketBatch: workspaceTicketViewerProps.onProposeTicketBatch,
+  onTicketsCreated: workspaceTicketViewerProps.onTicketsCreated,
   onTicketCreated: handleTicketCreated,
   viewMode: workspaceTicketView,
   onViewChange: setWorkspaceTicketView,

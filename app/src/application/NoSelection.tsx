@@ -8,7 +8,7 @@ export function NoSelection({ visible, workspaceSelected }) {
       <Show when={!workspaceSelected()}>
         <section id="workspaces-unselected" aria-labelledby="unselected-title">
           <Heading level={1} size="hero" id="unselected-title">
-            Select a Workspace, or choose New work to start.
+            Select a Workspace, or choose Create to start.
           </Heading>
         </section>
       </Show>

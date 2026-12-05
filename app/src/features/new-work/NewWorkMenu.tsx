@@ -1,4 +1,4 @@
-import { ActionMenu, ActionMenuItem } from "@ui-lib";
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@ui-lib";
 import styles from "../../application/navigation.module.css";
 
 export function NewWorkMenu(props) {
@@ -9,21 +9,32 @@ export function NewWorkMenu(props) {
         class={styles.newWorkDisclosure}
         triggerClass={styles.newWorkTrigger}
         contentClass={styles.newWorkActions}
-        label="New work…"
+        label="Create…"
         direction="up"
-        actionsLabel="Choose work type"
+        actionsLabel="Choose what to create"
       >
-        <ActionMenuItem
-          data-new-work-type="workspace"
-          onClick={() => choose("workspace")}
-        >
-          Workspace
-        </ActionMenuItem>
         <ActionMenuItem
           data-new-work-type="quick_request"
           onClick={() => choose("quick_request")}
         >
-          Quick Request
+          Create Quick Request
+        </ActionMenuItem>
+        <ActionMenuSeparator />
+        <ActionMenuItem data-new-work-type="ticket" onClick={() => choose("ticket")}>
+          Create Ticket
+        </ActionMenuItem>
+        <ActionMenuItem
+          data-new-work-type="multiple_tickets"
+          onClick={() => choose("multiple_tickets")}
+        >
+          Create Multiple Tickets
+        </ActionMenuItem>
+        <ActionMenuSeparator />
+        <ActionMenuItem
+          data-new-work-type="workspace"
+          onClick={() => choose("workspace")}
+        >
+          Create Workspace
         </ActionMenuItem>
       </ActionMenu>
     </div>

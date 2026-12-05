@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import {
   Button,
   Checkbox,
@@ -10,11 +10,15 @@ import {
 } from "@ui-lib";
 import { StepProgress } from "../../../components/StepProgress.tsx";
 import styles from "./CreateTicketIdeaModal.module.css";
+import { createProposalActivity, ProposalActivity } from "./ProposalActivity.tsx";
 
 /** Captures intent, reviews generated content, then creates a draft ticket. */
 export function CreateTicketIdeaModal(props) {
   const [open, setOpen] = createSignal(false);
   const [workspaceId, setWorkspaceId] = createSignal("");
+  const [incompleteFilename, setIncompleteFilename] = createSignal("");
+  const [confirmAbandon, setConfirmAbandon] = createSignal(false);
+  let saving = false;
   let generation = 0;
   const disabled = () =>
     typeof props.disabled === "function" ? props.disabled() : props.disabled;
@@ -24,13 +28,21 @@ export function CreateTicketIdeaModal(props) {
     setOpen(true);
   };
   const closeDialog = () => {
+    if (saving || incompleteFilename()) return;
     generation++;
     setOpen(false);
   };
 
+  onMount(() => {
+    if (!props.openEvent) return;
+    const openFromEvent = () => { if (!disabled()) openDialog(); };
+    window.addEventListener(props.openEvent, openFromEvent);
+    onCleanup(() => window.removeEventListener(props.openEvent, openFromEvent));
+  });
+
   return (
     <>
-      <Button
+      <Show when={!props.hideTrigger}><Button
         id={props.triggerId}
         type="button"
         variant="primary"
@@ -38,7 +50,7 @@ export function CreateTicketIdeaModal(props) {
         onClick={openDialog}
       >
         {props.triggerLabel ?? "Create ticket…"}
-      </Button>
+      </Button></Show>
       <Modal
         open={() => open()}
         title="Create a ticket"
@@ -56,6 +68,7 @@ export function CreateTicketIdeaModal(props) {
           const [startWork, setStartWork] = createSignal(false);
           const [busy, setBusy] = createSignal(false);
           const [error, setError] = createSignal("");
+          const activity = createProposalActivity();
           const currentWorkspaceId = () =>
             props.workspaceSelector ? workspaceId() : props.workspaceId?.();
           const workspaceAvailable = () =>
@@ -68,10 +81,13 @@ export function CreateTicketIdeaModal(props) {
             setError("");
             try {
               const workspace = currentWorkspaceId();
+              const progress = activity.start();
               const proposal = await props.onPropose(
                 idea(),
                 startWork(),
-                ...(workspace ? [workspace] : []),
+                workspace,
+                progress.onProgress,
+                progress.signal,
               );
               if (!isCurrent()) return;
               setTitle(proposal.title);
@@ -83,13 +99,15 @@ export function CreateTicketIdeaModal(props) {
                   `Could not prepare a ticket proposal: ${String(cause)}`,
                 );
             } finally {
+              activity.stop();
               if (isCurrent()) setBusy(false);
             }
           }
 
           async function create() {
-            if (busy()) return;
+            if (busy() || incompleteFilename()) return;
             setBusy(true);
+            saving = true;
             setError("");
             try {
               const workspace = currentWorkspaceId();
@@ -102,16 +120,19 @@ export function CreateTicketIdeaModal(props) {
               if (!isCurrent()) return;
               const createdTicket = {
                 ...(workspace ? { ...result, workspaceId: workspace } : result),
-                startWork: startWork(),
+                startWork: startWork() && !result.startBlocked,
               };
+              saving = false;
               closeDialog();
               await props.onTicketCreated?.(createdTicket);
             } catch (cause) {
+              if (cause?.incompleteFilename) setIncompleteFilename(cause.incompleteFilename);
               if (isCurrent())
                 setError(
                   `Could not create the ticket. Your edits are still here. ${String(cause)}`,
                 );
             } finally {
+              saving = false;
               if (isCurrent()) setBusy(false);
             }
           }
@@ -135,7 +156,7 @@ export function CreateTicketIdeaModal(props) {
               <Show when={step() === 2}>
                 <Button
                   type="button"
-                  disabled={busy()}
+                  disabled={busy() || Boolean(incompleteFilename())}
                   onClick={() => {
                     setStep(1);
                     setError("");
@@ -144,9 +165,15 @@ export function CreateTicketIdeaModal(props) {
                   Back
                 </Button>
               </Show>
-              <Button type="button" onClick={closeDialog}>
+              <Button type="button" disabled={busy() || Boolean(incompleteFilename())} onClick={closeDialog}>
                 Cancel
               </Button>
+              <Show when={incompleteFilename()}>
+                <Show when={confirmAbandon()} fallback={<Button type="button" onClick={() => setConfirmAbandon(true)}>Abandon proposal…</Button>}>
+                  <Button type="button" onClick={() => setConfirmAbandon(false)}>Keep proposal</Button>
+                  <Button type="button" onClick={() => { setIncompleteFilename(""); setConfirmAbandon(false); closeDialog(); }}>Confirm abandon</Button>
+                </Show>
+              </Show>
               <Show when={step() === 1}>
                 <Button
                   type="submit"
@@ -161,7 +188,7 @@ export function CreateTicketIdeaModal(props) {
                 <Button
                   type="button"
                   variant="primary"
-                  disabled={busy() || !title().trim() || !body().trim()}
+                  disabled={busy() || Boolean(incompleteFilename()) || !title().trim() || !body().trim()}
                   onClick={create}
                 >
                   {busy()
@@ -185,12 +212,17 @@ export function CreateTicketIdeaModal(props) {
                   steps={[{ label: "Description" }, { label: "Review" }]}
                 />
                 <ErrorMessage message={error} />
+                <Show when={incompleteFilename()}>
+                  <p>Saving left an incomplete file: {incompleteFilename()}. Inspect and recover it before trying again. Abandoning the proposal will not remove any files.</p>
+                  <Show when={confirmAbandon()}><p>Abandon this proposal? The incomplete file {incompleteFilename()} will remain.</p></Show>
+                </Show>
                 <Show when={step() === 1}>
                   <form
                     id="ticket-idea-form"
                     class={styles.form}
                     onSubmit={propose}
                   >
+                    <ProposalActivity active={busy()} items={activity.items} />
                     <Show when={props.workspaceSelector}>
                       <FilterableSelect
                         id="ticket-workspace-select"
