@@ -152,18 +152,15 @@ Obtain the user's explicit confirmation to begin (`/end-ticket` counts); it
 covers the whole sequence, not each action.
 
 For completion: finish required checks, verification, delivery, and cleanup
-before closing. Follow project delivery instructions and do not assume a merge
-strategy. If delivery or cleanup is unsafe or blocked, preserve the worktree and
-ticket and record the reason and next step.
+before closing. Follow project delivery instructions; assume a pull request flow
+unless those instructions specify otherwise. If an unanticipated error or warning
+arises, preserve the worktree and ticket and record the reason and next step.
 
-Cleanup: first move the session out of the worktree (for example
-`session_move` to the main checkout), since removing the session's own directory
-breaks it. `worktree_remove` is assumed to remove only worktrees OpenCode
-recorded (older raw-git worktrees are common); if it refuses, report that and ask
-before using raw git. Never pass `force` without the user's confirmation. It
-may not delete the ticket branch, so delete the local branch explicitly where
-project policy requires it. Remote branch deletion is not implied. Then record verification and any
-remaining-work disposition and persist `done`.
+Cleanup: use OpenCode's `session_move` and `worktree_remove` tools to move the
+session out of the worktree and remove it. OpenCode creates and manages these
+resources; if its tools do not work, fall back to Git. Delete the local branch
+according to project policy. Record verification and any remaining-work
+disposition, then persist `done`.
 
 For cancellation: record why work stopped, progress and evidence, and the
 disposition of completed and remaining work; persist `cancelled`.

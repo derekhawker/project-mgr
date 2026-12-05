@@ -54,17 +54,19 @@
 
 - Keep a dedicated branch and worktree for each ticket; multiple ticket worktrees may remain open. Do all implementation and revisions in the ticket worktree.
 - Before delivery, ensure the latest changes from `main` are incorporated and rerun relevant checks.
-- Do not implement or commit from main, except the delivery squash-merge commit. For ticket work, do not create pull requests or push the ticket branch. After required checks and final manual verification pass, squash-merge the ticket into `main` as a single commit, publish `main`, verify the main worktree is clean and up to date, and finish the ticket workflow (remove ticket worktree and local branch; remote branch deletion is not implied). If the squash changes the verified tree or conflicts, re-verify before completing.
+- Do not implement or commit from main, except the delivery squash-merge commit. For ticket work, do not create pull requests or push the ticket branch. After required checks and final manual verification pass, squash-merge the ticket into `main` as a single commit, publish `main`, verify the main worktree is clean and up to date, confirm no undelivered changes remain in the ticket worktree or branch, then force-remove the ticket worktree and local branch.
 - Clarification: the user may explicitly authorize a one-off exception to the `main` restriction; proceed only when they give direct permission for that specific action.
 
 ## Testing
+- Do not run lint manually; the commit hook runs it and reports failures.
+- Do not run an entire test suite manually. Consider the scope of the changes and run only relevant, focused tests; the main-branch commit hook runs the full app suite automatically during ticket delivery.
 - CSS is configuration, not application behavior: do not add automated tests
   that read CSS files or assert selectors, declarations, computed styles, or
   layout measurements. Test UI semantics and interaction. For visual changes,
   run the app in a browser, capture and inspect screenshots at relevant window
   sizes, and use computed styles only to diagnose a mismatch; use native Wayland
   for final platform-specific appearance checks.
-- **NEVER run `node --test` directly or through another shell command in this repository. A runaway test can exhaust RAM and swap and kill the user's session.** For app tests use the bounded runner: `npm test --prefix app`. For selected files, use `npm test --prefix app -- test/ui-dom.vitest.test.js test/navigation-dom.vitest.test.js`; for a named test, add `--name='pattern'` (a regular expression). Paths can also start with `app/`. Tests run in hard-limited Linux systemd scopes; Vitest files can share a scope. `npm run test:browser --prefix app` and `npm run test:all --prefix app` explicitly opt in to browser and native integration cohorts. For plugin tests, use `npm test --prefix opencode/plugins/agent-loop` or `npm test --prefix opencode/plugins/agent-loop-model-gate`; append `-- filename.test.js` or `-- --name='pattern'` to filter. Do not bypass or disable the limit if it fails; stop and report the problem.
+- **NEVER run `node --test` directly or through another shell command in this repository. A runaway test can exhaust RAM and swap and kill the user's session.** For focused app tests, use the bounded runner with selected files, for example `npm test --prefix app -- test/ui-dom.vitest.test.js test/navigation-dom.vitest.test.js`; for a named test, add `--name='pattern'` (a regular expression). Paths can also start with `app/`. Tests run in hard-limited Linux systemd scopes; Vitest files can share a scope. For focused plugin tests, use `npm test --prefix opencode/plugins/agent-loop -- filename.test.js` or `npm test --prefix opencode/plugins/agent-loop-model-gate -- filename.test.js`; use `-- --name='pattern'` to filter by name. Do not bypass or disable the limit if it fails; stop and report the problem.
 - Avoid end-to-end tests; their cost is not justified.
 - Test application behavior below the Tauri command-handler layer. Do not call Tauri handlers from tests, since that duplicates framework testing.
 - Keep frontend and backend tests within their respective boundaries; do not add tests that span both sides.
