@@ -1,10 +1,10 @@
 use std::{fs, path::Path};
 
-const PLUGIN_TEMPLATE: &str = include_str!("../../../opencode/plugins/ticket-worktree-plugin.js");
+const PLUGIN_TEMPLATE: &str = include_str!("../../../plugins/.opencode/plugins/ticket-worktree-plugin.js");
 const PLUGIN_MARKER: &str = "project-mgr managed plugin.";
 const PLUGIN_SOURCE_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../opencode/plugins/ticket-worktree-plugin.js"
+    "/../../plugins/.opencode/plugins/ticket-worktree-plugin.js"
 );
 const CONFIG_MARKER: &str = "opencode-project-manager-ticket-plugin";
 

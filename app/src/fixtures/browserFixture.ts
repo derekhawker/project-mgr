@@ -3,8 +3,10 @@
 const timestamp = 1700000000000;
 let navigatorWidth = 285;
 let changeReviewMode = "unified";
-let changeReviewVisibleLayers = [];
+const changeReviewVisibleLayers = [];
 const viewedReviewFiles = new Map();
+const changeReviewRules = new Map();
+const changeReviewOverrides = new Map();
 let defaultModel = { providerId: "fixture", id: "model" };
 const createdWorkspaceTickets = [];
 const ticketLabelOverrides = new Map();
@@ -694,17 +696,6 @@ export async function invokeBrowserFixture(name, payload = {}) {
         ports: { selection: portSelection },
       };
       break;
-    case "presentation_preferences_set_change_review_visible_layers":
-      changeReviewVisibleLayers = payload.request.visibleLayers;
-      result = {
-        shared: { fileNavigator: { width: navigatorWidth } },
-        changeReview: {
-          mode: changeReviewMode,
-          visibleLayers: changeReviewVisibleLayers,
-        },
-        ports: { selection: portSelection },
-      };
-      break;
     case "presentation_preferences_set_port_selection":
       portSelection = request.selection;
       result = {
@@ -727,6 +718,51 @@ export async function invokeBrowserFixture(name, payload = {}) {
       );
       result = null;
       break;
+    case "change_review_rules_get":
+      result = changeReviewRules.get(request.workspaceId) || null;
+      break;
+    case "change_review_rules_accept":
+      changeReviewRules.set(request.workspaceId, {
+        ...request,
+        categories: [],
+        baselineRules: [],
+        fallbackCategory: "otherChanges",
+      });
+      result = null;
+      break;
+    case "change_review_rules_discover":
+      result = {
+        schemaVersion: 1,
+        workspaceRules: [
+          {
+            categoryId: "generated",
+            when: { op: "repo_glob", pattern: "src/generated/**" },
+            rationale: "Generated sources follow this repository convention.",
+            examples: ["src/generated/api.rs"],
+          },
+        ],
+        preview: [
+          {
+            categoryId: "generated",
+            count: 1,
+            examples: ["src/generated/api.rs"],
+          },
+        ],
+      };
+      break;
+    case "change_review_override_set": {
+      const { workspaceId, repositoryId, path, scope, categoryId } = request;
+      const key = JSON.stringify([workspaceId, repositoryId]);
+      const overrides = changeReviewOverrides.get(key) || [];
+      const next = overrides.filter(
+        (entry) => !(entry.path === path && entry.scope === scope),
+      );
+      if (categoryId)
+        next.push({ repositoryId, path, scope, categoryId });
+      changeReviewOverrides.set(key, next);
+      result = next;
+      break;
+    }
     case "change_review_load": {
       const reviewScope = JSON.stringify([
         payload.request.ownerId,
@@ -734,13 +770,27 @@ export async function invokeBrowserFixture(name, payload = {}) {
         repository.id,
       ]);
       const viewedFiles = viewedReviewFiles.get(reviewScope) || new Set();
+      const pathOverrides =
+        changeReviewOverrides.get(
+          JSON.stringify([payload.request.ownerId, repository.id]),
+        ) || [];
       const additionalReviewFiles = Array.from({ length: 23 }, (_, index) => {
         const path = `src/review/file-${String(index + 1).padStart(2, "0")}.js`;
         const previous = `export const value = ${index};`;
         const next = `export const value = ${index + 1};`;
+        const exactOverride = pathOverrides.find(
+          (entry) => entry.scope === "file" && entry.path === path,
+        );
+        const folderOverride = pathOverrides
+          .filter(
+            (entry) =>
+              entry.scope === "directory" &&
+              path.startsWith(`${entry.path}/`),
+          )
+          .sort((a, b) => b.path.length - a.path.length)[0];
         return {
           path,
-          layers: ["sourceCode"],
+          layers: [exactOverride?.categoryId || folderOverride?.categoryId || "sourceCode"],
           status: "M",
           changeSource: "branch",
           viewed: viewedFiles.has(path),
@@ -755,17 +805,19 @@ export async function invokeBrowserFixture(name, payload = {}) {
         },
         {
           path: "tests/review/layers.test.ts",
-          layers: ["sourceCode", "tests"],
+          layers: ["tests"],
         },
         { path: "package.json", layers: ["dependencies"] },
+        { path: "Cargo.lock", layers: ["lockfiles"] },
+        { path: "fixtures/sample.json", layers: ["dataFixtures"] },
         {
           path: ".github/workflows/check.yml",
-          layers: ["tooling"],
+          layers: ["configCi"],
         },
         { path: "docs/review-guide.md", layers: ["docs"] },
         {
           path: "src/generated/api.rs",
-          layers: ["sourceCode", "generatedMechanical"],
+          layers: ["generated"],
         },
         { path: "assets/logo.bin", layers: ["otherChanges"] },
       ].map(({ path, layers }, index) => ({
@@ -785,6 +837,7 @@ export async function invokeBrowserFixture(name, payload = {}) {
           comparisonTarget: "origin/main",
           mergeBase: "fixture-merge-base",
           comparisonError: null,
+          pathOverrides,
           files: [
             {
               path: "src/example.js",

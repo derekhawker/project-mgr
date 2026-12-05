@@ -9,6 +9,7 @@ function fixture({
   ticketViewerVisible = false,
   toolsOwner = null,
   load = async () => [],
+  loadRules = async () => null,
 } = {}) {
   const state = {};
   const calls = [];
@@ -34,6 +35,7 @@ function fixture({
     ]),
   );
   deps.getSelectedWorkspace = () => workspace;
+  deps.getSelectedTicketFilename = () => "ticket.md";
   deps.getSelectedOwnerRepositoryCount = () => count;
   deps.getSelectedQuickRequest = () => quick;
   deps.isTicketViewerVisible = () => ticketViewer;
@@ -41,6 +43,16 @@ function fixture({
   deps.syncRepositoryToolsAvailability = () => calls.push("sync-tools");
   deps.invoke = () => {};
   deps.loadChangeReview = load;
+  deps.loadChangeReviewRules = loadRules;
+  deps.setWorkspaceChangeReviewRules = (value) => {
+    state.workspaceRules = value;
+  };
+  deps.setChangeReviewRulesReady = (value) => {
+    state.rulesReady = value;
+  };
+  deps.setChangeReviewRulesError = (value) => {
+    state.rulesError = value;
+  };
   deps.docsController = {
     showTerminal: () => calls.push("terminal"),
     refresh: async (owner) => calls.push(owner),
@@ -139,7 +151,7 @@ test("successful load updates exact summary and repository signals", async () =>
   });
   let fArgs;
   await f.controller.handleChangeReviewClick();
-  assert.deepEqual(fArgs.slice(1), ["workspace", "w1"]);
+  assert.deepEqual(fArgs.slice(1), ["workspace", "w1", "ticket.md"]);
   assert.equal(f.state.Summary, "1 repository · 2 files changed");
   assert.equal(f.state.Repositories, rows);
   assert.equal(f.state.Disabled, false);
@@ -149,6 +161,21 @@ test("successful load updates exact summary and repository signals", async () =>
     "opening review must not reset the saved layout",
   );
   assert.equal(f.state.Visible, true);
+  assert.equal(f.state.rulesReady, true);
+  assert.equal(f.state.workspaceRules, null);
+});
+
+test("loads saved Workspace rules separately from the non-blocking diff result", async () => {
+  const saved = { workspaceId: "w1", workspaceRules: [] };
+  const rows = [{ files: [{ path: "src/main.rs" }] }];
+  const f = fixture({ load: async () => rows, loadRules: async () => saved });
+
+  await f.controller.handleChangeReviewClick();
+
+  assert.equal(f.state.Repositories, rows);
+  assert.equal(f.state.workspaceRules, saved);
+  assert.equal(f.state.rulesReady, true);
+  assert.equal(f.state.Loading, false);
 });
 
 test("stale owner response does not replace displayed results", async () => {

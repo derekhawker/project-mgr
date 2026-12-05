@@ -17,7 +17,7 @@ does not change the ticket **Work** flow.
 1. [x] Make the `rust-main` ticket skill globally available.
    **Proof:** OpenCode discovers it from a repository-rooted session.
    **Outcome:** The adapted `ticket-management` skill and workflow references are
-   maintained in `opencode/skills/ticket-management/`; the global OpenCode skill
+   maintained in `plugins/.opencode/skills/ticket-management/`; the global OpenCode skill
    entry is a symlink to that repository source.
 2. [x] Create Workspace ticket files and make them visible in the app.
    **Proof:** create a draft, restart the app, and confirm it appears with its

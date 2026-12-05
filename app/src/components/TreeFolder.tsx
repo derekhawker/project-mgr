@@ -18,7 +18,11 @@ export function TreeFolder(props) {
 
   return (
     <details open on:toggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary class={styles.folder}>
+      <summary
+        class={styles.folder}
+        onContextMenu={props.onContextMenu}
+        onKeyDown={props.onKeyDown}
+      >
         <Icon name="chevron" class={styles.disclosure} muted />
         <Icon name="folder" class={styles.closedFolder} muted />
         <Icon name="folderOpen" class={styles.openFolder} muted />

@@ -4826,12 +4826,14 @@
               "items": {
                 "type": "string",
                 "enum": [
-                  "sourceCode",
+                  "lockfiles",
+                  "generated",
+                  "dataFixtures",
                   "tests",
-                  "dependencies",
-                  "tooling",
                   "docs",
-                  "generatedMechanical",
+                  "configCi",
+                  "dependencies",
+                  "sourceCode",
                   "otherChanges"
                 ]
               }
@@ -4943,44 +4945,6 @@
       }
     }
   },
-  "presentation_preferences_set_change_review_visible_layers": {
-    "payload": {
-      "type": "object",
-      "required": ["request"],
-      "properties": {
-        "request": {
-          "type": "object",
-          "required": ["visibleLayers"],
-          "properties": {
-            "visibleLayers": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "sourceCode",
-                  "tests",
-                  "dependencies",
-                  "tooling",
-                  "docs",
-                  "generatedMechanical",
-                  "otherChanges"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "result": {
-      "type": "object",
-      "additionalProperties": true,
-      "required": ["shared", "changeReview"],
-      "properties": {
-        "shared": { "type": "object", "additionalProperties": true },
-        "changeReview": { "type": "object", "additionalProperties": true }
-      }
-    }
-  },
   "change_review_full_diff": {
     "payload": {
       "type": "object",
@@ -5013,6 +4977,119 @@
     },
     "result": {
       "type": "string"
+    }
+  },
+  "change_review_rules_get": {
+    "payload": {
+      "type": "object",
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "required": ["workspaceId"],
+          "properties": { "workspaceId": { "type": "string" } },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "result": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["schemaVersion", "workspaceId", "categories", "baselineRules", "fallbackCategory", "workspaceRules"],
+          "properties": {
+            "schemaVersion": { "type": "number" },
+            "workspaceId": { "type": "string" },
+            "categories": { "type": "array", "items": { "type": "object", "required": ["id", "label", "description"], "properties": { "id": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"] }, "label": { "type": "string" }, "description": { "type": "string" } }, "additionalProperties": false } },
+            "baselineRules": { "type": "array", "items": { "type": "object", "required": ["categoryId", "matcher", "description"], "properties": { "categoryId": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"] }, "matcher": { "type": "string" }, "description": { "type": "string" } }, "additionalProperties": false } },
+            "fallbackCategory": { "type": "string", "enum": ["otherChanges"] },
+            "workspaceRules": { "type": "array", "items": { "type": "object", "required": ["categoryId", "when", "rationale", "examples"], "properties": { "categoryId": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"] }, "when": { "type": "object", "required": ["op"], "properties": { "op": { "type": "string", "enum": ["exact_basename", "basename_glob", "extension", "path_segment", "repo_glob", "github_generated", "all_of", "any_of", "not"] }, "value": { "type": "string" }, "pattern": { "type": "string" }, "conditions": { "type": "array", "items": { "type": "object", "additionalProperties": true } }, "condition": { "type": "object", "additionalProperties": true } }, "additionalProperties": false }, "rationale": { "type": "string" }, "examples": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false } }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "change_review_rules_accept": {
+    "payload": {
+      "type": "object",
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "required": ["schemaVersion", "workspaceId", "workspaceRules"],
+          "properties": {
+            "schemaVersion": { "type": "number" },
+            "workspaceId": { "type": "string" },
+            "workspaceRules": { "type": "array", "items": { "type": "object", "required": ["categoryId", "when", "rationale", "examples"], "properties": { "categoryId": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"] }, "when": { "type": "object", "required": ["op"], "properties": { "op": { "type": "string", "enum": ["exact_basename", "basename_glob", "extension", "path_segment", "repo_glob", "github_generated", "all_of", "any_of", "not"] }, "value": { "type": "string" }, "pattern": { "type": "string" }, "conditions": { "type": "array", "items": { "type": "object", "additionalProperties": true } }, "condition": { "type": "object", "additionalProperties": true } }, "additionalProperties": false }, "rationale": { "type": "string" }, "examples": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false } }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "result": { "type": "null" }
+  },
+  "change_review_rules_discover": {
+    "payload": {
+      "type": "object",
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "required": ["workspaceId"],
+          "properties": { "workspaceId": { "type": "string" } },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "result": {
+      "type": "object",
+      "required": ["schemaVersion", "workspaceRules", "preview"],
+      "properties": {
+        "schemaVersion": { "type": "number" },
+        "workspaceRules": { "type": "array", "items": { "type": "object", "required": ["categoryId", "when", "rationale", "examples"], "properties": { "categoryId": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"] }, "when": { "type": "object", "required": ["op"], "properties": { "op": { "type": "string", "enum": ["exact_basename", "basename_glob", "extension", "path_segment", "repo_glob", "github_generated", "all_of", "any_of", "not"] }, "value": { "type": "string" }, "pattern": { "type": "string" }, "conditions": { "type": "array", "items": { "type": "object", "additionalProperties": true } }, "condition": { "type": "object", "additionalProperties": true } }, "additionalProperties": false }, "rationale": { "type": "string" }, "examples": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false } },
+        "preview": { "type": "array", "items": { "type": "object", "required": ["categoryId", "count", "examples"], "properties": { "categoryId": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"] }, "count": { "type": "number" }, "examples": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false } }
+      },
+      "additionalProperties": false
+    }
+  },
+  "change_review_override_set": {
+    "payload": {
+      "type": "object",
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "required": ["workspaceId", "repositoryId", "path", "scope", "categoryId"],
+          "properties": {
+            "workspaceId": { "type": "string" },
+            "repositoryId": { "type": "string" },
+            "path": { "type": "string" },
+            "scope": { "type": "string", "enum": ["file", "directory"] },
+            "categoryId": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"], "nullable": true }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "result": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repositoryId", "path", "scope", "categoryId"],
+        "properties": {
+          "repositoryId": { "type": "string" },
+          "path": { "type": "string" },
+          "scope": { "type": "string", "enum": ["file", "directory"] },
+          "categoryId": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"] }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "change_review_load": {
@@ -5065,6 +5142,20 @@
             "type": "string",
             "nullable": true
           },
+          "pathOverrides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["repositoryId", "path", "scope", "categoryId"],
+              "properties": {
+                "repositoryId": { "type": "string" },
+                "path": { "type": "string" },
+                "scope": { "type": "string", "enum": ["file", "directory"] },
+                "categoryId": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"] }
+              },
+              "additionalProperties": false
+            }
+          },
           "files": {
             "type": "array",
             "items": {
@@ -5078,12 +5169,15 @@
                   "items": {
                     "type": "string",
                     "enum": [
-                      "sourceCode",
+                      "lockfiles",
+                      "generated",
+                      "dataFixtures",
                       "tests",
-                      "dependencies",
-                      "tooling",
+                      "agentAssets",
                       "docs",
-                      "generatedMechanical",
+                      "configCi",
+                      "dependencies",
+                      "sourceCode",
                       "otherChanges"
                     ]
                   }
@@ -5127,6 +5221,7 @@
           "comparisonTarget",
           "mergeBase",
           "comparisonError",
+          "pathOverrides",
           "files"
         ],
         "additionalProperties": false

@@ -1069,17 +1069,30 @@ Git status, without a conflict-resolution interface. If no remote or local
 `main`/`master` ref is available for one repository, preserve its status/file
 list, report the comparison error, and continue loading other repositories.
 Review is read-only and does not create or consume terminal sessions.
-Rust classifies each changed file into overlapping whole-file review layers:
-Source code, Tests, Dependencies, Tooling, Docs, Generated/Mechanical, and
-Other Changes as the catch-all. The selected-layer set is a presentation
-preference. The navigator presents each layer as an accordion with its file tree;
-normal click selects one layer, Shift-click toggles additional selected layers,
-and empty layers are disabled. First use selects Source code when populated,
-otherwise the first populated layer. A file may be listed in multiple layer
-trees, but combined selection includes its diff once. Layer selection does not
-change ticket-scoped Viewed state. Classification uses source extensions,
-path/name conventions, recognized manifests/configuration, explicit generated
-markers, and whitespace-only diffs; it does not infer semantic behavior. See
+Rust assigns exactly one path-based category to each changed file, using ordered
+rules and **Other changes** as the fallback. Categories are Lockfiles, Generated,
+Agent assets, Data / fixtures, Tests, Docs, Config / CI, Dependencies, Source
+code, and Other changes. Classification does not inspect changed-file contents.
+Specific baseline categories precede Workspace rules; matching Workspace rules
+can classify source paths and paths that would otherwise receive only the late
+generic `.json` fallback. Workspace-specific
+rules are stored as strict JSON under app data, keyed by stable Workspace ID, so
+renaming a Workspace does not move its rules. On first Change Review open without
+saved rules, discovery runs asynchronously; existing rules load without a model
+call. Discovery receives repository-relative paths and a shallow technology
+profile, with likely dependency/build-output trees pruned using `.gitignore` only
+as a clue. It cannot inspect files or use tools. The Rules control shows the
+effective configuration read-only as YAML. Rediscovery previews proposed rules
+and effective inventory classifications; only explicit confirmation replaces
+saved Workspace rules. Failed discovery, cancellation, and invalid proposals do
+not overwrite them.
+
+The selected-category set is transient. The navigator presents
+each category as an accordion with its file tree; normal click selects one,
+Shift-click toggles additional selected categories, and empty categories are
+disabled. Each visit selects Source code when populated, otherwise the first
+populated category. A file appears in exactly one category. Selection does not
+change ticket-scoped Viewed state. See
 [the Change Review screen rules](ux/screen-change-review.md) for the exact
 conventions.
 For a selected tracked text file, the user may request full context. Rust

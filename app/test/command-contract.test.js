@@ -618,7 +618,7 @@ test("Change Review toolbar availability and selection are WorkspaceShell state"
   );
   assert.match(
     controller,
-    /async function handleChangeReviewClick\(event\)[\s\S]*if \(!workspace \|\| !getSelectedOwnerRepositoryCount\(\)\) return;[\s\S]*setChangeReviewDisabled\(true\)[\s\S]*await loadChangeReview\(invoke, ownerType, ownerId\)[\s\S]*getSelectedWorkspace\(\)\?\.id !== ownerId[\s\S]*setChangeReviewDisabled\(false\)/,
+    /async function handleChangeReviewClick\(event\)[\s\S]*if \(!workspace \|\| !getSelectedOwnerRepositoryCount\(\)\) return;[\s\S]*setChangeReviewDisabled\(true\)[\s\S]*await loadChangeReview\([\s\S]*ownerId,[\s\S]*ticketFilename,[\s\S]*getSelectedWorkspace\(\)\?\.id !== ownerId[\s\S]*setChangeReviewDisabled\(false\)/,
   );
   assert.doesNotMatch(main, /changeReviewButton\.addEventListener/);
   assert.match(controller, /setChangeReviewAvailable\(available\)/);

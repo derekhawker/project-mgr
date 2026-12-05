@@ -2,7 +2,7 @@ use crate::management::{ManagementStore, VerificationStatus};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -26,34 +26,35 @@ pub struct ReviewFile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReviewLayer {
+    Lockfiles,
+    #[serde(alias = "generatedMechanical")]
+    Generated,
+    DataFixtures,
+    #[serde(alias = "tooling")]
+    ConfigCi,
+    AgentAssets,
     SourceCode,
     Tests,
     Dependencies,
-    Tooling,
     Docs,
-    GeneratedMechanical,
     OtherChanges,
 }
 
-pub const ALL_REVIEW_LAYERS: [ReviewLayer; 7] = [
-    ReviewLayer::SourceCode,
+pub const ALL_REVIEW_LAYERS: [ReviewLayer; 10] = [
+    ReviewLayer::Lockfiles,
+    ReviewLayer::Generated,
+    ReviewLayer::AgentAssets,
+    ReviewLayer::DataFixtures,
     ReviewLayer::Tests,
-    ReviewLayer::Dependencies,
-    ReviewLayer::Tooling,
     ReviewLayer::Docs,
-    ReviewLayer::GeneratedMechanical,
+    ReviewLayer::ConfigCi,
+    ReviewLayer::Dependencies,
+    ReviewLayer::SourceCode,
     ReviewLayer::OtherChanges,
 ];
 
-fn classify_layers(path: &str, diff: Option<&str>) -> Vec<ReviewLayer> {
-    let normalized = path.replace('\\', "/");
-    let lower = normalized.to_ascii_lowercase();
-    let basename = lower.rsplit('/').next().unwrap_or(&lower);
-    let components = lower.split('/').collect::<Vec<_>>();
-    let mut layers = Vec::new();
-
-    let extension = basename.rsplit_once('.').map(|(_, extension)| extension);
-    let source_code = matches!(
+fn is_source_extension(extension: Option<&str>) -> bool {
+    matches!(
         extension,
         Some(
             "rs" | "go"
@@ -110,122 +111,333 @@ fn classify_layers(path: &str, diff: Option<&str>) -> Vec<ReviewLayer> {
                 | "pl"
                 | "pm"
         )
-    );
-    if source_code {
-        layers.push(ReviewLayer::SourceCode);
-    }
+    )
+}
 
-    let in_test_directory = components
-        .iter()
-        .any(|part| matches!(*part, "test" | "tests" | "__tests__"));
-    let test_name = [".test.", ".spec."]
-        .iter()
-        .any(|marker| basename.contains(marker));
-    let test_language_rule = basename.ends_with("_test.go")
-        || (basename.ends_with(".rs")
-            && diff.is_some_and(|text| {
-                text.contains("#[cfg(test)]")
-                    || text.contains("#[test]")
-                    || text.contains("#[tokio::test]")
-            }));
-    if in_test_directory || test_name || test_language_rule {
-        layers.push(ReviewLayer::Tests);
+fn is_agent_asset_path(components: &[&str], basename: &str) -> bool {
+    if matches!(basename, "agents.md" | "claude.md")
+        || components.windows(2).any(|pair| {
+            matches!(
+                pair,
+                [".agents", "skills" | "rules"] | [".claude", "agents" | "skills" | "commands"]
+            )
+        })
+        || components.windows(2).any(|pair| {
+            pair[0] == ".claude-plugin" && matches!(pair[1], "plugin.json" | "marketplace.json")
+        })
+        || components.windows(2).any(|pair| {
+            pair[0] == ".opencode"
+                && matches!(
+                    pair[1],
+                    "agents" | "skills" | "commands" | "plugins" | "references" | "comm"
+                )
+        })
+        || (components.first() == Some(&"opencode")
+            && components.get(1).is_some_and(|part| {
+                matches!(*part, "agents" | "skills" | "references" | "plugins")
+            }))
+        || components.windows(3).any(|parts| {
+            parts[0] == "plugins"
+                && parts[1] == ".opencode"
+                && matches!(
+                    parts[2],
+                    "agents" | "skills" | "commands" | "plugins" | "references" | "comm"
+                )
+        })
+    {
+        return true;
     }
+    false
+}
 
-    if matches!(
+fn classify_layers(path: &str, _diff: Option<&str>) -> Vec<ReviewLayer> {
+    let normalized = path.replace('\\', "/");
+    let lower = normalized.to_ascii_lowercase();
+    let basename = lower.rsplit('/').next().unwrap_or(&lower);
+    let components = lower.split('/').collect::<Vec<_>>();
+    let extension = basename.rsplit_once('.').map(|(_, ext)| ext);
+    let category = if matches!(
         basename,
-        "package.json"
-            | "package-lock.json"
+        "package-lock.json"
             | "npm-shrinkwrap.json"
             | "pnpm-lock.yaml"
             | "yarn.lock"
-            | "cargo.toml"
             | "cargo.lock"
-            | "go.mod"
             | "go.sum"
+            | "poetry.lock"
+            | "pipfile.lock"
+            | "composer.lock"
+            | "gemfile.lock"
+            | "mix.lock"
+            | "bun.lock"
+            | "bun.lockb"
+            | "deno.lock"
+            | "gradle.lockfile"
+            | "packages.lock.json"
     ) {
-        layers.push(ReviewLayer::Dependencies);
-    }
-
-    let tooling_path = components.iter().any(|part| {
-        matches!(
-            *part,
-            ".github"
-                | ".buildkite"
-                | ".circleci"
-                | ".husky"
-                | ".vscode"
-                | ".devcontainer"
-                | ".agents"
-                | ".opencode"
-                | "scripts"
-                | "tools"
-        )
-    });
-    let tooling_file = matches!(
-        basename,
-        "agents.md"
-            | "makefile"
-            | "gnumakefile"
-            | "justfile"
-            | "taskfile.yml"
-            | "taskfile.yaml"
-            | "dockerfile"
-            | ".gitlab-ci.yml"
-            | ".pre-commit-config.yaml"
-            | ".editorconfig"
-            | "rustfmt.toml"
-            | "clippy.toml"
-    ) || basename.starts_with("dockerfile.")
-        || basename.contains(".config.")
-        || basename.starts_with("tsconfig");
-    if (tooling_path && !source_code) || tooling_file {
-        layers.push(ReviewLayer::Tooling);
-    }
-
-    if matches!(
-        basename.rsplit('.').next(),
-        Some("md" | "mdx" | "rst" | "adoc")
-    ) || components
-        .iter()
-        .any(|part| matches!(*part, "docs" | "doc"))
-    {
-        layers.push(ReviewLayer::Docs);
-    }
-
-    let generated_path = components.contains(&"generated")
+        ReviewLayer::Lockfiles
+    } else if components.contains(&"generated")
         || basename.contains(".generated.")
         || basename.ends_with("_generated.rs")
         || basename.ends_with("_generated.go")
         || basename.ends_with(".pb.go")
         || basename.ends_with(".gen.rs")
-        || basename.ends_with(".gen.go");
-    let generated_marker = diff.is_some_and(|text| {
-        let lower = text.to_ascii_lowercase();
-        lower.contains("@generated")
-            || lower.contains("code generated")
-            || lower.contains("do not edit")
-    });
-    let whitespace_only = diff.is_some_and(is_whitespace_only_diff);
-    if generated_path || generated_marker || whitespace_only {
-        layers.push(ReviewLayer::GeneratedMechanical);
-    }
-
-    if layers.is_empty() {
-        layers.push(ReviewLayer::OtherChanges);
-    }
-    layers
+        || basename.ends_with(".gen.go")
+    {
+        ReviewLayer::Generated
+    } else if is_agent_asset_path(&components, basename) {
+        ReviewLayer::AgentAssets
+    } else if components
+        .iter()
+        .any(|part| matches!(*part, "data" | "fixture" | "fixtures" | "testdata"))
+    {
+        ReviewLayer::DataFixtures
+    } else {
+        let in_test_directory = components
+            .iter()
+            .any(|part| matches!(*part, "test" | "tests" | "__tests__"));
+        let test_name = [".test.", ".spec."]
+            .iter()
+            .any(|marker| basename.contains(marker));
+        if in_test_directory || test_name || basename.ends_with("_test.go") {
+            ReviewLayer::Tests
+        } else if matches!(
+            basename.rsplit('.').next(),
+            Some("md" | "mdx" | "rst" | "adoc")
+        ) || components
+            .iter()
+            .any(|part| matches!(*part, "docs" | "doc"))
+        {
+            ReviewLayer::Docs
+        } else if basename == "agents.md"
+            || components.iter().any(|part| {
+                matches!(
+                    *part,
+                    ".github" | ".buildkite" | ".circleci" | ".husky" | ".vscode" | ".devcontainer"
+                )
+            })
+            || components.contains(&"capabilities")
+            || (components
+                .iter()
+                .any(|part| matches!(*part, "scripts" | "tools"))
+                && !is_source_extension(extension))
+            || matches!(
+                basename,
+                "makefile"
+                    | "gnumakefile"
+                    | "justfile"
+                    | "dockerfile"
+                    | "rustfmt.toml"
+                    | "clippy.toml"
+                    | ".editorconfig"
+                    | ".gitignore"
+                    | ".gitattributes"
+                    | ".dockerignore"
+                    | ".npmrc"
+                    | ".nvmrc"
+                    | "tauri.conf.json"
+                    | ".gitlab-ci.yml"
+                    | ".pre-commit-config.yaml"
+            )
+            || basename.starts_with("tsconfig")
+            || basename.starts_with("jsconfig")
+            || basename.starts_with("eslint.config.")
+        {
+            ReviewLayer::ConfigCi
+        } else if matches!(
+            basename,
+            "package.json"
+                | "cargo.toml"
+                | "go.mod"
+                | "pyproject.toml"
+                | "requirements.txt"
+                | "gemfile"
+                | "composer.json"
+        ) {
+            ReviewLayer::Dependencies
+        } else if matches!(extension, Some("json")) {
+            ReviewLayer::DataFixtures
+        } else if is_source_extension(extension) {
+            ReviewLayer::SourceCode
+        } else {
+            ReviewLayer::OtherChanges
+        }
+    };
+    vec![category]
 }
 
-fn is_whitespace_only_diff(diff: &str) -> bool {
-    let changed = diff
-        .lines()
-        .filter(|line| {
-            (line.starts_with('+') && !line.starts_with("+++"))
-                || (line.starts_with('-') && !line.starts_with("---"))
+fn claude_plugin_component_root(path: &str) -> Option<String> {
+    let normalized = path.replace('\\', "/");
+    let components = normalized.split('/').collect::<Vec<_>>();
+    if components.first() == Some(&"plugins")
+        && components.len() >= 4
+        && matches!(components[2], "agents" | "skills" | "commands")
+    {
+        return Some(format!(
+            "plugins/{}/.claude-plugin/plugin.json",
+            components[1]
+        ));
+    }
+    if components.len() >= 2 && matches!(components[0], "agents" | "skills" | "commands") {
+        return Some(".claude-plugin/plugin.json".into());
+    }
+    None
+}
+
+fn is_explicit_data_fixture_path(path: &str) -> bool {
+    path.replace('\\', "/")
+        .to_ascii_lowercase()
+        .split('/')
+        .any(|part| matches!(part, "data" | "fixture" | "fixtures" | "testdata"))
+}
+
+fn is_generic_json_fallback(path: &str) -> bool {
+    path.replace('\\', "/")
+        .rsplit('/')
+        .next()
+        .and_then(|basename| basename.rsplit_once('.').map(|(_, extension)| extension))
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+        && !is_explicit_data_fixture_path(path)
+}
+
+pub(crate) fn retain_existing_inventory_paths(
+    root: &Path,
+    paths: &mut std::collections::HashSet<String>,
+) {
+    paths.retain(|relative| fs::symlink_metadata(root.join(relative)).is_ok());
+}
+
+pub(crate) fn is_claude_plugin_component_path(path: &str) -> bool {
+    claude_plugin_component_root(path).is_some()
+}
+
+fn classify_layers_with_inventory(
+    path: &str,
+    diff: Option<&str>,
+    inventory_paths: &std::collections::HashSet<String>,
+) -> Vec<ReviewLayer> {
+    if claude_plugin_component_root(path)
+        .is_some_and(|manifest| inventory_paths.contains(&manifest))
+    {
+        let baseline = classify_layers(path, diff)[0];
+        if matches!(baseline, ReviewLayer::Lockfiles | ReviewLayer::Generated) {
+            vec![baseline]
+        } else {
+            vec![ReviewLayer::AgentAssets]
+        }
+    } else {
+        classify_layers(path, diff)
+    }
+}
+
+fn classify_layers_with_rules(
+    path: &str,
+    diff: Option<&str>,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+    generated: bool,
+    repository_id: &str,
+    overrides: &[crate::change_review_rules::PathCategoryOverride],
+    inventory_paths: &std::collections::HashSet<String>,
+) -> Vec<ReviewLayer> {
+    if let Some(category) =
+        crate::change_review_rules::category_override_for_path(repository_id, path, overrides)
+    {
+        return vec![category];
+    }
+    let baseline = classify_layers_with_inventory(path, diff, inventory_paths)[0];
+    if generated && baseline != ReviewLayer::Lockfiles {
+        return vec![ReviewLayer::Generated];
+    }
+    if baseline == ReviewLayer::DataFixtures && is_generic_json_fallback(path) {
+        let normalized = path.replace('\\', "/");
+        return vec![rules
+            .iter()
+            .find(|rule| rule.matcher.matches(&normalized, generated))
+            .map(|rule| rule.category)
+            .unwrap_or(baseline)];
+    }
+    if !matches!(
+        baseline,
+        ReviewLayer::SourceCode | ReviewLayer::OtherChanges
+    ) {
+        return vec![baseline];
+    }
+    let normalized = path.replace('\\', "/");
+    vec![rules
+        .iter()
+        .find(|rule| rule.matcher.matches(&normalized, generated))
+        .map(|rule| rule.category)
+        .unwrap_or(baseline)]
+}
+
+pub(crate) fn classify_workspace_path_with_generated(
+    path: &str,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+    generated: bool,
+) -> ReviewLayer {
+    classify_layers_with_rules(path, None, rules, generated, "", &[], &Default::default())[0]
+}
+
+pub(crate) fn classify_workspace_path_with_inventory(
+    path: &str,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+    generated: bool,
+    inventory_paths: &[String],
+) -> ReviewLayer {
+    let paths = inventory_paths.iter().cloned().collect();
+    classify_layers_with_rules(path, None, rules, generated, "", &[], &paths)[0]
+}
+
+pub(crate) fn generated_attribute_paths(
+    path: &Path,
+    files: impl Iterator<Item = String>,
+) -> Result<std::collections::HashSet<String>, String> {
+    let files = files.collect::<Vec<_>>();
+    if files.is_empty() {
+        return Ok(std::collections::HashSet::new());
+    }
+    let mut child = match Command::new("git")
+        .arg("-C")
+        .arg(path)
+        .args([
+            "check-attr",
+            "--source",
+            "HEAD",
+            "-z",
+            "linguist-generated",
+            "--stdin",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(_) => return Err("Could not inspect generated attributes at the analyzed ref.".into()),
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        for file in &files {
+            if stdin.write_all(file.as_bytes()).is_err() || stdin.write_all(&[0]).is_err() {
+                return Err(
+                    "Could not provide repository paths for generated-attribute inspection.".into(),
+                );
+            }
+        }
+    }
+    let output = match child.wait_with_output() {
+        Ok(output) if output.status.success() => output,
+        _ => return Err("Could not inspect generated attributes at the analyzed ref.".into()),
+    };
+    Ok(output
+        .stdout
+        .split(|byte| *byte == 0)
+        .collect::<Vec<_>>()
+        .chunks_exact(3)
+        .filter_map(|entry| {
+            (entry[1] == b"linguist-generated" && entry[2] == b"set")
+                .then(|| String::from_utf8_lossy(entry[0]).into_owned())
         })
-        .collect::<Vec<_>>();
-    !changed.is_empty() && changed.iter().all(|line| line[1..].trim().is_empty())
+        .collect())
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -245,6 +457,7 @@ pub struct ReviewRepository {
     pub merge_base: Option<String>,
     pub comparison_error: Option<String>,
     pub files: Vec<ReviewFile>,
+    pub path_overrides: Vec<crate::change_review_rules::PathCategoryOverride>,
 }
 
 fn git(path: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
@@ -375,6 +588,25 @@ fn diff_for(
 }
 
 pub fn review_repository(repository_id: &str, name: &str, path: &Path) -> ReviewRepository {
+    review_repository_with_rules(repository_id, name, path, &[])
+}
+
+fn review_repository_with_rules(
+    repository_id: &str,
+    name: &str,
+    path: &Path,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+) -> ReviewRepository {
+    review_repository_with_rules_and_overrides(repository_id, name, path, rules, &[])
+}
+
+fn review_repository_with_rules_and_overrides(
+    repository_id: &str,
+    name: &str,
+    path: &Path,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+    overrides: &[crate::change_review_rules::PathCategoryOverride],
+) -> ReviewRepository {
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let mut result = ReviewRepository {
         repository_id: repository_id.to_owned(),
@@ -384,6 +616,11 @@ pub fn review_repository(repository_id: &str, name: &str, path: &Path) -> Review
         merge_base: None,
         comparison_error: None,
         files: Vec::new(),
+        path_overrides: overrides
+            .iter()
+            .filter(|entry| entry.repository_id == repository_id)
+            .cloned()
+            .collect(),
     };
     if validate_repo_root(path).is_err() {
         result.comparison_error =
@@ -449,13 +686,45 @@ pub fn review_repository(repository_id: &str, name: &str, path: &Path) -> Review
             }
         }
     }
+    let generated_paths = match generated_attribute_paths(
+        path,
+        branch_files.keys().chain(working_files.keys()).cloned(),
+    ) {
+        Ok(paths) => paths,
+        Err(error) => {
+            append_comparison_warning(
+                &mut result.comparison_error,
+                format!("Generated-file classification unavailable: {error}"),
+            );
+            std::collections::HashSet::new()
+        }
+    };
+    let tracked_paths = git(path, &["ls-tree", "-r", "--name-only", "-z", "HEAD"])
+        .or_else(|_| git(path, &["ls-files", "--cached", "-z"]))
+        .unwrap_or_default();
+    let mut inventory_paths = tracked_paths
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| String::from_utf8_lossy(entry).into_owned())
+        .collect::<std::collections::HashSet<_>>();
+    inventory_paths.extend(branch_files.keys().cloned());
+    inventory_paths.extend(working_files.keys().cloned());
+    retain_existing_inventory_paths(path, &mut inventory_paths);
     result.files = branch_files
         .into_iter()
         .map(|(file, status)| {
             let (diff, diff_error) =
                 diff_for(path, &file, &status, merge_base.as_deref(), Some("HEAD"));
             ReviewFile {
-                layers: classify_layers(&file, diff.as_deref()),
+                layers: classify_layers_with_rules(
+                    &file,
+                    diff.as_deref(),
+                    rules,
+                    generated_paths.contains(&file),
+                    repository_id,
+                    overrides,
+                    &inventory_paths,
+                ),
                 path: file,
                 status,
                 change_source: "branch".into(),
@@ -474,7 +743,15 @@ pub fn review_repository(repository_id: &str, name: &str, path: &Path) -> Review
                 diff_for(path, &file, &status, Some("HEAD"), None)
             };
             ReviewFile {
-                layers: classify_layers(&file, diff.as_deref()),
+                layers: classify_layers_with_rules(
+                    &file,
+                    diff.as_deref(),
+                    rules,
+                    generated_paths.contains(&file),
+                    repository_id,
+                    overrides,
+                    &inventory_paths,
+                ),
                 path: file,
                 status,
                 change_source: "workingTree".into(),
@@ -485,6 +762,13 @@ pub fn review_repository(repository_id: &str, name: &str, path: &Path) -> Review
         }))
         .collect();
     result
+}
+
+pub(crate) fn append_comparison_warning(error: &mut Option<String>, warning: String) {
+    *error = Some(match error.take() {
+        Some(existing) => format!("{existing} {warning}"),
+        None => warning,
+    });
 }
 
 fn resolve_comparison_target(path: &Path) -> Result<(String, String, String), String> {
@@ -725,12 +1009,37 @@ pub fn load_for_repository_path(
     repository_id: &str,
     path: &Path,
 ) -> Result<Vec<ReviewRepository>, String> {
+    load_for_repository_path_with_rules(store, repository_id, path, &[])
+}
+
+fn load_for_repository_path_with_rules(
+    store: &ManagementStore,
+    repository_id: &str,
+    path: &Path,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+) -> Result<Vec<ReviewRepository>, String> {
+    load_for_repository_path_with_rules_and_overrides(store, repository_id, path, rules, &[])
+}
+
+fn load_for_repository_path_with_rules_and_overrides(
+    store: &ManagementStore,
+    repository_id: &str,
+    path: &Path,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+    overrides: &[crate::change_review_rules::PathCategoryOverride],
+) -> Result<Vec<ReviewRepository>, String> {
     let name = store
         .get_repository(repository_id)
         .map_err(|error| error.to_string())?
         .map(|repository| repository.name)
         .unwrap_or_else(|| repository_id.to_owned());
-    Ok(vec![review_repository(repository_id, &name, path)])
+    Ok(vec![review_repository_with_rules_and_overrides(
+        repository_id,
+        &name,
+        path,
+        rules,
+        overrides,
+    )])
 }
 
 pub fn load_for_ticket_repository_path(
@@ -740,7 +1049,51 @@ pub fn load_for_ticket_repository_path(
     repository_id: &str,
     path: &Path,
 ) -> Result<Vec<ReviewRepository>, String> {
-    let mut repositories = load_for_repository_path(store, repository_id, path)?;
+    load_for_ticket_repository_path_with_rules(
+        store,
+        workspace_id,
+        ticket_filename,
+        repository_id,
+        path,
+        &[],
+    )
+}
+
+pub(crate) fn load_for_ticket_repository_path_with_rules(
+    store: &ManagementStore,
+    workspace_id: &str,
+    ticket_filename: &str,
+    repository_id: &str,
+    path: &Path,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+) -> Result<Vec<ReviewRepository>, String> {
+    load_for_ticket_repository_path_with_rules_and_overrides(
+        store,
+        workspace_id,
+        ticket_filename,
+        repository_id,
+        path,
+        rules,
+        &[],
+    )
+}
+
+pub(crate) fn load_for_ticket_repository_path_with_rules_and_overrides(
+    store: &ManagementStore,
+    workspace_id: &str,
+    ticket_filename: &str,
+    repository_id: &str,
+    path: &Path,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+    overrides: &[crate::change_review_rules::PathCategoryOverride],
+) -> Result<Vec<ReviewRepository>, String> {
+    let mut repositories = load_for_repository_path_with_rules_and_overrides(
+        store,
+        repository_id,
+        path,
+        rules,
+        overrides,
+    )?;
     let head_commit = current_head_commit(path)?;
     let viewed_files = store
         .sync_change_review_state(workspace_id, ticket_filename, repository_id, &head_commit)
@@ -807,22 +1160,38 @@ mod tests {
     use tempfile::TempDir;
 
     #[test]
+    fn generated_attribute_lookup_failure_is_visible_on_repository_result() {
+        let mut error = Some("Base comparison unavailable.".to_owned());
+        append_comparison_warning(
+            &mut error,
+            "Generated-file classification unavailable: git check-attr failed".into(),
+        );
+        let message = error.unwrap();
+        assert!(message.contains("Base comparison unavailable."));
+        assert!(message.contains("Generated-file classification unavailable"));
+    }
+
+    #[test]
     fn classifies_review_layers_by_explicit_file_conventions() {
         assert_eq!(
+            classify_layers(".agents/skills/ui-component-design/SKILL.md", None),
+            vec![ReviewLayer::AgentAssets]
+        );
+        assert_eq!(
             classify_layers("src/view.test.ts", None),
-            vec![ReviewLayer::SourceCode, ReviewLayer::Tests]
+            vec![ReviewLayer::Tests]
         );
         assert_eq!(
             classify_layers("tests/widget.css", None),
-            vec![ReviewLayer::SourceCode, ReviewLayer::Tests]
+            vec![ReviewLayer::Tests]
         );
         assert_eq!(
             classify_layers("internal/server_test.go", None),
-            vec![ReviewLayer::SourceCode, ReviewLayer::Tests]
+            vec![ReviewLayer::Tests]
         );
         assert_eq!(
             classify_layers("src/server.rs", Some("+#[cfg(test)]")),
-            vec![ReviewLayer::SourceCode, ReviewLayer::Tests]
+            vec![ReviewLayer::SourceCode]
         );
         assert_eq!(
             classify_layers("package.json", None),
@@ -830,7 +1199,7 @@ mod tests {
         );
         assert_eq!(
             classify_layers(".github/workflows/check.yml", None),
-            vec![ReviewLayer::Tooling]
+            vec![ReviewLayer::ConfigCi]
         );
         assert_eq!(
             classify_layers("tools/format.rs", None),
@@ -838,7 +1207,7 @@ mod tests {
         );
         assert_eq!(
             classify_layers("scripts/check.sh", None),
-            vec![ReviewLayer::Tooling]
+            vec![ReviewLayer::ConfigCi]
         );
         assert_eq!(
             classify_layers("docs/guide.md", None),
@@ -846,7 +1215,23 @@ mod tests {
         );
         assert_eq!(
             classify_layers("src/generated/api.rs", None),
-            vec![ReviewLayer::SourceCode, ReviewLayer::GeneratedMechanical]
+            vec![ReviewLayer::Generated]
+        );
+        assert_eq!(
+            classify_layers("tests/snapshot.json", None),
+            vec![ReviewLayer::Tests]
+        );
+        assert_eq!(
+            classify_layers("testdata/sample.json", None),
+            vec![ReviewLayer::DataFixtures]
+        );
+        assert_eq!(
+            classify_layers("src/snapshot.json", None),
+            vec![ReviewLayer::DataFixtures]
+        );
+        assert_eq!(
+            classify_layers("tsconfig.json", None),
+            vec![ReviewLayer::ConfigCi]
         );
         assert_eq!(
             classify_layers("src/component.css", None),
@@ -863,18 +1248,309 @@ mod tests {
     }
 
     #[test]
-    fn classifies_layers_as_overlapping_and_uses_other_as_a_catch_all() {
+    fn agent_assets_take_precedence_over_tests_and_fixtures() {
+        for path in [
+            "plugins/.opencode/plugins/agent-loop/tests/loop.test.js",
+            "plugins/.opencode/plugins/agent-loop/fixtures/input.json",
+            ".agents/skills/review/tests/review.test.ts",
+            ".agents/skills/review/fixtures/example.json",
+        ] {
+            assert_eq!(
+                classify_layers(path, None),
+                vec![ReviewLayer::AgentAssets],
+                "expected Agent assets: {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn ordinary_tests_and_fixtures_keep_their_categories() {
+        for (path, expected) in [
+            ("tests/loop.test.js", ReviewLayer::Tests),
+            ("src/loop.test.js", ReviewLayer::Tests),
+            ("fixtures/input.json", ReviewLayer::DataFixtures),
+            ("tests/fixtures/input.json", ReviewLayer::DataFixtures),
+        ] {
+            assert_eq!(classify_layers(path, None), vec![expected], "{path}");
+        }
+    }
+
+    #[test]
+    fn manual_overrides_win_for_agent_asset_tests_and_fixtures() {
+        use crate::change_review_rules::{OverrideScope, PathCategoryOverride};
+
+        let overrides = vec![
+            PathCategoryOverride {
+                repository_id: "repo".into(),
+                path: "plugins/.opencode/plugins/agent-loop/tests".into(),
+                scope: OverrideScope::Directory,
+                category_id: ReviewLayer::Tests,
+            },
+            PathCategoryOverride {
+                repository_id: "repo".into(),
+                path: ".agents/skills/review/fixtures/example.json".into(),
+                scope: OverrideScope::File,
+                category_id: ReviewLayer::DataFixtures,
+            },
+        ];
+        for (path, expected) in [
+            (
+                "plugins/.opencode/plugins/agent-loop/tests/loop.test.js",
+                ReviewLayer::Tests,
+            ),
+            (
+                ".agents/skills/review/fixtures/example.json",
+                ReviewLayer::DataFixtures,
+            ),
+        ] {
+            assert_eq!(
+                classify_layers_with_rules(
+                    path,
+                    None,
+                    &[],
+                    false,
+                    "repo",
+                    &overrides,
+                    &Default::default()
+                ),
+                vec![expected],
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn agent_assets_use_recognized_tool_conventions_without_swallowing_docs_or_code() {
+        for path in [
+            ".agents/rules/rust/change-review-classification.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+            ".claude/skills/review/SKILL.md",
+            ".claude/agents/reviewer.md",
+            ".claude/commands/review.md",
+            ".claude-plugin/plugin.json",
+            ".claude-plugin/marketplace.json",
+            ".opencode/agents/reviewer.md",
+            ".opencode/skills/review/SKILL.md",
+            ".opencode/commands/review.md",
+            ".opencode/plugins/local/index.ts",
+            "plugins/ag2-agent-builder/.claude-plugin/plugin.json",
+            "plugins/.opencode/skills/ticket-management/SKILL.md",
+            "plugins/.opencode/plugins/agent-loop/index.js",
+        ] {
+            assert_eq!(
+                classify_layers(path, None),
+                vec![ReviewLayer::AgentAssets],
+                "expected Agent assets: {path}"
+            );
+        }
+        let marketplace_paths = [
+            "plugins/ag2-agent-builder/.claude-plugin/plugin.json".to_owned(),
+            "plugins/ag2-agent-builder/agents/ag2-architect.md".to_owned(),
+            "plugins/ag2-agent-builder/commands/new-agent.md".to_owned(),
+            ".claude-plugin/plugin.json".to_owned(),
+            "agents/ag2-architect.md".to_owned(),
+            "commands/new-agent.md".to_owned(),
+        ]
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
+        for path in [
+            "plugins/ag2-agent-builder/agents/ag2-architect.md",
+            "plugins/ag2-agent-builder/commands/new-agent.md",
+            "agents/ag2-architect.md",
+            "commands/new-agent.md",
+        ] {
+            assert_eq!(
+                classify_layers_with_inventory(path, None, &marketplace_paths),
+                vec![ReviewLayer::AgentAssets]
+            );
+        }
+        assert_eq!(
+            classify_layers_with_inventory(
+                "plugins/ag2-agent-builder/agents/reviewer.test.ts",
+                None,
+                &marketplace_paths,
+            ),
+            vec![ReviewLayer::AgentAssets],
+            "recognized plugin tests stay with Agent assets"
+        );
+        for path in [
+            "plugins/ag2-agent-builder/skills/review/settings.json",
+            "skills/review/settings.json",
+        ] {
+            assert_eq!(
+                classify_layers_with_inventory(path, None, &marketplace_paths),
+                vec![ReviewLayer::AgentAssets],
+                "generic JSON fallback must not hide plugin assets: {path}"
+            );
+        }
+        assert_eq!(
+            classify_layers_with_inventory(
+                "plugins/ag2-agent-builder/skills/review/fixtures/example.json",
+                None,
+                &marketplace_paths,
+            ),
+            vec![ReviewLayer::AgentAssets],
+            "recognized plugin fixtures stay with Agent assets"
+        );
+        assert_eq!(
+            classify_layers_with_inventory(
+                "plugins/random/agents/notes.md",
+                None,
+                &std::collections::HashSet::new(),
+            ),
+            vec![ReviewLayer::Docs],
+            "plugin component paths require plugin metadata"
+        );
+        assert_eq!(
+            classify_layers("docs/architecture.md", None),
+            vec![ReviewLayer::Docs]
+        );
+        assert_eq!(
+            classify_layers("src/agents/worker.ts", None),
+            vec![ReviewLayer::SourceCode]
+        );
+        assert_eq!(
+            classify_layers(".opencode/src/worker.ts", None),
+            vec![ReviewLayer::SourceCode]
+        );
+        assert_eq!(
+            classify_layers("plugins/.opencode/src/worker.ts", None),
+            vec![ReviewLayer::SourceCode]
+        );
+        assert_eq!(
+            classify_layers("opencode/other/product-guide.md", None),
+            vec![ReviewLayer::Docs]
+        );
+        assert_eq!(
+            classify_layers("plugins/random/src/worker.ts", None),
+            vec![ReviewLayer::SourceCode]
+        );
+    }
+
+    #[test]
+    fn removed_claude_plugin_manifest_is_not_inventory_evidence() {
+        let repository = tempfile::tempdir().unwrap();
+        let manifest = ".claude-plugin/plugin.json";
+        let component = "agents/reviewer.md";
+        fs::create_dir_all(repository.path().join(".claude-plugin")).unwrap();
+        fs::create_dir_all(repository.path().join("agents")).unwrap();
+        fs::write(repository.path().join(manifest), "{}").unwrap();
+        fs::write(repository.path().join(component), "# Review").unwrap();
+        let mut paths = [manifest.to_owned(), component.to_owned()]
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>();
+
+        retain_existing_inventory_paths(repository.path(), &mut paths);
+        assert!(paths.contains(manifest));
+        fs::remove_file(repository.path().join(manifest)).unwrap();
+        retain_existing_inventory_paths(repository.path(), &mut paths);
+        assert!(!paths.contains(manifest));
+        assert!(paths.contains(component));
+        assert_eq!(
+            classify_layers_with_inventory(component, None, &paths),
+            vec![ReviewLayer::Docs],
+            "without its manifest, the component falls back to ordinary path classification"
+        );
+    }
+
+    #[test]
+    fn manual_file_override_precedes_generated_and_workspace_classification() {
+        let overrides = [crate::change_review_rules::PathCategoryOverride {
+            repository_id: "repo-1".into(),
+            path: "src/generated/client.rs".into(),
+            scope: crate::change_review_rules::OverrideScope::File,
+            category_id: ReviewLayer::AgentAssets,
+        }];
+        assert_eq!(
+            classify_layers_with_rules(
+                "src/generated/client.rs",
+                None,
+                &[],
+                true,
+                "repo-1",
+                &overrides,
+                &Default::default(),
+            ),
+            vec![ReviewLayer::AgentAssets]
+        );
+        assert_eq!(
+            classify_layers_with_rules(
+                "src/generated/client.rs",
+                None,
+                &[],
+                true,
+                "other-repo",
+                &overrides,
+                &Default::default(),
+            ),
+            vec![ReviewLayer::Generated],
+            "same relative path in another repository keeps automatic classification"
+        );
+    }
+
+    #[test]
+    fn classifies_configuration_paths_from_the_discovery_preview_as_config_ci() {
+        let paths = vec![
+            "app/jsconfig.json".into(),
+            "app/src-tauri/capabilities/main.json".into(),
+            "app/src-tauri/tauri.conf.json".into(),
+            "app/eslint.config.js".into(),
+            ".gitignore".into(),
+            ".agents/skills/ui-component-design/SKILL.md".into(),
+            "docs/architecture.md".into(),
+            "src/agents/worker.ts".into(),
+            "plugins/ag2-agent-builder/agents/ag2-architect.md".into(),
+            "plugins/ag2-agent-builder/commands/new-agent.md".into(),
+            "plugins/ag2-agent-builder/.claude-plugin/plugin.json".into(),
+            "plugins/ag2-agent-builder/src/agent.ts".into(),
+            "plugins/.opencode/plugins/agent-loop/index.js".into(),
+            "plugins/.opencode/skills/ticket-management/SKILL.md".into(),
+        ];
+        let inventory = crate::change_review_rules::PathInventory {
+            technology_profile: Vec::new(),
+            omitted_trees: Vec::new(),
+            paths,
+            generated_paths: Vec::new(),
+            truncated: false,
+        };
+        let preview = crate::change_review_rules::discovery_result(
+            crate::change_review_rules::DiscoveryProposal {
+                schema_version: 1,
+                workspace_rules: Vec::new(),
+            },
+            &inventory,
+        )
+        .unwrap()
+        .preview;
+        let count = |category_id| {
+            preview
+                .iter()
+                .find(|category| category.category_id == category_id)
+                .unwrap()
+                .count
+        };
+        assert_eq!(count(ReviewLayer::ConfigCi), 5);
+        assert_eq!(count(ReviewLayer::AgentAssets), 6);
+        assert_eq!(count(ReviewLayer::Docs), 1);
+        assert_eq!(count(ReviewLayer::SourceCode), 2);
+        assert_eq!(count(ReviewLayer::DataFixtures), 0);
+        assert_eq!(count(ReviewLayer::OtherChanges), 0);
+    }
+
+    #[test]
+    fn classifies_exactly_one_path_category_and_uses_other_as_a_catch_all() {
         assert_eq!(
             classify_layers("AGENTS.md", None),
-            vec![ReviewLayer::Tooling, ReviewLayer::Docs]
+            vec![ReviewLayer::AgentAssets]
         );
         assert_eq!(
             classify_layers("src/format.rs", Some("-  \n+\n")),
-            vec![ReviewLayer::SourceCode, ReviewLayer::GeneratedMechanical]
+            vec![ReviewLayer::SourceCode]
         );
         assert_eq!(
             classify_layers("src/blank-line.rs", Some("-\n+  \n")),
-            vec![ReviewLayer::SourceCode, ReviewLayer::GeneratedMechanical]
+            vec![ReviewLayer::SourceCode]
         );
         assert_eq!(
             classify_layers("src/content.rs", Some("-let x = 1;\n+letx = 1;\n")),
@@ -884,7 +1560,19 @@ mod tests {
             classify_layers("src/indent.rs", Some("-  let x = 1;\n+let x = 1;\n")),
             vec![ReviewLayer::SourceCode]
         );
-        assert_eq!(ALL_REVIEW_LAYERS.len(), 7);
+        assert_eq!(
+            classify_layers("fixtures/example.json", None),
+            vec![ReviewLayer::DataFixtures]
+        );
+        assert_eq!(
+            classify_layers("Cargo.lock", None),
+            vec![ReviewLayer::Lockfiles]
+        );
+        assert_eq!(
+            classify_layers("assets/archive.bin", None),
+            vec![ReviewLayer::OtherChanges]
+        );
+        assert_eq!(ALL_REVIEW_LAYERS.len(), 10);
     }
 
     fn run(path: &Path, args: &[&str]) {
@@ -914,6 +1602,32 @@ mod tests {
             &["update-ref", "refs/remotes/origin/main", "HEAD"],
         );
         dir
+    }
+
+    #[test]
+    fn generated_attribute_uses_analyzed_head_and_honors_negation() {
+        let dir = repository();
+        fs::write(
+            dir.path().join(".gitattributes"),
+            "*.js linguist-generated\nsrc/*.js -linguist-generated\n",
+        )
+        .unwrap();
+        fs::write(dir.path().join("generated.js"), "one\n").unwrap();
+        fs::create_dir_all(dir.path().join("src")).unwrap();
+        fs::write(dir.path().join("src/ordinary.js"), "one\n").unwrap();
+        run(dir.path(), &["add", "."]);
+        run(dir.path(), &["commit", "-qm", "attributes"]);
+        fs::write(
+            dir.path().join(".gitattributes"),
+            "*.js -linguist-generated\n",
+        )
+        .unwrap();
+        let generated = generated_attribute_paths(
+            dir.path(),
+            ["generated.js".to_owned(), "src/ordinary.js".to_owned()].into_iter(),
+        )
+        .unwrap();
+        assert_eq!(generated, ["generated.js".to_owned()].into_iter().collect());
     }
 
     #[test]
@@ -1372,6 +2086,7 @@ mod tests {
                 diff_error: None,
                 viewed: false,
             }],
+            path_overrides: vec![],
         };
         let value = serde_json::to_value(repository).unwrap();
         assert_eq!(value["repositoryId"], "repo");
@@ -1381,6 +2096,7 @@ mod tests {
         assert_eq!(value["files"][0]["changeSource"], "workingTree");
         assert_eq!(value["files"][0]["viewed"], false);
         assert_eq!(value["files"][0]["diffError"], serde_json::Value::Null);
+        assert_eq!(value["pathOverrides"], serde_json::json!([]));
     }
 
     #[test]

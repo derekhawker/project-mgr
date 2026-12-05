@@ -38,6 +38,10 @@ import {
 } from "./lib/modelSelector.ts";
 import {
   loadChangeReview,
+  loadChangeReviewRules,
+  discoverChangeReviewRules,
+  acceptChangeReviewRules,
+  setChangeReviewPathOverride,
   loadFullDiff,
   setChangeReviewFileViewed,
 } from "./views/workspace/change-review/changeReviewUi.ts";
@@ -45,7 +49,6 @@ import {
   loadPresentationPreferences,
   saveFileNavigatorWidth,
   saveChangeReviewMode,
-  saveChangeReviewVisibleLayers,
 } from "./services/presentationPreferences.ts";
 import { createChangeReviewController } from "./views/workspace/change-review/changeReviewController.ts";
 import {
@@ -890,6 +893,9 @@ const [changeReviewLoading, setChangeReviewLoading] = createSignal(false);
 const [changeReviewRepositories, setChangeReviewRepositories] = createSignal(
   [],
 );
+const [workspaceChangeReviewRules, setWorkspaceChangeReviewRules] = createSignal(null);
+const [changeReviewRulesReady, setChangeReviewRulesReady] = createSignal(false);
+const [changeReviewRulesError, setChangeReviewRulesError] = createSignal("");
 const [changeReviewError, setChangeReviewError] = createSignal("");
 const [changeReviewMode, setChangeReviewMode] = createSignal("unified");
 const [changeReviewVisibleLayers, setChangeReviewVisibleLayers] = createSignal(
@@ -899,7 +905,6 @@ const [changeReviewSummary, setChangeReviewSummary] = createSignal("");
 const [navigatorWidth, setNavigatorWidth] = createSignal(285);
 let navigatorWidthChanged = false;
 let changeReviewModeChanged = false;
-let changeReviewVisibleLayersChanged = false;
 let preferenceSave = Promise.resolve();
 void loadPresentationPreferences(invoke)
   .then((preferences) => {
@@ -907,10 +912,6 @@ void loadPresentationPreferences(invoke)
       setNavigatorWidth(preferences.shared.fileNavigator.width);
     if (!changeReviewModeChanged)
       setChangeReviewMode(preferences.changeReview.mode);
-    if (!changeReviewVisibleLayersChanged)
-      setChangeReviewVisibleLayers(
-        preferences.changeReview.visibleLayers ?? [],
-      );
   })
   .catch(() => setAppNotice("Could not load display preferences."));
 function savePreference(operation, message) {
@@ -938,12 +939,7 @@ function selectChangeReviewMode(mode) {
   );
 }
 function selectChangeReviewVisibleLayers(visibleLayers) {
-  changeReviewVisibleLayersChanged = true;
   setChangeReviewVisibleLayers(visibleLayers);
-  savePreference(
-    () => saveChangeReviewVisibleLayers(invoke, visibleLayers),
-    "Could not save visible change layers.",
-  );
 }
 const changeReview = () =>
   ChangeReviewPanel({
@@ -954,6 +950,77 @@ const changeReview = () =>
     mode: changeReviewMode,
     visibleLayers: changeReviewVisibleLayers,
     summary: changeReviewSummary,
+    workspaceRules: workspaceChangeReviewRules,
+    rulesReady: changeReviewRulesReady,
+    workspaceId: () => selectedWorkspace?.id,
+    rulesError: changeReviewRulesError,
+    onRediscover: () => {
+      const workspaceId = selectedWorkspace?.id;
+      if (!workspaceId) throw new Error("Select a Workspace first.");
+      return discoverChangeReviewRules(invoke, workspaceId);
+    },
+    onAcceptRules: async (proposal, workspaceId) => {
+      if (!workspaceId) throw new Error("Select a Workspace first.");
+      const rules = {
+        schemaVersion: proposal.schemaVersion,
+        workspaceRules: proposal.workspaceRules,
+        workspaceId,
+      };
+      await acceptChangeReviewRules(invoke, rules);
+      if (selectedWorkspace?.id === workspaceId) {
+        setWorkspaceChangeReviewRules(rules);
+        setChangeReviewRulesError("");
+      }
+      const ticketFilename = selectedTicketFilename();
+      if (ticketFilename) {
+        try {
+          const repositories = await loadChangeReview(
+            invoke,
+            "workspace",
+            workspaceId,
+            ticketFilename,
+          );
+          if (
+            selectedWorkspace?.id === workspaceId &&
+            selectedTicketFilename() === ticketFilename
+          )
+            setChangeReviewRepositories(repositories);
+        } catch (error) {
+          setChangeReviewRulesError(
+            `Rules were saved, but the current review could not be refreshed: ${String(error)}`,
+          );
+        }
+      }
+    },
+    onSetPathOverride: async (repositoryId, path, scope, categoryId) => {
+      const ownerId = selectedWorkspace?.id;
+      const ticketFilename = selectedTicketFilename();
+      if (!ownerId || !ticketFilename)
+        throw new Error("Select a ticket before changing category overrides.");
+      await setChangeReviewPathOverride(invoke, {
+        workspaceId: ownerId,
+        repositoryId,
+        path,
+        scope,
+        categoryId,
+      });
+      if (
+        selectedWorkspace?.id !== ownerId ||
+        selectedTicketFilename() !== ticketFilename
+      )
+        return;
+      const repositories = await loadChangeReview(
+        invoke,
+        "workspace",
+        ownerId,
+        ticketFilename,
+      );
+      if (
+        selectedWorkspace?.id === ownerId &&
+        selectedTicketFilename() === ticketFilename
+      )
+        setChangeReviewRepositories(repositories);
+    },
     navigatorWidth,
     onNavigatorResize: resizeNavigator,
     onMode: selectChangeReviewMode,
@@ -1102,7 +1169,9 @@ function setSessionStatus(message) {
 const changeReviewController = createChangeReviewController({
   invoke,
   loadChangeReview,
+  loadChangeReviewRules,
   getSelectedWorkspace: () => selectedWorkspace,
+  getSelectedTicketFilename: () => selectedTicketFilename(),
   getSelectedOwnerRepositoryCount: () =>
     selectedTicketFilename() && !ticketArchived()
       ? selectedOwnerRepositoryCount
@@ -1119,6 +1188,9 @@ const changeReviewController = createChangeReviewController({
   setChangeReviewSummary,
   setChangeReviewError,
   setChangeReviewRepositories,
+  setWorkspaceChangeReviewRules,
+  setChangeReviewRulesReady,
+  setChangeReviewRulesError,
   setChangeReviewLoading,
   setDocsButtonSelected,
 });

@@ -18,7 +18,12 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 mkdir -p "$config/local-plugins" "$config/skills"
 
 link_if_missing() {
+  old_target="${3:-}"
   if [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ]; then
+    return 0
+  fi
+  if [ -n "$old_target" ] && [ -L "$2" ] && [ "$(readlink "$2")" = "$old_target" ]; then
+    ln -sfn "$1" "$2"
     return 0
   fi
   if [ -e "$2" ] || [ -L "$2" ]; then
@@ -28,12 +33,14 @@ link_if_missing() {
   ln -s "$1" "$2"
 }
 
-link_if_missing "$repo/opencode/plugins/agent-loop" "$config/local-plugins/agent-loop"
-link_if_missing "$repo/opencode/skills/agent-loop" "$config/skills/agent-loop"
+link_if_missing "$repo/plugins/.opencode/plugins/agent-loop" "$config/local-plugins/agent-loop" "$repo/opencode/plugins/agent-loop"
+link_if_missing "$repo/plugins/.opencode/skills/agent-loop" "$config/skills/agent-loop" "$repo/opencode/skills/agent-loop"
 ```
 
-These commands do not replace existing files or links. Inspect and resolve any
-destination conflict yourself. Add `"./local-plugins/agent-loop"` to the
+These commands update only symlinks that exactly target the previous
+`$repo/opencode/...` locations; they do not replace unrelated files or links.
+Inspect and resolve any other destination conflict yourself. Add
+`"./local-plugins/agent-loop"` to the
 `plugins` array in `$config/opencode.jsonc`; preserve any existing entries. No
 npm install is needed; use `/reload` if needed. To uninstall, remove the config
 entry and the two links you created.
@@ -182,4 +189,4 @@ does not install a supervisor, start OpenCode, or change configuration.
   fails closed if it cannot identify or read from that server. A transient
   standalone server with a dynamic port is not supported on this version.
 
-Run the focused tests with `npm --prefix opencode/plugins/agent-loop test`.
+Run the focused tests with `npm --prefix plugins/.opencode/plugins/agent-loop test`.

@@ -4,6 +4,7 @@ import {
   loadChangeReview,
   loadFullDiff,
   setChangeReviewFileViewed,
+  setChangeReviewPathOverride,
 } from "../src/views/workspace/change-review/changeReviewUi.ts";
 
 const sample = [
@@ -14,6 +15,7 @@ const sample = [
     comparisonTarget: "origin/main",
     mergeBase: "abc123",
     comparisonError: null,
+    pathOverrides: [],
     files: [
       {
         path: "src/a.js",
@@ -34,6 +36,7 @@ const sample = [
     mergeBase: null,
     comparisonError:
       "Cannot resolve origin/main, origin/master, local main, or local master",
+    pathOverrides: [],
     files: [
       {
         path: "new.txt",
@@ -71,6 +74,71 @@ test("Change Review adapter sends the selected owner and validates repository re
         "w1",
       ),
     /unknown field/,
+  );
+});
+
+test("category override adapter validates assignment and direct clearing", async () => {
+  const sent = [];
+  const invoke = async (name, payload) => {
+    sent.push({ name, payload });
+    return payload.request.categoryId
+      ? [{
+          repositoryId: payload.request.repositoryId,
+          path: payload.request.path,
+          scope: payload.request.scope,
+          categoryId: payload.request.categoryId,
+        }]
+      : [];
+  };
+  await setChangeReviewPathOverride(invoke, {
+    workspaceId: "w1",
+    repositoryId: "r1",
+    path: "src/app",
+    scope: "directory",
+    categoryId: "agentAssets",
+  });
+  await setChangeReviewPathOverride(invoke, {
+    workspaceId: "w1",
+    repositoryId: "r1",
+    path: "src/app/main.ts",
+    scope: "file",
+    categoryId: null,
+  });
+  assert.deepEqual(sent, [
+    {
+      name: "change_review_override_set",
+      payload: {
+        request: {
+          workspaceId: "w1",
+          repositoryId: "r1",
+          path: "src/app",
+          scope: "directory",
+          categoryId: "agentAssets",
+        },
+      },
+    },
+    {
+      name: "change_review_override_set",
+      payload: {
+        request: {
+          workspaceId: "w1",
+          repositoryId: "r1",
+          path: "src/app/main.ts",
+          scope: "file",
+          categoryId: null,
+        },
+      },
+    },
+  ]);
+  await assert.rejects(
+    () => setChangeReviewPathOverride(invoke, {
+      workspaceId: "w1",
+      repositoryId: "r1",
+      path: "src/app",
+      scope: "folder",
+      categoryId: "agentAssets",
+    }),
+    /Invalid change_review_override_set command contract/,
   );
 });
 

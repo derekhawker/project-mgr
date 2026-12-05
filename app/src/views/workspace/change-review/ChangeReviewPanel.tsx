@@ -1,30 +1,175 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { Portal } from "solid-js/web";
+import { Button, Icon, Modal } from "@ui-lib";
 import styles from "../../../application/workArea.module.css";
 import { MultiFileDiffView } from "./MultiFileDiffView.tsx";
 import { FileTree } from "../../../components/file-navigation/FileTree.tsx";
 import { FileNavigatorDivider } from "../../../components/file-navigation/FileNavigatorDivider.tsx";
 import { ReviewLayerNavigator } from "./ReviewLayerNavigator.tsx";
+import { ChangeReviewOverrideMenu } from "./ChangeReviewOverrideMenu.tsx";
 import {
   countReviewLayerFiles,
   effectiveReviewLayers,
   reviewLayersForFile,
+  REVIEW_LAYERS,
 } from "./reviewLayers.ts";
 
 export function ChangeReviewPanel(props) {
   const [selectedFile, setSelectedFile] = createSignal(null);
   const [search, setSearch] = createSignal("");
+  const [rulesBusy, setRulesBusy] = createSignal(false);
+  const [rulesOpen, setRulesOpen] = createSignal(false);
+  const [rulesCandidate, setRulesCandidate] = createSignal(null);
+  const [rulesActionError, setRulesActionError] = createSignal("");
+  const [overrideMenu, setOverrideMenu] = createSignal(null);
+  const [overrideBusy, setOverrideBusy] = createSignal(false);
+  const [overrideError, setOverrideError] = createSignal("");
+  let autoDiscoveryWorkspace = null;
+  let reviewVisit = 0;
+  let discoveryGeneration = 0;
+  let initialSourceExpanded = false;
   const repositories = createMemo(() => props.repositories() || []);
   const layerCounts = createMemo(() => countReviewLayerFiles(repositories()));
   const selectedLayerIds = () =>
     effectiveReviewLayers(props.visibleLayers?.(), layerCounts());
   const [expandedLayerIds, setExpandedLayerIds] = createSignal([]);
+  const rulesYaml = createMemo(() => {
+    const saved = props.workspaceRules?.();
+    const rules = saved?.workspaceRules ?? [];
+    const categories = saved?.categories ?? [];
+    const baseline = saved?.baselineRules ?? [];
+    return [
+      `schemaVersion: ${saved?.schemaVersion ?? 2}`,
+      `fallbackCategory: ${saved?.fallbackCategory ?? "otherChanges"}`,
+      "categories:",
+      ...(categories.length
+        ? categories.map((category) => `  - id: ${category.id}\n    label: ${JSON.stringify(category.label)}\n    description: ${JSON.stringify(category.description)}`)
+        : [
+            '  - { id: lockfiles, label: "Lockfiles", description: "Dependency lockfiles and resolved versions." }',
+            '  - { id: generated, label: "Generated", description: "Generated or mechanically produced files." }',
+            '  - { id: agentAssets, label: "Agent assets", description: "AI agent instructions, skills, agent definitions, and integrations." }',
+            '  - { id: dataFixtures, label: "Data / fixtures", description: "Data files and non-executable test fixtures." }',
+            '  - { id: tests, label: "Tests", description: "Test code and test-support files." }',
+            '  - { id: docs, label: "Docs", description: "Documentation and help text." }',
+            '  - { id: configCi, label: "Config / CI", description: "Build, editor, automation, and CI configuration." }',
+            '  - { id: dependencies, label: "Dependencies", description: "Dependency manifests and package metadata." }',
+            '  - { id: sourceCode, label: "Source code", description: "Application and library implementation." }',
+            '  - { id: otherChanges, label: "Other changes", description: "Fallback for paths without a more specific match." }',
+          ]),
+      "baselineRules:",
+      ...(baseline.length
+        ? baseline.map((rule) => `  - categoryId: ${rule.categoryId}\n    matcher: ${JSON.stringify(rule.matcher)}\n    description: ${JSON.stringify(rule.description)}`)
+        : [
+            '  - { categoryId: lockfiles, matcher: "recognized lockfile basenames", description: "Dependency lockfiles and resolved versions." }',
+            '  - { categoryId: generated, matcher: "generated path/filename or linguist-generated at HEAD", description: "Generated or mechanically produced files." }',
+            '  - { categoryId: agentAssets, matcher: "recognized agent instructions and plugin paths", description: "AI agent assets." }',
+            '  - { categoryId: dataFixtures, matcher: "explicit data path segments; generic *.json after specific rules", description: "Data files and non-executable test fixtures." }',
+            '  - { categoryId: tests, matcher: "test path/name conventions", description: "Test code and test-support files." }',
+            '  - { categoryId: docs, matcher: "docs path segments or documentation extensions", description: "Documentation and help text." }',
+            '  - { categoryId: configCi, matcher: "known CI/config paths and basenames", description: "Build, editor, automation, and CI configuration." }',
+            '  - { categoryId: dependencies, matcher: "recognized dependency manifest basenames", description: "Dependency manifests and package metadata." }',
+            '  - { categoryId: sourceCode, matcher: "recognized source extensions after higher-priority rules", description: "Application and library implementation." }',
+          ]),
+      "workspaceRules:",
+      ...(rules.length
+        ? rules.map((rule) => `  - categoryId: ${rule.categoryId}\n    when: ${JSON.stringify(rule.when)}\n    rationale: ${JSON.stringify(rule.rationale)}\n    examples: [${rule.examples.map((path) => JSON.stringify(path)).join(", ")}]`)
+        : ["  []"]),
+    ].join("\n");
+  });
+  const candidateYaml = createMemo(() => {
+    const candidate = rulesCandidate()?.proposal;
+    if (!candidate) return "";
+    const rules = candidate.workspaceRules || [];
+    return rules.length
+      ? `workspaceRules:\n${rules.map((rule) => `  - categoryId: ${rule.categoryId}\n    when: ${JSON.stringify(rule.when)}\n    rationale: ${JSON.stringify(rule.rationale)}\n    examples: [${rule.examples.map((path) => JSON.stringify(path)).join(", ")}]`).join("\n")}`
+      : "workspaceRules: []";
+  });
+  const discoverRules = async () => {
+    const visit = reviewVisit;
+    const generation = ++discoveryGeneration;
+    setRulesBusy(true);
+    setRulesActionError("");
+    const workspaceId = props.workspaceId?.();
+    try {
+      const proposal = await props.onRediscover?.();
+      if (
+        generation === discoveryGeneration &&
+        visit === reviewVisit &&
+        props.visible() &&
+        workspaceId &&
+        workspaceId === props.workspaceId?.()
+      ) {
+        setRulesCandidate({ workspaceId, proposal, visit });
+      }
+    } catch (error) {
+      if (
+        generation === discoveryGeneration &&
+        visit === reviewVisit &&
+        props.visible() &&
+        workspaceId &&
+        workspaceId === props.workspaceId?.()
+      )
+        setRulesActionError(`Could not discover rules: ${String(error)}`);
+    } finally {
+      if (generation === discoveryGeneration) setRulesBusy(false);
+    }
+  };
+  createEffect(() => {
+    if (!props.visible()) {
+      reviewVisit++;
+      discoveryGeneration++;
+      autoDiscoveryWorkspace = null;
+      setRulesCandidate(null);
+      setRulesBusy(false);
+      setRulesActionError("");
+      props.onVisibleLayers([]);
+      initialSourceExpanded = false;
+      return;
+    }
+    const workspaceId = props.workspaceId?.();
+    if (
+      props.visible() &&
+      props.rulesReady?.() &&
+      !props.rulesError?.() &&
+      workspaceId &&
+      !props.workspaceRules?.() &&
+      autoDiscoveryWorkspace !== workspaceId
+    ) {
+      autoDiscoveryWorkspace = workspaceId;
+      void discoverRules();
+    }
+  });
+  const acceptRules = async () => {
+    const candidate = rulesCandidate();
+    if (
+      !candidate ||
+      candidate.workspaceId !== props.workspaceId?.() ||
+      candidate.visit !== reviewVisit
+    ) {
+      setRulesCandidate(null);
+      setRulesActionError("Workspace changed; discover rules again before accepting.");
+      return;
+    }
+    setRulesBusy(true);
+    setRulesActionError("");
+    try {
+      await props.onAcceptRules?.(candidate.proposal, candidate.workspaceId);
+      setRulesCandidate(null);
+    } catch (error) {
+      setRulesActionError(`Could not save rules: ${String(error)}`);
+    } finally {
+      setRulesBusy(false);
+    }
+  };
   let previousSelection = null;
   createEffect(() => {
     const selected = selectedLayerIds();
     const selectionKey = selected.join(":");
-    if (selectionKey !== previousSelection) {
+    const includeSource = !initialSourceExpanded && layerCounts().sourceCode > 0;
+    if (selectionKey !== previousSelection || includeSource) {
       previousSelection = selectionKey;
-      setExpandedLayerIds(selected);
+      if (includeSource) initialSourceExpanded = true;
+      setExpandedLayerIds(includeSource ? [...new Set([...selected, "sourceCode"])] : selected);
     }
   });
   createEffect(() => {
@@ -51,6 +196,54 @@ export function ChangeReviewPanel(props) {
   const selectedRepository = () =>
     repositories().find((repository) => repository.files.includes(file())) ||
     (repositories().length === 1 ? repositories()[0] : null);
+  const categoryLabel = (id) =>
+    REVIEW_LAYERS.find((category) => category.id === id)?.label || id;
+  const matchingOverride = (repository, path) => {
+    const overrides = repository?.pathOverrides || [];
+    const exact = overrides.find(
+      (entry) => entry.scope === "file" && entry.path === path,
+    );
+    if (exact) return exact;
+    return overrides
+      .filter(
+        (entry) =>
+          entry.scope === "directory" &&
+          path.startsWith(`${entry.path}/`),
+      )
+      .sort((a, b) => b.path.length - a.path.length)[0];
+  };
+  const directOverride = (menu) =>
+    (menu?.repository?.pathOverrides || []).some(
+      (entry) => entry.scope === menu.scope && entry.path === menu.path,
+    );
+  const openOverrideMenu = (event, repository, path, scope, trigger) => {
+    event.preventDefault();
+    setOverrideError("");
+    setOverrideMenu({
+      x: event.clientX,
+      y: event.clientY,
+      repository,
+      path,
+      scope,
+      trigger: trigger || event.currentTarget,
+    });
+  };
+  const saveOverride = async (menu, categoryId) => {
+    setOverrideBusy(true);
+    setOverrideError("");
+    try {
+      await props.onSetPathOverride?.(
+        menu.repository.repositoryId,
+        menu.path,
+        menu.scope,
+        categoryId,
+      );
+    } catch (error) {
+      setOverrideError(`Could not update category override: ${String(error)}`);
+    } finally {
+      setOverrideBusy(false);
+    }
+  };
   const selectLayer = (layerId, shiftKey) => {
     if (layerCounts()[layerId] === 0) return;
     const current = selectedLayerIds();
@@ -113,11 +306,7 @@ export function ChangeReviewPanel(props) {
                           .includes(search().trim().toLocaleLowerCase()),
                       ),
                     );
-                    return (
-                      <details open>
-                        <summary>
-                          {group.label} ({group.files.length})
-                        </summary>
+                    const tree = () => (
                         <Show
                           when={matchingFiles().length ? matchingFiles() : null}
                           keyed
@@ -132,12 +321,30 @@ export function ChangeReviewPanel(props) {
                               files={files}
                               isSelected={(entry) => file() === entry}
                               onSelect={setSelectedFile}
-                              renderFile={(entry, name) =>
-                                `${name} · ${entry.status}`
+                              onFileContextMenu={(event, entry) =>
+                                openOverrideMenu(
+                                  event,
+                                  repository,
+                                  entry.path,
+                                  "file",
+                                )
+                              }
+                              onFolderContextMenu={(event, path) =>
+                                openOverrideMenu(
+                                  event,
+                                  repository,
+                                  path,
+                                  "directory",
+                                )
                               }
                             />
                           )}
                         </Show>
+                    );
+                    return group.source === "branch" ? tree() : (
+                      <details open>
+                        <summary>{group.label} ({group.files.length})</summary>
+                        {tree()}
                       </details>
                     );
                   }}
@@ -184,6 +391,44 @@ export function ChangeReviewPanel(props) {
           <p role="status">{props.summary()}</p>
         </Show>
         <div class="change-review-actions">
+          <Show when={overrideError()}>
+            <span role="alert">{overrideError()}</span>
+          </Show>
+          <div class="change-review-rules">
+            <Button aria-expanded={rulesOpen()} aria-controls="change-review-rules-popover" onClick={() => setRulesOpen(!rulesOpen())}>
+              Rules <Icon name="chevron" /><Show when={rulesActionError() || props.rulesError?.()}><span role="alert"> (error)</span></Show>
+            </Button>
+            <Show when={rulesOpen()}>
+            <div id="change-review-rules-popover" class="change-review-rules-popover">
+              <div class="change-review-rules-content">
+              <Show
+                when={!props.rulesError?.()}
+                fallback={
+                  <p role="status">
+                    Saved rules could not be loaded; no saved-rules configuration is shown.
+                  </p>
+                }
+              >
+                <pre aria-label="Effective Change Review rules" aria-hidden={rulesBusy()} classList={{ "is-loading": rulesBusy() }}>{rulesYaml()}</pre>
+              </Show>
+              <Show when={rulesBusy()}><div class="change-review-rules-loading" role="status">Discovering new file rules...</div></Show>
+              </div>
+              <Show when={props.rulesError?.() || rulesActionError()}>
+                <div class="change-review-rules-errors" tabindex="0">
+                  <Show when={props.rulesError?.()}><p role="alert">{props.rulesError()}</p></Show>
+                  <Show when={rulesActionError()}><p role="alert">{rulesActionError()}</p></Show>
+                </div>
+              </Show>
+              <Button
+                type="button"
+                disabled={rulesBusy()}
+                onClick={discoverRules}
+              >
+                Rediscover rules
+              </Button>
+            </div>
+            </Show>
+          </div>
           <label class="change-review-mode">
             <span>Split diff</span>
             <input
@@ -198,6 +443,60 @@ export function ChangeReviewPanel(props) {
           </label>
         </div>
       </header>
+      <Portal>
+        <Modal
+          open={() => Boolean(rulesCandidate())}
+          title="Review proposed Change Review rules"
+          closeDisabled={rulesBusy()}
+          onCloseRequest={() => setRulesCandidate(null)}
+          footer={() => (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={rulesBusy()}
+                onClick={() => setRulesCandidate(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="button" disabled={rulesBusy()} onClick={acceptRules}>
+                Replace Workspace rules
+              </Button>
+            </>
+          )}
+        >
+          <p>Inventory preview using the proposed rules. Confirm to replace this Workspace’s saved rules.</p>
+          <ul aria-label="Proposed category preview">
+            <For each={rulesCandidate()?.proposal?.preview || []}>
+              {(category) => (
+                <li>
+                  {REVIEW_LAYERS.find((entry) => entry.id === category.categoryId)?.label || category.categoryId}
+                  {` (${category.count})`}
+                  <Show when={category.examples?.length}>
+                    {`: ${category.examples.join(", ")}`}
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ul>
+          <pre aria-label="Proposed Workspace rules">{candidateYaml()}</pre>
+        </Modal>
+      </Portal>
+      <Portal>
+        <ChangeReviewOverrideMenu
+          menu={overrideMenu}
+          onClose={() => setOverrideMenu(null)}
+          categories={REVIEW_LAYERS}
+          categoryLabel={categoryLabel}
+          busy={overrideBusy}
+          directOverride={() => directOverride(overrideMenu())}
+          effectiveOverride={() => {
+            const menu = overrideMenu();
+            return menu ? matchingOverride(menu.repository, menu.path) : null;
+          }}
+          onChoose={saveOverride}
+        />
+      </Portal>
       <Show when={!props.loading?.()}>
         <div
           class="change-review-content"

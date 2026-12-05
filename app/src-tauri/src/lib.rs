@@ -13,6 +13,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 pub mod change_review;
+pub mod change_review_rules;
 pub mod docs_reader;
 pub mod live_diagnostics;
 pub mod management;
@@ -304,12 +305,15 @@ pub fn run() {
             workspace_ticket_session_create,
             workspace_ticket_session_close,
             change_review_load,
+            change_review_rules_get,
+            change_review_rules_accept,
+            change_review_rules_discover,
+            change_review_override_set,
             change_review_file_viewed_set,
             change_review_full_diff,
             presentation_preferences_get,
             presentation_preferences_set_navigator_width,
             presentation_preferences_set_change_review_mode,
-            presentation_preferences_set_change_review_visible_layers,
             presentation_preferences_set_port_selection,
             docs_list,
             docs_read,
@@ -1126,23 +1130,46 @@ async fn workspace_ticket_proposal_batch(
         let store = app.state::<ManagementStore>();
         let (workspace, repository) = ticket_workspace_repository(&store, &request.workspace_id)?;
         let origin = ticket_proposal_origin_hint(&repository);
-        let prompt = workspace_tickets::render_ticket_batch_prompt_with_origin(&request.idea, &workspace.name, request.multiple, request.start_work, origin.as_deref())?;
+        let prompt = workspace_tickets::render_ticket_batch_prompt_with_origin(
+            &request.idea,
+            &workspace.name,
+            request.multiple,
+            request.start_work,
+            origin.as_deref(),
+        )?;
         let runtime = app.state::<opencode::Runtime>();
-        let response = runtime.create_ticket_research_proposal_session(&format!("{} ticket idea proposal", workspace.name), &repository, ticket_work_model(&store)?)?;
-        let session_id = ticket_proposal_session_id(&response, |id, event| log_ticket_proposal_event(&app, id, event))?;
+        let response = runtime.create_ticket_research_proposal_session(
+            &format!("{} ticket idea proposal", workspace.name),
+            &repository,
+            ticket_work_model(&store)?,
+        )?;
+        let session_id = ticket_proposal_session_id(&response, |id, event| {
+            log_ticket_proposal_event(&app, id, event)
+        })?;
         workspace_tickets::collect_ticket_proposal_batch(
             &session_id,
             request.multiple,
-            || runtime.prompt_research_session_text_with_progress(&session_id, &prompt, |call_id, tool, status| {
-                if let Some(request_id) = request.request_id.as_deref().filter(|id| opencode::safe_progress_identifier(id)) {
-                    let _ = app.emit("ticket-proposal-progress", serde_json::json!({
+            || {
+                runtime.prompt_research_session_text_with_progress(
+                    &session_id,
+                    &prompt,
+                    |call_id, tool, status| {
+                        if let Some(request_id) = request
+                            .request_id
+                            .as_deref()
+                            .filter(|id| opencode::safe_progress_identifier(id))
+                        {
+                            let _ = app.emit("ticket-proposal-progress", serde_json::json!({
                         "requestId": request_id, "callId": call_id, "tool": tool, "status": status
                     }));
-                }
-            }),
+                        }
+                    },
+                )
+            },
             |id, event| log_ticket_proposal_event(&app, id, event),
         )
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1219,26 +1246,49 @@ fn ticket_workspace_repository(
 // Only the configured origin is a hint; it is not proof of repository identity.
 fn ticket_proposal_origin_hint(repository: &std::path::Path) -> Option<String> {
     let output = std::process::Command::new("git")
-        .args(["config", "--local", "--null", "--get-all", "remote.origin.url"])
+        .args([
+            "config",
+            "--local",
+            "--null",
+            "--get-all",
+            "remote.origin.url",
+        ])
         .current_dir(repository)
         .env("GIT_TERMINAL_PROMPT", "0")
-        .output().ok()?;
-    if !output.status.success() { return None; }
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
     let text = std::str::from_utf8(&output.stdout).ok()?;
     let value = text.strip_suffix('\0')?;
     normalize_github_origin(value)
 }
 
 fn normalize_github_origin(origin: &str) -> Option<String> {
-    if origin.chars().any(|c| c.is_control() || c.is_whitespace()) { return None; }
-    let path = origin.strip_prefix("https://github.com/")
+    if origin.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let path = origin
+        .strip_prefix("https://github.com/")
         .or_else(|| origin.strip_prefix("git@github.com:"))?;
     let (owner, repo) = path.split_once('/')?;
     let repo = repo.strip_suffix(".git").unwrap_or(repo);
-    if owner.is_empty() || owner.len() > 39 || owner.starts_with('-') || owner.ends_with('-')
-        || !owner.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-        || repo.is_empty() || repo == "." || repo == ".." || repo.len() > 100
-        || !repo.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.')) {
+    if owner.is_empty()
+        || owner.len() > 39
+        || owner.starts_with('-')
+        || owner.ends_with('-')
+        || !owner
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        || repo.is_empty()
+        || repo == "."
+        || repo == ".."
+        || repo.len() > 100
+        || !repo
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
+    {
         return None;
     }
     Some(format!("https://github.com/{owner}/{repo}"))
@@ -1248,23 +1298,44 @@ fn normalize_github_origin(origin: &str) -> Option<String> {
 #[test]
 fn ticket_proposal_origin_parser_accepts_only_unambiguous_public_github_remotes() {
     for (raw, expected) in [
-        ("https://github.com/acme/project-mgr.git", "https://github.com/acme/project-mgr"),
-        ("git@github.com:acme/project_m.v2", "https://github.com/acme/project_m.v2"),
+        (
+            "https://github.com/acme/project-mgr.git",
+            "https://github.com/acme/project-mgr",
+        ),
+        (
+            "git@github.com:acme/project_m.v2",
+            "https://github.com/acme/project_m.v2",
+        ),
     ] {
         assert_eq!(normalize_github_origin(raw).as_deref(), Some(expected));
     }
     for raw in [
-        "https://user:secret@github.com/acme/repo", "https://user@github.com/acme/repo",
-        "https://github.com/acme/repo?token=secret", "https://github.com/acme/repo#fragment",
-        "https://github.com:443/acme/repo", "https://github.com.evil/acme/repo",
-        "https://example.com/acme/repo", "http://github.com/acme/repo",
-        "ssh://git@github.com/acme/repo", "git@github.com:acme/repo/extra",
-        "git@github.com:acme/..", "git@github.com:../repo", "git@github.com:/repo",
-        "git@github.com:acme/.git", "git@github.com:acme/repo\ngit@github.com:other/repo",
-        "git@github.com:acme/repo\0git@github.com:other/repo", "git@github.com:acme/repo ",
-        "https://github.com/acme%2fother/repo", "", "git@github.com:acme/repo\r",
+        "https://user:secret@github.com/acme/repo",
+        "https://user@github.com/acme/repo",
+        "https://github.com/acme/repo?token=secret",
+        "https://github.com/acme/repo#fragment",
+        "https://github.com:443/acme/repo",
+        "https://github.com.evil/acme/repo",
+        "https://example.com/acme/repo",
+        "http://github.com/acme/repo",
+        "ssh://git@github.com/acme/repo",
+        "git@github.com:acme/repo/extra",
+        "git@github.com:acme/..",
+        "git@github.com:../repo",
+        "git@github.com:/repo",
+        "git@github.com:acme/.git",
+        "git@github.com:acme/repo\ngit@github.com:other/repo",
+        "git@github.com:acme/repo\0git@github.com:other/repo",
+        "git@github.com:acme/repo ",
+        "https://github.com/acme%2fother/repo",
+        "",
+        "git@github.com:acme/repo\r",
     ] {
-        assert_eq!(normalize_github_origin(raw), None, "invalid origin should be rejected");
+        assert_eq!(
+            normalize_github_origin(raw),
+            None,
+            "invalid origin should be rejected"
+        );
     }
 }
 
@@ -1307,7 +1378,9 @@ async fn workspace_ticket_proposal(
             &repository,
             model,
         )?;
-        let session_id = ticket_proposal_session_id(&response, |id, event| log_ticket_proposal_event(&app, id, event))?;
+        let session_id = ticket_proposal_session_id(&response, |id, event| {
+            log_ticket_proposal_event(&app, id, event)
+        })?;
         let text = match runtime.prompt_session_text(&session_id, &prompt) {
             Ok(text) => text,
             Err(error) => {
@@ -1327,7 +1400,11 @@ async fn workspace_ticket_proposal(
                     return Err(error);
                 }
             };
-        log_ticket_proposal_event(&app, &session_id, "ticket_proposal_completed_session_retained");
+        log_ticket_proposal_event(
+            &app,
+            &session_id,
+            "ticket_proposal_completed_session_retained",
+        );
         Ok(proposal)
     })
     .await
@@ -1438,20 +1515,6 @@ fn presentation_preferences_set_change_review_mode(
     presentation_preferences::set_change_review_mode(&store, request.mode)
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ChangeReviewVisibleLayersRequest {
-    visible_layers: Vec<change_review::ReviewLayer>,
-}
-
-#[tauri::command]
-fn presentation_preferences_set_change_review_visible_layers(
-    request: ChangeReviewVisibleLayersRequest,
-    store: State<'_, ManagementStore>,
-) -> Result<presentation_preferences::PresentationPreferences, String> {
-    presentation_preferences::set_change_review_visible_layers(&store, request.visible_layers)
-}
-
 #[tauri::command]
 fn presentation_preferences_set_navigator_width(
     request: NavigatorWidthRequest,
@@ -1477,6 +1540,25 @@ async fn run_review_work<T: Send + 'static>(
     })
     .await
     .map_err(|error| format!("Review worker failed: {error}"))?
+}
+
+async fn run_change_review_discovery<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    static LIMIT: std::sync::OnceLock<std::sync::Arc<tokio::sync::Semaphore>> =
+        std::sync::OnceLock::new();
+    let permit = LIMIT
+        .get_or_init(|| std::sync::Arc::new(tokio::sync::Semaphore::new(1)))
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|_| "Change Review discovery worker unavailable.".to_owned())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        work()
+    })
+    .await
+    .map_err(|error| format!("Change Review discovery worker failed: {error}"))?
 }
 
 #[tauri::command]
@@ -1507,7 +1589,26 @@ async fn change_review_load(
                 .as_deref()
                 .ok_or("Select a ticket before opening Change Review.")?,
         )?;
-        change_review::load_for_ticket_repository_path(
+        let (matchers, mut rules_warning) = match change_review_rules::load(&app_data, &request.owner_id)
+        {
+            Ok(Some(stored)) => match change_review_rules::compile_matchers(&stored.workspace_rules) {
+                Ok(matchers) => (matchers, None),
+                Err(error) => (Vec::new(), Some(error)),
+            },
+            Ok(None) => (Vec::new(), None),
+            Err(error) => (Vec::new(), Some(error)),
+        };
+        let overrides = match change_review_rules::load_overrides(&app_data, &request.owner_id) {
+            Ok(overrides) => overrides,
+            Err(error) => {
+                change_review::append_comparison_warning(
+                    &mut rules_warning,
+                    format!("Saved Workspace path overrides are unavailable: {error}"),
+                );
+                Vec::new()
+            }
+        };
+        let mut repositories = change_review::load_for_ticket_repository_path_with_rules_and_overrides(
             &store,
             &request.owner_id,
             request
@@ -1516,7 +1617,211 @@ async fn change_review_load(
                 .ok_or("Select a ticket before opening Change Review.")?,
             &repository_id,
             &directory,
+            &matchers,
+            &overrides,
+        )?;
+        if let Some(error) = rules_warning {
+            let warning = format!(
+                "Saved Workspace Change Review rules are unavailable; using fixed baseline rules. Open Rules for details: {error}"
+            );
+            for repository in &mut repositories {
+                change_review::append_comparison_warning(
+                    &mut repository.comparison_error,
+                    warning.clone(),
+                );
+            }
+        }
+        Ok(repositories)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ChangeReviewRulesRequest {
+    workspace_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ChangeReviewOverrideSetRequest {
+    workspace_id: String,
+    repository_id: String,
+    path: String,
+    scope: change_review_rules::OverrideScope,
+    category_id: Option<change_review::ReviewLayer>,
+}
+
+fn require_regular_change_review_workspace(
+    store: &ManagementStore,
+    workspace_id: &str,
+) -> Result<management::Workspace, String> {
+    let workspace = store
+        .get_workspace(workspace_id)
+        .map_err(|error| error.to_string())?
+        .ok_or("Workspace was not found.")?;
+    if workspace.kind != management::WorkspaceKind::Regular {
+        return Err("Change Review rules require a regular Workspace.".into());
+    }
+    Ok(workspace)
+}
+
+#[tauri::command]
+async fn change_review_rules_get(
+    request: ChangeReviewRulesRequest,
+    app: AppHandle,
+) -> Result<Option<change_review_rules::StoredRules>, String> {
+    run_review_work(move || {
+        let store = app.state::<ManagementStore>();
+        require_regular_change_review_workspace(&store, &request.workspace_id)?;
+        let app_data = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?;
+        change_review_rules::load(&app_data, &request.workspace_id)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn change_review_override_set(
+    request: ChangeReviewOverrideSetRequest,
+    app: AppHandle,
+) -> Result<Vec<change_review_rules::PathCategoryOverride>, String> {
+    run_review_work(move || {
+        let store = app.state::<ManagementStore>();
+        let workspace = require_regular_change_review_workspace(&store, &request.workspace_id)?;
+        let bindings = store
+            .list_workspace_repository_bindings(&workspace.id)
+            .map_err(|error| error.to_string())?;
+        if !bindings.iter().any(|binding| {
+            binding.repository_id == request.repository_id
+                && binding.verification_status == management::VerificationStatus::Verified
+        }) {
+            return Err("Repository is not a verified repository in this Workspace.".into());
+        }
+        let app_data = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?;
+        change_review_rules::update_path_override(
+            &app_data,
+            &request.workspace_id,
+            &request.repository_id,
+            &request.path,
+            request.scope,
+            request.category_id,
         )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn change_review_rules_accept(
+    request: ChangeReviewRulesAcceptRequest,
+    app: AppHandle,
+) -> Result<(), String> {
+    run_review_work(move || {
+        let proposal = change_review_rules::DiscoveryProposal {
+            schema_version: request.schema_version,
+            workspace_rules: request.workspace_rules,
+        };
+        let raw = serde_json::to_string(&proposal).map_err(|error| error.to_string())?;
+        let proposal = change_review_rules::parse_proposal(&raw, &request.workspace_id)?;
+        let store = app.state::<ManagementStore>();
+        let workspace = require_regular_change_review_workspace(&store, &request.workspace_id)?;
+        let repositories = store
+            .list_workspace_repository_bindings(&workspace.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .filter(|binding| {
+                binding.verification_status == management::VerificationStatus::Verified
+            })
+            .map(|binding| PathBuf::from(binding.checkout_path))
+            .collect::<Vec<_>>();
+        let inventory = change_review_rules::path_inventory(&repositories)?;
+        if inventory.truncated {
+            return Err(
+                "Repository path inventory is too large to validate these rules safely.".into(),
+            );
+        }
+        change_review_rules::validate_inventory_examples(&proposal, &inventory)?;
+        let app_data = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?;
+        let stored = change_review_rules::effective_rules(&request.workspace_id, proposal);
+        change_review_rules::save(&app_data, &stored, &request.workspace_id)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ChangeReviewRulesAcceptRequest {
+    workspace_id: String,
+    schema_version: u32,
+    workspace_rules: Vec<change_review_rules::WorkspaceRule>,
+}
+
+#[tauri::command]
+async fn change_review_rules_discover(
+    request: ChangeReviewRulesRequest,
+    app: AppHandle,
+) -> Result<change_review_rules::DiscoveryResult, String> {
+    run_change_review_discovery(move || {
+        let runtime = app.state::<opencode::Runtime>();
+        let store = app.state::<ManagementStore>();
+        let workspace = require_regular_change_review_workspace(&store, &request.workspace_id)?;
+        let bindings = store
+            .list_workspace_repository_bindings(&workspace.id)
+            .map_err(|error| error.to_string())?;
+        let repositories = bindings
+            .into_iter()
+            .filter(|binding| binding.verification_status == management::VerificationStatus::Verified)
+            .map(|binding| PathBuf::from(binding.checkout_path))
+            .collect::<Vec<_>>();
+        let repository = repositories
+            .first()
+            .ok_or("This Workspace has no verified repositories to inspect.")?;
+        let existing = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())
+            .and_then(|directory| {
+                change_review_rules::load_discovery_context(&directory, &workspace.id)
+            })?;
+        let inventory = change_review_rules::path_inventory(&repositories)?;
+        if inventory.truncated {
+            return Err("Repository path inventory is too large for safe rules discovery. Narrow the Workspace repositories and retry.".into());
+        }
+        let prompt = change_review_rules::discovery_prompt(&inventory, existing.as_ref());
+        let response = runtime.create_ticket_proposal_session(
+            "Change Review rules discovery",
+            repository,
+            ticket_work_model(&store)?,
+        )?;
+        let session_id = session_id_from_response(&response)?;
+        let result = (|| {
+            let raw = runtime.prompt_session_text(&session_id, &prompt)?;
+            match change_review_rules::parse_proposal(&raw, &workspace.id).and_then(|proposal| {
+                change_review_rules::validate_inventory_examples(&proposal, &inventory)?;
+                Ok(proposal)
+            }) {
+                Ok(proposal) => Ok(proposal),
+                Err(validation_error) => {
+                    let repair = change_review_rules::format_repair_prompt(&raw, &validation_error);
+                    let repaired = runtime.prompt_session_text(&session_id, &repair)?;
+                    let proposal = change_review_rules::parse_proposal(&repaired, &workspace.id)?;
+                    change_review_rules::validate_inventory_examples(&proposal, &inventory)?;
+                    Ok(proposal)
+                }
+            }
+        })();
+        let _ = runtime.delete_session(&session_id);
+        result.and_then(|proposal| {
+            change_review_rules::discovery_result(proposal, &inventory)
+        })
     })
     .await
 }
@@ -4209,7 +4514,10 @@ fn random_proposal_id() -> Result<String, String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn ticket_proposal_session_id(value: &serde_json::Value, log: impl FnOnce(&str, &str)) -> Result<String, String> {
+fn ticket_proposal_session_id(
+    value: &serde_json::Value,
+    log: impl FnOnce(&str, &str),
+) -> Result<String, String> {
     let id = session_id_from_response(value)?;
     log(&id, "ticket_proposal_session_created");
     Ok(id)
@@ -4220,9 +4528,15 @@ fn ticket_proposal_session_id(value: &serde_json::Value, log: impl FnOnce(&str, 
 fn ticket_proposal_session_id_logs_before_generation_metadata_only() {
     let events = std::cell::RefCell::new(Vec::new());
     let response = serde_json::json!({"data": {"id": "ses_exact", "other": "sensitive content"}});
-    let id = ticket_proposal_session_id(&response, |id, event| events.borrow_mut().push((id.to_owned(), event.to_owned()))).unwrap();
+    let id = ticket_proposal_session_id(&response, |id, event| {
+        events.borrow_mut().push((id.to_owned(), event.to_owned()))
+    })
+    .unwrap();
     assert_eq!(id, "ses_exact");
-    assert_eq!(events.into_inner(), vec![("ses_exact".into(), "ticket_proposal_session_created".into())]);
+    assert_eq!(
+        events.into_inner(),
+        vec![("ses_exact".into(), "ticket_proposal_session_created".into())]
+    );
 }
 
 fn session_id_from_response(value: &serde_json::Value) -> Result<String, String> {
@@ -5463,7 +5777,7 @@ mod tests {
         std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
         let destination = root.path().join("clone");
         clone_with_github_cli_at(&gh, "https://github.com/example/project.git", &destination)
-        .unwrap();
+            .unwrap();
     }
 
     #[test]

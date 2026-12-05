@@ -78,9 +78,9 @@ if ((uiOnly || plugin) && (mode !== "default" || (uiOnly && plugin))) {
   process.exit(2);
 }
 const pluginFiles = plugin
-  ? readdirSync(resolve(repoRoot, "opencode/plugins", plugin))
+  ? readdirSync(resolve(repoRoot, "plugins/.opencode/plugins", plugin))
       .filter((name) => name.endsWith(".test.js"))
-      .map((name) => `../opencode/plugins/${plugin}/${name}`)
+      .map((name) => `../plugins/.opencode/plugins/${plugin}/${name}`)
       .sort()
   : [];
 const allowed = plugin
@@ -101,7 +101,7 @@ const files = requested.length
         .replace(/^app\//, "");
       if (allowed.includes(normalized)) return normalized;
       if (plugin) {
-        const pluginPath = `../opencode/plugins/${plugin}/${normalized.replace(/^\.\//, "")}`;
+        const pluginPath = `../plugins/.opencode/plugins/${plugin}/${normalized.replace(/^\.\//, "")}`;
         if (allowed.includes(pluginPath)) return pluginPath;
         const repoPath = `../${normalized}`;
         if (allowed.includes(repoPath)) return repoPath;

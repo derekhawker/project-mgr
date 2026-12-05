@@ -572,13 +572,15 @@ impl Runtime {
     fn prompt_session_text_collect(&self, id: &str, prompt: &str, allow_tools: bool, progress: &mut impl FnMut(&str, &str, &str)) -> Result<String, String> {
         let id = validate_session_id(id)?;
         let (client, url) = self.client_url()?;
-        post_data_value(
+        let submitted = post_data_value(
             &client,
             &format!("{url}/api/session/{id}/prompt"),
             &PromptRequest {
                 text: prompt.to_owned(),
             },
         )?;
+        let prompt_id = submitted.get("id").and_then(Value::as_str)
+            .ok_or("OpenCode returned a prompt without an ID.")?;
 
         let deadline = std::time::Instant::now() + Duration::from_secs(120);
         let mut observed = std::collections::HashMap::new();
@@ -592,10 +594,18 @@ impl Runtime {
             if allow_tools {
                 observe_proposal_tools(&messages, &mut observed, progress);
             }
+            let items = messages.as_array().ok_or("OpenCode returned an invalid session message list.")?;
+            // Messages are newest first. Do not consider an earlier turn while
+            // the submitted prompt is still queued or its answer is pending.
             let completed = if allow_tools {
                 completed_assistant_text_with_tools(&messages, true)?
+            } else if let Some(boundary) = items.iter().position(|message| {
+                message.get("type").and_then(Value::as_str) == Some("user")
+                    && message.get("id").and_then(Value::as_str) == Some(prompt_id)
+            }) {
+                completed_assistant_text_with_tools(&Value::Array(items[..boundary].to_vec()), allow_tools)?
             } else {
-                completed_assistant_text(&messages)?
+                None
             };
             if let Some(text) = completed {
                 return generated_session_text(&json!({"text": text}));
@@ -1196,6 +1206,7 @@ fn ticket_research_permissions() -> Vec<PermissionRule> {
     .collect()
 }
 
+#[cfg(test)]
 fn completed_assistant_text(messages: &Value) -> Result<Option<String>, String> {
     completed_assistant_text_with_tools(messages, false)
 }
@@ -3031,7 +3042,7 @@ mod tests {
                 (
                     "GET",
                     "/api/session/ses_proposal/message?order=desc&limit=20",
-                    r#"{"data":[{"type":"assistant","finish":"stop","content":[{"type":"text","text":"{\"title\":\"Example\",\"body\":\"Idea\"}"}]}]}"#,
+                    r#"{"data":[{"type":"assistant","finish":"stop","content":[{"type":"text","text":"{\"title\":\"Example\",\"body\":\"Idea\"}"}]},{"id":"msg_user","type":"user"}]}"#,
                 ),
                 ("DELETE", "/api/session/ses_proposal", ""),
             ] {
@@ -3095,6 +3106,78 @@ mod tests {
             .unwrap();
         assert_eq!(text, r#"{"title":"Example","body":"Idea"}"#);
         runtime.delete_session("ses_proposal").unwrap();
+        server.join().unwrap();
+        runtime.shutdown();
+    }
+
+    #[test]
+    fn prompt_session_text_waits_for_new_reply_on_reused_session() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let mut posts = 0;
+            let mut second_prompt_polls = 0;
+            loop {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                reader.read_line(&mut request_line).unwrap();
+                let mut content_length = 0;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line == "\r\n" {
+                        break;
+                    }
+                    if let Some(length) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        content_length = length.trim().parse::<usize>().unwrap();
+                    }
+                }
+                let mut body = vec![0; content_length];
+                reader.read_exact(&mut body).unwrap();
+                let request = request_line.split_whitespace().collect::<Vec<_>>();
+                let response_body = match (request[0], request[1]) {
+                    ("POST", "/api/session/ses_reused/prompt") => {
+                        posts += 1;
+                        let prompt = match posts { 1 => "First prompt", 2 => "Second prompt", _ => panic!("unexpected prompt") };
+                        assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), json!({"text": prompt}));
+                        if posts == 1 { r#"{"data":{"id":"user_1"}}"# } else { r#"{"data":{"id":"user_2"}}"# }
+                    }
+                    ("GET", "/api/session/ses_reused/message?order=desc&limit=20") => {
+                        if posts == 0 {
+                            r#"{"data":[]}"#
+                        } else if posts == 1 {
+                            r#"{"data":[{"id":"assistant_1","type":"assistant","finish":"stop","content":[{"type":"text","text":"First reply"}]},{"id":"user_1","type":"user"}]}"#
+                        } else {
+                            second_prompt_polls += 1;
+                            if second_prompt_polls == 1 {
+                                r#"{"data":[{"id":"user_2","type":"user","content":[]},{"id":"assistant_1","type":"assistant","finish":"stop","content":[{"type":"text","text":"First reply"}]}]}"#
+                            } else {
+                                r#"{"data":[{"id":"assistant_2","type":"assistant","finish":"stop","content":[{"type":"text","text":"Second reply"}]},{"id":"user_2","type":"user","content":[]},{"id":"assistant_1","type":"assistant","finish":"stop","content":[{"type":"text","text":"First reply"}]}]}"#
+                            }
+                        }
+                    }
+                    _ => panic!("unexpected request: {request_line}"),
+                };
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", response_body.len(), response_body).unwrap();
+                if second_prompt_polls >= 2 {
+                    break;
+                }
+            }
+        });
+        let runtime = Runtime {
+            server: Mutex::new(Some(Server {
+                info: RuntimeInfo { executable: "fake".into(), version: "2.1.4".into(), base_url: format!("http://{address}") },
+                _password: "secret".into(),
+                client: api_client("secret").unwrap(),
+            })),
+            terminals: TerminalManager::default(),
+            lifecycle: AtomicU8::new(0),
+            lifecycle_gate: Mutex::new(()),
+        };
+
+        assert_eq!(runtime.prompt_session_text("ses_reused", "First prompt").unwrap(), "First reply");
+        assert_eq!(runtime.prompt_session_text("ses_reused", "Second prompt").unwrap(), "Second reply");
         server.join().unwrap();
         runtime.shutdown();
     }

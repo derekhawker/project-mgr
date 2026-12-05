@@ -1,4 +1,4 @@
-use crate::change_review::{ReviewLayer, ALL_REVIEW_LAYERS};
+use crate::change_review::ReviewLayer;
 use crate::management::ManagementStore;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -170,18 +170,6 @@ pub fn set_change_review_mode(
     save(store, preferences)
 }
 
-pub fn set_change_review_visible_layers(
-    store: &ManagementStore,
-    visible_layers: Vec<ReviewLayer>,
-) -> Result<PresentationPreferences, String> {
-    let mut preferences = load(store)?;
-    preferences.change_review.visible_layers = ALL_REVIEW_LAYERS
-        .into_iter()
-        .filter(|layer| visible_layers.contains(layer))
-        .collect();
-    save(store, preferences)
-}
-
 fn save(
     store: &ManagementStore,
     preferences: PresentationPreferences,
@@ -245,15 +233,21 @@ mod tests {
     }
 
     #[test]
-    fn review_layer_selection_defaults_to_empty_and_persists_selection() {
+    fn existing_review_layer_selection_survives_other_preference_updates() {
         let store = ManagementStore::in_memory().unwrap();
         assert!(load(&store)
             .unwrap()
             .change_review
             .visible_layers
             .is_empty());
-        set_change_review_visible_layers(&store, vec![ReviewLayer::Tests, ReviewLayer::Docs])
+        store
+            .set_setting(
+                "presentation_preferences",
+                r#"{"changeReview":{"mode":"unified","visibleLayers":["tests","docs"]}}"#,
+                1,
+            )
             .unwrap();
+        set_navigator_width(&store, 300).unwrap();
         assert_eq!(
             load(&store).unwrap().change_review.visible_layers,
             vec![ReviewLayer::Tests, ReviewLayer::Docs]

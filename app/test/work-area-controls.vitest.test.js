@@ -484,7 +484,8 @@ test("Change Review selects files in the navigator and keeps the all-files viewe
     onBack: () => {},
   });
   assert.equal(view.host.querySelector("details").open, true);
-  assert.match(view.host.textContent, /Branch changes \(1\)/);
+  assert.doesNotMatch(view.host.textContent, /Branch changes/);
+  assert.ok([...view.host.querySelectorAll("button")].some((button) => button.textContent === "first.txt"));
   assert.match(view.host.textContent, /Local changes \(1\)/);
   const second = [...view.host.querySelectorAll("button")].find((button) =>
     button.textContent.includes("second.txt"),

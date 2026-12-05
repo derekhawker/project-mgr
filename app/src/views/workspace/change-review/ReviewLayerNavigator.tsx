@@ -1,11 +1,11 @@
 import { Button, Icon, IconButton } from "@ui-lib";
 import { For } from "solid-js";
-import { REVIEW_LAYERS } from "./reviewLayers.ts";
+import { DISPLAY_REVIEW_LAYERS } from "./reviewLayers.ts";
 
 export function ReviewLayerNavigator(props) {
   return (
     <section class="change-review-layers" aria-label="Review layers">
-      <For each={REVIEW_LAYERS}>
+      <For each={DISPLAY_REVIEW_LAYERS}>
         {(layer) => {
           const count = () => props.layerCounts()[layer.id] || 0;
           const expanded = () => props.expandedLayers().includes(layer.id);

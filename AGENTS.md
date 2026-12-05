@@ -9,7 +9,10 @@
 
 ## Scoped Rules
 
-- Use and update relevant scoped rules; record durable decisions as concise, searchable bullets, one invariant or action each.
+- Read rules under `.agents/rules/<area>/` whose YAML `paths` match the files being changed; the areas are UI, Tauri interface, Rust, OpenCode, and SQL.
+- Add or update a scoped rule when implementation exposes a reusable invariant or a hard-won failure, retry, race, migration, or recovery lesson that future work would otherwise miss.
+- Put each rule in the narrowest matching area, and write it as a concise, searchable action or invariant with its triggering condition; link to a test when that makes the lesson verifiable.
+- Keep task steps, activity history, and broad product requirements in their proper ticket or documentation instead of duplicating them in agent rules.
 
 ## Bug Discussions
 
@@ -70,7 +73,7 @@
   run the app in a browser, capture and inspect screenshots at relevant window
   sizes, and use computed styles only to diagnose a mismatch; use native Wayland
   for final platform-specific appearance checks.
-- **NEVER run `node --test` directly or through another shell command in this repository. A runaway test can exhaust RAM and swap and kill the user's session.** For focused app tests, use the bounded runner with selected files, for example `npm test --prefix app -- test/ui-dom.vitest.test.js test/navigation-dom.vitest.test.js`; for a named test, add `--name='pattern'` (a regular expression). Paths can also start with `app/`. Tests run in hard-limited Linux systemd scopes; Vitest files can share a scope. For focused plugin tests, use `npm test --prefix opencode/plugins/agent-loop -- filename.test.js` or `npm test --prefix opencode/plugins/agent-loop-model-gate -- filename.test.js`; use `-- --name='pattern'` to filter by name. Do not bypass or disable the limit if it fails; stop and report the problem.
+- **NEVER run `node --test` directly or through another shell command in this repository. A runaway test can exhaust RAM and swap and kill the user's session.** For focused app tests, use the bounded runner with selected files, for example `npm test --prefix app -- test/ui-dom.vitest.test.js test/navigation-dom.vitest.test.js`; for a named test, add `--name='pattern'` (a regular expression). Paths can also start with `app/`. Tests run in hard-limited Linux systemd scopes; Vitest files can share a scope. For focused plugin tests, use `npm test --prefix plugins/.opencode/plugins/agent-loop -- filename.test.js` or `npm test --prefix plugins/.opencode/plugins/agent-loop-model-gate -- filename.test.js`; use `-- --name='pattern'` to filter by name. Do not bypass or disable the limit if it fails; stop and report the problem.
 - Avoid end-to-end tests; their cost is not justified.
 - Test application behavior below the Tauri command-handler layer. Do not call Tauri handlers from tests, since that duplicates framework testing.
 - Keep frontend and backend tests within their respective boundaries; do not add tests that span both sides.

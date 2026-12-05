@@ -10,6 +10,28 @@ export function loadChangeReview(invoke, ownerType, ownerId, ticketFilename) {
   });
 }
 
+export function loadChangeReviewRules(invoke, workspaceId) {
+  return invokeCommand(invoke, "change_review_rules_get", {
+    request: { workspaceId },
+  });
+}
+
+export function acceptChangeReviewRules(invoke, rules) {
+  return invokeCommand(invoke, "change_review_rules_accept", {
+    request: rules,
+  });
+}
+
+export function discoverChangeReviewRules(invoke, workspaceId) {
+  return invokeCommand(invoke, "change_review_rules_discover", {
+    request: { workspaceId },
+  });
+}
+
+export function setChangeReviewPathOverride(invoke, request) {
+  return invokeCommand(invoke, "change_review_override_set", { request });
+}
+
 export function loadFullDiff(
   invoke,
   ownerType,

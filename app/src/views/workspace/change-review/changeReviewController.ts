@@ -1,7 +1,9 @@
 export function createChangeReviewController({
   invoke,
   loadChangeReview,
+  loadChangeReviewRules,
   getSelectedWorkspace,
+  getSelectedTicketFilename = () => null,
   getSelectedOwnerRepositoryCount,
   getSelectedQuickRequest,
   isTicketViewerVisible = () => false,
@@ -15,6 +17,9 @@ export function createChangeReviewController({
   setChangeReviewSummary,
   setChangeReviewError,
   setChangeReviewRepositories,
+  setWorkspaceChangeReviewRules,
+  setChangeReviewRulesReady,
+  setChangeReviewRulesError,
   setChangeReviewLoading,
 }) {
   let generation = 0;
@@ -67,17 +72,38 @@ export function createChangeReviewController({
     const ownerId = workspace.id;
     const request = ++generation;
     docsController.showTerminal();
+    setChangeReviewRulesReady(false);
     setChangeReviewDisabled(true);
     setChangeReviewSelected(true);
     setChangeReviewVisible(true);
     setChangeReviewSummary("Loading changes…");
     setChangeReviewError("");
     setChangeReviewRepositories([]);
+    setWorkspaceChangeReviewRules(null);
     setChangeReviewLoading(true);
     try {
-      const repositories = await loadChangeReview(invoke, ownerType, ownerId);
+      const ticketFilename = getSelectedTicketFilename();
+      const repositories = await loadChangeReview(
+        invoke,
+        ownerType,
+        ownerId,
+        ticketFilename,
+      );
       if (request !== generation || getSelectedWorkspace()?.id !== ownerId)
         return;
+      try {
+        const savedRules = await loadChangeReviewRules(invoke, ownerId);
+        if (request !== generation || getSelectedWorkspace()?.id !== ownerId)
+          return;
+        setWorkspaceChangeReviewRules(savedRules);
+        setChangeReviewRulesError("");
+        setChangeReviewRulesReady(true);
+      } catch (rulesError) {
+        if (request !== generation || getSelectedWorkspace()?.id !== ownerId)
+          return;
+        setChangeReviewRulesError(`Could not load rules: ${String(rulesError)}`);
+        setChangeReviewRulesReady(true);
+      }
       const totalFiles = repositories.reduce(
         (sum, repository) => sum + repository.files.length,
         0,

@@ -1,17 +1,23 @@
 export const REVIEW_LAYERS = [
-  { id: "sourceCode", label: "Source code" },
+  { id: "lockfiles", label: "Lockfiles" },
+  { id: "generated", label: "Generated" },
+  { id: "dataFixtures", label: "Data / fixtures" },
   { id: "tests", label: "Tests" },
-  { id: "dependencies", label: "Dependencies" },
-  { id: "tooling", label: "Tooling" },
+  { id: "agentAssets", label: "Agent assets" },
   { id: "docs", label: "Docs" },
-  { id: "generatedMechanical", label: "Generated / mechanical" },
+  { id: "configCi", label: "Config / CI" },
+  { id: "dependencies", label: "Dependencies" },
+  { id: "sourceCode", label: "Source code" },
   { id: "otherChanges", label: "Other changes" },
 ];
 
 export const ALL_REVIEW_LAYER_IDS = REVIEW_LAYERS.map(({ id }) => id);
+export const DISPLAY_REVIEW_LAYERS = [...REVIEW_LAYERS].sort((a, b) =>
+  a.label.localeCompare(b.label),
+);
 
 export function reviewLayersForFile(file) {
-  return file.layers ?? ["otherChanges"];
+  return file.layers?.length ? [file.layers[0]] : ["otherChanges"];
 }
 
 export function countReviewLayerFiles(repositories) {
@@ -28,14 +34,19 @@ export function countReviewLayerFiles(repositories) {
 
 export function defaultReviewLayers(counts) {
   if (counts.sourceCode > 0) return ["sourceCode"];
-  const firstPopulated = REVIEW_LAYERS.find(({ id }) => counts[id] > 0);
+  const firstPopulated = DISPLAY_REVIEW_LAYERS.find(({ id }) => counts[id] > 0);
   return firstPopulated ? [firstPopulated.id] : [];
 }
 
 export function effectiveReviewLayers(requested, counts) {
-  const legacyDefault = ALL_REVIEW_LAYER_IDS.filter(
-    (id) => id !== "sourceCode",
-  );
+  const legacyDefault = [
+    "tests",
+    "dependencies",
+    "tooling",
+    "docs",
+    "generatedMechanical",
+    "otherChanges",
+  ];
   const isLegacyDefault =
     requested?.length === legacyDefault.length &&
     legacyDefault.every((id) => requested.includes(id));

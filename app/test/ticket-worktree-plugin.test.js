@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const template = readFileSync(
-  new URL("../../opencode/plugins/ticket-worktree-plugin.js", import.meta.url),
+  new URL("../../plugins/.opencode/plugins/ticket-worktree-plugin.js", import.meta.url),
   "utf8",
 );
 const source = template.replace(

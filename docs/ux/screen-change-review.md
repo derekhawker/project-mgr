@@ -43,8 +43,8 @@ file diff:
 - Keep every repo and changed file discoverable in the list; do not require
   switching a repo filter to reveal other changes.
 - Group each repository's paths in an initially expanded, collapsible folder
-  tree with a folder icon beside each folder name. Show the file's Git status
-  beside its name. For multiple repositories,
+  tree with a folder icon beside each folder name. Show just the filename in
+  each row. For multiple repositories,
   label each group; for a single repository, the toolbar identifies the group.
   The toolbar shows the selected repository, file count, and comparison target;
   its repository path is available without repeating it in the list.
@@ -62,39 +62,38 @@ file diff:
 - Make each repository's comparison target visible and allow a conventional
   unified/split presentation. Remember the selected presentation across tab
   switches and application restarts; use unified by default.
-- Put **Source code**, **Tests**, **Dependencies**, **Tooling**, **Docs**,
-  **Generated / mechanical**, and **Other changes** in the file navigator as
-  top-level accordion groups, each containing its normal file tree. Keep empty
+- Show category accordion groups in alphabetical order, each containing its
+  normal file tree. Show branch files directly, without a redundant Branch changes
+  group; retain the Local changes group when present. Keep empty
   groups visible with a zero count but disable selection and expansion. Select
-  **Source code** by default when it has files; otherwise select the first
+  **Source code** by default when it has files and open its tree on first load;
+  otherwise select the first
   populated group in the listed order. A normal click selects only that layer;
   Shift-click adds/removes layers. Use a separate disclosure control to
-  expand/collapse a group's file tree without changing selection. Persist the
-  selected-layer set across tab switches and app restarts. A file may belong to
-  more than one layer and may appear in each corresponding tree, but the combined
-  diff shows it only once. Layer selection does not change its **Viewed** state.
-- Classify whole files using explicit conventions. Source code recognizes these
+  expand/collapse a group's file tree without changing selection. Reset the
+  selected-category set on each Change Review visit. Each changed file
+  belongs to exactly one category, determined by ordered path rules; category
+  selection does not change its **Viewed** state. A compact **Rules** control
+  shows the effective Workspace rules as read-only YAML and offers rediscovery.
+  During discovery, keep the popover height, scroll position, and controls stable;
+  show progress and disable rediscovery until it finishes.
+  Preview proposed rules and sample classifications, then confirm before
+  replacing saved Workspace rules. Discovery runs asynchronously and never
+  blocks the diff. Source code recognizes these
   extensions: `.rs`, `.go`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`,
   `.cts`, `.css`, `.scss`, `.sass`, `.less`, `.html`, `.htm`, `.vue`, `.svelte`,
   `.astro`, `.py`, `.pyi`, `.java`, `.kt`, `.kts`, `.swift`, `.c`, `.h`, `.cc`,
   `.hh`, `.cpp`, `.hpp`, `.cxx`, `.hxx`, `.cs`, `.fs`, `.fsx`, `.php`, `.rb`,
   `.r`, `.scala`, `.sc`, `.clj`, `.cljs`, `.cljc`, `.ex`, `.exs`, `.erl`, `.hrl`,
-  `.hs`, `.lhs`, `.lua`, `.sql`, `.pl`, and `.pm`. Test files also match `test`,
-  `tests`, or `__tests__` path
-  segments; JS/TS `*.test.*` and `*.spec.*` names; Go `*_test.go`; and Rust test
-  markers present in the changed diff. CSS is a test only through its path/name
-  convention. Dependency files are `package.json`, npm lockfiles, `Cargo.toml`,
-  `Cargo.lock`, `go.mod`, and `go.sum`. Tooling includes recognized CI, script,
-  tools, editor, agent, Make/Task, Docker, and build-configuration paths/files;
-  a source-code extension under `scripts` or `tools` is Source code, not Tooling
-  solely because of its path. Docs includes Markdown/MDX/RST/AsciiDoc files and
-  files under `doc` or `docs`. Generated/mechanical includes explicit generated
-  markers in the diff, `generated` path segments, `.generated.*`,
-  `*_generated.rs`, `*_generated.go`, `.pb.go`, `.gen.rs`, `.gen.go`, and diffs
-  where every added/removed line is whitespace-only. Do not infer generation
-  from broad `build`, `dist`, or `vendor` directories. Files unmatched by these
-  rules belong to **Other changes**. Rules may overlap; classification never
-  removes a file from the complete review.
+  `.hs`, `.lhs`, `.lua`, `.sql`, `.pl`, and `.pm`. Classification uses paths,
+  never diff contents. The fixed baseline prioritizes lockfiles and generated
+  paths, Agent assets, explicit data/fixture paths, tests, docs, config/CI, and
+  dependency manifests. Matching Workspace rules can classify source-extension
+  paths and paths that would otherwise receive only the late generic JSON data
+  fallback; lockfiles and other specific baseline categories remain ahead of
+  Workspace rules. Unmatched source paths and other paths use their fallbacks.
+  Workspace-specific rules are ordered additions and never remove changed files
+  from the review.
 - Use the light workspace screen palette for the diff, color additions and removals
   distinctly, show line numbers and align split changes. Automatically load full
   file context for the selected tracked text file. Untracked text already appears in full.
@@ -113,7 +112,7 @@ file diff:
 - Include all changes reported by Git, including generated files; do not infer
   generated status or filter files by naming convention. Git-ignored files are
   not part of the review.
-- Show merge-conflicted files in the list with their Git status. Keep conflict
+- Keep merge-conflicted files in the list. Keep conflict
   handling simple: do not add a separate conflict-resolution or stage-viewing
   interface.
 - If no remote or local `main`/`master` ref can be resolved for one repository,

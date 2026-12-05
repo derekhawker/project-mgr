@@ -52,7 +52,7 @@ repo="$(git rev-parse --show-toplevel)"
 scratch="$(mktemp -d /tmp/opencode/agent-loop-model-gate.XXXXXX)"
 cd "$scratch"
 printf 'In a second terminal: opencode --server http://127.0.0.1:49375 %s\n' "$scratch"
-OPENCODE_CONFIG_DIR="$repo/opencode/plugins/agent-loop-model-gate/test-config" \
+OPENCODE_CONFIG_DIR="$repo/plugins/.opencode/plugins/agent-loop-model-gate/test-config" \
   opencode serve --hostname 127.0.0.1 --port 49375
 ```
 
@@ -73,5 +73,5 @@ operation, so a new user input can still race the final check and admission.
 Run its focused tests with:
 
 ```sh
-npm --prefix opencode/plugins/agent-loop-model-gate test
+npm --prefix plugins/.opencode/plugins/agent-loop-model-gate test
 ```

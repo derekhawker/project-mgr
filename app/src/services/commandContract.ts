@@ -33,6 +33,8 @@ function check(name, value, schema, path) {
   if (schema.type === "null") invalid(name, `${path} must be null`);
   if (actualType(value) !== schema.type)
     invalid(name, `${path} must be ${schema.type}`);
+  if (schema.enum && !schema.enum.some((allowed) => Object.is(allowed, value)))
+    invalid(name, `${path} must be one of the permitted values`);
   if (schema.type === "object") {
     const properties = schema.properties || {};
     const unknown = Object.keys(value).filter(

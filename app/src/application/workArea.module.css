@@ -280,6 +280,70 @@
   margin-left: auto;
 }
 
+.review :global(.change-review-rules) {
+  position: relative;
+  font-size: 12px;
+}
+
+.review :global(.change-review-rules-popover) {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--ui-space-6));
+  right: -68px;
+  width: min(560px, calc(100vw - 340px));
+  height: min(65vh, 640px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: var(--ui-space-10);
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+}
+
+.review :global(.change-review-rules-content) {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.review :global(.change-review-rules-popover pre) {
+  height: 100%;
+  overflow: auto;
+  margin: 0 0 var(--ui-space-8);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 11px/1.45 ui-monospace, monospace;
+}
+
+.review :global(.change-review-rules-popover pre.is-loading) {
+  visibility: hidden;
+}
+
+.review :global(.change-review-rules-loading) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ui-muted);
+}
+
+.review :global(.change-review-rules-errors) {
+  flex: 0 1 auto;
+  max-height: 30%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.review :global(.change-review-rules-popover > button) {
+  flex-shrink: 0;
+}
+
+.review :global(.change-review-rules-popover p) {
+  color: var(--ui-danger);
+}
+
 .review :global(.change-review-current-repository) {
   display: flex;
   flex-wrap: wrap;

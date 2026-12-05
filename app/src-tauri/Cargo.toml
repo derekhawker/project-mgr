@@ -51,6 +51,7 @@ base64 = "0.22"
 portable-pty = "0.9"
 notify = "8"
 ignore = "0.4"
+globset = "0.4"
 libc = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 wry = { version = "0.57", default-features = false, features = ["tracing"] }

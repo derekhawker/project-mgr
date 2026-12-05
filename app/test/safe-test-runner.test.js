@@ -170,13 +170,13 @@ test("a scope failure propagates as a failed run", (t) => {
 test("plugin test scripts use the bounded runner and accept selected files", (t) => {
   if (process.platform !== "linux") return t.skip("Linux scope contract");
   for (const plugin of ["agent-loop", "agent-loop-model-gate"]) {
-    const directory = path.join(root, "../opencode/plugins", plugin);
+    const directory = path.join(root, "../plugins/.opencode/plugins", plugin);
     const manifest = JSON.parse(
       readFileSync(path.join(directory, "package.json"), "utf8"),
     );
     assert.equal(
       manifest.scripts.test,
-      `node ../../../app/scripts/test-safe.js default --plugin=${plugin}`,
+      `node ../../../../app/scripts/test-safe.js default --plugin=${plugin}`,
     );
     const file = readdirSync(directory).find((name) =>
       name.endsWith(".test.js"),
@@ -184,7 +184,7 @@ test("plugin test scripts use the bounded runner and accept selected files", (t)
     const f = fixture(t);
     const result = f.run("default", `--plugin=${plugin}`, file);
     assert.equal(result.status, 0, result.stderr);
-    assertScoped(f.calls(), [`../opencode/plugins/${plugin}/${file}`]);
+    assertScoped(f.calls(), [`../plugins/.opencode/plugins/${plugin}/${file}`]);
   }
 });
 

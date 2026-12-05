@@ -6,6 +6,6 @@
     ".": "./index.js"
   },
   "scripts": {
-    "test": "node ../../../app/scripts/test-safe.js default --plugin=shared-path-rules"
+    "test": "node ../../../../app/scripts/test-safe.js default --plugin=shared-path-rules"
   }
 }

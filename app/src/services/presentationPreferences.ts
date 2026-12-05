@@ -17,11 +17,3 @@ export function saveChangeReviewMode(invoke, mode) {
     { request: { mode } },
   );
 }
-
-export function saveChangeReviewVisibleLayers(invoke, visibleLayers) {
-  return invokeCommand(
-    invoke,
-    "presentation_preferences_set_change_review_visible_layers",
-    { request: { visibleLayers } },
-  );
-}

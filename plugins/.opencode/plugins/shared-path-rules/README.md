@@ -21,7 +21,7 @@ if [ -e "$destination" ] || [ -L "$destination" ]; then
   printf 'Destination exists; inspect before linking: %s\n' "$destination" >&2
   exit 1
 fi
-ln -s "$repo/opencode/plugins/shared-path-rules" "$destination"
+ln -s "$repo/plugins/.opencode/plugins/shared-path-rules" "$destination"
 ```
 
 Add `"./local-plugins/shared-path-rules"` to the `plugins` array in
@@ -72,4 +72,4 @@ session.
 
 ## Tests
 
-Run the focused tests with `npm test --prefix opencode/plugins/shared-path-rules`.
+Run the focused tests with `npm test --prefix plugins/.opencode/plugins/shared-path-rules`.
