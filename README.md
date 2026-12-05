@@ -50,5 +50,27 @@ Restart OpenCode or run `/reload` so it discovers the agents and skills.
   setup. Use its
   [`README`](opencode/plugins/agent-loop-model-gate/README.md) and disposable
   test configuration only.
+- **Shared path-scoped rules:** Link
+  `opencode/plugins/shared-path-rules` into your global OpenCode config and add
+  it to the `plugins` array. From the repository's main worktree:
+
+  ```bash
+  set -e
+  repo="$(cd /path/to/project-mgr && pwd -P)"
+  config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+  mkdir -p "$config/local-plugins"
+  destination="$config/local-plugins/shared-path-rules"
+  if [ -e "$destination" ] || [ -L "$destination" ]; then
+    printf 'Destination exists; inspect before linking: %s\n' "$destination" >&2
+    exit 1
+  fi
+  ln -s "$repo/opencode/plugins/shared-path-rules" "$destination"
+  ```
+
+  Add `"./local-plugins/shared-path-rules"` to `$config/opencode.jsonc`,
+  preserving existing plugin entries. See the
+  [`plugin README`](opencode/plugins/shared-path-rules/README.md) for rule
+  formats and feature details. The install is global; rules are discovered per
+  project from `.agents/rules/`.
 
 If OpenCode is not installed yet, install it before creating these links.

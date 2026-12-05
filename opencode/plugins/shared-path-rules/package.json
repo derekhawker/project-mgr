@@ -1,0 +1,11 @@
+{
+  "name": "project-mgr-shared-path-rules",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "scripts": {
+    "test": "node ../../../app/scripts/test-safe.js default --plugin=shared-path-rules"
+  }
+}

@@ -60,7 +60,7 @@ for (const arg of args) {
     uiOnly = true;
   } else if (
     arg.startsWith("--plugin=") &&
-    ["agent-loop", "agent-loop-model-gate"].includes(arg.slice(9)) &&
+    ["agent-loop", "agent-loop-model-gate", "shared-path-rules"].includes(arg.slice(9)) &&
     !plugin
   ) {
     plugin = arg.slice(9);
