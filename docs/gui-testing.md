@@ -5,7 +5,7 @@ Tauri end-to-end options, see [Tauri Testing Cliff Notes](tauri-testing-notes.md
 
 ## Highlights
 
-- **System logic:** implement and test it in Rust; keep frontend unit tests focused on both sides of Tauri command contracts.
+- **System logic:** implement and test it in Rust services/functions below Tauri handlers. Frontend tests cover the command adapter and its view behavior; they do not execute Rust or Tauri IPC.
 - **WebView E2E:** use Tauri's WebDriver integration for automated interaction and assertions against the running app. It is not configured in this repository yet.
 - **Visual acceptance:** inspect the app in a Wayland session. Xvfb exercises X11 and does not establish Wayland behavior.
 - **Current validation:** no visual acceptance was completed in this session. The app process was running, but the captured desktop showed a locked KeePass dialog rather than the app, so no UI result is claimed.
@@ -13,16 +13,30 @@ Tauri end-to-end options, see [Tauri Testing Cliff Notes](tauri-testing-notes.md
 ## Automated tests
 
 Keep behavior independent from the GUI. Rust owns application rules, validation,
-state transitions, persistence, and process ownership. For each Tauri command:
+state transitions, persistence, and process ownership. Keep Tauri command
+handlers thin: resolve Tauri-owned state, delegate to the production Rust
+service/function, and return its result. For each command:
 
-- Rust unit tests cover behavior, validation, and serialized response/error
-  shapes.
+- Rust unit/integration tests call production functions/services to cover
+  behavior and validation, and cover serialized response/error DTO shapes.
 - Frontend unit tests cover the invoked command name and payload, and how the
   frontend maps returned data and errors into the view.
+- Command-inventory/contract tests ensure the frontend adapter, request/response
+  DTO, and registered Tauri command inventory agree. They do not prove that a
+  native IPC call ran.
+- For behavior involving a real provider or service, use an explicitly
+  authorized integration smoke check against the production Rust path, not a
+  Tauri-handler test. Record a scenario/fixture identifier, configured
+  dependency, result summary, retained resources, and whether persistence
+  occurred. Avoid recording raw prompts or other sensitive output in logs.
+- Exercise the actual running Tauri app only when validating Tauri-owned state
+  resolution, IPC, WebView, or native lifecycle. A UI reload does not reload Rust
+  changes; preserve the existing live app and sessions.
 
-The automated frontend and Rust tests are the primary checks for application
-logic. Keep them local and deterministic; do not require a running desktop or
-provider service for these contracts.
+Deterministic Rust and frontend tests are the primary checks for application
+logic and adapter contracts. Keep them independent of a running desktop or
+provider. Use separate opt-in live checks for real external integrations, and do
+not describe those as native IPC or visual acceptance.
 
 ## Wayland visual checks
 
