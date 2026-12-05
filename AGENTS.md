@@ -55,6 +55,7 @@
 - Keep a dedicated branch and worktree for each ticket; multiple ticket worktrees may remain open. Do all implementation and revisions in the ticket worktree.
 - Before delivery, ensure the latest changes from `main` are incorporated and rerun relevant checks.
 - Do not implement or commit from main, except the delivery squash-merge commit. For ticket work, do not create pull requests or push the ticket branch. After required checks and final manual verification pass, squash-merge the ticket into `main` as a single commit, publish `main`, verify the main worktree is clean and up to date, and finish the ticket workflow (remove ticket worktree and local branch; remote branch deletion is not implied). If the squash changes the verified tree or conflicts, re-verify before completing.
+- Clarification: the user may explicitly authorize a one-off exception to the `main` restriction; proceed only when they give direct permission for that specific action.
 
 ## Testing
 - CSS is configuration, not application behavior: do not add automated tests
