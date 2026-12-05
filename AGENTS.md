@@ -7,6 +7,10 @@
 - Workspace/task prompts are transient inputs, never application database/file records. Log their send failures to Tauri's OS-specific `app_log_dir()/application.log` with session/error metadata only; do not write prompt contents to logs.
 - Application-owned logs must contain only necessary diagnostic metadata; never log prompts, PII, credentials, secrets, environment dumps, or process command lines. Review raw diagnostic output for sensitive content before sharing it. See [crash diagnostics](docs/crash-diagnostics.md) for live-run log locations and coverage.
 
+## Scoped Rules
+
+- Use and update relevant scoped rules; record durable decisions as concise, searchable bullets, one invariant or action each.
+
 ## Bug Discussions
 
 - **When diagnosing a crash, launch failure, or unexplained runtime behavior, follow [Find the relevant live-run log](docs/crash-diagnostics.md#find-the-relevant-live-run-log) before drawing conclusions from logs.** Match the affected worktree and incident time; use the native PID marker when a coredump PID is available.
@@ -73,3 +77,13 @@
 
 ### Integration testing
 - `npm run live --prefix app` automatically starts `npm run dev`, which provides the mocked integration environment used for integration testing.
+
+## References
+
+### Scoped rules
+
+- [UI](.agents/rules/ui/) — presentation and components.
+- [Tauri interface](.agents/rules/tauri-interface/) — commands and events.
+- [Rust](.agents/rules/rust/) — backend behavior.
+- [OpenCode](.agents/rules/opencode/) — sessions and plugins.
+- [SQL](.agents/rules/sql/) — schema and persistence.

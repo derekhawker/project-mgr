@@ -184,9 +184,14 @@ changing one list's sort does not change the other. Archived rows show the
 archive date in the third column. Rust reads `archived_at` from ticket YAML
 front matter as an ISO 8601 date-time string. When an archived list is loaded,
 Rust backfills missing or invalid timestamps from each non-done ticket file's
-current modification time. Done ticket Markdown is never modified; if its
-archive timestamp is missing or invalid, the list falls back to modification
-time for display and ordering.
+current modification time. Done ticket Markdown is otherwise left unchanged; a
+temporary read-time compatibility backfill may add `created_at` while preserving
+its status, body, and file modification time. Missing `created_at` is set from
+`archived_at` for archived tickets when available, otherwise from file mtime;
+active tickets use file mtime. This approximate metadata backfill does not affect
+Recent ordering and must preserve file mtime. If a done ticket's archive
+timestamp is missing or invalid, the list falls back to modification time for
+display and ordering.
 
 The Workspace Tickets view offers cancellation for tickets not marked done
 once their OpenCode session is idle. Done tickets have disabled actions. Cancellation archives the

@@ -189,7 +189,7 @@ fn start_saved_investigation<R: TicketInvestigationRuntime>(
             return Ok(result);
         }
     };
-    if write_ticket_markdown_safely(&ticket_path, &original, &updated).is_err() {
+    if replace_ticket_markdown(&ticket_path, &original, &updated).is_err() {
         drop(_guard);
         let _ = runtime.delete(&session_id);
         result.investigation_failure_stage = Some("ticket_binding".into());
@@ -1064,7 +1064,7 @@ fn record_attached_session(
     session_directory: Option<&Path>,
     record_worktree: bool,
 ) -> Result<(), String> {
-    write_ticket_markdown_safely(ticket, original, updated)?;
+    replace_ticket_markdown(ticket, original, updated)?;
     if !record_worktree {
         return Ok(());
     }
@@ -1075,8 +1075,8 @@ fn record_attached_session(
         session_id,
         session_directory,
     ) {
-        return match write_ticket_markdown_safely(ticket, updated, original) {
-            Ok(()) => Err(error),
+        return match replace_ticket_markdown(ticket, updated, original) {
+            Ok(_) => Err(error),
             Err(rollback_error) => Err(format!(
                 "{error}; could not restore the prior ticket session binding: {rollback_error}"
             )),
@@ -1099,7 +1099,7 @@ pub fn close_session(directory: &Path, filename: &str, session_id: &str) -> Resu
         return Err("Session is not associated with this ticket".into());
     }
     let updated = record_ticket_session(&original, None)?;
-    write_ticket_markdown_safely(&ticket, &original, &updated)?;
+    replace_ticket_markdown(&ticket, &original, &updated)?;
     Ok(())
 }
 
@@ -1609,7 +1609,7 @@ fn record_observed_worktree_locked(
     let worktree = validate_observed_worktree(&repository, candidate_path)?;
     let updated = record_ticket_worktree(&original, Some(&worktree))?;
     if updated != original {
-        write_ticket_markdown_safely(&ticket, &original, &updated)?;
+        replace_ticket_markdown(&ticket, &original, &updated)?;
     }
     Ok(worktree)
 }
@@ -1712,15 +1712,49 @@ pub fn record_observed_worktree_for_session(
     Ok(Some(result))
 }
 
-fn write_ticket_markdown_safely(path: &Path, original: &str, updated: &str) -> Result<(), String> {
+/// The only in-place replacement boundary for an existing ticket Markdown file.
+/// Callers provide the exact bytes they read and the complete transformed
+/// document; no-op transforms do not touch the file. The compare-before-rename
+/// detects external edits observed before replacement, but cannot serialize
+/// writers that do not participate in this process's lock.
+fn replace_ticket_markdown(path: &Path, original: &str, updated: &str) -> Result<bool, String> {
+    replace_ticket_markdown_with_mtime(path, original, updated, false)
+}
+
+fn replace_ticket_markdown_preserving_mtime(
+    path: &Path,
+    original: &str,
+    updated: &str,
+) -> Result<bool, String> {
+    replace_ticket_markdown_with_mtime(path, original, updated, true)
+}
+
+fn replace_ticket_markdown_with_mtime(
+    path: &Path,
+    original: &str,
+    updated: &str,
+    preserve_mtime: bool,
+) -> Result<bool, String> {
+    if updated == original {
+        return Ok(false);
+    }
     static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
     let _guard = LOCK
         .get_or_init(|| std::sync::Mutex::new(()))
         .lock()
         .map_err(|error| error.to_string())?;
     if fs::read_to_string(path).map_err(|error| error.to_string())? != original {
-        return Err("Ticket changed while recording session/worktree metadata; no ticket content was overwritten. Retry.".into());
+        return Err("Ticket changed before replacement; no content was overwritten. Retry.".into());
     }
+    let original_mtime = if preserve_mtime {
+        Some(
+            fs::metadata(path)
+                .and_then(|metadata| metadata.modified())
+                .map_err(|error| format!("Could not preserve ticket modification time: {error}"))?,
+        )
+    } else {
+        None
+    };
     let temporary_path = path.with_extension(format!("md.{}.tmp", std::process::id()));
     use std::io::Write;
     let mut temporary = fs::OpenOptions::new()
@@ -1733,59 +1767,32 @@ fn write_ticket_markdown_safely(path: &Path, original: &str, updated: &str) -> R
         let _ = fs::remove_file(&temporary_path);
         return Err(error.to_string());
     }
+    if let Some(modified) = original_mtime {
+        if let Err(error) = temporary.set_times(fs::FileTimes::new().set_modified(modified)) {
+            drop(temporary);
+            let _ = fs::remove_file(&temporary_path);
+            return Err(format!(
+                "Could not preserve ticket modification time: {error}"
+            ));
+        }
+    }
     drop(temporary);
     if fs::read_to_string(path).map_err(|error| error.to_string())? != original {
         let _ = fs::remove_file(&temporary_path);
-        return Err("Ticket changed while recording session/worktree metadata; no ticket content was overwritten. Retry.".into());
+        return Err("Ticket changed before replacement; no content was overwritten. Retry.".into());
     }
     fs::rename(&temporary_path, path).map_err(|error| {
         let _ = fs::remove_file(&temporary_path);
         error.to_string()
-    })
+    })?;
+    Ok(true)
 }
 
-/// Compare-before-replace with an atomic rename. A process-wide lock prevents
-/// two writes in this process from racing; byte comparisons detect edits seen
-/// before replacement, but cannot exclude non-cooperating external writers.
+/// Record a starting session through the shared ticket replacement boundary.
 pub fn write_session_id_safely(path: &Path, original: &str, id: &str) -> Result<(), String> {
     let _guard = ticket_work_lock()?;
-    static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
-    let _guard = LOCK
-        .get_or_init(|| std::sync::Mutex::new(()))
-        .lock()
-        .map_err(|e| e.to_string())?;
-    let current = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    if current != original {
-        return Err(
-            "Ticket changed while starting work; no ticket content was overwritten. Retry Work."
-                .into(),
-        );
-    }
     let updated = record_work_session(original, id)?;
-    let tmp = path.with_extension(format!("md.{}.tmp", std::process::id()));
-    use std::io::Write;
-    let mut temporary = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)
-        .map_err(|e| format!("Could not create temporary ticket file: {e}"))?;
-    if let Err(error) = temporary.write_all(updated.as_bytes()) {
-        drop(temporary);
-        let _ = fs::remove_file(&tmp);
-        return Err(error.to_string());
-    }
-    drop(temporary);
-    if fs::read_to_string(path).map_err(|e| e.to_string())? != original {
-        let _ = fs::remove_file(&tmp);
-        return Err(
-            "Ticket changed while starting work; no ticket content was overwritten. Retry Work."
-                .into(),
-        );
-    }
-    fs::rename(&tmp, path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        e.to_string()
-    })
+    replace_ticket_markdown(path, original, &updated).map(|_| ())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -1844,12 +1851,22 @@ pub fn collect_ticket_proposal_batch(
         log(session_id, "ticket_proposal_invalid_response_session_retained");
         format!("{error} The temporary proposal session {session_id} was retained for inspection; no ticket was created.")
     })?;
-    if !multiple && matches!(&proposal, TicketProposalBatch::Success { tickets } if tickets.len() != 1) {
-        log(session_id, "ticket_proposal_invalid_response_session_retained");
+    if !multiple
+        && matches!(&proposal, TicketProposalBatch::Success { tickets } if tickets.len() != 1)
+    {
+        log(
+            session_id,
+            "ticket_proposal_invalid_response_session_retained",
+        );
         return Err(format!("OpenCode returned malformed or invalid proposal JSON. The temporary proposal session {session_id} was retained for inspection; no ticket was created."));
     }
-    if multiple && matches!(&proposal, TicketProposalBatch::Success { tickets } if tickets.iter().enumerate().any(|(index, ticket)| tickets[..index].iter().any(|previous| previous.title.trim() == ticket.title.trim() && previous.body.trim() == ticket.body.trim()))) {
-        log(session_id, "ticket_proposal_insufficient_information_session_retained");
+    if multiple
+        && matches!(&proposal, TicketProposalBatch::Success { tickets } if tickets.iter().enumerate().any(|(index, ticket)| tickets[..index].iter().any(|previous| previous.title.trim() == ticket.title.trim() && previous.body.trim() == ticket.body.trim())))
+    {
+        log(
+            session_id,
+            "ticket_proposal_insufficient_information_session_retained",
+        );
         return Ok(TicketProposalBatch::InsufficientInformation {
             reason: "Could not produce distinct tickets for the requested source items. Provide more details or source items and try again.".into(),
         });
@@ -2328,6 +2345,14 @@ pub fn list_with_default_label(
     directory: &Path,
     default_label: Option<&str>,
 ) -> Result<Vec<Ticket>, String> {
+    list_with_default_label_in_directory(directory, default_label, false)
+}
+
+fn list_with_default_label_in_directory(
+    directory: &Path,
+    default_label: Option<&str>,
+    archived: bool,
+) -> Result<Vec<Ticket>, String> {
     if !directory.exists() {
         return Ok(Vec::new());
     }
@@ -2337,6 +2362,7 @@ pub fn list_with_default_label(
         if path.extension().and_then(|s| s.to_str()) != Some("md") || !path.is_file() {
             continue;
         }
+        let _ = backfill_ticket_created_at(&path, archived);
         let modified_at = ticket_modified_at(&path);
         let content = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let (title, status) = ticket_metadata(
@@ -2382,6 +2408,7 @@ pub fn list_for_navigation_with_default_label(
         if path.extension().and_then(|s| s.to_str()) != Some("md") || !path.is_file() {
             continue;
         }
+        let _ = backfill_ticket_created_at(&path, false);
         let modified_at = ticket_modified_at(&path);
         let fallback = path
             .file_stem()
@@ -2430,6 +2457,7 @@ pub fn list_all_for_navigation_with_default_label(
         if path.extension().and_then(|value| value.to_str()) != Some("md") || !path.is_file() {
             continue;
         }
+        let _ = backfill_ticket_created_at(&path, archived);
         let fallback = path
             .file_stem()
             .and_then(|value| value.to_str())
@@ -2586,7 +2614,7 @@ pub fn list_archived(directory: &Path) -> Result<Vec<Ticket>, String> {
     // Backfill is best-effort: old or externally edited tickets without the
     // field remain readable, and the UI can fall back to their file mtime.
     let _ = backfill_archived_at(directory);
-    list(&directory.join("archived"))
+    list_with_default_label_in_directory(&directory.join("archived"), None, true)
 }
 
 pub fn list_archived_with_default_label(
@@ -2594,7 +2622,7 @@ pub fn list_archived_with_default_label(
     default_label: Option<&str>,
 ) -> Result<Vec<Ticket>, String> {
     let _ = backfill_archived_at(directory);
-    list_with_default_label(&directory.join("archived"), default_label)
+    list_with_default_label_in_directory(&directory.join("archived"), default_label, true)
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -2665,7 +2693,7 @@ pub fn set_ticket_label(directory: &Path, filename: &str, label: &str) -> Result
     let original = fs::read_to_string(&path).map_err(|error| error.to_string())?;
     let updated = set_project_label(&original, Some(&label))?;
     if original != updated {
-        write_ticket_markdown_safely(&path, &original, &updated)?;
+        replace_ticket_markdown(&path, &original, &updated)?;
     }
     Ok(label)
 }
@@ -2713,7 +2741,7 @@ pub fn rename_workspace(
 
     let mut written = 0;
     for (path, original, updated) in &changes {
-        if let Err(error) = write_ticket_markdown_safely(path, original, updated) {
+        if let Err(error) = replace_ticket_markdown(path, original, updated) {
             let rollback_errors = rollback_workspace_label_changes(&changes[..written]);
             return Err(workspace_rename_error(error, rollback_errors));
         }
@@ -2734,7 +2762,8 @@ fn rollback_workspace_label_changes(changes: &[(PathBuf, String, String)]) -> Ve
         .iter()
         .rev()
         .filter_map(|(path, original, updated)| {
-            write_ticket_markdown_safely(path, updated, original)
+            replace_ticket_markdown(path, updated, original)
+                .map(|_| ())
                 .err()
                 .map(|error| format!("{}: {error}", path.display()))
         })
@@ -2790,7 +2819,7 @@ pub fn cancel_ticket_with_session_check(
         ],
     )?;
     if archived {
-        write_ticket_markdown_safely(&source, &original, &updated)
+        replace_ticket_markdown(&source, &original, &updated).map(|_| ())
     } else {
         move_ticket_safely(&source, &archive.join(filename), &original, &updated)
     }
@@ -2872,7 +2901,7 @@ pub fn uncancel_ticket_with_session_check(
     if archived {
         move_ticket_safely(&source, &directory.join(filename), &original, &updated)
     } else {
-        write_ticket_markdown_safely(&source, &original, &updated)
+        replace_ticket_markdown(&source, &original, &updated).map(|_| ())
     }
 }
 
@@ -2942,7 +2971,7 @@ fn move_ticket_safely(
     // Both directories belong to the same ticket store/filesystem.
     fs::hard_link(source, destination)
         .map_err(|e| format!("Could not move ticket; destination may already exist: {e}"))?;
-    if let Err(error) = write_ticket_markdown_safely(destination, original, updated) {
+    if let Err(error) = replace_ticket_markdown(destination, original, updated) {
         let _ = fs::remove_file(destination);
         return Err(error);
     }
@@ -2975,6 +3004,54 @@ fn archived_at(markdown: &str) -> Option<String> {
 fn iso8601_from_file_mtime(path: &Path) -> Option<String> {
     let modified = fs::metadata(path).ok()?.modified().ok()?;
     Some(DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Millis, true))
+}
+
+/// TEMP legacy compatibility: remove after retained tickets have `created_at`.
+/// Active tickets use their current file mtime; archived tickets use archive
+/// time when available. This metadata-only repair must not affect Recent order.
+fn backfill_ticket_created_at(path: &Path, archived: bool) -> Result<(), String> {
+    let frontmatter = read_ticket_frontmatter(path)?;
+    let current = frontmatter_value(&frontmatter, "created_at")?;
+    let current_is_valid = current
+        .as_deref()
+        .is_some_and(|value| DateTime::parse_from_rfc3339(value).is_ok());
+    if !archived && current_is_valid {
+        return Ok(());
+    }
+    let archive_time = frontmatter_value(&frontmatter, "archived_at")?
+        .filter(|value| DateTime::parse_from_rfc3339(value).is_ok());
+    let timestamp = if archived {
+        archive_time.or_else(|| iso8601_from_file_mtime(path))
+    } else {
+        iso8601_from_file_mtime(path)
+    };
+    let Some(timestamp) = timestamp else {
+        return Ok(());
+    };
+    if current.as_deref() == Some(timestamp.as_str()) {
+        return Ok(());
+    }
+    let original = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let updated =
+        replace_frontmatter_fields(&original, &[("created_at", Some(yaml_string(&timestamp)))])?;
+    replace_ticket_markdown_preserving_mtime(path, &original, &updated)?;
+    Ok(())
+}
+
+fn read_ticket_frontmatter(path: &Path) -> Result<String, String> {
+    let file = fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut frontmatter = String::new();
+    let mut line_count = 0;
+    for line in BufReader::new(file).lines() {
+        let line = line.map_err(|error| error.to_string())?;
+        line_count += 1;
+        frontmatter.push_str(&line);
+        frontmatter.push('\n');
+        if line_count > 1 && line.trim() == "---" {
+            return Ok(frontmatter);
+        }
+    }
+    Ok(frontmatter)
 }
 
 /// Fill missing or malformed archive timestamps in the archived ticket folder.
@@ -3014,7 +3091,7 @@ fn backfill_archived_at(directory: &Path) -> Result<(), String> {
                 yaml_string(&timestamp)
             )
         };
-        write_ticket_markdown_safely(&path, &original, &updated)?;
+        replace_ticket_markdown(&path, &original, &updated)?;
     }
     Ok(())
 }
@@ -3132,7 +3209,7 @@ pub fn record_opencode_status_for_session(
     if opencode_status(&original).as_deref() == Some(status) {
         return Ok(false);
     }
-    let mut lines: Vec<String> = original.split_inclusive('\n').map(str::to_owned).collect();
+    let lines: Vec<String> = original.split_inclusive('\n').map(str::to_owned).collect();
     if lines
         .first()
         .map(|line| line.trim_end_matches(['\r', '\n']))
@@ -3155,42 +3232,9 @@ pub fn record_opencode_status_for_session(
     if keys.len() > 1 {
         return Err("Ticket has duplicate opencode-status fields".into());
     }
-    let newline = if lines[0].ends_with("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    };
-    let field = format!("opencode-status: {status}{newline}");
-    if let Some(index) = keys.first() {
-        lines[*index] = field;
-    } else {
-        lines.insert(end, field);
-    }
-    let updated = lines.concat();
-    let temporary = path.with_extension(format!("md.{}.tmp", std::process::id()));
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-        .map_err(|error| format!("Could not create temporary ticket status file: {error}"))?;
-    use std::io::Write as _;
-    if let Err(error) = file.write_all(updated.as_bytes()) {
-        drop(file);
-        let _ = fs::remove_file(&temporary);
-        return Err(error.to_string());
-    }
-    drop(file);
-    if fs::read_to_string(path).map_err(|error| error.to_string())? != original {
-        let _ = fs::remove_file(&temporary);
-        return Err(
-            "Ticket changed while recording OpenCode status; no content was overwritten.".into(),
-        );
-    }
-    fs::rename(&temporary, path).map_err(|error| {
-        let _ = fs::remove_file(&temporary);
-        error.to_string()
-    })?;
-    Ok(true)
+    let updated =
+        replace_frontmatter_fields(&original, &[("opencode-status", Some(status.to_owned()))])?;
+    replace_ticket_markdown_preserving_mtime(path, &original, &updated)
 }
 
 pub fn work_session_id(text: &str) -> Result<Option<String>, String> {
@@ -3206,6 +3250,19 @@ pub fn work_session_id(text: &str) -> Result<Option<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn without_created_at(markdown: &str) -> String {
+        let filtered = markdown
+            .lines()
+            .filter(|line| !line.starts_with("created_at:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        if markdown.ends_with('\n') {
+            format!("{filtered}\n")
+        } else {
+            filtered
+        }
+    }
 
     #[test]
     fn conflicting_binding_cleans_up_new_terminal_without_overwriting_ticket() {
@@ -3422,15 +3479,13 @@ mod tests {
         assert!(archived_draft.contains("status: cancelled"));
         assert!(archived_draft.contains("Draft body"));
         assert_eq!(
-            fs::read_to_string(directory.join("archived/done.md")).unwrap(),
-            done
+            without_created_at(&fs::read_to_string(directory.join("archived/done.md")).unwrap()),
+            without_created_at(done)
         );
         let _ = list_archived(directory).unwrap();
-        assert_eq!(
-            fs::read_to_string(directory.join("archived/done.md")).unwrap(),
-            done,
-            "loading the archived list must not edit a done ticket"
-        );
+        let listed_done = fs::read_to_string(directory.join("archived/done.md")).unwrap();
+        assert!(listed_done.contains("created_at: "));
+        assert_eq!(without_created_at(&listed_done), without_created_at(done));
     }
 
     #[test]
@@ -3844,33 +3899,66 @@ mod tests {
             true,
             || Err("OpenCode did not finish generating a ticket proposal in time.".into()),
             |id, event| events.borrow_mut().push((id.to_owned(), event.to_owned())),
-        ).unwrap_err();
+        )
+        .unwrap_err();
         assert!(error.contains("ses_proposal_1"));
         assert!(error.contains("retained for inspection"));
-        assert_eq!(events.into_inner(), vec![("ses_proposal_1".into(), "ticket_proposal_generation_failed_session_retained".into())]);
+        assert_eq!(
+            events.into_inner(),
+            vec![(
+                "ses_proposal_1".into(),
+                "ticket_proposal_generation_failed_session_retained".into()
+            )]
+        );
     }
 
     #[test]
     fn successful_proposal_is_retained_and_logged() {
         use std::cell::RefCell;
         let events = RefCell::new(Vec::new());
-        let valid = || Ok(r#"{"status":"success","tickets":[{"title":"A","body":"B"}]}"#.to_owned());
-        let proposal = collect_ticket_proposal_batch("ses_ok", false, valid, |id, event| events.borrow_mut().push((id.to_owned(), event.to_owned()))).unwrap();
+        let valid =
+            || Ok(r#"{"status":"success","tickets":[{"title":"A","body":"B"}]}"#.to_owned());
+        let proposal = collect_ticket_proposal_batch("ses_ok", false, valid, |id, event| {
+            events.borrow_mut().push((id.to_owned(), event.to_owned()))
+        })
+        .unwrap();
         assert!(matches!(proposal, TicketProposalBatch::Success { .. }));
-        assert_eq!(events.into_inner(), vec![("ses_ok".into(), "ticket_proposal_completed_session_retained".into())]);
+        assert_eq!(
+            events.into_inner(),
+            vec![(
+                "ses_ok".into(),
+                "ticket_proposal_completed_session_retained".into()
+            )]
+        );
     }
 
     #[test]
     fn multi_proposal_accepts_one_source_item_and_rejects_duplicates() {
-        let one = || Ok(r#"{"status":"success","tickets":[{"title":"Review issues","body":"Fetch issues"}]}"#.to_owned());
+        let one = || {
+            Ok(r#"{"status":"success","tickets":[{"title":"Review issues","body":"Fetch issues"}]}"#.to_owned())
+        };
         let result = collect_ticket_proposal_batch("ses_multi", true, one, |_, _| {}).unwrap();
         assert!(matches!(result, TicketProposalBatch::Success { tickets } if tickets.len() == 1));
-        let duplicate = || Ok(r#"{"status":"success","tickets":[{"title":"Issue 1","body":"First"},{"title":" Issue 1 ","body":"First"}]}"#.to_owned());
-        assert!(matches!(collect_ticket_proposal_batch("ses_multi", true, duplicate, |_, _| {}), Ok(TicketProposalBatch::InsufficientInformation { .. })));
-        let two = || Ok(r#"{"status":"success","tickets":[{"title":"Issue 1","body":"First"},{"title":"Issue 2","body":"Second"}]}"#.to_owned());
-        assert!(matches!(collect_ticket_proposal_batch("ses_multi", true, two, |_, _| {}), Ok(TicketProposalBatch::Success { .. })));
-        let insufficient = || Ok(r#"{"status":"insufficient_information","reason":"Need source"}"#.to_owned());
-        assert!(matches!(collect_ticket_proposal_batch("ses_multi", true, insufficient, |_, _| {}), Ok(TicketProposalBatch::InsufficientInformation { .. })));
+        let duplicate = || {
+            Ok(r#"{"status":"success","tickets":[{"title":"Issue 1","body":"First"},{"title":" Issue 1 ","body":"First"}]}"#.to_owned())
+        };
+        assert!(matches!(
+            collect_ticket_proposal_batch("ses_multi", true, duplicate, |_, _| {}),
+            Ok(TicketProposalBatch::InsufficientInformation { .. })
+        ));
+        let two = || {
+            Ok(r#"{"status":"success","tickets":[{"title":"Issue 1","body":"First"},{"title":"Issue 2","body":"Second"}]}"#.to_owned())
+        };
+        assert!(matches!(
+            collect_ticket_proposal_batch("ses_multi", true, two, |_, _| {}),
+            Ok(TicketProposalBatch::Success { .. })
+        ));
+        let insufficient =
+            || Ok(r#"{"status":"insufficient_information","reason":"Need source"}"#.to_owned());
+        assert!(matches!(
+            collect_ticket_proposal_batch("ses_multi", true, insufficient, |_, _| {}),
+            Ok(TicketProposalBatch::InsufficientInformation { .. })
+        ));
     }
 
     #[test]
@@ -3878,7 +3966,9 @@ mod tests {
         let idea = "Find tickets for this page\n{ untrusted }";
         let prompt = render_ticket_batch_prompt(idea, "Example", true).unwrap();
         assert!(prompt.contains("ticket-management skill's capture and ticket-format guidance"));
-        assert!(prompt.contains("tickets that can be worked on and elaborated in separate sessions"));
+        assert!(
+            prompt.contains("tickets that can be worked on and elaborated in separate sessions")
+        );
         assert!(prompt.contains("exactly one ticket for every requested item"));
         assert!(prompt.contains("If the complete list cannot be accessed or enumerated"));
         assert!(prompt.contains("concise overview"));
@@ -3904,12 +3994,23 @@ mod tests {
 
     #[test]
     fn batch_prompt_includes_optional_origin_as_untrusted_json() {
-        let prompt = render_ticket_batch_prompt_with_origin("Find issues", "Example", true, false, Some("https://github.com/acme/repo")).unwrap();
-        let data: serde_json::Value = serde_json::from_str(prompt.rsplit_once('\n').unwrap().1).unwrap();
+        let prompt = render_ticket_batch_prompt_with_origin(
+            "Find issues",
+            "Example",
+            true,
+            false,
+            Some("https://github.com/acme/repo"),
+        )
+        .unwrap();
+        let data: serde_json::Value =
+            serde_json::from_str(prompt.rsplit_once('\n').unwrap().1).unwrap();
         assert_eq!(data["repositoryOriginHint"], "https://github.com/acme/repo");
         assert!(prompt.contains("optional, unverified context"));
-        let prompt = render_ticket_batch_prompt_with_origin("Find issues", "Example", true, false, None).unwrap();
-        let data: serde_json::Value = serde_json::from_str(prompt.rsplit_once('\n').unwrap().1).unwrap();
+        let prompt =
+            render_ticket_batch_prompt_with_origin("Find issues", "Example", true, false, None)
+                .unwrap();
+        let data: serde_json::Value =
+            serde_json::from_str(prompt.rsplit_once('\n').unwrap().1).unwrap();
         assert!(data.get("repositoryOriginHint").is_none());
     }
 
@@ -4364,18 +4465,11 @@ mod tests {
                 if attempts == 1 {
                     return create_draft_with_label_locked_detailed(dir, repo, title, body, label);
                 }
-                create_draft_with_io(
-                    dir,
-                    repo,
-                    title,
-                    body,
-                    label,
-                    |file, _| {
-                        use std::io::Write;
-                        file.write_all(b"partial").unwrap();
-                        Err(("write", std::io::Error::other("injected")))
-                    },
-                )
+                create_draft_with_io(dir, repo, title, body, label, |file, _| {
+                    use std::io::Write;
+                    file.write_all(b"partial").unwrap();
+                    Err(("write", std::io::Error::other("injected")))
+                })
             },
         )
         .unwrap();
@@ -4393,24 +4487,21 @@ mod tests {
         let repository = temp.path().join("repo");
         fs::create_dir(&repository).unwrap();
         let directory = temp.path().join("tickets");
-        let error = create_draft_with_io(
-            &directory,
-            &repository,
-            "Example",
-            "Body",
-            None,
-            |_, _| {
+        let error =
+            create_draft_with_io(&directory, &repository, "Example", "Body", None, |_, _| {
                 fs::rename(directory.join("example.md"), directory.join("moved.md")).unwrap();
                 fs::write(directory.join("example.md"), "replacement").unwrap();
                 Err(("flush", std::io::Error::other("injected")))
-            },
-        )
-        .unwrap_err();
+            })
+            .unwrap_err();
         assert_eq!(error.incomplete_filename.as_deref(), Some("example.md"));
         assert!(error
             .message
             .starts_with("Could not flush new Workspace ticket:"));
-        assert_eq!(fs::read_to_string(directory.join("example.md")).unwrap(), "replacement");
+        assert_eq!(
+            fs::read_to_string(directory.join("example.md")).unwrap(),
+            "replacement"
+        );
         assert!(directory.join("moved.md").exists());
     }
 
@@ -5002,6 +5093,68 @@ mod tests {
     }
 
     #[test]
+    fn ticket_replacement_helper_skips_identical_content_without_touching_file() {
+        use std::time::{Duration, SystemTime};
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("ticket.md");
+        let source = "---\ntitle: T\nstatus: draft\nowner: team\n---\n# T\nBody stays exact\n";
+        fs::write(&path, source).unwrap();
+        let old_modified = SystemTime::UNIX_EPOCH + Duration::from_secs(10);
+        fs::File::open(&path)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(old_modified))
+            .unwrap();
+
+        let replaced = replace_ticket_markdown(&path, &source, &source).unwrap();
+
+        assert!(!replaced);
+        assert_eq!(fs::read_to_string(&path).unwrap(), source);
+        assert_eq!(
+            fs::metadata(&path).unwrap().modified().unwrap(),
+            old_modified
+        );
+    }
+
+    #[test]
+    fn ticket_replacement_helper_writes_frontmatter_only_transforms_without_losing_body() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("ticket.md");
+        let source = "---\ntitle: T\nstatus: draft\nowner: team\n---\n# T\nBody stays exact\n";
+        fs::write(&path, source).unwrap();
+        let updated = set_project_label(&source, Some("Initiative")).unwrap();
+        assert_ne!(source, updated);
+
+        let replaced = replace_ticket_markdown(&path, &source, &updated).unwrap();
+
+        assert!(replaced);
+        let written = fs::read_to_string(&path).unwrap();
+        assert_eq!(written, updated);
+        assert!(written.contains("owner: team\n"));
+        assert!(written.ends_with("# T\nBody stays exact\n"));
+        assert_eq!(
+            project_label(&written).unwrap().as_deref(),
+            Some("Initiative")
+        );
+    }
+
+    #[test]
+    fn ticket_replacement_helper_rejects_external_edit_without_overwriting() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("ticket.md");
+        let source = "---\ntitle: T\nstatus: draft\nwork_session_id: ses_first\n---\n# T\nBody\n";
+        fs::write(&path, source).unwrap();
+        let updated = record_ticket_session(&source, Some("ses_second")).unwrap();
+        let external = source.replace("Body", "externally edited body");
+        fs::write(&path, &external).unwrap();
+
+        let error = replace_ticket_markdown(&path, &source, &updated).unwrap_err();
+
+        assert!(error.contains("Ticket changed before replacement"));
+        assert!(error.contains("no content was overwritten"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), external);
+    }
+
+    #[test]
     fn ticket_session_metadata_migrates_legacy_lists_to_one_id() {
         let legacy = "---\ntitle: T\nstatus: in_progress\nwork_session_id: ses_old\nopencode-status: idle\n---\n# T\nBody\n";
         assert_eq!(
@@ -5103,7 +5256,7 @@ mod tests {
         );
         fs::write(
             tickets.join("ticket.md"),
-            "---\ntitle: T\nstatus: in_progress\nwork_session_id: ses_bound\n---\nBody\n",
+            "---\ntitle: T\nstatus: in_progress\nwork_session_id: ses_bound\ncreated_at: \"2024-01-01T00:00:00.000Z\"\n---\nBody\n",
         )
         .unwrap();
 
@@ -5131,7 +5284,10 @@ mod tests {
             .unwrap();
         record_observed_worktree(&tickets, &repository, "ticket.md", "ses_bound", &worktree)
             .unwrap();
-        assert_eq!(fs::read_to_string(&ticket_path).unwrap(), first_markdown);
+        assert_eq!(
+            without_created_at(&fs::read_to_string(&ticket_path).unwrap()),
+            without_created_at(&first_markdown)
+        );
         assert_eq!(
             fs::metadata(&ticket_path).unwrap().modified().unwrap(),
             old_modified
@@ -5184,7 +5340,10 @@ mod tests {
         .unwrap();
         assert_eq!(opened.session, "ses_bound");
         assert_eq!(runtime.attached[0].1, worktree.canonicalize().unwrap());
-        assert_eq!(fs::read_to_string(&ticket_path).unwrap(), first_markdown);
+        assert_eq!(
+            without_created_at(&fs::read_to_string(&ticket_path).unwrap()),
+            without_created_at(&first_markdown)
+        );
         assert_eq!(
             fs::metadata(&ticket_path).unwrap().modified().unwrap(),
             old_modified
@@ -5779,16 +5938,27 @@ mod tests {
 
     #[test]
     fn opencode_status_write_changes_only_app_field_and_skips_equal_values() {
+        use std::time::{Duration, SystemTime};
+
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("ticket.md");
         let original = "---\ntitle: T\nstatus: in_progress\nwork_session_id: ses_one\n---\n\nBody stays byte-for-byte.\n";
         fs::write(&path, original).unwrap();
+        let expected_mtime = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        fs::File::open(&path)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(expected_mtime))
+            .unwrap();
         assert_eq!(opencode_status(original), None);
         assert!(record_opencode_status(&path, "idle").unwrap());
         let updated = fs::read_to_string(&path).unwrap();
         assert!(updated.contains("opencode-status: idle\n"));
         assert!(updated.ends_with("\nBody stays byte-for-byte.\n"));
         assert_eq!(opencode_status(&updated).as_deref(), Some("idle"));
+        assert_eq!(
+            fs::metadata(&path).unwrap().modified().unwrap(),
+            expected_mtime
+        );
         assert!(!record_opencode_status(&path, "idle").unwrap());
         assert!(record_opencode_status(&path, "retry").unwrap());
         assert_eq!(
@@ -5898,7 +6068,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_ticket_labels_are_derived_without_writing_files() {
+    fn missing_ticket_labels_are_derived_without_persisting_labels() {
         let root = tempfile::tempdir().unwrap();
         let directory = root.path().join("workspace-tickets/alpha");
         let archived = directory.join("archived");
@@ -5933,14 +6103,14 @@ mod tests {
                 workspace_count: 1,
             }]
         );
+        let open_after = fs::read_to_string(directory.join("open.md")).unwrap();
         assert_eq!(
-            fs::read_to_string(directory.join("open.md")).unwrap(),
-            open_source
+            without_created_at(&open_after),
+            without_created_at(open_source)
         );
-        assert_eq!(
-            fs::read_to_string(archived.join("closed.md")).unwrap(),
-            archived_source
-        );
+        assert!(open_after.contains("created_at: "));
+        let archived_after = fs::read_to_string(archived.join("closed.md")).unwrap();
+        assert_eq!(archived_after, archived_source);
 
         assert_eq!(
             set_ticket_label(&directory, "open.md", "Initiative").unwrap(),
@@ -6130,12 +6300,12 @@ mod tests {
             .unwrap()
             .contains("project_label: \"New Workspace\""));
         assert_eq!(
-            fs::read_to_string(directory.join("custom.md")).unwrap(),
-            active_custom
+            without_created_at(&fs::read_to_string(directory.join("custom.md")).unwrap()),
+            without_created_at(active_custom)
         );
         assert_eq!(
-            fs::read_to_string(directory.join("derived.md")).unwrap(),
-            active_unlabeled
+            without_created_at(&fs::read_to_string(directory.join("derived.md")).unwrap()),
+            without_created_at(active_unlabeled)
         );
         assert!(fs::read_to_string(archived.join("archived.md"))
             .unwrap()
@@ -6189,8 +6359,8 @@ mod tests {
             "Old Workspace"
         );
         assert_eq!(
-            fs::read_to_string(directory.join("matching.md")).unwrap(),
-            active
+            without_created_at(&fs::read_to_string(directory.join("matching.md")).unwrap()),
+            without_created_at(active)
         );
     }
 
@@ -6308,6 +6478,60 @@ mod tests {
     }
 
     #[test]
+    fn ticket_read_backfills_active_created_at_from_mtime_without_changing_mtime() {
+        use std::time::{Duration, SystemTime};
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("active.md");
+        let original = "---\ntitle: Active\nstatus: in_progress\n---\n\nBody stays intact.\n";
+        fs::write(&path, original).unwrap();
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        fs::File::open(&path)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(modified))
+            .unwrap();
+        let expected = DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Millis, true);
+
+        assert_eq!(list(root.path()).unwrap()[0].status, "in_progress");
+
+        let updated = fs::read_to_string(&path).unwrap();
+        assert!(updated.contains(&format!("created_at: \"{expected}\"\n")));
+        assert!(updated.contains("status: in_progress\n"));
+        assert!(updated.ends_with("\nBody stays intact.\n"));
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+        list(root.path()).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), updated);
+    }
+
+    #[test]
+    fn archived_ticket_read_sets_created_at_to_archive_time_preserving_status_body_and_mtime() {
+        use std::time::{Duration, SystemTime};
+
+        let root = tempfile::tempdir().unwrap();
+        let archived_dir = root.path().join("archived");
+        fs::create_dir(&archived_dir).unwrap();
+        let path = archived_dir.join("done.md");
+        let archive_time = "2024-01-02T03:04:05.000Z";
+        let original = format!(
+            "---\ntitle: Done\nstatus: done\narchived_at: \"{archive_time}\"\ncreated_at: \"2023-01-02T03:04:05.000Z\"\n---\n\nBody stays intact.\n"
+        );
+        fs::write(&path, original).unwrap();
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        fs::File::open(&path)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(modified))
+            .unwrap();
+
+        assert_eq!(list_archived(root.path()).unwrap()[0].status, "done");
+
+        let updated = fs::read_to_string(&path).unwrap();
+        assert!(updated.contains(&format!("created_at: \"{archive_time}\"\n")));
+        assert!(updated.contains("status: done\n"));
+        assert!(updated.ends_with("\nBody stays intact.\n"));
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+    }
+
+    #[test]
     fn archived_ticket_listing_tolerates_missing_or_invalid_archive_timestamps() {
         let root = tempfile::tempdir().unwrap();
         let archived_dir = root.path().join("archived");
@@ -6325,7 +6549,7 @@ mod tests {
     }
 
     #[test]
-    fn archived_done_ticket_is_never_modified_to_backfill_archive_time() {
+    fn archived_done_ticket_without_archive_time_gets_created_at_from_mtime_only() {
         let root = tempfile::tempdir().unwrap();
         let archived_dir = root.path().join("archived");
         fs::create_dir(&archived_dir).unwrap();
@@ -6336,7 +6560,11 @@ mod tests {
         let listed = list_archived(root.path()).unwrap();
 
         assert_eq!(listed[0].archived_at, None);
-        assert_eq!(fs::read_to_string(path).unwrap(), original);
+        let updated = fs::read_to_string(path).unwrap();
+        assert_ne!(updated, original);
+        assert!(updated.contains("created_at: "));
+        assert!(updated.contains("status: done\n"));
+        assert!(updated.ends_with("Body\n"));
     }
 
     #[test]
