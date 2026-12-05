@@ -3340,6 +3340,14 @@ fn clone_repository_into_library(
     store: &ManagementStore,
     repository_url: &str,
 ) -> Result<std::path::PathBuf, String> {
+    clone_repository_into_library_with(store, repository_url, clone_with_github_cli)
+}
+
+fn clone_repository_into_library_with(
+    store: &ManagementStore,
+    repository_url: &str,
+    clone: impl FnOnce(&str, &std::path::Path) -> Result<(), String>,
+) -> Result<std::path::PathBuf, String> {
     let (organization, repository) = repository_location_from_url(repository_url)?;
     let library = store
         .resolved_repository_library_root()
@@ -3370,22 +3378,70 @@ fn clone_repository_into_library(
             destination.display()
         ));
     }
-    let output = std::process::Command::new("git")
-        .arg("clone")
-        .arg("--")
-        .arg(repository_url)
-        .arg(&destination)
-        .output()
-        .map_err(|error| format!("Could not run git clone: {error}"))?;
-    if !output.status.success() {
-        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        return Err(if detail.is_empty() {
-            format!("git clone failed with status {}.", output.status)
-        } else {
-            format!("git clone failed: {detail}")
-        });
-    }
+    clone(repository_url, &destination)?;
     Ok(destination)
+}
+
+fn github_cli_path() -> Result<std::path::PathBuf, String> {
+    if let Some(candidate) = find_github_cli_on_path(std::env::var_os("PATH")) {
+        return Ok(candidate);
+    }
+    for candidate in ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"] {
+        let candidate = std::path::PathBuf::from(candidate);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    Err("GitHub CLI (gh) is required to clone GitHub repositories. Install it, then run `gh auth login -h github.com`.".into())
+}
+
+fn find_github_cli_on_path(path: Option<std::ffi::OsString>) -> Option<std::path::PathBuf> {
+    #[cfg(windows)]
+    const EXECUTABLE_NAMES: &[&str] = &["gh.exe", "gh"];
+    #[cfg(not(windows))]
+    const EXECUTABLE_NAMES: &[&str] = &["gh"];
+
+    path.and_then(|path| {
+        std::env::split_paths(&path).find_map(|directory| {
+            EXECUTABLE_NAMES
+                .iter()
+                .map(|name| directory.join(name))
+                .find(|candidate| candidate.is_file())
+        })
+    })
+}
+
+fn clone_with_github_cli(
+    repository_url: &str,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    clone_with_github_cli_at(&github_cli_path()?, repository_url, destination)
+}
+
+fn clone_with_github_cli_at(
+    gh: &std::path::Path,
+    repository_url: &str,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    let output = std::process::Command::new(gh)
+        .args(["repo", "clone", repository_url])
+        .arg(destination)
+        .env("GH_PROMPT_DISABLED", "1")
+        .env_remove("GH_TOKEN")
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_ENTERPRISE_TOKEN")
+        .env_remove("GITHUB_ENTERPRISE_TOKEN")
+        .output()
+        .map_err(|error| format!("Could not run gh repo clone: {error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    Err(if detail.is_empty() {
+        format!("gh repo clone failed with status {}.", output.status)
+    } else {
+        format!("gh repo clone failed: {detail}")
+    })
 }
 
 fn repository_location_from_url(url: &str) -> Result<(String, String), String> {
@@ -5340,7 +5396,24 @@ mod tests {
             .set_repository_library_root(library.to_str().unwrap(), 1_700_000_000_000)
             .unwrap();
 
-        let destination = clone_repository_into_library(&store, source.to_str().unwrap()).unwrap();
+        let destination = clone_repository_into_library_with(
+            &store,
+            source.to_str().unwrap(),
+            |url, destination| {
+                let output = std::process::Command::new("git")
+                    .args(["clone", "--"])
+                    .arg(url)
+                    .arg(destination)
+                    .output()
+                    .unwrap();
+                if output.status.success() {
+                    Ok(())
+                } else {
+                    Err(String::from_utf8_lossy(&output.stderr).into_owned())
+                }
+            },
+        )
+        .unwrap();
         assert_eq!(destination, library.join("example/project"));
         assert!(destination.join(".git").is_dir());
         let repository = register_cloned_repository(&store, &destination).unwrap();
@@ -5373,6 +5446,38 @@ mod tests {
                 .checkout_path,
             destination.to_string_lossy().to_string()
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn github_cli_clone_drops_inherited_tokens_and_disables_prompts() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let gh = root.path().join("gh");
+        std::fs::write(
+            &gh,
+            "#!/bin/sh\n[ \"$GH_PROMPT_DISABLED\" = 1 ] || exit 21\n[ -z \"$GH_TOKEN\" ] || exit 22\n[ -z \"$GITHUB_TOKEN\" ] || exit 23\n[ -z \"$GH_ENTERPRISE_TOKEN\" ] || exit 24\n[ -z \"$GITHUB_ENTERPRISE_TOKEN\" ] || exit 25\n[ \"$1 $2 $3\" = 'repo clone https://github.com/example/project.git' ] || exit 26\n[ -n \"$4\" ] || exit 27\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let destination = root.path().join("clone");
+        clone_with_github_cli_at(&gh, "https://github.com/example/project.git", &destination)
+        .unwrap();
+    }
+
+    #[test]
+    fn github_cli_path_lookup_finds_the_platform_executable_name() {
+        let root = tempfile::tempdir().unwrap();
+        #[cfg(windows)]
+        let executable_name = "gh.exe";
+        #[cfg(not(windows))]
+        let executable_name = "gh";
+        let executable = root.path().join(executable_name);
+        std::fs::write(&executable, "stub").unwrap();
+        let path = std::env::join_paths([root.path()]).unwrap();
+
+        assert_eq!(find_github_cli_on_path(Some(path)), Some(executable));
     }
 
     #[test]

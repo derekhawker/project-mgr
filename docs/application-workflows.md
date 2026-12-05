@@ -39,7 +39,12 @@ destination of `<configured repository-library root>/<org>/<repo>`, then
 inspects and registers the clone through the repository discovery sync logic
 before associating it with the Workspace. The final two URL path components
 provide `<org>/<repo>`; Git receives the original URL unchanged. Git uses the
-user's configured authentication. Clone or setup errors are shown to the user;
+user's configured authentication through the GitHub CLI (`gh`), which must be
+installed and authenticated with `gh auth login`. Inherited `GH_TOKEN`,
+`GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, and `GITHUB_ENTERPRISE_TOKEN` values are
+removed for the clone process so stale shell tokens cannot override that login.
+This URL-clone flow supports GitHub and Enterprise hosts authenticated by `gh`;
+other Git hosts are not supported. Clone or setup errors are shown to the user;
 partial directories are not cleaned up.
 Workspace creation does not start or require OpenCode. On success, the app
 selects the Workspace and shows its ticket view; **Work** starts or resumes the
