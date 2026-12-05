@@ -125,7 +125,7 @@ pub fn external_launch(action: &str, directory: &Path, platform: &str) -> Result
         }),
         ("macos", "idea") => Ok(Launch {
             executable: "open".into(),
-            args: vec!["-a".into(), "IntelliJ IDEA".into(), path],
+            args: vec!["-b".into(), "com.jetbrains.intellij".into(), path],
         }),
         ("macos", "folder") => Ok(Launch {
             executable: "open".into(),
@@ -217,8 +217,8 @@ mod tests {
             Launch {
                 executable: "open".into(),
                 args: vec![
-                    "-a".into(),
-                    "IntelliJ IDEA".into(),
+                    "-b".into(),
+                    "com.jetbrains.intellij".into(),
                     "/tmp/a path/project".into()
                 ],
             }

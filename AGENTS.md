@@ -53,7 +53,7 @@
 ## Delivery
 
 - Keep a dedicated branch and worktree for each ticket; multiple ticket worktrees may remain open. Do all implementation and revisions in the ticket worktree.
-- Before delivery, ensure the latest changes from `main` are incorporated and rerun relevant checks.
+- Before delivery, ensure the latest changes from `main` are incorporated.
 - Do not implement or commit from main, except the delivery squash-merge commit. For ticket work, do not create pull requests or push the ticket branch. After required checks and final manual verification pass, squash-merge the ticket into `main` as a single commit, publish `main`, verify the main worktree is clean and up to date, confirm no undelivered changes remain in the ticket worktree or branch, then force-remove the ticket worktree and local branch.
 - Clarification: the user may explicitly authorize a one-off exception to the `main` restriction; proceed only when they give direct permission for that specific action.
 
