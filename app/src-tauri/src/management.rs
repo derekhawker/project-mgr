@@ -5180,7 +5180,16 @@ impl ManagementStore {
     ) -> StoreResult<SessionRecord> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let changed = transaction.execute("UPDATE sessions SET last_known_status=?2, reconciliation_status=?2, event_cursor=?3, reconciliation_uncertain=?4, pending_input_json=?5, updated_at=?6 WHERE open_code_session_id=?1", params![id, status, cursor, uncertain as i64, pending_input_json, updated_at])?;
+        let changed = transaction.execute(
+            "UPDATE sessions SET
+                 last_known_status=CASE WHEN last_known_status IN ('starting', 'prompting')
+                     THEN last_known_status ELSE ?2 END,
+                 reconciliation_status=CASE WHEN last_known_status IN ('starting', 'prompting')
+                     THEN reconciliation_status ELSE ?2 END,
+                 event_cursor=?3, reconciliation_uncertain=?4, pending_input_json=?5, updated_at=?6
+             WHERE open_code_session_id=?1",
+            params![id, status, cursor, uncertain as i64, pending_input_json, updated_at],
+        )?;
         if changed == 0 {
             return Err(ManagementStoreError::NotFound(format!("session {id}")));
         }
@@ -8278,7 +8287,7 @@ mod tests {
     }
 
     #[test]
-    fn reconciliation_cursor_status_and_pending_input_are_persisted_atomically() {
+    fn reconciliation_preserves_initial_prompt_lifecycle_statuses() {
         let store = ManagementStore::in_memory().unwrap();
         store
             .create_workspace(&workspace("w-reconcile", "reconcile"))
@@ -8295,20 +8304,58 @@ mod tests {
                 created_at: 1,
             })
             .unwrap();
-        let updated = store
+        store
+            .create_session(&NewSession {
+                open_code_session_id: "ses-prompting".into(),
+                owner: SessionOwner::Task("t-reconcile".into()),
+                directory: "/tmp/reconcile".into(),
+                last_known_status: "starting".into(),
+                created_at: 1,
+            })
+            .unwrap();
+        store
+            .create_session(&NewSession {
+                open_code_session_id: "ses-settled".into(),
+                owner: SessionOwner::Task("t-reconcile".into()),
+                directory: "/tmp/reconcile".into(),
+                last_known_status: "idle".into(),
+                created_at: 1,
+            })
+            .unwrap();
+        for (session_id, lifecycle_status) in
+            [("ses-reconcile", "starting"), ("ses-prompting", "prompting")]
+        {
+            if lifecycle_status == "prompting" {
+                store.claim_initial_prompt(session_id).unwrap();
+            }
+            let updated = store
+                .update_session_reconciliation(
+                    session_id,
+                    "waiting_for_input",
+                    Some("cursor-7"),
+                    false,
+                    Some(r#"{"forms":[{"id":"form-1"}]}"#),
+                    2,
+                )
+                .unwrap();
+            assert_eq!(updated.last_known_status, lifecycle_status);
+            assert_eq!(updated.reconciliation_status, "unknown");
+            assert_eq!(updated.event_cursor.as_deref(), Some("cursor-7"));
+            assert!(!updated.reconciliation_uncertain);
+            assert!(updated.pending_input_json.unwrap().contains("form-1"));
+        }
+        let settled = store
             .update_session_reconciliation(
-                "ses-reconcile",
-                "waiting_for_input",
-                Some("cursor-7"),
+                "ses-settled",
+                "ready_for_review",
+                None,
                 false,
-                Some(r#"{"forms":[{"id":"form-1"}]}"#),
-                2,
+                None,
+                3,
             )
             .unwrap();
-        assert_eq!(updated.event_cursor.as_deref(), Some("cursor-7"));
-        assert_eq!(updated.reconciliation_status, "waiting_for_input");
-        assert!(!updated.reconciliation_uncertain);
-        assert!(updated.pending_input_json.unwrap().contains("form-1"));
+        assert_eq!(settled.last_known_status, "ready_for_review");
+        assert_eq!(settled.reconciliation_status, "ready_for_review");
     }
 
     #[test]
