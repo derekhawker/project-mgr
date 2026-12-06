@@ -88,6 +88,12 @@ below the trigger, with a down-pointing chevron when closed and up when open.
 `direction="up"` places it above with a 4px gap and reverses those chevron states.
 ActionMenu owns placement, popup entry direction, and chevron rotation for both
 native and controlled menus; reduced motion disables both animations.
+Set `portal` when the popup is inside a clipping or stacking context such as a
+dialog. The popup mounts in the containing dialog (or document body), uses the
+Popover API when available to enter the top layer, and otherwise uses the
+dialog's overflow fallback. It remains positioned against the trigger and keeps
+keyboard focus order connected to it. Verify the menu in its actual overlay
+context; a visible trigger alone does not establish that its popup is visible.
 ActionMenu defaults to the primary-color accent surface used by New work and Tools;
 `surfaceVariant="neutral"` explicitly selects the neutral surface. Compose
 `ActionMenuItem` for flat, left-aligned, full-width rows instead of ordinary

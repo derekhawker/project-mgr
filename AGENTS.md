@@ -1,9 +1,12 @@
 # Project Principles
 
-- For UI component boundaries, app-specific abstractions, and component styling, follow [UI component design](.agents/skills/ui-component-design/SKILL.md).
-- **Give coherent UI elements clear component boundaries.** Extract an element when separating its presentation or interaction makes the surrounding screen easier to understand or change. Reuse an existing component when it fits. Put product-neutral components in `app/packages/ui-lib/` and application-specific components in `app/src/components/` or beside their screen. Keep product behavior out of the UI library.
+- For UI changes, read matching rules:
+  - [App component boundaries](.agents/rules/ui/component-boundaries.md)
+  - [App and UI-library interaction patterns](.agents/rules/ui/interaction-patterns.md)
+  - [Frontend test ownership](.agents/rules/ui/test-ownership.md)
+  - [UI-library boundaries](.agents/rules/ui/library.md)
 - Put application behavior, validation, state changes, persistence, and process ownership in Rust. Keep raw HTML/CSS/JavaScript as presentation and a Tauri-command adapter.
-- Read `docs/application-workflows.md` before changing product behavior.
+- [Application workflows](docs/application-workflows.md)
 - Workspace/task prompts are transient inputs, never application database/file records. Log their send failures to Tauri's OS-specific `app_log_dir()/application.log` with session/error metadata only; do not write prompt contents to logs.
 - Application-owned logs must contain only necessary diagnostic metadata; never log prompts, PII, credentials, secrets, environment dumps, or process command lines. Review raw diagnostic output for sensitive content before sharing it. See [crash diagnostics](docs/crash-diagnostics.md) for live-run log locations and coverage.
 
