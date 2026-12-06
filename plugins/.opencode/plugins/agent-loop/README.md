@@ -9,13 +9,14 @@ teaches the workflow but does not arm it.
 ## Install globally
 
 From the repository's main worktree, set `repo` to its absolute path and link the
-plugin and skill:
+skill. Configure the plugin by its real directory path; do not add a symlinked
+plugin directory to `plugins` because OpenCode's watcher cannot watch that path.
 
 ```bash
 set -e
 repo="$(cd /path/to/project-mgr && pwd -P)"
 config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-mkdir -p "$config/local-plugins" "$config/skills"
+mkdir -p "$config/skills"
 
 link_if_missing() {
   old_target="${3:-}"
@@ -33,17 +34,15 @@ link_if_missing() {
   ln -s "$1" "$2"
 }
 
-link_if_missing "$repo/plugins/.opencode/plugins/agent-loop" "$config/local-plugins/agent-loop" "$repo/opencode/plugins/agent-loop"
 link_if_missing "$repo/plugins/.opencode/skills/agent-loop" "$config/skills/agent-loop" "$repo/opencode/skills/agent-loop"
 ```
 
-These commands update only symlinks that exactly target the previous
-`$repo/opencode/...` locations; they do not replace unrelated files or links.
-Inspect and resolve any other destination conflict yourself. Add
-`"./local-plugins/agent-loop"` to the
-`plugins` array in `$config/opencode.jsonc`; preserve any existing entries. No
-npm install is needed; use `/reload` if needed. To uninstall, remove the config
-entry and the two links you created.
+The command updates only a skill symlink that exactly targets the previous
+`$repo/opencode/...` location; it does not replace unrelated files or links.
+Inspect and resolve any other destination conflict yourself. Add the absolute
+plugin path `$repo/plugins/.opencode/plugins/agent-loop` to the `plugins` array
+in `$config/opencode.jsonc`; preserve existing entries. No npm install is needed.
+Use `/reload` if needed. To uninstall, remove the config entry and the skill link.
 
 ## Start, check, or pause
 

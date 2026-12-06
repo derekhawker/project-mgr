@@ -9,25 +9,19 @@ delivery.
 
 ## Install globally
 
-From the repository's main worktree, link the plugin:
+Configure the plugin using its real directory path from the repository's main
+worktree. Do not put a symlinked plugin directory in `plugins`: OpenCode's
+watcher cannot watch that path.
 
 ```bash
-set -e
 repo="$(cd /path/to/project-mgr && pwd -P)"
-config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-mkdir -p "$config/local-plugins"
-destination="$config/local-plugins/shared-path-rules"
-if [ -e "$destination" ] || [ -L "$destination" ]; then
-  printf 'Destination exists; inspect before linking: %s\n' "$destination" >&2
-  exit 1
-fi
-ln -s "$repo/plugins/.opencode/plugins/shared-path-rules" "$destination"
+printf '%s\n' "$repo/plugins/.opencode/plugins/shared-path-rules"
 ```
 
-Add `"./local-plugins/shared-path-rules"` to the `plugins` array in
-`$config/opencode.jsonc`, preserving existing entries. Reload OpenCode with
-`/reload` or restart it. No npm install is needed. To uninstall, remove the
-plugin entry and the link you created.
+Add the printed absolute path to the `plugins` array in
+`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.jsonc`, preserving existing
+entries. Reload OpenCode with `/reload`. No npm install is needed. To uninstall,
+remove the plugin entry.
 
 ## Rule files
 

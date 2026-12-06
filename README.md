@@ -47,7 +47,8 @@ the conflict yourself. The links point to this checkout, so keep the main
 worktree at a stable path. The agent references are split between
 `plugins/.opencode/agents/references` and `plugins/.opencode/references`, so link both as shown.
 
-Restart OpenCode or run `/reload` so it discovers the agents and skills.
+OpenCode watches configuration changes. Run `/reload` if it has not discovered
+the updated agents and skills.
 
 ## Plugins
 
@@ -60,31 +61,18 @@ Restart OpenCode or run `/reload` so it discovers the agents and skills.
   setup. Use its
   [`README`](plugins/.opencode/plugins/agent-loop-model-gate/README.md) and disposable
   test configuration only.
-- **Shared path-scoped rules:** Link
-  `plugins/.opencode/plugins/shared-path-rules` into your global OpenCode config and add
-  it to the `plugins` array. From the repository's main worktree:
+- **Shared path-scoped rules:** See the
+  [plugin README](plugins/.opencode/plugins/shared-path-rules/README.md) for
+  setup and the [migration guide](docs/opencode-plugin-location-migration.md)
+  for existing installs. Configure the real plugin directory, not a symlink.
+  Rules are discovered per project from `.agents/rules/`.
 
-  ```bash
-  set -e
-  repo="$(cd /path/to/project-mgr && pwd -P)"
-  config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-  mkdir -p "$config/local-plugins"
-  destination="$config/local-plugins/shared-path-rules"
-  old_target="$repo/opencode/plugins/shared-path-rules"
-  if [ -L "$destination" ] && [ "$(readlink "$destination")" = "$old_target" ]; then
-    ln -sfn "$repo/plugins/.opencode/plugins/shared-path-rules" "$destination"
-  elif [ -e "$destination" ] || [ -L "$destination" ]; then
-    printf 'Destination exists; inspect before linking: %s\n' "$destination" >&2
-    exit 1
-  else
-    ln -s "$repo/plugins/.opencode/plugins/shared-path-rules" "$destination"
-  fi
-  ```
+For the full asset inventory and migration instructions, see
+[`plugins/README.md`](plugins/README.md).
 
-  Add `"./local-plugins/shared-path-rules"` to `$config/opencode.jsonc`,
-  preserving existing plugin entries. See the
-  [`plugin README`](plugins/.opencode/plugins/shared-path-rules/README.md) for rule
-  formats and feature details. The install is global; rules are discovered per
-  project from `.agents/rules/`.
+## Migrate an existing OpenCode setup
+
+If your links or plugin config still use the old `opencode/` location, follow
+the [migration guide](docs/opencode-plugin-location-migration.md).
 
 If OpenCode is not installed yet, install it before creating these links.
