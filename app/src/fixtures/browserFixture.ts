@@ -110,6 +110,7 @@ const quickRequests = [
       completedAt: null,
       quickRequest: {
         createdAt: timestamp,
+        pinned: false,
         dismissedAt: null,
         expiresAt: null,
         expiredAt: null,
@@ -216,8 +217,34 @@ export async function invokeBrowserFixture(name, payload = {}) {
       result = [];
       break;
     case "quick_request_list":
-      result = quickRequests;
+      result = quickRequests
+        .filter(
+          ({ task }) =>
+            request.history ||
+            task.quickRequest.pinned ||
+            task.quickRequest.dismissedAt === null,
+        )
+        .map((record) => ({
+          ...record,
+          task: {
+            ...record.task,
+            quickRequest: {
+              ...record.task.quickRequest,
+              // Fixture requests are treated as recent for the page lifetime.
+              pinned:
+                record.task.quickRequest.pinned ||
+                record.task.quickRequest.dismissedAt === null,
+            },
+          },
+        }));
       break;
+    case "quick_request_set_pinned": {
+      const record = findQuickRequest(request.requestId);
+      record.task.quickRequest.pinned = request.pinned;
+      record.task.quickRequest.dismissedAt = request.pinned ? null : timestamp;
+      result = null;
+      break;
+    }
     case "workspace_navigation":
       result = {
         workspaces,
@@ -933,6 +960,7 @@ export async function invokeBrowserFixture(name, payload = {}) {
         completedAt: null,
         quickRequest: {
           createdAt: timestamp,
+          pinned: false,
           dismissedAt: null,
           expiresAt: null,
           expiredAt: null,

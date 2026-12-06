@@ -9,6 +9,7 @@ import {
   listQuickRequests,
   resolveQuickRequestDirectory,
   restoreQuickRequest,
+  setQuickRequestPinned,
   startQuickRequestPrompt,
 } from "../src/services/shell.ts";
 import { invokeCommand } from "../src/services/commandContract.ts";
@@ -130,6 +131,48 @@ test("Quick Request fixture preserves exact in-memory prompt and session through
     }),
     /Unknown fixture session/,
   );
+});
+
+test("Quick Request fixture persists sidebar pinning through list refreshes", async () => {
+  const invoke = invokeBrowserFixture;
+  const model = { providerId: "fixture", id: "model" };
+  const record = await createQuickRequest(
+    invoke,
+    "Pinnable fixture",
+    model,
+    null,
+  );
+  const id = record.task.id;
+  try {
+    const recent = (await listQuickRequests(invoke, true)).find(
+      (entry) => entry.task.id === id,
+    );
+    assert.equal(
+      recent.task.quickRequest.pinned,
+      true,
+      "recent requests are effectively pinned during their first 24 hours",
+    );
+
+    await setQuickRequestPinned(invoke, id, false);
+    assert.equal(
+      (await listQuickRequests(invoke)).some((entry) => entry.task.id === id),
+      false,
+    );
+    const dismissed = (await listQuickRequests(invoke, true)).find(
+      (entry) => entry.task.id === id,
+    );
+    assert.equal(dismissed.task.quickRequest.pinned, false);
+    assert.equal(typeof dismissed.task.quickRequest.dismissedAt, "number");
+
+    await setQuickRequestPinned(invoke, id, true);
+    const restored = (await listQuickRequests(invoke)).find(
+      (entry) => entry.task.id === id,
+    );
+    assert.equal(restored.task.quickRequest.pinned, true);
+    assert.equal(restored.task.quickRequest.dismissedAt, null);
+  } finally {
+    await deleteQuickRequest(invoke, id);
+  }
 });
 
 test("fixture creates and reopens a workspace and tool without external operations", async () => {

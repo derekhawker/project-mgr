@@ -6,6 +6,7 @@ export function createQuickRequestHistoryController(deps) {
     listQuickRequests,
     restoreQuickRequest,
     deleteQuickRequest,
+    setQuickRequestPinned,
     getHistoryQuery,
     getNavigationData,
     getSelectedQuickRequest,
@@ -121,11 +122,22 @@ export function createQuickRequestHistoryController(deps) {
     await refreshRequests(true);
     showHistoryDestination();
   }
+  async function setPinned(record, pinned) {
+    try {
+      await setQuickRequestPinned(invoke, record.task.id, pinned);
+      await refreshRequests(false);
+      await refreshRequests(true);
+      await refreshNavigation();
+    } catch (error) {
+      setAppNotice(formatWorkspaceError("Update Quick Request sidebar pin", error));
+    }
+  }
   return {
     refreshRequests,
     openQuickRequestRecord,
     deleteQuickRequestRecord,
     deleteQuickRequestRecords,
     showQuickRequestList,
+    setPinned,
   };
 }

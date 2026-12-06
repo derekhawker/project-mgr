@@ -1251,6 +1251,9 @@
                 "createdAt": {
                   "type": "number"
                 },
+                "pinned": {
+                  "type": "boolean"
+                },
                 "dismissedAt": {
                   "type": "number",
                   "nullable": true
@@ -1270,6 +1273,7 @@
               },
               "required": [
                 "createdAt",
+                "pinned",
                 "dismissedAt",
                 "expiresAt",
                 "expiredAt",
@@ -1576,6 +1580,9 @@
                 "createdAt": {
                   "type": "number"
                 },
+                "pinned": {
+                  "type": "boolean"
+                },
                 "dismissedAt": {
                   "type": "number",
                   "nullable": true
@@ -1595,6 +1602,7 @@
               },
               "required": [
                 "createdAt",
+                "pinned",
                 "dismissedAt",
                 "expiresAt",
                 "expiredAt",
@@ -1778,6 +1786,9 @@
                   "createdAt": {
                     "type": "number"
                   },
+                  "pinned": {
+                    "type": "boolean"
+                  },
                   "dismissedAt": {
                     "type": "number",
                     "nullable": true
@@ -1797,6 +1808,7 @@
                 },
                 "required": [
                   "createdAt",
+                  "pinned",
                   "dismissedAt",
                   "expiresAt",
                   "expiredAt",
@@ -1977,6 +1989,9 @@
             "createdAt": {
               "type": "number"
             },
+            "pinned": {
+              "type": "boolean"
+            },
             "dismissedAt": {
               "type": "number",
               "nullable": true
@@ -1996,6 +2011,7 @@
           },
           "required": [
             "createdAt",
+            "pinned",
             "dismissedAt",
             "expiresAt",
             "expiredAt",
@@ -2039,6 +2055,25 @@
       ],
       "additionalProperties": false
     }
+  },
+  "quick_request_set_pinned": {
+    "payload": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "requestId": { "type": "string" },
+            "pinned": { "type": "boolean" }
+          },
+          "required": ["requestId", "pinned"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["request"],
+      "additionalProperties": false
+    },
+    "result": { "type": "null" }
   },
   "quick_request_delete": {
     "payload": {
@@ -2122,6 +2157,9 @@
             "createdAt": {
               "type": "number"
             },
+            "pinned": {
+              "type": "boolean"
+            },
             "dismissedAt": {
               "type": "number",
               "nullable": true
@@ -2141,6 +2179,7 @@
           },
           "required": [
             "createdAt",
+            "pinned",
             "dismissedAt",
             "expiresAt",
             "expiredAt",
@@ -2256,6 +2295,9 @@
             "createdAt": {
               "type": "number"
             },
+            "pinned": {
+              "type": "boolean"
+            },
             "dismissedAt": {
               "type": "number",
               "nullable": true
@@ -2275,6 +2317,7 @@
           },
           "required": [
             "createdAt",
+            "pinned",
             "dismissedAt",
             "expiresAt",
             "expiredAt",
@@ -2541,6 +2584,9 @@
                   "createdAt": {
                     "type": "number"
                   },
+                  "pinned": {
+                    "type": "boolean"
+                  },
                   "dismissedAt": {
                     "type": "number",
                     "nullable": true
@@ -2560,6 +2606,7 @@
                 },
                 "required": [
                   "createdAt",
+                  "pinned",
                   "dismissedAt",
                   "expiresAt",
                   "expiredAt",
@@ -2787,6 +2834,9 @@
                       "createdAt": {
                         "type": "number"
                       },
+                      "pinned": {
+                        "type": "boolean"
+                      },
                       "dismissedAt": {
                         "type": "number",
                         "nullable": true
@@ -2806,6 +2856,7 @@
                     },
                     "required": [
                       "createdAt",
+                      "pinned",
                       "dismissedAt",
                       "expiresAt",
                       "expiredAt",
@@ -3374,6 +3425,9 @@
                 "createdAt": {
                   "type": "number"
                 },
+                "pinned": {
+                  "type": "boolean"
+                },
                 "dismissedAt": {
                   "type": "number",
                   "nullable": true
@@ -3393,6 +3447,7 @@
               },
               "required": [
                 "createdAt",
+                "pinned",
                 "dismissedAt",
                 "expiresAt",
                 "expiredAt",
@@ -3731,6 +3786,9 @@
                 "createdAt": {
                   "type": "number"
                 },
+                "pinned": {
+                  "type": "boolean"
+                },
                 "dismissedAt": {
                   "type": "number",
                   "nullable": true
@@ -3750,6 +3808,7 @@
               },
               "required": [
                 "createdAt",
+                "pinned",
                 "dismissedAt",
                 "expiresAt",
                 "expiredAt",
@@ -3980,6 +4039,9 @@
             "createdAt": {
               "type": "number"
             },
+            "pinned": {
+              "type": "boolean"
+            },
             "dismissedAt": {
               "type": "number",
               "nullable": true
@@ -3999,6 +4061,7 @@
           },
           "required": [
             "createdAt",
+            "pinned",
             "dismissedAt",
             "expiresAt",
             "expiredAt",
@@ -4109,6 +4172,9 @@
             "createdAt": {
               "type": "number"
             },
+            "pinned": {
+              "type": "boolean"
+            },
             "dismissedAt": {
               "type": "number",
               "nullable": true
@@ -4128,6 +4194,7 @@
           },
           "required": [
             "createdAt",
+            "pinned",
             "dismissedAt",
             "expiresAt",
             "expiredAt",

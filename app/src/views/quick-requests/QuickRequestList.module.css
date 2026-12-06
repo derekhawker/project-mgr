@@ -11,10 +11,28 @@
 
 .navigationPrompt {
   display: block;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  min-width: 0;
+}
+
+.pinButton {
+  flex: 0 0 auto;
+  border-color: transparent;
+  color: var(--ui-muted);
+}
+
+.pinButton[aria-pressed="true"] {
+  color: var(--ui-blue-deep);
 }
 
 .title {

@@ -1,5 +1,5 @@
 import { createMemo, Index, Show } from "solid-js";
-import { Checkbox } from "@ui-lib";
+import { Checkbox, Icon, IconButton } from "@ui-lib";
 import { DeleteButton } from "../../components/DeleteButton.tsx";
 import { NavigationItem } from "../../components/NavigationItem.tsx";
 import { OpenItemButton } from "../../components/OpenItemButton.tsx";
@@ -47,8 +47,21 @@ export function QuickRequestList(props) {
                 </label>
               </Show>
               <Show when={props.history() && !props.deleteMode?.()}>
-                <span class={styles.title} title={title()}>
-                  {title()}
+                <span class={styles.titleGroup}>
+                  <IconButton
+                    class={styles.pinButton}
+                    variant="ghost"
+                    aria-label={`${record().task.quickRequest?.pinned ? "Unpin" : "Pin"} Quick Request: ${title()}`}
+                    aria-pressed={Boolean(record().task.quickRequest?.pinned)}
+                    onClick={() => props.onPin?.(record(), !record().task.quickRequest?.pinned)}
+                  >
+                    <Icon
+                      name={record().task.quickRequest?.pinned ? "pinFilled" : "pin"}
+                    />
+                  </IconButton>
+                  <span class={styles.title} title={title()}>
+                    {title()}
+                  </span>
                 </span>
               </Show>
               <Show when={props.history()}>

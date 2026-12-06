@@ -7,6 +7,7 @@ import {
   listQuickRequests,
   restoreQuickRequest,
   deleteQuickRequest,
+  setQuickRequestPinned,
   formatWorkspaceError,
 } from "../../services/shell.ts";
 
@@ -35,6 +36,7 @@ export function createQuickRequests({
     listQuickRequests,
     restoreQuickRequest,
     deleteQuickRequest,
+    setQuickRequestPinned,
     getHistoryQuery: historyQuery,
     getNavigationData,
     getSelectedQuickRequest: selection.selectedQuickRequest,
@@ -76,6 +78,7 @@ export function createQuickRequests({
         selectedId: selection.selectedId,
         onOpen: (record) => void openQuickRequestRecord(record),
         onDelete: (record) => void deleteQuickRequestRecord(record, false),
+        onPin: (record, pinned) => void controller.setPinned(record, pinned),
       }),
     historyPage: () =>
       QuickRequestHistoryPage({
@@ -93,6 +96,7 @@ export function createQuickRequests({
         onOpen: (record) => void openQuickRequestRecord(record),
         onDelete: (record) => void deleteQuickRequestRecord(record, true),
         onDeleteMany: deleteQuickRequestRecords,
+        onPin: (record, pinned) => void controller.setPinned(record, pinned),
       }),
   };
 }

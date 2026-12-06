@@ -40,6 +40,7 @@ import {
   restoreQuickRequest,
   listQuickRequests,
   dismissQuickRequest,
+  setQuickRequestPinned,
   deleteQuickRequest,
   expireQuickRequest,
   loadWorkspaceNavigation,
@@ -1214,6 +1215,8 @@ test("Quick Request adapters preserve command names, explicit payloads, results,
   await followUpQuickRequest(invoke, "quick-1", "hello\r");
   await restoreQuickRequest(invoke, "quick-1");
   await listQuickRequests(invoke, true);
+  await setQuickRequestPinned(invoke, "quick-1", true);
+  await setQuickRequestPinned(invoke, "quick-1", false);
   await deleteQuickRequest(invoke, "quick-1");
   await expireQuickRequest(invoke, "quick-1");
   assert.deepEqual(calls, [
@@ -1240,6 +1243,8 @@ test("Quick Request adapters preserve command names, explicit payloads, results,
     ["quick_request_follow_up", { requestId: "quick-1", data: "hello\r" }],
     ["quick_request_restore", { requestId: "quick-1" }],
     ["quick_request_list", { request: { history: true } }],
+    ["quick_request_set_pinned", { requestId: "quick-1", pinned: true }],
+    ["quick_request_set_pinned", { requestId: "quick-1", pinned: false }],
     ["quick_request_delete", { requestId: "quick-1" }],
     ["quick_request_expire", { requestId: "quick-1" }],
   ]);
@@ -1401,6 +1406,7 @@ test("Quick Request submit preserves surrounding UI state and clears only the pr
       id: "quick-1",
       quickRequest: {
         createdAt: 1,
+        pinned: false,
         dismissedAt: null,
         expiresAt: 2,
         expiredAt: null,
@@ -1464,6 +1470,7 @@ test("Quick Request submit failure preserves entered prompt for recovery", async
                 id: "quick-1",
                 quickRequest: {
                   createdAt: 1,
+                  pinned: false,
                   dismissedAt: null,
                   expiresAt: 2,
                   expiredAt: null,

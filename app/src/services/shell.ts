@@ -444,6 +444,13 @@ export function dismissQuickRequest(invoke, requestId) {
   return invokeCommand(invoke, "quick_request_dismiss", { requestId });
 }
 
+export function setQuickRequestPinned(invoke, requestId, pinned) {
+  return invokeCommand(invoke, "quick_request_set_pinned", {
+    requestId,
+    pinned,
+  });
+}
+
 export function deleteQuickRequest(invoke, requestId) {
   return invokeCommand(invoke, "quick_request_delete", { requestId });
 }

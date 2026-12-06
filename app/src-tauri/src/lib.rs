@@ -286,6 +286,7 @@ pub fn run() {
             quick_request_restore,
             quick_request_list,
             quick_request_dismiss,
+            quick_request_set_pinned,
             quick_request_delete,
             quick_request_expire,
             quick_request_promote,
@@ -4954,6 +4955,24 @@ fn quick_request_dismiss(
     store
         .dismiss_quick_request(&request.request_id, now_millis())
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn quick_request_set_pinned(
+    store: State<'_, ManagementStore>,
+    request: QuickRequestSetPinnedCommand,
+) -> Result<(), String> {
+    store
+        .set_quick_request_pinned(&request.request_id, request.pinned)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct QuickRequestSetPinnedCommand {
+    request_id: String,
+    pinned: bool,
 }
 
 #[tauri::command]

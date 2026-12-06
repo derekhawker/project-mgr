@@ -23,6 +23,7 @@ const icons = {
   questionBubble:
     "M1.5 2.5h13v9H8l-3.5 3v-3h-3zM5.5 5.2a2 2 0 1 1 3.5 1.4C8 7.3 7.5 7.7 7.5 8.7m0 1.2v.1",
   trash: "M2.5 4h11M6 4V2.5h4V4m2.5 0-.7 9.5h-7.6L3.5 4m3 2.5v4m3-4v4",
+  pin: "M5 2.5h6l-.8 3.2 2.3 2.3v1H8.8v4.5L8 15l-.8-1.5V9H3.5V8l2.3-2.3L5 2.5Z",
   pencil: "m10.8 2.2 3 3L6 13l-3.5.5L3 10l7.8-7.8ZM9.5 3.5l3 3",
 };
 
@@ -42,6 +43,8 @@ export function Icon(props) {
           <path d="M8 1.5 15 14H1L8 1.5Z" fill="var(--ui-caution-fill)" />
           <path d="M8 5.7v4.1m0 2.1v.1" />
         </>
+      ) : local.name === "pinFilled" ? (
+        <path d={icons.pin} fill="currentColor" />
       ) : (
         <path d={icons[local.name]} />
       )}

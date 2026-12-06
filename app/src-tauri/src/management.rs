@@ -44,6 +44,7 @@ const MIGRATION_24: &str = include_str!("migrations/0024_workspace_session_conte
 const MIGRATION_25: &str = include_str!("migrations/0025_repository_path_identity.sql");
 const MIGRATION_26: &str = include_str!("migrations/0026_quick_request_starting_prompts.sql");
 const MIGRATION_27: &str = include_str!("migrations/0027_change_review_view_state.sql");
+const MIGRATION_28: &str = include_str!("migrations/0028_quick_request_pinning.sql");
 #[cfg(test)]
 const LEGACY_MIGRATION_18: &str =
     include_str!("migrations/test_fixtures/0018_legacy_workspace_work_contexts.sql");
@@ -309,6 +310,7 @@ pub struct NewWorkspace {
 #[serde(rename_all = "camelCase")]
 pub struct QuickRequestLifecycle {
     pub created_at: i64,
+    pub pinned: bool,
     pub dismissed_at: Option<i64>,
     pub expires_at: Option<i64>,
     pub expired_at: Option<i64>,
@@ -1057,7 +1059,7 @@ impl ManagementStore {
             [],
             |row| row.get(0),
         )?;
-        if current_version > 27 {
+        if current_version > 28 {
             return Err(ManagementStoreError::UnsupportedSchemaVersion(
                 current_version,
             ));
@@ -1189,6 +1191,10 @@ impl ManagementStore {
             )?;
         }
         if current_version < 19 {
+            // Legacy task archival reads Task records before later migrations
+            // finish, so make the new optional Quick Request column available
+            // before that path. The migration version is still recorded below.
+            transaction.execute_batch(MIGRATION_28)?;
             transaction.execute_batch(MIGRATION_19)?;
             Self::archive_legacy_regular_tasks(&transaction, now_millis_for_cleanup())?;
             transaction.execute(
@@ -1322,6 +1328,26 @@ impl ManagementStore {
             transaction.execute_batch(MIGRATION_27)?;
             transaction.execute(
                 "INSERT INTO schema_migrations(version, applied_at) VALUES (27, 0)",
+                [],
+            )?;
+            transaction.commit()?;
+        }
+        if current_version < 28 {
+            let transaction =
+                connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let has_pinned_column: bool = transaction.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM pragma_table_info('tasks')
+                    WHERE name = 'quick_request_pinned'
+                )",
+                [],
+                |row| row.get(0),
+            )?;
+            if !has_pinned_column {
+                transaction.execute_batch(MIGRATION_28)?;
+            }
+            transaction.execute(
+                "INSERT INTO schema_migrations(version, applied_at) VALUES (28, 0)",
                 [],
             )?;
             transaction.commit()?;
@@ -2153,6 +2179,7 @@ impl ManagementStore {
             })?;
         let lifecycle = QuickRequestLifecycle {
             created_at: task.created_at,
+            pinned: false,
             dismissed_at: None,
             expires_at: Some(expires_at),
             expired_at: None,
@@ -2291,6 +2318,7 @@ impl ManagementStore {
             })?;
         let lifecycle = QuickRequestLifecycle {
             created_at: task.created_at,
+            pinned: false,
             dismissed_at: None,
             expires_at: Some(expires_at),
             expired_at: None,
@@ -2344,13 +2372,19 @@ impl ManagementStore {
                 .list_sessions(&SessionOwner::Task(task.id.clone()))?
                 .into_iter()
                 .next();
-            let visible = task.quick_request.as_ref().is_some_and(|request| {
-                history
-                    || (request.created_at >= recent_cutoff
-                        && request.promoted_at.is_none()
-                        && request.dismissed_at.is_none())
+            let sidebar_visible = task.quick_request.as_ref().is_some_and(|request| {
+                request.promoted_at.is_none()
+                    && (request.pinned
+                        || (request.created_at >= recent_cutoff
+                            && request.dismissed_at.is_none()))
             });
-            if visible {
+            if history || sidebar_visible {
+                let mut task = task;
+                if let Some(request) = task.quick_request.as_mut() {
+                    // The history page shows the effective sidebar state: new
+                    // requests are automatically pinned for their first 24h.
+                    request.pinned = sidebar_visible;
+                }
                 let prompt = self.quick_request_prompt(&task.id)?;
                 result.push(QuickRequestRecord {
                     task,
@@ -2469,6 +2503,7 @@ impl ManagementStore {
                 "SELECT id, workspace_id, name, slug, description, home_path, status, setup_status,
                         created_at, completed_at, quick_request_created_at, quick_request_dismissed_at,
                         quick_request_expires_at, quick_request_expired_at, quick_request_promoted_at,
+                        quick_request_pinned,
                         setup_operation_id, setup_session_id, setup_cancelled_at, setup_cancellation_detail
                  FROM tasks WHERE id = ?1",
                 [id],
@@ -2484,6 +2519,7 @@ impl ManagementStore {
             "SELECT id, workspace_id, name, slug, description, home_path, status, setup_status,
                     created_at, completed_at, quick_request_created_at, quick_request_dismissed_at,
                     quick_request_expires_at, quick_request_expired_at, quick_request_promoted_at,
+                    quick_request_pinned,
                     setup_operation_id, setup_session_id, setup_cancelled_at, setup_cancellation_detail
              FROM tasks WHERE workspace_id = ?1 ORDER BY created_at, id",
         )?;
@@ -2879,6 +2915,26 @@ impl ManagementStore {
                 params![id, dismissed_at],
             )?;
         }
+        Self::get_task_from(&connection, id)?
+            .ok_or_else(|| ManagementStoreError::NotFound(format!("task {id}")))
+    }
+
+    pub fn set_quick_request_pinned(&self, id: &str, pinned: bool) -> StoreResult<Task> {
+        let connection = self.lock()?;
+        let task = Self::get_task_from(&connection, id)?
+            .ok_or_else(|| ManagementStoreError::NotFound(format!("task {id}")))?;
+        if task.quick_request.is_none() {
+            return Err(ManagementStoreError::InvalidTransition(format!(
+                "task {id} is not a Quick Request"
+            )));
+        }
+        connection.execute(
+            "UPDATE tasks
+             SET quick_request_pinned = ?2,
+                 quick_request_dismissed_at = CASE WHEN ?2 THEN NULL ELSE ?3 END
+             WHERE id = ?1",
+            params![id, pinned, now_millis_for_cleanup()],
+        )?;
         Self::get_task_from(&connection, id)?
             .ok_or_else(|| ManagementStoreError::NotFound(format!("task {id}")))
     }
@@ -6029,6 +6085,7 @@ fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
         .map(|created_at| {
             Ok::<_, rusqlite::Error>(QuickRequestLifecycle {
                 created_at,
+                pinned: row.get(15)?,
                 dismissed_at: row.get(11)?,
                 expires_at: row.get(12)?,
                 expired_at: row.get(13)?,
@@ -6048,10 +6105,10 @@ fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
         created_at: row.get(8)?,
         completed_at: row.get(9)?,
         quick_request,
-        setup_operation_id: row.get(15)?,
-        setup_session_id: row.get(16)?,
-        setup_cancelled_at: row.get(17)?,
-        setup_cancellation_detail: row.get(18)?,
+        setup_operation_id: row.get(16)?,
+        setup_session_id: row.get(17)?,
+        setup_cancelled_at: row.get(18)?,
+        setup_cancellation_detail: row.get(19)?,
     })
 }
 
@@ -6561,7 +6618,7 @@ mod tests {
         second.repository_identity = "same-git-id".into();
         store.create_repository(&second).unwrap();
 
-        assert_eq!(store.migration_versions().unwrap().last(), Some(&27));
+        assert_eq!(store.migration_versions().unwrap().last(), Some(&28));
         assert_eq!(
             store
                 .get_repository("repo-existing")
@@ -6658,7 +6715,7 @@ mod tests {
             })
             .unwrap();
 
-        assert_eq!(store.migration_versions().unwrap().last(), Some(&27));
+        assert_eq!(store.migration_versions().unwrap().last(), Some(&28));
         let contexts = store
             .list_workspace_session_context("w-legacy-context")
             .unwrap();
@@ -6786,7 +6843,7 @@ mod tests {
         }
         let migrated =
             ManagementStore::open_with_paths(&database, &user_home, &system_temp).unwrap();
-        assert_eq!(migrated.migration_versions().unwrap().last(), Some(&27));
+        assert_eq!(migrated.migration_versions().unwrap().last(), Some(&28));
         let connection = migrated.lock().unwrap();
         let legacy_table_count: i64 = connection
             .query_row(
@@ -6902,6 +6959,16 @@ mod tests {
             .unwrap();
         store.create_quick_request(&old, "old prompt").unwrap();
         assert_eq!(store.list_quick_requests(false).unwrap().len(), 1);
+        let recent_history = store.list_quick_requests(true).unwrap();
+        assert!(recent_history
+            .iter()
+            .find(|record| record.task.id == "qr-recent")
+            .unwrap()
+            .task
+            .quick_request
+            .as_ref()
+            .unwrap()
+            .pinned);
         store.dismiss_quick_request("qr-recent", now + 1).unwrap();
 
         let recent_list = store.list_quick_requests(false).unwrap();
@@ -6911,8 +6978,41 @@ mod tests {
         );
         let history = store.list_quick_requests(true).unwrap();
         assert_eq!(history.len(), 2);
-        assert!(history.iter().any(|record| record.task.id == "qr-recent"));
+        let dismissed_recent = history
+            .iter()
+            .find(|record| record.task.id == "qr-recent")
+            .unwrap();
+        assert!(!dismissed_recent
+            .task
+            .quick_request
+            .as_ref()
+            .unwrap()
+            .pinned);
         assert!(history.iter().any(|record| record.task.id == "qr-old"));
+    }
+
+    #[test]
+    fn quick_request_pin_restores_old_request_to_sidebar_and_unpin_hides_it() {
+        let fixture = tempdir().unwrap();
+        let store = ManagementStore::in_memory_with_paths(
+            fixture.path().join("home"),
+            fixture.path().join("tmp"),
+        )
+        .unwrap();
+        store.create_workspace(&quick_workspace()).unwrap();
+        let mut old = task("qr-pinned", "w-quick", "pinned");
+        old.created_at = now_millis_for_cleanup() - QUICK_REQUEST_LIFETIME_MS - 1;
+        store.create_quick_request(&old, "prompt").unwrap();
+
+        assert!(store.list_quick_requests(false).unwrap().is_empty());
+        store.set_quick_request_pinned("qr-pinned", true).unwrap();
+        let visible = store.list_quick_requests(false).unwrap();
+        assert_eq!(visible.len(), 1);
+        assert!(visible[0].task.quick_request.as_ref().unwrap().pinned);
+
+        store.set_quick_request_pinned("qr-pinned", false).unwrap();
+        assert!(store.list_quick_requests(false).unwrap().is_empty());
+        assert_eq!(store.list_quick_requests(true).unwrap().len(), 1);
     }
 
     #[test]
@@ -7009,7 +7109,7 @@ mod tests {
 
         let migrated =
             ManagementStore::open_with_paths(&database, &user_home, &system_temp).unwrap();
-        assert_eq!(migrated.migration_versions().unwrap().last(), Some(&27));
+        assert_eq!(migrated.migration_versions().unwrap().last(), Some(&28));
         assert_eq!(
             migrated
                 .quick_request_prompt("qr-legacy-prompt")
@@ -7438,7 +7538,7 @@ mod tests {
                 .unwrap(),
             vec![failed]
         );
-        assert_eq!(reopened.migration_versions().unwrap().last(), Some(&27));
+        assert_eq!(reopened.migration_versions().unwrap().last(), Some(&28));
     }
 
     #[test]
@@ -7943,7 +8043,7 @@ mod tests {
                 store.migration_versions().unwrap(),
                 vec![
                     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-                    23, 24, 25, 26, 27
+                    23, 24, 25, 26, 27, 28
                 ]
             );
             assert_eq!(
@@ -7973,7 +8073,7 @@ mod tests {
             reopened.migration_versions().unwrap(),
             vec![
                 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-                24, 25, 26, 27
+                24, 25, 26, 27, 28
             ]
         );
         assert_eq!(
@@ -8144,7 +8244,7 @@ mod tests {
         }
 
         let migrated = ManagementStore::open_with_paths(&database, &home, fixture.path()).unwrap();
-        assert_eq!(migrated.migration_versions().unwrap().last(), Some(&27));
+        assert_eq!(migrated.migration_versions().unwrap().last(), Some(&28));
         assert!(migrated
             .list_workspace_repository_worktrees("workspace-with-no-worktrees")
             .unwrap()

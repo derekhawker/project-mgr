@@ -89,6 +89,65 @@ test("history controller preserves list filtering, open, delete ownership, and d
   );
 });
 
+test("pinning refreshes both Quick Request lists and navigation in order", async () => {
+  const calls = [];
+  const records = [{ task: { id: "qr-1" }, prompt: "One" }];
+  const controller = createQuickRequestHistoryController({
+    invoke: () => {},
+    listQuickRequests: async (_invoke, history) => {
+      calls.push(["list", history]);
+      return records;
+    },
+    setQuickRequestPinned: async (_invoke, id, pinned) => {
+      calls.push(["pin", id, pinned]);
+    },
+    getHistoryQuery: () => "",
+    getNavigationData: () => ({ workspaces: [] }),
+    getSelectedQuickRequest: () => null,
+    setRecentQuickRequests: (value) =>
+      calls.push(["recent", value.map(({ task }) => task.id)]),
+    setAllQuickRequests: (value) =>
+      calls.push(["all", value.map(({ task }) => task.id)]),
+    refreshNavigation: async () => calls.push(["navigation"]),
+  });
+
+  await controller.setPinned(records[0], true);
+
+  assert.deepEqual(calls, [
+    ["pin", "qr-1", true],
+    ["list", false],
+    ["recent", ["qr-1"]],
+    ["list", true],
+    ["all", ["qr-1"]],
+    ["navigation"],
+  ]);
+});
+
+test("a failed pin leaves both lists unchanged and reports the action", async () => {
+  const calls = [];
+  const controller = createQuickRequestHistoryController({
+    invoke: () => {},
+    setQuickRequestPinned: async () => {
+      throw new Error("pin failed");
+    },
+    listQuickRequests: async () => calls.push(["list"]),
+    getHistoryQuery: () => "",
+    getNavigationData: () => ({ workspaces: [] }),
+    getSelectedQuickRequest: () => null,
+    setRecentQuickRequests: () => calls.push(["recent"]),
+    setAllQuickRequests: () => calls.push(["all"]),
+    refreshNavigation: async () => calls.push(["navigation"]),
+    setAppNotice: (message) => calls.push(["notice", message]),
+    formatWorkspaceError: (context, error) => `${context}: ${error.message}`,
+  });
+
+  await controller.setPinned({ task: { id: "qr-1" } }, false);
+
+  assert.deepEqual(calls, [
+    ["notice", "Update Quick Request sidebar pin: pin failed"],
+  ]);
+});
+
 function selectionFixture() {
   const selection = createQuickRequestSelection();
   const records = ["qr-1", "qr-2"].map((id) => ({

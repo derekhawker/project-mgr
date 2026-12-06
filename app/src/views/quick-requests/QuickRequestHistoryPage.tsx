@@ -88,6 +88,7 @@ export function QuickRequestHistoryPage(props) {
                   selectedId={props.selectedId}
                   onOpen={props.onOpen}
                   onDelete={startDelete}
+                  onPin={props.onPin}
                   deleteMode={deleteMode}
                   selectedDeleteIds={selectedIds}
                   onToggleDelete={toggleDelete}

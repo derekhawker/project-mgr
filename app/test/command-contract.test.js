@@ -1567,6 +1567,48 @@ test("command tagging and nested quick-request shape are enforced", async () => 
   );
 });
 
+test("Quick Request pin payload requires the nested request shape and boolean state", async () => {
+  let sent;
+  await invokeCommand(
+    async (name, payload) => {
+      sent = [name, payload];
+      return null;
+    },
+    "quick_request_set_pinned",
+    { request: { requestId: "qr-1", pinned: true } },
+  );
+  assert.deepEqual(sent, [
+    "quick_request_set_pinned",
+    { request: { requestId: "qr-1", pinned: true } },
+  ]);
+  for (const [payload, pattern] of [
+    [{ request: { requestId: "qr-1" } }, /missing pinned/],
+    [
+      { request: { requestId: "qr-1", pinned: "yes" } },
+      /pinned must be boolean/,
+    ],
+    [
+      { request: { requestId: "qr-1", pinned: true, extra: 1 } },
+      /unknown field/,
+    ],
+  ]) {
+    let reached = false;
+    await assert.rejects(
+      () =>
+        invokeCommand(
+          async () => {
+            reached = true;
+            return null;
+          },
+          "quick_request_set_pinned",
+          payload,
+        ),
+      pattern,
+    );
+    assert.equal(reached, false);
+  }
+});
+
 test("preflight payload failures retain the command name before transport", async () => {
   await assert.rejects(
     () =>

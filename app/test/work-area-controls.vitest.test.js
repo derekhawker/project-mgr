@@ -128,6 +128,200 @@ test("legacy generic task names display a concise prompt-derived title", () => {
   view.dispose();
 });
 
+test("Quick Request sidebar opens requests without pin or hide controls", () => {
+  const record = {
+    task: {
+      id: "request-1",
+      createdAt: Date.now(),
+      quickRequest: { pinned: true, dismissedAt: null },
+    },
+    prompt: "Keep me around",
+  };
+  const pinned = [];
+  const view = mount(QuickRequestList, {
+    records: () => [record],
+    history: () => false,
+    query: () => "",
+    selectedId: () => null,
+    onOpen: () => {},
+    onPin: (...args) => pinned.push(args),
+  });
+  assert.equal(view.host.querySelector("summary"), null);
+  assert.equal(view.host.querySelector("button svg"), null);
+  view.host
+    .querySelector("button[title]")
+    .dispatchEvent(
+      new Event("contextmenu", { bubbles: true, cancelable: true }),
+    );
+  assert.equal(document.querySelector('[role="menu"]'), null);
+  assert.deepEqual(pinned, []);
+  view.dispose();
+});
+
+test("all Quick Requests rows pin and unpin the persisted record", () => {
+  const now = Date.now();
+  const makeRecord = (pinned) => ({
+    task: {
+      id: "request-1",
+      name: "Pin me",
+      createdAt: now,
+      quickRequest: {
+        createdAt: now,
+        pinned,
+        dismissedAt: null,
+        expiresAt: null,
+        expiredAt: null,
+        promotedAt: null,
+      },
+    },
+    prompt: "Pin me",
+  });
+  const [records, setRecords] = createSignal([makeRecord(false)]);
+  const calls = [];
+  const view = mount(QuickRequestHistoryPage, {
+    visible: () => true,
+    records,
+    selectedId: () => null,
+    onNew: () => {},
+    onSearch: () => {},
+    onOpen: () => {},
+    onDeleteMany: () => Promise.resolve(),
+    onPin: (...args) => calls.push(args),
+  });
+  const pinButton = () =>
+    view.host.querySelector(
+      'button[aria-label^="Pin Quick Request"], button[aria-label^="Unpin Quick Request"]',
+    );
+  assert.equal(
+    pinButton().getAttribute("aria-label"),
+    "Pin Quick Request: Pin me",
+  );
+  assert.equal(pinButton().getAttribute("data-ui-variant"), "ghost");
+  assert.equal(pinButton().getAttribute("aria-pressed"), "false");
+  assert.equal(pinButton().querySelector("path").getAttribute("fill"), null);
+  assert.equal(pinButton().parentElement.firstElementChild, pinButton());
+  assert.equal(pinButton().parentElement.lastElementChild.textContent, "Pin me");
+  pinButton().click();
+  setRecords([makeRecord(true)]);
+  assert.equal(
+    pinButton().getAttribute("aria-label"),
+    "Unpin Quick Request: Pin me",
+  );
+  assert.equal(pinButton().getAttribute("aria-pressed"), "true");
+  assert.equal(pinButton().querySelector("path").getAttribute("fill"), "currentColor");
+  pinButton().click();
+  assert.deepEqual(
+    calls.map(([record, pinned]) => [record.task.id, pinned]),
+    [
+      ["request-1", true],
+      ["request-1", false],
+    ],
+  );
+  view.host
+    .querySelector('[aria-label="Delete Quick Request: Pin me"]')
+    .click();
+  assert.equal(pinButton(), null, "delete mode replaces row actions");
+  view.dispose();
+});
+
+test("pinning from the all Quick Requests page persists and refreshes both lists and navigation", async () => {
+  const now = Date.now();
+  const makeRecord = (pinned) => ({
+    task: {
+      id: "request-1",
+      workspaceId: "quick-requests",
+      name: "Pin me",
+      slug: "request-1",
+      description: null,
+      homePath: "/fixture/Quick Requests",
+      status: "active",
+      setupStatus: "ready",
+      createdAt: now,
+      completedAt: null,
+      quickRequest: {
+        createdAt: now,
+        pinned,
+        dismissedAt: null,
+        expiresAt: null,
+        expiredAt: null,
+        promotedAt: null,
+      },
+      setupOperationId: null,
+      setupSessionId: null,
+      setupCancelledAt: null,
+      setupCancellationDetail: null,
+    },
+    session: null,
+    prompt: "Pin me",
+  });
+  let records = [makeRecord(false)];
+  const calls = [];
+  const invoke = async (name, payload) => {
+    calls.push([name, payload]);
+    if (name === "quick_request_set_pinned") {
+      records = records.map((record) =>
+        record.task.id === payload.requestId
+          ? makeRecord(payload.pinned)
+          : record,
+      );
+      return null;
+    }
+    if (name === "quick_request_list") return records;
+    throw new Error(`Unexpected command ${name}`);
+  };
+  const quickRequests = createQuickRequests({
+    invoke,
+    selection: {
+      selectedQuickRequest: () => null,
+      selectedId: () => null,
+    },
+    getNavigationData: () => ({ workspaces: [] }),
+    selectQuickRequest: () => {},
+    showSession: async () => {},
+    forgetDeletedQuickRequestTerminal: async () => {},
+    confirm: () => true,
+    setAppNotice: () => {},
+    setOwnerStatus: () => {},
+    setError: () => {},
+    refreshNavigation: async () => calls.push(["navigation"]),
+    openNewWork: () => {},
+    destination: {
+      visible: () => true,
+      isQuickRequestVisible: () => true,
+      clearSelectedRequest: () => {},
+      showHistory: () => {},
+    },
+  });
+  await quickRequests.refreshRequests(true);
+  const view = mount(quickRequests.historyPage, {});
+  const pinButton = () =>
+    view.host.querySelector(
+      'button[aria-label^="Pin Quick Request"], button[aria-label^="Unpin Quick Request"]',
+    );
+  pinButton().click();
+  await vi.waitFor(() => {
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      [
+        "quick_request_list",
+        "quick_request_set_pinned",
+        "quick_request_list",
+        "quick_request_list",
+        "navigation",
+      ],
+    );
+  });
+  assert.deepEqual(calls[1], [
+    "quick_request_set_pinned",
+    { requestId: "request-1", pinned: true },
+  ]);
+  assert.equal(
+    pinButton().getAttribute("aria-label"),
+    "Unpin Quick Request: Pin me",
+  );
+  view.dispose();
+});
+
 test("title search leaves empty rolling-group headings visible and row actions usable", () => {
   const now = Date.now();
   const records = [
@@ -205,6 +399,7 @@ test("Quick Requests search text is restored after leaving and returning to its 
       completedAt: null,
       quickRequest: {
         createdAt: now,
+        pinned: false,
         dismissedAt: null,
         expiresAt: null,
         expiredAt: null,
