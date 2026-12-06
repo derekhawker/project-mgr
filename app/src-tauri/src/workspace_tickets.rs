@@ -1178,11 +1178,8 @@ pub fn record_work_session(markdown: &str, id: &str) -> Result<String, String> {
                 .unwrap_or(false)
         })
         .collect();
-    if keys.len() > 1 {
-        return Err("Ticket has duplicate work_session_id fields".into());
-    }
     let value = format!("work_session_id: {id}\n");
-    if let Some(index) = keys.first().copied() {
+    if let Some(index) = keys.last().copied() {
         lines[index] = value;
     } else {
         lines.insert(end, value);
@@ -1226,42 +1223,41 @@ pub fn ticket_session_id(markdown: &str) -> Result<Option<String>, String> {
     let end = frontmatter_bounds(&lines)?;
     let mut active = None;
     let mut list_start = None;
+    let mut list_values = Vec::new();
     let mut ids = Vec::new();
     for (index, line) in lines.iter().enumerate().take(end).skip(1) {
         let content = line.trim_end_matches(['\r', '\n']);
         if let Some(value) = content.strip_prefix("work_session_id:") {
-            if active.is_some() {
-                return Err("Ticket has duplicate work_session_id fields".into());
-            }
             let value = value.trim();
-            if !value.is_empty() {
-                if !valid_ticket_session_id(value) {
-                    return Err("Invalid work_session_id in ticket front matter".into());
-                }
-                active = Some(value.to_owned());
-            }
+            active = (!value.is_empty()).then(|| value.to_owned());
         }
         if content.trim() == "work_session_ids:" {
-            if list_start.is_some() {
-                return Err("Ticket has duplicate work_session_ids fields".into());
-            }
+            list_values.clear();
             list_start = Some(index);
             continue;
         }
         if let Some(start) = list_start {
             if index > start && content.starts_with("  - ") {
-                let id = content[4..].trim();
-                if !valid_ticket_session_id(id) {
-                    return Err("Invalid session ID in work_session_ids front matter".into());
-                }
-                if ids.iter().any(|existing| existing == id) {
-                    return Err("Ticket has duplicate work_session_ids entries".into());
-                }
-                ids.push(id.to_owned());
+                list_values.push(content[4..].trim().to_owned());
             } else if index > start && !content.starts_with(' ') && !content.is_empty() {
                 list_start = None;
             }
         }
+    }
+    for id in list_values {
+        if !valid_ticket_session_id(&id) {
+            return Err("Invalid session ID in work_session_ids front matter".into());
+        }
+        if ids.iter().any(|existing| existing == &id) {
+            return Err("Ticket has duplicate work_session_ids entries".into());
+        }
+        ids.push(id);
+    }
+    if active
+        .as_deref()
+        .is_some_and(|value| !valid_ticket_session_id(value))
+    {
+        return Err("Invalid work_session_id in ticket front matter".into());
     }
     if let Some(active) = active.as_ref() {
         if !ids.is_empty() && !ids.iter().any(|id| id == active) {
@@ -1281,7 +1277,7 @@ fn yaml_string(value: &str) -> String {
 fn frontmatter_value(markdown: &str, key: &str) -> Result<Option<String>, String> {
     let lines: Vec<String> = markdown.split_inclusive('\n').map(str::to_owned).collect();
     let end = frontmatter_bounds(&lines)?;
-    let values: Vec<_> = lines
+    let value = lines
         .iter()
         .take(end)
         .skip(1)
@@ -1290,11 +1286,8 @@ fn frontmatter_value(markdown: &str, key: &str) -> Result<Option<String>, String
                 .strip_prefix(&format!("{key}:"))
         })
         .map(str::trim)
-        .collect();
-    if values.len() > 1 {
-        return Err(format!("Ticket has duplicate {key} fields"));
-    }
-    let Some(value) = values.first() else {
+        .last();
+    let Some(value) = value else {
         return Ok(None);
     };
     if value.starts_with('"') {
@@ -3136,14 +3129,13 @@ pub fn ticket_metadata(text: &str, fallback: &str) -> (String, String) {
 
 pub fn opencode_status(text: &str) -> Option<String> {
     let frontmatter = text.strip_prefix("---\n")?.split_once("\n---")?.0;
-    let mut values = frontmatter
+    let value = frontmatter
         .lines()
-        .filter_map(|line| line.strip_prefix("opencode-status:").map(str::trim));
-    let value = values.next()?;
-    if values.next().is_some()
-        || !matches!(
-            value,
-            "starting"
+        .filter_map(|line| line.strip_prefix("opencode-status:").map(str::trim))
+        .last()?;
+    if !matches!(
+        value,
+        "starting"
                 | "running"
                 | "waiting_for_input"
                 | "idle"
@@ -3155,8 +3147,7 @@ pub fn opencode_status(text: &str) -> Option<String> {
                 // Read older app-maintained values until the next reconciliation.
                 | "busy"
                 | "retry"
-        )
-    {
+    ) {
         return None;
     }
     Some(value.to_owned())
@@ -3209,29 +3200,6 @@ pub fn record_opencode_status_for_session(
     if opencode_status(&original).as_deref() == Some(status) {
         return Ok(false);
     }
-    let lines: Vec<String> = original.split_inclusive('\n').map(str::to_owned).collect();
-    if lines
-        .first()
-        .map(|line| line.trim_end_matches(['\r', '\n']))
-        != Some("---")
-    {
-        return Err("Ticket must begin with YAML front matter".into());
-    }
-    let end = lines
-        .iter()
-        .enumerate()
-        .position(|(index, line)| index > 0 && line.trim_end_matches(['\r', '\n']) == "---")
-        .ok_or("Ticket YAML front matter is not closed")?;
-    let keys: Vec<usize> = (1..end)
-        .filter(|&index| {
-            lines[index]
-                .split_once(':')
-                .is_some_and(|(key, _)| key.trim() == "opencode-status")
-        })
-        .collect();
-    if keys.len() > 1 {
-        return Err("Ticket has duplicate opencode-status fields".into());
-    }
     let updated =
         replace_frontmatter_fields(&original, &[("opencode-status", Some(status.to_owned()))])?;
     replace_ticket_markdown_preserving_mtime(path, &original, &updated)
@@ -3250,6 +3218,47 @@ pub fn work_session_id(text: &str) -> Result<Option<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duplicate_ticket_frontmatter_uses_the_latest_value() {
+        let markdown = "---\ntitle: Old\ntitle: New\nstatus: draft\nstatus: blocked\nproject_label: Old\nproject_label: New\nwork_session_id: ses_old\nwork_session_id: ses_new\nworktree_path: /old\nworktree_path: /new\nopencode-status: running\nopencode-status: idle\n---\nBody\n";
+
+        assert_eq!(
+            ticket_metadata(markdown, "fallback"),
+            ("New".into(), "blocked".into())
+        );
+        assert_eq!(project_label(markdown).unwrap().as_deref(), Some("New"));
+        assert_eq!(
+            work_session_id(markdown).unwrap().as_deref(),
+            Some("ses_new")
+        );
+        assert_eq!(
+            ticket_session_id(markdown).unwrap().as_deref(),
+            Some("ses_new")
+        );
+        assert_eq!(ticket_worktree(markdown).unwrap().unwrap().path, "/new");
+        assert_eq!(opencode_status(markdown).as_deref(), Some("idle"));
+    }
+
+    #[test]
+    fn latest_duplicate_ticket_field_is_validated() {
+        let markdown = "---\nwork_session_id: ses_valid\nwork_session_id: invalid\n---\n";
+        assert!(work_session_id(markdown).is_err());
+        assert!(ticket_session_id(markdown).is_err());
+
+        let repaired = "---\nwork_session_id: invalid\nwork_session_id: ses_valid\n---\n";
+        assert_eq!(
+            ticket_session_id(repaired).unwrap().as_deref(),
+            Some("ses_valid")
+        );
+
+        let duplicate_lists =
+            "---\nwork_session_ids:\n  - invalid\nwork_session_ids:\n  - ses_latest\n---\n";
+        assert_eq!(
+            ticket_session_id(duplicate_lists).unwrap().as_deref(),
+            Some("ses_latest")
+        );
+    }
 
     fn without_created_at(markdown: &str) -> String {
         let filtered = markdown
