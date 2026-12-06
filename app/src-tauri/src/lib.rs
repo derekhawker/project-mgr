@@ -25,6 +25,7 @@ pub mod protocol_trace;
 pub mod repo_tools;
 pub mod safety;
 pub mod session_restore;
+pub mod startup_recovery;
 pub mod task_setup;
 pub mod terminal;
 pub mod ticket_worktree_plugin;
@@ -195,10 +196,10 @@ pub fn run() {
             })();
             let shell_state = match storage {
                 Ok(management_store) => {
-                    // Recovery is deliberately performed before the worker
-                    // starts. Never discard a recovery error: the renderer
-                    // receives a session-scoped event and the durable row is
-                    // left visibly failed/recoverable.
+                    // Recover durable cleanup state and mark sessions uncertain
+                    // before actions are enabled. OpenCode API reconciliation
+                    // and PTY restoration are intentionally deferred until the
+                    // exact session is selected; neither should block startup.
                     if let Err(error) = reconcile_startup(app.handle(), &management_store) {
                         if let Err(delivery) = app.emit(
                             "startup-recovery-error",
@@ -681,91 +682,29 @@ fn presentation_preferences_set_port_selection(
 }
 
 fn reconcile_startup(app: &AppHandle, store: &ManagementStore) -> Result<(), String> {
-    let mut startup_failures = Vec::new();
-    if let Err(error) = store.recover_running_cleanup_jobs(now_millis()) {
-        startup_failures.push(format!("cleanup recovery: {error}"));
+    let report = startup_recovery::recover(
+        || {
+            store
+                .recover_running_cleanup_jobs(now_millis())
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        },
+        || {
+            store
+                .mark_sessions_for_startup_reconciliation(now_millis())
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        },
+    );
+    if let Some(error) = &report.cleanup_error {
         if let Err(delivery) = app.emit(
             "cleanup-recovery-error",
-            serde_json::json!({"message": error.to_string()}),
+            serde_json::json!({"message": error}),
         ) {
             eprintln!("cleanup-recovery-error delivery failed: {delivery}");
         }
     }
-    if let Err(error) = store.mark_sessions_for_startup_reconciliation(now_millis()) {
-        startup_failures.push(format!("session reconciliation marking: {error}"));
-    }
-    let runtime = app
-        .try_state::<opencode::Runtime>()
-        .ok_or_else(|| "OpenCode runtime is unavailable during startup recovery".to_owned())?;
-    let sessions = store.list_all_sessions().map_err(|e| e.to_string())?;
-    let mut failures = Vec::new();
-    for session in sessions
-        .into_iter()
-        .filter(|session| !matches!(session.last_known_status.as_str(), "failed" | "missing"))
-    {
-        let result = runtime
-            .reconcile_session(
-                &session.open_code_session_id,
-                session.event_cursor.as_deref(),
-            )
-            .and_then(|result| {
-                let status = ticket_status_from_application_status(result.status);
-                let pending = serde_json::to_string(
-                    &serde_json::json!({"permissions": result.permissions, "forms": result.forms}),
-                )
-                .map_err(|e| e.to_string())?;
-                store
-                    .update_session_reconciliation(
-                        &session.open_code_session_id,
-                        status,
-                        result.cursor.as_deref(),
-                        matches!(
-                            result.status,
-                            opencode::SessionApplicationStatus::Unknown
-                                | opencode::SessionApplicationStatus::Reconnecting
-                        ),
-                        Some(&pending),
-                        now_millis(),
-                    )
-                    .map_err(|e| e.to_string())?;
-                if status != "failed" {
-                    runtime.restore_terminal(
-                        app.clone(),
-                        &session.open_code_session_id,
-                        std::path::Path::new(&session.directory),
-                    )?;
-                }
-                Ok(())
-            });
-        if let Err(error) = result {
-            let persistence_error = store
-                .update_session_reconciliation(
-                    &session.open_code_session_id,
-                    "failed",
-                    session.event_cursor.as_deref(),
-                    true,
-                    None,
-                    now_millis(),
-                )
-                .err()
-                .map(|persist| format!("recovery persistence failed: {persist}"));
-            let message = match persistence_error {
-                Some(persist) => format!("{error}; {persist}"),
-                None => error.clone(),
-            };
-            if let Err(delivery) = app.emit(
-                "session-recovery-error",
-                serde_json::json!({"sessionId": session.open_code_session_id, "message": message}),
-            ) {
-                eprintln!(
-                    "session-recovery-error delivery failed for {}: {delivery}",
-                    session.open_code_session_id
-                );
-            }
-            failures.push(message);
-        }
-    }
-    startup_failures.extend(failures);
+    let startup_failures = report.failures();
     if startup_failures.is_empty() {
         Ok(())
     } else {
@@ -2312,33 +2251,51 @@ fn start_cleanup_worker(app: AppHandle) {
                     serde_json::json!({"message": error.to_string()}),
                 ) { eprintln!("cleanup-recovery-error delivery failed: {delivery}"); }
             }
-            // Interactive tool terminals are transient and have no SQLite
-            // session row, so their owned directories must be supplied by the
-            // terminal manager directly or a Task cleanup could race a script.
-            let mut active_dirs = runtime.terminals.active_directories();
-            if let Ok(active) = runtime.active_sessions() {
-                for id in active.keys() {
-                    if let Ok(Some(session)) = store.get_session(id) {
-                        active_dirs.push(PathBuf::from(session.directory));
-                    }
-                }
-            }
-            match store.list_pending_cleanup_jobs(now_millis()) {
-                Ok(jobs) => for job in jobs {
-                    if let Err(error) = store.execute_cleanup_job(&job.id, &active_dirs, now_millis()) {
-                        if let Err(delivery) = app.emit("cleanup-job-error", serde_json::json!({
-                            "jobId": job.id, "failureDetail": error.to_string(), "message": error.to_string()
-                        })) {
-                            eprintln!("cleanup-job-error delivery failed for {}: {delivery}", job.id);
+            let pending_jobs = store.list_pending_cleanup_jobs(now_millis());
+            let result = run_pending_cleanup_jobs(
+                pending_jobs,
+                || runtime.active_sessions(),
+                |jobs, active| {
+                    // Only pay for an OpenCode snapshot when there is work to
+                    // protect. Without a complete snapshot, leave every job pending.
+                    // Interactive tool terminals are transient and have no SQLite
+                    // session row, so their owned directories are included too.
+                    let mut active_dirs = runtime.terminals.active_directories();
+                    for id in active.keys() {
+                        match store.get_session(id) {
+                            Ok(Some(session)) => {
+                                active_dirs.push(PathBuf::from(session.directory));
+                            }
+                            Ok(None) => {}
+                            Err(error) => return Err(error.to_string()),
                         }
                     }
-                },
-                Err(error) => {
-                    if let Err(delivery) = app.emit("cleanup-worker-error", serde_json::json!({
-                        "failureDetail": error.to_string(), "message": error.to_string()
-                    })) {
-                        eprintln!("cleanup-worker-error delivery failed: {delivery}");
+                    for job in jobs {
+                        if let Err(error) = store.execute_cleanup_job(
+                            &job.id,
+                            &active_dirs,
+                            now_millis(),
+                        ) {
+                            if let Err(delivery) = app.emit("cleanup-job-error", serde_json::json!({
+                                "jobId": job.id, "failureDetail": error.to_string(), "message": error.to_string()
+                            })) {
+                                eprintln!("cleanup-job-error delivery failed for {}: {delivery}", job.id);
+                            }
+                        }
                     }
+                    Ok::<(), String>(())
+                },
+            );
+            match result {
+                Ok(()) => {}
+                Err(PendingCleanupError::List(error)) => {
+                    emit_cleanup_worker_error(&app, &error.to_string())
+                }
+                Err(PendingCleanupError::Snapshot(error)) => {
+                    emit_cleanup_worker_error(&app, &error.to_string())
+                }
+                Err(PendingCleanupError::Cleanup(error)) => {
+                    emit_cleanup_worker_error(&app, &error)
                 }
             }
             drop(runtime);
@@ -2346,6 +2303,35 @@ fn start_cleanup_worker(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_secs(2));
         })
         .ok();
+}
+
+enum PendingCleanupError<L, S, C> {
+    List(L),
+    Snapshot(S),
+    Cleanup(C),
+}
+
+fn run_pending_cleanup_jobs<J, L, S, A, C>(
+    jobs: Result<Vec<J>, L>,
+    snapshot: impl FnOnce() -> Result<A, S>,
+    cleanup: impl FnOnce(Vec<J>, A) -> Result<(), C>,
+) -> Result<(), PendingCleanupError<L, S, C>> {
+    let jobs = jobs.map_err(PendingCleanupError::List)?;
+    if jobs.is_empty() {
+        return Ok(());
+    }
+    let active = snapshot().map_err(PendingCleanupError::Snapshot)?;
+    cleanup(jobs, active).map_err(PendingCleanupError::Cleanup)?;
+    Ok(())
+}
+
+fn emit_cleanup_worker_error(app: &AppHandle, error: &str) {
+    if let Err(delivery) = app.emit(
+        "cleanup-worker-error",
+        serde_json::json!({"failureDetail": error, "message": error}),
+    ) {
+        eprintln!("cleanup-worker-error delivery failed: {delivery}");
+    }
 }
 
 const STATUS_DIAGNOSTIC_TICKET_FILENAME: &str = "show-whether-a-session-is-active-or-idle.md";
@@ -2762,6 +2748,121 @@ const TICKET_STATUS_RECONNECT_MAX_DELAY: std::time::Duration = std::time::Durati
 const TICKET_STATUS_RECONNECT_STABLE_CONNECTION: std::time::Duration =
     std::time::Duration::from_secs(30);
 
+#[derive(Default)]
+struct TicketStatusCoordinator {
+    state: std::sync::Mutex<TicketStatusCoordinatorState>,
+}
+
+#[derive(Default)]
+struct TicketStatusCoordinatorState {
+    revisions: HashMap<String, u64>,
+    events_in_flight: std::collections::HashSet<String>,
+    event_generation: u64,
+    snapshot_running: bool,
+    last_snapshot: Option<std::time::Instant>,
+    reconnect_snapshot_pending: bool,
+}
+
+impl TicketStatusCoordinator {
+    fn begin_snapshot(&self, reconnect: bool) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        if state.snapshot_running {
+            state.reconnect_snapshot_pending |= reconnect;
+            return false;
+        }
+        if !reconnect
+            && state
+                .last_snapshot
+                .is_some_and(|started| started.elapsed() < TICKET_STATUS_POLL_INTERVAL)
+        {
+            return false;
+        }
+        state.snapshot_running = true;
+        state.last_snapshot = Some(std::time::Instant::now());
+        true
+    }
+
+    // Returns true while retaining ownership for one queued reconnect rerun.
+    fn finish_snapshot(&self) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        if state.reconnect_snapshot_pending {
+            state.reconnect_snapshot_pending = false;
+            state.last_snapshot = Some(std::time::Instant::now());
+            true
+        } else {
+            state.snapshot_running = false;
+            false
+        }
+    }
+
+    fn cancel_snapshot(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        state.snapshot_running = false;
+        state.reconnect_snapshot_pending = false;
+        state.last_snapshot = None;
+    }
+
+    fn track_sessions(&self, session_ids: &std::collections::HashSet<String>) {
+        self.state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .revisions
+            .retain(|session_id, _| session_ids.contains(session_id));
+    }
+
+    fn event_started(&self, session_id: &str) -> u64 {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        state.event_generation = state.event_generation.saturating_add(1);
+        let generation = state.event_generation;
+        state.revisions.insert(session_id.to_owned(), generation);
+        state.events_in_flight.insert(session_id.to_owned());
+        generation
+    }
+
+    fn event_finished(&self, session_id: &str) {
+        self.state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .events_in_flight
+            .remove(session_id);
+    }
+
+    fn snapshot_token(&self) -> TicketStatusSnapshotToken {
+        let state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        TicketStatusSnapshotToken {
+            generation: state.event_generation,
+            events_in_flight: state.events_in_flight.clone(),
+        }
+    }
+
+    fn if_unchanged(
+        &self,
+        session_id: &str,
+        snapshot: &TicketStatusSnapshotToken,
+        apply: impl FnOnce(),
+    ) {
+        let state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        if !snapshot.events_in_flight.contains(session_id)
+            && !state.events_in_flight.contains(session_id)
+            && state.revisions.get(session_id).copied().unwrap_or(0) <= snapshot.generation
+        {
+            apply();
+        }
+    }
+}
+
+struct TicketStatusSnapshotToken {
+    generation: u64,
+    events_in_flight: std::collections::HashSet<String>,
+}
+
+fn order_ticket_paths(mut tickets: Vec<(Option<std::time::SystemTime>, PathBuf)>) -> Vec<PathBuf> {
+    tickets.sort_by(|(left_time, left_path), (right_time, right_path)| {
+        right_time.cmp(left_time).then_with(|| left_path.cmp(right_path))
+    });
+    tickets.into_iter().map(|(_, path)| path).collect()
+}
+
 #[derive(Debug)]
 struct TicketStatusReconnectBackoff {
     next_delay: std::time::Duration,
@@ -2793,11 +2894,33 @@ fn reconcile_ticket_status_snapshot(
     ticket_root: &std::path::Path,
     runtime: &opencode::Runtime,
     log_directory: Option<&std::path::Path>,
+    coordinator: &TicketStatusCoordinator,
 ) {
+    if !coordinator.begin_snapshot(false) {
+        return;
+    }
+    while reconcile_ticket_status_snapshot_claimed(
+        ticket_root,
+        runtime,
+        log_directory,
+        coordinator,
+    ) {}
+}
+
+fn reconcile_ticket_status_snapshot_claimed(
+    ticket_root: &std::path::Path,
+    runtime: &opencode::Runtime,
+    log_directory: Option<&std::path::Path>,
+    coordinator: &TicketStatusCoordinator,
+) -> bool {
+    // Capture before fetching active sessions: any event arriving during that
+    // fetch invalidates its snapshot for the affected session.
+    let snapshot = coordinator.snapshot_token();
     let active = runtime.active_sessions();
     let Ok(workspaces) = std::fs::read_dir(ticket_root) else {
-        return;
+        return coordinator.finish_snapshot();
     };
+    let mut tickets = Vec::new();
     for workspace in workspaces.flatten() {
         let Ok(entries) = std::fs::read_dir(workspace.path()) else {
             continue;
@@ -2807,64 +2930,81 @@ fn reconcile_ticket_status_snapshot(
             if path.extension().and_then(|extension| extension.to_str()) != Some("md") {
                 continue;
             }
-            let Ok(markdown) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let Ok(Some(session_id)) = workspace_tickets::work_session_id(&markdown) else {
-                continue;
-            };
-            let previous_status = workspace_tickets::opencode_status(&markdown);
-            let reconciliation = match &active {
-                Ok(active) => runtime.reconcile_session_with_active(
-                    &session_id,
-                    None,
-                    active.get(&session_id).cloned(),
-                ),
-                Err(error) => Err(error.clone()),
-            };
-            let status = match &reconciliation {
-                Ok(result) => ticket_snapshot_application_status(
-                    result.status,
-                    previous_status.as_deref(),
-                    active
-                        .as_ref()
-                        .is_ok_and(|sessions| sessions.contains_key(&session_id)),
-                ),
-                Err(_) => "reconnecting",
-            };
-            let is_diagnostic_ticket = is_status_diagnostic_ticket(&path);
-            let mut result = if reconciliation.is_err() {
-                "reconciliation_failed"
-            } else {
-                "unchanged"
-            };
-            if previous_status.as_deref() != Some(status) {
+            let modified = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok();
+            tickets.push((modified, path));
+        }
+    }
+    let mut tracked_sessions = std::collections::HashSet::new();
+    for path in order_ticket_paths(tickets) {
+        let Ok(markdown) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(Some(session_id)) = workspace_tickets::work_session_id(&markdown) else {
+            continue;
+        };
+        tracked_sessions.insert(session_id.clone());
+        let previous_status = workspace_tickets::opencode_status(&markdown);
+        let reconciliation = match &active {
+            Ok(active) => runtime.reconcile_session_with_active(
+                &session_id,
+                None,
+                active.get(&session_id).cloned(),
+            ),
+            Err(error) => Err(error.clone()),
+        };
+        let status = match &reconciliation {
+            Ok(result) => ticket_snapshot_application_status(
+                result.status,
+                previous_status.as_deref(),
+                active
+                    .as_ref()
+                    .is_ok_and(|sessions| sessions.contains_key(&session_id)),
+            ),
+            Err(_) => "reconnecting",
+        };
+        let is_diagnostic_ticket = is_status_diagnostic_ticket(&path);
+        let mut result = if reconciliation.is_err() {
+            "reconciliation_failed"
+        } else {
+            "unchanged"
+        };
+        if previous_status.as_deref() != Some(status) {
+            let mut write_result = None;
+            coordinator.if_unchanged(&session_id, &snapshot, || {
                 match workspace_tickets::record_opencode_status_for_session(
                     &path,
                     status,
                     Some(&session_id),
                 ) {
-                    Ok(true) => result = "written",
-                    Ok(false) => result = "unchanged",
+                    Ok(true) => write_result = Some("written"),
+                    Ok(false) => write_result = Some("unchanged"),
                     Err(error) => {
-                        result = "write_failed";
+                        write_result = Some("write_failed");
                         eprintln!("Could not persist ticket OpenCode status: {error}");
                     }
                 }
-            }
-            if is_diagnostic_ticket {
-                log_ticket_status_diagnostic(
-                    log_directory,
-                    "snapshot",
-                    Some(&session_id),
-                    None,
-                    Some(status),
-                    previous_status.as_deref(),
-                    result,
-                );
+            });
+            if let Some(write_result) = write_result {
+                result = write_result;
             }
         }
+        if is_diagnostic_ticket {
+            log_ticket_status_diagnostic(
+                log_directory,
+                "snapshot",
+                Some(&session_id),
+                None,
+                Some(status),
+                previous_status.as_deref(),
+                result,
+            );
+        }
     }
+    coordinator.track_sessions(&tracked_sessions);
+    coordinator.finish_snapshot()
 }
 
 fn handle_ticket_session_event_with_runtime(
@@ -2872,6 +3012,7 @@ fn handle_ticket_session_event_with_runtime(
     runtime: &opencode::Runtime,
     value: &serde_json::Value,
     log_directory: Option<&std::path::Path>,
+    coordinator: &TicketStatusCoordinator,
 ) {
     let diagnostic_session_id = diagnostic_ticket_session_id(ticket_root);
     if let Some(session_id) = diagnostic_session_id.as_deref() {
@@ -2887,6 +3028,7 @@ fn handle_ticket_session_event_with_runtime(
     {
         return;
     }
+    coordinator.event_started(&session_id);
     let result = runtime.reconcile_session_with_event(&session_id, None, value);
     let (status, outcome) = match result {
         Ok(reconciliation) => (
@@ -2902,6 +3044,7 @@ fn handle_ticket_session_event_with_runtime(
         Some(&event_type),
         log_directory,
     );
+    coordinator.event_finished(&session_id);
     if diagnostic_session_id.as_deref() == Some(session_id.as_str()) {
         log_ticket_status_diagnostic(
             log_directory,
@@ -2916,6 +3059,7 @@ fn handle_ticket_session_event_with_runtime(
 }
 
 fn start_ticket_status_worker(app: AppHandle, app_data: PathBuf) {
+    let coordinator = std::sync::Arc::new(TicketStatusCoordinator::default());
     let log_directory = match app.path().app_log_dir() {
         Ok(directory) => Some(directory),
         Err(error) => {
@@ -2926,19 +3070,26 @@ fn start_ticket_status_worker(app: AppHandle, app_data: PathBuf) {
     let poll_app = app.clone();
     let poll_root = app_data.join("workspace-tickets");
     let poll_log_directory = log_directory.clone();
+    let poll_coordinator = coordinator.clone();
     let _ = thread::Builder::new()
         .name("ticket-opencode-status-poll".into())
         .spawn(move || loop {
+            thread::sleep(TICKET_STATUS_POLL_INTERVAL);
             let Some(runtime) = poll_app.try_state::<opencode::Runtime>() else {
                 break;
             };
             if runtime.is_shutting_down() {
                 break;
             }
-            reconcile_ticket_status_snapshot(&poll_root, &runtime, poll_log_directory.as_deref());
+            reconcile_ticket_status_snapshot(
+                &poll_root,
+                &runtime,
+                poll_log_directory.as_deref(),
+                &poll_coordinator,
+            );
             drop(runtime);
-            thread::sleep(TICKET_STATUS_POLL_INTERVAL);
         });
+    let event_coordinator = coordinator.clone();
     thread::Builder::new()
         .name("ticket-opencode-status".into())
         .spawn(move || {
@@ -2970,11 +3121,36 @@ fn start_ticket_status_worker(app: AppHandle, app_data: PathBuf) {
                 if let Ok(response) = stream {
                     // Subscribe first, then reconcile so input requests created
                     // before the connection are recovered from the API snapshot.
-                    reconcile_ticket_status_snapshot(
-                        &ticket_root,
-                        &runtime,
-                        log_directory.as_deref(),
-                    );
+                    // Keep snapshot work off the SSE reader so events continue
+                    // to be consumed while reconciliation runs.
+                    let snapshot_started = event_coordinator.begin_snapshot(true);
+                    let snapshot_app = app.clone();
+                    let snapshot_root = ticket_root.clone();
+                    let snapshot_log_directory = log_directory.clone();
+                    let snapshot_coordinator = event_coordinator.clone();
+                    if snapshot_started {
+                        let spawn_result = thread::Builder::new()
+                            .name("ticket-opencode-status-reconnect-snapshot".into())
+                            .spawn(move || {
+                                if let Some(runtime) = snapshot_app.try_state::<opencode::Runtime>() {
+                                    if !runtime.is_shutting_down() {
+                                        while reconcile_ticket_status_snapshot_claimed(
+                                            &snapshot_root,
+                                            &runtime,
+                                            snapshot_log_directory.as_deref(),
+                                            &snapshot_coordinator,
+                                        ) {}
+                                    } else {
+                                        snapshot_coordinator.cancel_snapshot();
+                                    }
+                                } else {
+                                    snapshot_coordinator.cancel_snapshot();
+                                }
+                            });
+                        if spawn_result.is_err() {
+                            event_coordinator.cancel_snapshot();
+                        }
+                    }
                     connected_at = Some(std::time::Instant::now());
                     let mut reader = BufReader::new(response);
                     let mut line = String::new();
@@ -2993,6 +3169,7 @@ fn start_ticket_status_worker(app: AppHandle, app_data: PathBuf) {
                                             &runtime,
                                             &value,
                                             log_directory.as_deref(),
+                                            &event_coordinator,
                                         );
                                     }
                                     data.clear();
@@ -5682,6 +5859,74 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cleanup_skips_snapshot_when_there_are_no_pending_jobs() {
+        let mut snapshot_calls = 0;
+        let mut cleanup_calls = 0;
+        let result = run_pending_cleanup_jobs::<(), &str, &str, (), ()>(
+            Ok(vec![]),
+            || {
+                snapshot_calls += 1;
+                Err("snapshot failed")
+            },
+            |_, _| {
+                cleanup_calls += 1;
+                Ok(())
+            },
+        );
+        assert!(result.is_ok());
+        assert_eq!(snapshot_calls, 0);
+        assert_eq!(cleanup_calls, 0);
+    }
+
+    #[test]
+    fn cleanup_lists_before_snapshot_and_fails_closed_for_pending_jobs() {
+        let mut snapshot_calls = 0;
+        let mut cleanup_calls = 0;
+        let failed = run_pending_cleanup_jobs::<&str, &str, &str, (), &str>(
+            Ok::<Vec<&str>, &str>(vec!["job"]),
+            || {
+                snapshot_calls += 1;
+                Err("snapshot failed")
+            },
+            |_, _| {
+                cleanup_calls += 1;
+                Ok::<(), &str>(())
+            },
+        );
+        assert!(matches!(failed, Err(PendingCleanupError::Snapshot("snapshot failed"))));
+        assert_eq!(snapshot_calls, 1);
+        assert_eq!(cleanup_calls, 0);
+
+        let succeeded = run_pending_cleanup_jobs::<&str, &str, &str, &str, &str>(
+            Ok::<Vec<&str>, &str>(vec!["job"]),
+            || Ok::<_, &str>("active snapshot"),
+            |jobs, active| {
+                assert_eq!(jobs, vec!["job"]);
+                assert_eq!(active, "active snapshot");
+                cleanup_calls += 1;
+                Ok::<(), &str>(())
+            },
+        );
+        assert!(succeeded.is_ok());
+        assert_eq!(cleanup_calls, 1);
+    }
+
+    #[test]
+    fn cleanup_reports_pending_job_list_errors_without_requesting_snapshot() {
+        let mut snapshot_calls = 0;
+        let result = run_pending_cleanup_jobs::<(), _, &str, (), &str>(
+            Err("list failed"),
+            || {
+                snapshot_calls += 1;
+                Ok(())
+            },
+            |_, _| unreachable!(),
+        );
+        assert!(matches!(result, Err(PendingCleanupError::List("list failed"))));
+        assert_eq!(snapshot_calls, 0);
+    }
+
+    #[test]
     fn repository_location_from_url_accepts_https_and_scp_git_urls() {
         assert_eq!(
             repository_location_from_url("https://github.com/example/my-repo.git").unwrap(),
@@ -5826,6 +6071,73 @@ mod tests {
         assert_eq!(backoff.after_attempt(true), Duration::from_secs(1));
         assert_eq!(backoff.after_attempt(false), Duration::from_secs(1));
         assert_eq!(backoff.after_attempt(false), Duration::from_secs(2));
+    }
+
+    #[test]
+    fn ticket_status_coordinator_coalesces_overlapping_snapshots_and_events_win() {
+        let coordinator = TicketStatusCoordinator::default();
+        assert!(coordinator.begin_snapshot(false));
+        assert!(!coordinator.begin_snapshot(true));
+        let snapshot = coordinator.snapshot_token();
+        coordinator.event_started("ses-one");
+        let mut applied = false;
+        coordinator.if_unchanged("ses-one", &snapshot, || applied = true);
+        assert!(!applied, "a snapshot must not overwrite a newer event");
+        assert!(coordinator.finish_snapshot(), "reconnect during a snapshot queues one rerun");
+        assert!(!coordinator.finish_snapshot());
+        assert!(!coordinator.begin_snapshot(false), "periodic polls are interval-bounded");
+        assert!(coordinator.begin_snapshot(true), "a reconnect always starts a fresh snapshot");
+        assert!(!coordinator.finish_snapshot());
+    }
+
+    #[test]
+    fn ticket_status_event_during_active_snapshot_invalidates_newly_encountered_session() {
+        let coordinator = TicketStatusCoordinator::default();
+        assert!(coordinator.begin_snapshot(false));
+        // The event arrives after the active-session request starts but before
+        // this session is encountered in the ticket walk.
+        let snapshot = coordinator.snapshot_token();
+        coordinator.event_started("ses-late-discovery");
+        let mut applied = false;
+        coordinator.if_unchanged("ses-late-discovery", &snapshot, || applied = true);
+        assert!(!applied);
+        coordinator.event_finished("ses-late-discovery");
+        assert!(!coordinator.finish_snapshot());
+    }
+
+    #[test]
+    fn ticket_status_cancelled_snapshot_allows_retry_even_with_queued_reconnect() {
+        let coordinator = TicketStatusCoordinator::default();
+        assert!(coordinator.begin_snapshot(false));
+        assert!(!coordinator.begin_snapshot(true));
+        coordinator.cancel_snapshot();
+        assert!(coordinator.begin_snapshot(false));
+        assert!(!coordinator.finish_snapshot());
+    }
+
+    #[test]
+    fn ticket_status_snapshot_skips_event_started_before_generation_capture_until_event_finishes() {
+        let coordinator = TicketStatusCoordinator::default();
+        assert!(coordinator.begin_snapshot(false));
+        coordinator.event_started("ses-overlap");
+        let snapshot = coordinator.snapshot_token();
+        coordinator.event_finished("ses-overlap");
+        let mut applied = false;
+        coordinator.if_unchanged("ses-overlap", &snapshot, || applied = true);
+        assert!(!applied, "an event overlapping the snapshot invalidates its result");
+        assert!(!coordinator.finish_snapshot());
+    }
+
+    #[test]
+    fn ticket_status_snapshot_orders_recent_first_without_dropping_older_tickets() {
+        use std::time::{Duration, SystemTime};
+        let now = SystemTime::now();
+        let paths = order_ticket_paths(vec![
+            (Some(now - Duration::from_secs(60)), PathBuf::from("older.md")),
+            (Some(now), PathBuf::from("newest.md")),
+            (Some(now - Duration::from_secs(30)), PathBuf::from("middle.md")),
+        ]);
+        assert_eq!(paths, ["newest.md", "middle.md", "older.md"].map(PathBuf::from));
     }
 
     #[test]

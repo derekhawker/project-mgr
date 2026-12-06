@@ -388,3 +388,53 @@ fn completed_task_with_missing_session_is_rejected_before_creating_any_replaceme
         1
     );
 }
+
+#[test]
+fn existing_session_is_attached_only_when_requested_and_attach_failure_can_be_retried() {
+    let temp = tempdir().unwrap();
+    fs::create_dir_all(temp.path().join("home")).unwrap();
+    let store = ManagementStore::open_with_paths(
+        temp.path().join("db.sqlite"),
+        temp.path().join("home"),
+        temp.path().join("tmp"),
+    )
+    .unwrap();
+    let workspace = store
+        .create_workspace(&NewWorkspace {
+            id: "workspace-on-demand-restore".into(),
+            name: "On-demand restore".into(),
+            slug: "on-demand-restore".into(),
+            description: None,
+            kind: WorkspaceKind::Regular,
+            created_at: 1,
+        })
+        .unwrap();
+    store
+        .create_session(&NewSession {
+            open_code_session_id: "ses-exact-owner".into(),
+            owner: SessionOwner::Workspace(workspace.id),
+            directory: workspace.home_path.clone(),
+            last_known_status: "ready".into(),
+            created_at: 2,
+        })
+        .unwrap();
+
+    let mut runtime = FakeRuntime {
+        exists: true,
+        fail_attach: true,
+        created: vec![],
+        attached: vec![],
+    };
+    let model = || panic!("restoring an existing session must not create a replacement");
+    let error = restore_or_replace(&store, "ses-exact-owner", model, &mut runtime).unwrap_err();
+    assert_eq!(error, "injected terminal attach failure");
+    assert!(runtime.created.is_empty());
+    assert!(runtime.attached.is_empty());
+
+    runtime.fail_attach = false;
+    let restored = restore_or_replace(&store, "ses-exact-owner", model, &mut runtime).unwrap();
+    assert_eq!(restored.open_code_session_id, "ses-exact-owner");
+    assert_eq!(restored.directory, workspace.home_path);
+    assert!(runtime.created.is_empty());
+    assert_eq!(runtime.attached, ["ses-exact-owner"]);
+}

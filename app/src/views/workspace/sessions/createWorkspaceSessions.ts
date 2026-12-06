@@ -36,6 +36,7 @@ import {
   sessionStatusLabel,
   listAllPendingInputs,
 } from "../../../services/shell.ts";
+import { createPollSingleFlight } from "./pollSingleFlight.ts";
 
 // Page-scoped terminal presentation, shared by Workspaces and Quick Requests.
 // Navigation only hides surfaces. Explicit close/delete commands remain separate
@@ -188,6 +189,11 @@ export function createWorkspaceSessions({
       notice.set(text);
     }
   }
+
+  const pollGlobalPendingInputs = createPollSingleFlight(
+    refreshGlobalPendingInputs,
+  );
+  const pollSessionEvidence = createPollSingleFlight(refreshSessionEvidence);
 
   async function closeWorkspaceSession(sessionId, { unlinkTicket = true } = {}) {
     if (sessionId === proposalSessionId()) return;
@@ -571,8 +577,8 @@ export function createWorkspaceSessions({
       updateSessionTab(sessionId, { restartHidden: false });
     },
     poll() {
-      void refreshGlobalPendingInputs();
-      if (openSessions.size) void refreshSessionEvidence([...openSessions][0]);
+      void pollGlobalPendingInputs();
+      if (openSessions.size) void pollSessionEvidence([...openSessions][0]);
     },
     setTerminalViews: (element) => {
       terminalViews = element;

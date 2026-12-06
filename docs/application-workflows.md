@@ -585,12 +585,18 @@ notices.
 |    1 | OS/Tauri       | Starts the application process.                                                                                                                                                           | One application instance owns management state and child processes.                  |
 |    2 | Rust           | Opens SQLite and validates the schema.                                                                                                                                                    | The app knows the owners and associations before rendering them.                     |
 |    3 | Rust           | Loads the user project-home setting and ensures the default `~/OpenCode Projects/` root exists when needed.                                                                               | Regular work has a stable location.                                                  |
-|    4 | Rust           | Checks the installed OpenCode version and its matching CLI/API contract. For v2.0.27 this is authenticated `/api/info`, `/api/session`, and the root TUI `--server`/`--session` contract. | Unsupported installation fails visibly at the integration boundary.                  |
-|    5 | Rust           | Discovers the registered shared OpenCode service, or starts it through the OpenCode CLI when absent.                                                                                      | Startup reconnects to one shared service instead of creating an app-owned duplicate. |
-|    6 | Rust           | Inspects active sessions, cleanup jobs, and previously uncertain runtime records.                                                                                                         | Recovery work is scheduled before normal actions are enabled.                        |
+|    4 | Rust           | Recovers interrupted cleanup claims and marks stored sessions uncertain.                                                                                                                  | Local recovery finishes without starting terminals or waiting for OpenCode.           |
+|    5 | Rust           | Discovers the registered shared OpenCode service, or starts it through the OpenCode CLI when needed, and checks its contract.                                                             | Integration failures remain visible without blocking shell initialization.            |
+|    6 | Rust           | Reconciles non-archived ticket session statuses in the background, prioritizing recently modified tickets.                                                                               | The sidebar is updated without restoring every terminal at startup.                  |
 |    7 | GUI            | Registers event listeners before enabling session actions.                                                                                                                                | PTY output cannot be silently dropped due to missing capability.                     |
 |    8 | Rust/GUI       | Reattaches visible or requested sessions and reconciles their state.                                                                                                                      | The GUI displays current work and uncertainty explicitly.                            |
 |    9 | Cleanup worker | Resumes eligible cleanup jobs without deleting dirty or in-use worktrees.                                                                                                                 | Interrupted cleanup is safe to retry.                                                |
+
+Startup recovers cleanup claims and marks stored sessions uncertain without
+reconciling or attaching every terminal. Ticket status monitoring independently
+reconciles non-archived ticket sessions; opening a ticket or Quick Request
+restores its terminal on demand. Cleanup defers when the active-session snapshot
+is unavailable rather than assuming no session is using a worktree.
 
 If a previous app process still owns children, the recovery flow must not create
 a second owner for the same session. It should either reconnect to the existing
