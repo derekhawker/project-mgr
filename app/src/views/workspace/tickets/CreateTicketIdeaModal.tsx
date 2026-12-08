@@ -16,14 +16,18 @@ import { createProposalActivity, ProposalActivity } from "./ProposalActivity.tsx
 export function CreateTicketIdeaModal(props) {
   const [open, setOpen] = createSignal(false);
   const [workspaceId, setWorkspaceId] = createSignal("");
+  let sourceSessionId = null;
   const [incompleteFilename, setIncompleteFilename] = createSignal("");
   const [confirmAbandon, setConfirmAbandon] = createSignal(false);
   let saving = false;
   let generation = 0;
   const disabled = () =>
     typeof props.disabled === "function" ? props.disabled() : props.disabled;
-  const openDialog = () => {
+  const openDialog = (sessionId = null) => {
+    if (open()) return;
+    if (props.sessionMode && (typeof sessionId !== "string" || !sessionId.trim())) return;
     generation++;
+    sourceSessionId = sessionId;
     setWorkspaceId(props.workspaceId?.() ?? "");
     setOpen(true);
   };
@@ -35,7 +39,7 @@ export function CreateTicketIdeaModal(props) {
 
   onMount(() => {
     if (!props.openEvent) return;
-    const openFromEvent = () => { if (!disabled()) openDialog(); };
+    const openFromEvent = (event) => { if (!disabled()) openDialog(props.sessionMode ? event.detail?.sessionId : null); };
     window.addEventListener(props.openEvent, openFromEvent);
     onCleanup(() => window.removeEventListener(props.openEvent, openFromEvent));
   });
@@ -47,7 +51,7 @@ export function CreateTicketIdeaModal(props) {
         type="button"
         variant="primary"
         disabled={Boolean(disabled())}
-        onClick={openDialog}
+        onClick={() => openDialog()}
       >
         {props.triggerLabel ?? "Create ticket…"}
       </Button></Show>
@@ -60,6 +64,7 @@ export function CreateTicketIdeaModal(props) {
           // This render factory runs inside Modal's open-scoped Show owner. Its
           // workflow state is therefore discarded whenever the dialog closes.
           const contentGeneration = generation;
+          const capturedSessionId = sourceSessionId;
           const isCurrent = () => open() && generation === contentGeneration;
           const [step, setStep] = createSignal(1);
           const [idea, setIdea] = createSignal("");
@@ -76,20 +81,21 @@ export function CreateTicketIdeaModal(props) {
 
           async function propose(event) {
             event.preventDefault();
-            if (!idea().trim() || !workspaceAvailable() || busy()) return;
+            if (!idea().trim() || (!props.sessionMode && !workspaceAvailable()) || busy()) return;
             setBusy(true);
             setError("");
             try {
               const workspace = currentWorkspaceId();
               const progress = activity.start();
-              const proposal = await props.onPropose(
-                idea(),
-                startWork(),
-                workspace,
-                progress.onProgress,
-                progress.signal,
-              );
+              const result = props.sessionMode
+                ? await props.onPropose(capturedSessionId, idea(), startWork(), progress.onProgress, progress.signal)
+                : await props.onPropose(idea(), startWork(), workspace, progress.onProgress, progress.signal);
               if (!isCurrent()) return;
+              const proposal = props.sessionMode ? result.proposal : result;
+              if (props.sessionMode) {
+                const available = (props.workspaceGroups?.() ?? []).some((group) => group.options.some((option) => option.value === result.workspaceId));
+                setWorkspaceId(available ? result.workspaceId : "");
+              }
               setTitle(proposal.title);
               setBody(proposal.body);
               setStep(2);
@@ -105,7 +111,7 @@ export function CreateTicketIdeaModal(props) {
           }
 
           async function create() {
-            if (busy() || incompleteFilename()) return;
+            if (busy() || incompleteFilename() || !workspaceAvailable()) return;
             setBusy(true);
             saving = true;
             setError("");
@@ -179,7 +185,7 @@ export function CreateTicketIdeaModal(props) {
                   type="submit"
                   form="ticket-idea-form"
                   variant="primary"
-                  disabled={busy() || !idea().trim() || !workspaceAvailable()}
+                  disabled={busy() || !idea().trim() || (!props.sessionMode && !workspaceAvailable())}
                 >
                   {busy() ? "Preparing…" : "Review proposal"}
                 </Button>
@@ -188,7 +194,7 @@ export function CreateTicketIdeaModal(props) {
                 <Button
                   type="button"
                   variant="primary"
-                  disabled={busy() || Boolean(incompleteFilename()) || !title().trim() || !body().trim()}
+                  disabled={busy() || Boolean(incompleteFilename()) || !workspaceAvailable() || !title().trim() || !body().trim()}
                   onClick={create}
                 >
                   {busy()
@@ -223,7 +229,7 @@ export function CreateTicketIdeaModal(props) {
                     onSubmit={propose}
                   >
                     <ProposalActivity active={busy()} items={activity.items} />
-                    <Show when={props.workspaceSelector}>
+                    <Show when={props.workspaceSelector && !props.sessionMode}>
                       <FilterableSelect
                         id="ticket-workspace-select"
                         label="Workspace"
@@ -243,7 +249,7 @@ export function CreateTicketIdeaModal(props) {
                       id="ticket-idea"
                       rows="7"
                       required
-                      autofocus={!props.workspaceSelector}
+                      autofocus={!props.workspaceSelector || props.sessionMode}
                       value={idea()}
                       disabled={busy()}
                       onInput={(event) => setIdea(event.currentTarget.value)}
@@ -253,6 +259,19 @@ export function CreateTicketIdeaModal(props) {
                 </Show>
                 <Show when={step() === 2}>
                   <div class={styles.form}>
+                    <Show when={props.sessionMode}>
+                      <FilterableSelect
+                        id="ticket-session-workspace-select"
+                        label="Workspace"
+                        required
+                        searchLabel="Filter workspaces"
+                        placeholder="Choose a Workspace"
+                        value={workspaceId()}
+                        groups={props.workspaceGroups?.() ?? []}
+                        onChange={setWorkspaceId}
+                        disabled={busy() || Boolean(incompleteFilename())}
+                      />
+                    </Show>
                     <label for="ticket-title">Title</label>
                     <Input
                       id="ticket-title"

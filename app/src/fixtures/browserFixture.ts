@@ -482,6 +482,17 @@ export async function invokeBrowserFixture(name, payload = {}) {
       result = request.label;
       break;
     }
+    case "workspace_ticket_proposal_from_session": {
+      if (!request.sessionId) throw new Error("Session was not found");
+      if (globalThis.__deferWorkspaceTicketProposal) {
+        await new Promise((resolve) => { globalThis.__resolveWorkspaceTicketProposal = resolve; });
+      }
+      result = {
+        workspaceId: null,
+        proposal: { title: "Follow up on this session", body: "## Idea\n\nCapture the follow-up from the session." },
+      };
+      break;
+    }
     case "workspace_ticket_proposal_batch": {
       if (!workspaces.some((item) => item.id === request.workspaceId))
         throw new Error("Workspace was not found");

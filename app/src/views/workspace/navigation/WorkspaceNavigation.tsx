@@ -277,6 +277,17 @@ export function WorkspaceNavigation(props) {
       />
       <CreateTicketIdeaModal
         hideTrigger
+        openEvent="open-ticket-from-session"
+        sessionMode
+        workspaceSelector
+        workspaceGroups={workspacePickerGroups}
+        disabled={props.ticketCreateDisabled}
+        onPropose={props.onProposeTicketFromSession}
+        onCreate={props.onCreateTicket}
+        onTicketCreated={props.onTicketCreated}
+      />
+      <CreateTicketIdeaModal
+        hideTrigger
         openEvent="open-ticket-idea"
         workspaceSelector
         workspaceGroups={workspacePickerGroups}

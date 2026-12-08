@@ -23,6 +23,9 @@ export function NewWorkMenu(props) {
         <ActionMenuItem data-new-work-type="ticket" onClick={() => choose("ticket")}>
           Create Ticket
         </ActionMenuItem>
+        <ActionMenuItem data-new-work-type="ticket_from_session" disabled={!props.activeSessionId?.()} onClick={() => choose("ticket_from_session")}>
+          Create from current session
+        </ActionMenuItem>
         <ActionMenuItem
           data-new-work-type="multiple_tickets"
           onClick={() => choose("multiple_tickets")}

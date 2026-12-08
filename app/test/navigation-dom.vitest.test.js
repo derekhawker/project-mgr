@@ -24,6 +24,7 @@ function mount(Component, props) {
 test("Create menu closes the disclosure and reports each choice", () => {
   const choices = [];
   const view = mount(NewWorkMenu, {
+    activeSessionId: () => "session-1",
     onChoose: (type) =>
       choices.push([type, view.host.querySelector("details").open]),
   });
@@ -34,15 +35,16 @@ test("Create menu closes the disclosure and reports each choice", () => {
     menu.querySelector("[role=group]").getAttribute("aria-label"),
     "Choose what to create",
   );
-  assert.deepEqual([...menu.querySelectorAll("button")].map((item) => item.textContent.trim()), ["Create Quick Request", "Create Ticket", "Create Multiple Tickets", "Create Workspace"]);
+  assert.deepEqual([...menu.querySelectorAll("button")].map((item) => item.textContent.trim()), ["Create Quick Request", "Create Ticket", "Create from current session", "Create Multiple Tickets", "Create Workspace"]);
   assert.equal(menu.querySelectorAll("hr").length, 2);
-  for (const type of ["quick_request", "ticket", "multiple_tickets", "workspace"]) {
+  for (const type of ["quick_request", "ticket", "ticket_from_session", "multiple_tickets", "workspace"]) {
     menu.open = true;
     menu.querySelector(`[data-new-work-type="${type}"]`).click();
   }
   assert.deepEqual(choices, [
     ["quick_request", false],
     ["ticket", false],
+    ["ticket_from_session", false],
     ["multiple_tickets", false],
     ["workspace", false],
   ]);

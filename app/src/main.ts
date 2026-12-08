@@ -2,7 +2,7 @@ import "@xterm/xterm/css/xterm.css";
 import { invokeCommand } from "./services/commandContract.ts";
 import { withSelectedTicketContext } from "./services/workspaceTicketCommandContext.ts";
 import { withProposalProgress as runWithProposalProgress } from "./services/proposalProgress.ts";
-import { createSingleTicket, createTicketBatch, proposeSingleTicket, proposeTicketBatch } from "./services/workspaceTicketBatch.ts";
+import { createSingleTicket, createTicketBatch, proposeSingleTicket, proposeTicketBatch, proposeTicketFromSession } from "./services/workspaceTicketBatch.ts";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import { open as tauriOpenDirectoryPicker } from "@tauri-apps/plugin-dialog";
 import {
@@ -750,6 +750,8 @@ const workspaceNavigationProps = {
   busy: navigationBusy,
   ticketCreateDisabled: () => ticketModelBusy() || !ticketModelSelected(),
   onProposeTicket: workspaceTicketViewerProps.onProposeTicket,
+  onProposeTicketFromSession: (sessionId, idea, startWork, onProgress, signal) =>
+    withProposalProgress((requestId) => proposeTicketFromSession(invoke, sessionId, idea, startWork, requestId), onProgress, signal),
   onCreateTicket: workspaceTicketViewerProps.onCreateTicket,
   onCreateTicketBatch: workspaceTicketViewerProps.onCreateTicketBatch,
   onProposeTicketBatch: workspaceTicketViewerProps.onProposeTicketBatch,
@@ -1502,6 +1504,7 @@ const newWork = createNewWork({
   forgetProposalSession,
   refreshRequests: (...args) => refreshRequests(...args),
   isModelsReady: () => modelsReady,
+  activeSessionId: () => sessions.activeOpenCodeSessionId(),
   owner: {
     setStatus: setOwnerStatus,
     setSetupBusy: (value) => {

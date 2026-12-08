@@ -1,5 +1,11 @@
 import { invokeCommand } from "./commandContract.ts";
 
+export function proposeTicketFromSession(invoke, sessionId, idea, startWork, requestId = undefined) {
+  return invokeCommand(invoke, "workspace_ticket_proposal_from_session", {
+    request: { sessionId, idea, startWork, ...(requestId ? { requestId } : {}) },
+  });
+}
+
 export function proposeTicketBatch(invoke, workspaceId, idea, multiple = true, startWork = false, requestId = undefined) {
   return invokeCommand(invoke, "workspace_ticket_proposal_batch", {
     request: { workspaceId, idea, multiple, startWork, ...(requestId ? { requestId } : {}) },

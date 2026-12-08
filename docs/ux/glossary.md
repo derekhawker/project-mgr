@@ -57,7 +57,7 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   existing Workspace-group layout, including its shared-label headings. This is
   distinct from the Workspace screen and its full ticket browser.
 - **Create menu:** The dropdown at the bottom of the left navigation offering Quick
-  Request, Ticket, Multiple Tickets, and Workspace creation.
+  Request, Ticket, Ticket from current session, Multiple Tickets, and Workspace creation.
 - **New Work modal:** The dialog over the current destination used to capture
   and review a new Workspace or Quick Request. It is distinct from the New Work
   Create menu that opens it.

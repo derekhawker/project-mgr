@@ -44,6 +44,7 @@ export function createNewWork({
   forgetProposalSession,
   refreshRequests,
   isModelsReady,
+  activeSessionId,
   owner,
   setCommandResultMessage,
   setAppNotice,
@@ -389,6 +390,11 @@ export function createNewWork({
   }
 
   function openNewWork(type) {
+    if (type === "ticket_from_session") {
+      const sessionId = activeSessionId?.();
+      if (sessionId) window.dispatchEvent(new CustomEvent("open-ticket-from-session", { detail: { sessionId } }));
+      return;
+    }
     if (type === "ticket") {
       window.dispatchEvent(new Event("open-ticket-idea"));
       return;
@@ -603,7 +609,7 @@ export function createNewWork({
         presentation.detail,
       );
     },
-    menu: () => NewWorkMenu({ onChoose: openNewWork }),
+    menu: () => NewWorkMenu({ onChoose: openNewWork, activeSessionId }),
     modal: createNewWorkModalElement,
   };
 }

@@ -117,6 +117,16 @@ terminal, application session association, or ticket is created during proposal
 generation. Prompt content is transient and is not written to application logs;
 failures log only session and error-category metadata.
 
+The Create menu also offers **Create from current session** when an OpenCode
+session is open. The user describes the desired ticket; a separate proposal uses
+the current session and project as reference without interrupting that session.
+The retained proposal session contains conversational text from the source
+session; tool results are excluded. If conversation history is unavailable or
+exceeds the retrieval limit, proposal generation stops without creating a ticket.
+Review shows the discovered destination Workspace and lets the user correct it;
+if discovery is inconclusive, the user chooses one. The same **Create and start
+work** choice and reviewed-ticket save and recovery behavior apply.
+
 When the configured Git origin unambiguously identifies a GitHub repository, a
 sanitized HTTPS address is provided as an unverified source hint. Unsafe, missing,
 or ambiguous origins are omitted; raw Git configuration is not logged.

@@ -19,7 +19,7 @@ Application shell (fixed to the window)
 │   ├── Ticket Sidebar (Recent or existing Workspace groups)
 │   ├── Ports (immediately above Repositories)
 │   ├── Repositories
-│   └── Create menu (Quick Request, Ticket, Multiple Tickets, Workspace)
+│   └── Create menu (Quick Request, Ticket, Ticket from current session, Multiple Tickets, Workspace)
 └── Main work area (only this pane scrolls)
     ├── Settings / Repositories page (saved scan roots and enabled/disabled repositories)
     ├── Workspace / name / Tickets masthead (Tools menu; compact list beside a ticket reader)

@@ -586,6 +586,12 @@ export function createWorkspaceSessions({
     selectedSessionId: () =>
       sessionTabEntries().find((entry) => entry.visible && entry.selected)
         ?.sessionId,
+    activeOpenCodeSessionId: () => {
+      sessionTabEntries(); // Recompute when session selection or lifecycle changes.
+      const ownerKey = selectedOwnerKey();
+      const id = ownerKey && selectedSessionByOwner.get(selectionKey(ownerKey));
+      return id && openSessions.has(id) && !repositoryToolTerminals.has(id) && sessionOwners.get(id) === ownerKey ? id : null;
+    },
     ticketSessionId: () => sessionTabEntries().find(
       (entry) =>
         entry.ownerKey === selectedOwnerKey() &&

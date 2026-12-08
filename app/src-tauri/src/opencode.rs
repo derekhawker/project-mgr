@@ -798,6 +798,20 @@ impl Runtime {
             cursor: value.1,
         })
     }
+    /// Cursor pages preserve their initial order; OpenCode forbids sending
+    /// `order` together with a cursor. Require its pagination envelope here so
+    /// callers that need a complete history can fail closed.
+    pub fn session_history_page(&self, id: &str, cursor: Option<&str>, limit: u32) -> Result<SessionHistory, String> {
+        let id = validate_session_id(id)?;
+        let limit = limit.clamp(1, MAX_SESSION_HISTORY_LIMIT).to_string();
+        let (client, url) = self.client_url()?;
+        let params = match cursor {
+            Some(cursor) => vec!["cursor", cursor, "limit", limit.as_str()],
+            None => vec!["order", "desc", "limit", limit.as_str()],
+        };
+        let (data, cursor) = get_data_with_cursor_required(&client, &format!("{url}/api/session/{id}/message"), &params)?;
+        Ok(SessionHistory { session_id: id, data, cursor })
+    }
     pub fn active_sessions(&self) -> Result<HashMap<String, ActiveSession>, String> {
         let (client, url) = self.client_url()?;
         get_data_value(&client, &format!("{url}/api/session/active")).and_then(|value| {
@@ -1293,6 +1307,12 @@ fn get_data_with_cursor(
     url: &str,
     params: &[&str],
 ) -> Result<(Vec<Value>, Cursors), String> {
+    get_data_with_cursor_inner(client, url, params, false)
+}
+fn get_data_with_cursor_required(client: &Client, url: &str, params: &[&str]) -> Result<(Vec<Value>, Cursors), String> {
+    get_data_with_cursor_inner(client, url, params, true)
+}
+fn get_data_with_cursor_inner(client: &Client, url: &str, params: &[&str], require_cursor: bool) -> Result<(Vec<Value>, Cursors), String> {
     let query = params
         .chunks_exact(2)
         .map(|p| (p[0], p[1]))
@@ -1310,7 +1330,11 @@ fn get_data_with_cursor(
         .get("data")
         .cloned()
         .ok_or_else(|| "invalid OpenCode response: missing data wrapper".to_owned())?;
-    let cursor = value.get("cursor").cloned().unwrap_or_else(|| json!({}));
+    let cursor = match value.get("cursor") {
+        Some(cursor) if cursor.is_object() => cursor.clone(),
+        _ if require_cursor => return Err("invalid OpenCode response: missing pagination cursor".into()),
+        _ => json!({}),
+    };
     Ok((
         serde_json::from_value(data).map_err(|e| format!("invalid OpenCode response: {e}"))?,
         serde_json::from_value(cursor).map_err(|e| format!("invalid OpenCode cursor: {e}"))?,
@@ -3454,6 +3478,37 @@ mod tests {
             "a fresh active-session snapshot must recover a missed execution-start event"
         );
 
+        server.join().unwrap();
+        runtime.shutdown();
+    }
+
+    #[test]
+    fn session_history_pages_use_cursor_without_order_and_require_envelope() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            for (path, body) in [
+                ("/api/session/ses_exact/message?order=desc&limit=100", r#"{"data":[],"cursor":{"next":"a+/="}}"#),
+                ("/api/session/ses_exact/message?cursor=a%2B%2F%3D&limit=100", r#"{"data":[],"cursor":{}}"#),
+                ("/api/session/ses_exact/message?order=desc&limit=100", r#"{"data":[]}"#),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                assert_eq!(line.split_whitespace().nth(1), Some(path));
+                loop { line.clear(); reader.read_line(&mut line).unwrap(); if line == "\r\n" { break; } }
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+            }
+        });
+        let runtime = Runtime {
+            server: Mutex::new(Some(Server { info: RuntimeInfo { executable: "fake".into(), version: "2.1.4".into(), base_url: format!("http://{address}") }, _password: "secret".into(), client: api_client("secret").unwrap() })),
+            terminals: TerminalManager::default(), lifecycle: AtomicU8::new(0), lifecycle_gate: Mutex::new(()),
+        };
+        let first = runtime.session_history_page("ses_exact", None, 100).unwrap();
+        assert_eq!(first.cursor.next.as_deref(), Some("a+/="));
+        assert!(runtime.session_history_page("ses_exact", first.cursor.next.as_deref(), 100).unwrap().cursor.next.is_none());
+        assert!(runtime.session_history_page("ses_exact", None, 100).is_err());
         server.join().unwrap();
         runtime.shutdown();
     }
