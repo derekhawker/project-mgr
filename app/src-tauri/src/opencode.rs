@@ -207,19 +207,31 @@ pub struct SessionEvidence<'a> {
     pub forms: &'a [Value],
     pub history: &'a [Value],
     pub events: &'a [Value],
+    pub durable_log_empty: Option<bool>,
 }
 
 pub fn classify_session_status(evidence: SessionEvidence<'_>) -> SessionApplicationStatus {
     if evidence.starting {
         return SessionApplicationStatus::Starting;
     }
-    if matches!(evidence.outcome, Some("failed" | "error" | "interrupted")) {
+    let event_status = latest_session_event_status(evidence.events);
+    let latest_execution = latest_execution_status(evidence.events);
+    if matches!(event_status, Some("failed" | "interrupted")) {
+        return SessionApplicationStatus::Failed;
+    }
+    // Durable execution lifecycle is ordered and per-session, unlike the
+    // session outcome snapshot which may still describe an earlier turn.
+    // Only a lifecycle later in that ordered log can supersede the outcome.
+    if matches!(evidence.outcome, Some("failed" | "error" | "interrupted"))
+        && !matches!(latest_execution, Some("started" | "succeeded"))
+        && !(evidence.active.is_some()
+            && evidence.durable_log_empty.unwrap_or(evidence.events.is_empty()))
+    {
         return SessionApplicationStatus::Failed;
     }
     if !evidence.permissions.is_empty() || !evidence.forms.is_empty() {
         return SessionApplicationStatus::WaitingForInput;
     }
-    let event_status = latest_session_event_status(evidence.events);
     match event_status {
         Some("failed" | "interrupted") => return SessionApplicationStatus::Failed,
         Some("running") => return SessionApplicationStatus::Running,
@@ -256,13 +268,25 @@ pub fn classify_session_status(evidence: SessionEvidence<'_>) -> SessionApplicat
     SessionApplicationStatus::Unknown
 }
 
+fn latest_execution_status(events: &[Value]) -> Option<&'static str> {
+    events.iter().rev().find_map(|event| match event_kind(event)? {
+        "session.execution.started" => Some("started"),
+        "session.execution.succeeded" => Some("succeeded"),
+        "session.execution.failed" | "session.execution.interrupted" => Some("failed"),
+        _ => None,
+    })
+}
+
 fn session_event_status(event: &Value) -> Option<&'static str> {
     let event = event
         .get("payload")
         .or_else(|| event.get("event"))
         .unwrap_or(event);
     let kind = event.get("type")?.as_str()?;
-    let properties = event.get("properties").unwrap_or(event);
+    let properties = event
+        .get("properties")
+        .or_else(|| event.get("data"))
+        .unwrap_or(event);
     match kind {
         "session.execution.started" => Some("running"),
         "session.execution.succeeded" => Some("succeeded"),
@@ -292,9 +316,30 @@ fn latest_session_event_status(events: &[Value]) -> Option<&'static str> {
         let status = session_event_status(event)?;
         matches!(status, "running" | "idle" | "retry").then_some((index, status))
     });
+    // Unsequenced status/activity events cannot overturn an ordered terminal
+    // lifecycle. A later durable execution start can, and then its activity
+    // remains meaningful (for example, busy/retry while that turn runs).
+    if let (Some((execution_index, "failed" | "interrupted" | "succeeded")), Some((activity_index, _))) =
+        (execution, activity)
+    {
+        let execution_event = &events[execution_index];
+        let activity_event = &events[activity_index];
+        let later_start = activity_index > execution_index
+            && events[execution_index + 1..=activity_index]
+                .iter()
+                .any(|event| event_kind(event) == Some("session.execution.started"));
+        if !later_start
+            && durable_sequence(execution_event).is_some()
+            && durable_sequence(activity_event).is_none()
+        {
+            return execution.map(|(_, status)| status);
+        }
+    }
     match (execution, activity) {
-        (Some((execution_index, "succeeded")), Some((activity_index, "running" | "retry")))
-            if activity_index > execution_index =>
+        (
+            Some((execution_index, "succeeded" | "failed" | "interrupted")),
+            Some((activity_index, "running" | "retry")),
+        ) if activity_index > execution_index =>
         {
             activity.map(|(_, status)| status)
         }
@@ -319,6 +364,58 @@ fn event_kind(event: &Value) -> Option<&str> {
         .unwrap_or(event)
         .get("type")?
         .as_str()
+}
+
+fn durable_sequence(event: &Value) -> Option<(&str, u64)> {
+    let event = event
+        .get("payload")
+        .or_else(|| event.get("event"))
+        .unwrap_or(event);
+    let durable = event.get("durable")?;
+    let aggregate = durable.get("aggregateID")?.as_str()?;
+    let seq = durable.get("seq")?;
+    let seq = seq.as_u64().or_else(|| seq.as_str()?.parse().ok())?;
+    Some((aggregate, seq))
+}
+
+fn order_and_deduplicate_durable_events(events: &mut Vec<Value>) {
+    // Deduplicate by aggregate sequence, then reorder only the slots belonging
+    // to each aggregate. Legacy and other-aggregate events retain their slots.
+    let mut seen = std::collections::HashSet::new();
+    events.retain(|event| durable_sequence(event).is_none_or(|key| seen.insert((key.0.to_owned(), key.1))));
+    let mut positions_by_aggregate: std::collections::HashMap<String, Vec<usize>> =
+        std::collections::HashMap::new();
+    for (index, event) in events.iter().enumerate() {
+        if let Some((aggregate, _)) = durable_sequence(event) {
+            positions_by_aggregate.entry(aggregate.to_owned()).or_default().push(index);
+        }
+    }
+    for positions in positions_by_aggregate.values() {
+        let mut ordered: Vec<Value> = positions.iter().map(|&index| events[index].clone()).collect();
+        ordered.sort_by_key(|event| durable_sequence(event).map(|(_, seq)| seq));
+        for (&index, event) in positions.iter().zip(ordered) {
+            events[index] = event;
+        }
+    }
+}
+
+fn is_stale_durable_event(event: &Value, events: &[Value]) -> bool {
+    let Some((aggregate, seq)) = durable_sequence(event) else {
+        return false;
+    };
+    events.iter().filter_map(durable_sequence)
+        .any(|(existing_aggregate, existing_seq)| existing_aggregate == aggregate && existing_seq >= seq)
+}
+
+fn append_current_durable_event(events: &mut Vec<Value>, current_event: Option<&Value>) -> bool {
+    if let Some(event) = current_event {
+        if !is_stale_durable_event(event, events) {
+            events.push(event.clone());
+            order_and_deduplicate_durable_events(events);
+            return true;
+        }
+    }
+    false
 }
 
 fn apply_current_session_event(
@@ -942,7 +1039,7 @@ impl Runtime {
         &self,
         id: &str,
         cursor: Option<&str>,
-        active: Option<ActiveSession>,
+        mut active: Option<ActiveSession>,
         current_event: Option<&Value>,
     ) -> Result<SessionReconciliation, String> {
         let id = validate_session_id(id)?;
@@ -954,8 +1051,24 @@ impl Runtime {
         let forms = self.forms(&id)?;
         let (mut durable_events, next_cursor) =
             self.durable_session_events_with_cursor(&id, cursor, false)?;
-        if let Some(event) = current_event {
-            durable_events.push(event.clone());
+        // The SSE callback can arrive after the durable log has advanced. A
+        // durable aggregate sequence is the ordering authority; never let an
+        // older callback overwrite a later lifecycle event.
+        order_and_deduplicate_durable_events(&mut durable_events);
+        let durable_log_empty = durable_events.is_empty();
+        let accepted_current_event =
+            append_current_durable_event(&mut durable_events, current_event);
+        // Active-session and outcome snapshots are fetched independently. If
+        // an initially active session plus an empty log would clear a failed
+        // outcome, refresh the snapshot once after the log read to avoid
+        // masking a failure that landed between those requests.
+        if active.is_some()
+            && outcome
+                .as_deref()
+                .is_some_and(|outcome| matches!(outcome, "failed" | "error" | "interrupted"))
+            && durable_log_empty
+        {
+            active = self.active_sessions()?.remove(&id);
         }
         let classified_status = classify_session_status(SessionEvidence {
             active: active.as_ref(),
@@ -964,11 +1077,12 @@ impl Runtime {
             forms: &forms,
             history: &history.data,
             events: &durable_events,
+            durable_log_empty: Some(durable_log_empty),
             ..Default::default()
         });
         let status = apply_current_session_event(
             classified_status,
-            current_event,
+            accepted_current_event.then_some(current_event).flatten(),
             !permissions.is_empty() || !forms.is_empty(),
             active.is_some(),
         );
@@ -1362,6 +1476,13 @@ fn parse_sse_with_cursor(response: Response) -> Result<(Vec<Value>, Option<Strin
         if let Some(data) = line.strip_prefix("data:") {
             let value: Value = serde_json::from_str(data.trim())
                 .map_err(|e| format!("invalid OpenCode event JSON: {e}"))?;
+            if let Some(seq) = value
+                .get("durable")
+                .and_then(|item| item.get("seq"))
+                .and_then(Value::as_u64)
+            {
+                cursor = Some(seq.to_string());
+            }
             if let Some(value_cursor) = value
                 .get("cursor")
                 .and_then(Value::as_str)
@@ -2072,6 +2193,31 @@ mod tests {
     }
 
     #[test]
+    fn empty_durable_log_keeps_volatile_resume_evidence_separate_from_failure() {
+        let active = ActiveSession { kind: "running".into() };
+        let permission = [json!({"id":"p1"})];
+        let form = [json!({"id":"f1"})];
+        let busy = [json!({"type":"session.status","properties":{"status":{"type":"busy"}}})];
+        let base = SessionEvidence {
+            active: Some(&active),
+            outcome: Some("failed"),
+            durable_log_empty: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(classify_session_status(SessionEvidence { events: &busy, ..base.clone() }), SessionApplicationStatus::Running);
+        assert_eq!(classify_session_status(SessionEvidence { permissions: &permission, ..base.clone() }), SessionApplicationStatus::WaitingForInput);
+        assert_eq!(classify_session_status(SessionEvidence { forms: &form, ..base.clone() }), SessionApplicationStatus::WaitingForInput);
+
+        let failed_callback = [json!({"type":"session.execution.failed"})];
+        assert_eq!(classify_session_status(SessionEvidence {
+            active: None,
+            permissions: &permission,
+            events: &failed_callback,
+            ..base
+        }), SessionApplicationStatus::Failed);
+    }
+
+    #[test]
     fn classifier_distinguishes_idle_completion_retry_and_unknown() {
         let history = [json!({"type":"assistant"})];
         assert_eq!(
@@ -2171,6 +2317,176 @@ mod tests {
             "pending human input still takes precedence over an idle signal"
         );
     }
+
+    #[test]
+    fn resumed_conversation_clears_prior_failure_without_clearing_other_session_failure() {
+        let resumed_events = [
+            json!({"type":"session.execution.failed"}),
+            json!({"type":"session.execution.started"}),
+        ];
+        assert_eq!(
+            classify_session_status(SessionEvidence {
+                outcome: Some("failed"),
+                events: &resumed_events,
+                ..Default::default()
+            }),
+            SessionApplicationStatus::Running,
+            "a newer execution in this conversation must supersede its prior failure"
+        );
+        for (last_event, expected) in [
+            ("session.idle", SessionApplicationStatus::Idle),
+            ("session.execution.succeeded", SessionApplicationStatus::ReadyForReview),
+        ] {
+            assert_eq!(
+                classify_session_status(SessionEvidence {
+                    outcome: Some("failed"),
+                    events: &[
+                        json!({"type":"session.execution.failed"}),
+                        json!({"type":"session.execution.started"}),
+                        json!({"type":last_event}),
+                    ],
+                    history: &[json!({"type":"assistant"})],
+                    ..Default::default()
+                }),
+                expected,
+                "a previous failure must stay cleared after {last_event}"
+            );
+        }
+
+        assert_eq!(
+            classify_session_status(SessionEvidence {
+                outcome: Some("failed"),
+                events: &[json!({"type":"session.execution.failed"})],
+                ..Default::default()
+            }),
+            SessionApplicationStatus::Failed,
+            "a separate conversation with no resumed execution must keep its failure"
+        );
+        assert_eq!(
+            classify_session_status(SessionEvidence {
+                outcome: Some("failed"),
+                events: &[
+                    json!({"type":"session.execution.started"}),
+                    json!({"type":"session.execution.succeeded"}),
+                ],
+                history: &[json!({"type":"assistant"})],
+                ..Default::default()
+            }),
+            SessionApplicationStatus::ReadyForReview,
+            "the latest durable successful lifecycle supersedes a stale outcome even without an earlier logged failure"
+        );
+        assert_eq!(
+            classify_session_status(SessionEvidence {
+                outcome: Some("failed"),
+                events: &[
+                    json!({"type":"session.execution.started"}),
+                    json!({"type":"session.execution.succeeded"}),
+                    json!({"type":"session.execution.failed"}),
+                ],
+                ..Default::default()
+            }),
+            SessionApplicationStatus::Failed,
+            "a later durable failure remains authoritative"
+        );
+        assert_eq!(
+            classify_session_status(SessionEvidence {
+                outcome: Some("failed"),
+                events: &[json!({"type":"session.status","properties":{"status":{"type":"busy"}}})],
+                ..Default::default()
+            }),
+            SessionApplicationStatus::Failed,
+            "unsequenced activity alone must not supersede a failed outcome"
+        );
+        assert_eq!(
+            classify_session_status(SessionEvidence {
+                outcome: Some("failed"),
+                active: Some(&ActiveSession {
+                    kind: "busy".into(),
+                }),
+                events: &[
+                    json!({"type":"session.execution.started"}),
+                    json!({"type":"session.execution.failed"}),
+                ],
+                ..Default::default()
+            }),
+            SessionApplicationStatus::Failed,
+            "a failure after resumption must remain visible"
+        );
+    }
+
+    #[test]
+    fn stale_sse_start_cannot_mask_later_durable_failure() {
+        let mut events = vec![json!({"type":"session.execution.failed","durable":{"aggregateID":"ses_x","seq":8}})];
+        let delayed_start = json!({"type":"session.execution.started","durable":{"aggregateID":"ses_x","seq":7}});
+        order_and_deduplicate_durable_events(&mut events);
+        assert!(!append_current_durable_event(&mut events, Some(&delayed_start)));
+        assert_eq!(events.len(), 1);
+        assert_eq!(classify_session_status(SessionEvidence { events: &events, ..Default::default() }), SessionApplicationStatus::Failed);
+    }
+
+    #[test]
+    fn wrapped_durable_events_sequence_by_payload_and_unsequenced_activity_keeps_failure() {
+        let failure = json!({"payload":{"type":"session.execution.failed","durable":{"aggregateID":"ses_x","seq":8}}});
+        let stale_start = json!({"payload":{"type":"session.execution.started","durable":{"aggregateID":"ses_x","seq":7}}});
+        assert_eq!(durable_sequence(&failure), Some(("ses_x", 8)));
+        let mut events = vec![failure.clone()];
+        assert!(!append_current_durable_event(&mut events, Some(&stale_start)));
+        events.push(json!({"type":"session.status","properties":{"status":{"type":"busy"}}}));
+        assert_eq!(classify_session_status(SessionEvidence { events: &events, ..Default::default() }), SessionApplicationStatus::Failed);
+
+        let resumed = json!({"payload":{"type":"session.execution.started","durable":{"aggregateID":"ses_x","seq":9}}});
+        let mut events = vec![failure, resumed];
+        events.push(json!({"type":"session.status","properties":{"status":{"type":"busy"}}}));
+        assert_eq!(classify_session_status(SessionEvidence { outcome: Some("failed"), events: &events, ..Default::default() }), SessionApplicationStatus::Running);
+    }
+
+    #[test]
+    fn durable_ordering_preserves_unsequenced_and_other_aggregate_positions() {
+        let legacy = json!({"type":"session.status","data":{"status":{"type":"busy"}}});
+        let other_aggregate = json!({"type":"session.execution.started","durable":{"aggregateID":"other","seq":9}});
+        let mut events = vec![
+            json!({"type":"session.execution.started","durable":{"aggregateID":"ses_x","seq":2}}),
+            legacy.clone(),
+            other_aggregate.clone(),
+            json!({"type":"session.execution.failed","durable":{"aggregateID":"ses_x","seq":1}}),
+        ];
+        order_and_deduplicate_durable_events(&mut events);
+        assert_eq!(events, vec![
+            json!({"type":"session.execution.failed","durable":{"aggregateID":"ses_x","seq":1}}),
+            legacy,
+            other_aggregate,
+            json!({"type":"session.execution.started","durable":{"aggregateID":"ses_x","seq":2}}),
+        ]);
+    }
+
+    #[test]
+    fn rejected_stale_callback_does_not_apply_idle_status() {
+        let mut events = vec![json!({"type":"session.execution.started","durable":{"aggregateID":"ses_x","seq":2}})];
+        let delayed_idle = json!({"type":"session.idle","durable":{"aggregateID":"ses_x","seq":1}});
+        let accepted = append_current_durable_event(&mut events, Some(&delayed_idle));
+        let status = apply_current_session_event(
+            SessionApplicationStatus::Running,
+            accepted.then_some(&delayed_idle),
+            false,
+            false,
+        );
+        assert!(!accepted);
+        assert_eq!(status, SessionApplicationStatus::Running);
+    }
+
+    #[test]
+    fn active_snapshot_recovers_failed_outcome_when_event_log_is_empty() {
+        let active = ActiveSession { kind: "running".into() };
+        assert_eq!(classify_session_status(SessionEvidence {
+            active: Some(&active), outcome: Some("failed"), ..Default::default()
+        }), SessionApplicationStatus::Running);
+        assert_eq!(classify_session_status(SessionEvidence {
+            active: Some(&active), outcome: Some("failed"),
+            events: &[json!({"type":"session.execution.failed"})], ..Default::default()
+        }), SessionApplicationStatus::Failed,
+            "a failure event must beat a concurrent active snapshot");
+    }
+
     #[test]
     fn path_free_fallback_resolves_home() {
         let d = tempdir().unwrap();
@@ -3404,13 +3720,13 @@ mod tests {
                 r#"{"data":{}}"#,
                 r#"{"data":[]}"#,
                 r#"{"data":{"outcome":null}}"#,
-                "data: {\"type\":\"session.idle\",\"properties\":{\"sessionID\":\"ses_exact\"}}\n\n",
+                "data: {\"id\":\"evt_1\",\"created\":1735689600000,\"type\":\"session.idle\",\"durable\":{\"aggregateID\":\"ses_exact\",\"seq\":1,\"version\":1},\"data\":{\"sessionID\":\"ses_exact\"}}\n\n",
             ),
             (
                 r#"{"data":{"ses_exact":{"type":"running"}}}"#,
                 r#"{"data":[{"id":"prior-message"}]}"#,
                 r#"{"data":{"outcome":"succeeded"}}"#,
-                "data: {\"type\":\"session.execution.succeeded\",\"properties\":{\"sessionID\":\"ses_exact\"}}\n\ndata: {\"type\":\"session.idle\",\"properties\":{\"sessionID\":\"ses_exact\"}}\n\n",
+                "data: {\"id\":\"evt_2\",\"created\":1735689600000,\"type\":\"session.execution.succeeded\",\"durable\":{\"aggregateID\":\"ses_exact\",\"seq\":2,\"version\":1},\"data\":{\"sessionID\":\"ses_exact\"}}\n\ndata: {\"id\":\"evt_3\",\"created\":1735689601000,\"type\":\"session.idle\",\"durable\":{\"aggregateID\":\"ses_exact\",\"seq\":3,\"version\":1},\"data\":{\"sessionID\":\"ses_exact\"}}\n\n",
             ),
         ] {
             responses.extend([
@@ -3477,6 +3793,86 @@ mod tests {
             SessionApplicationStatus::Running,
             "a fresh active-session snapshot must recover a missed execution-start event"
         );
+
+        server.join().unwrap();
+        runtime.shutdown();
+    }
+
+    #[test]
+    fn durable_failure_resume_snapshot_and_later_failure_reconcile_in_order() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let lifecycle_event = |seq: u64, kind: &str| {
+            format!(
+                "data: {{\"id\":\"evt_{seq}\",\"created\":1735689600000,\"type\":\"{kind}\",\"durable\":{{\"aggregateID\":\"ses_ordered\",\"seq\":{seq},\"version\":1}},\"data\":{{\"sessionID\":\"ses_ordered\"}}}}\n\n"
+            )
+        };
+        let mut responses = Vec::new();
+        for (active, outcome, events) in [
+            (r#"{"data":{}}"#, "failed", lifecycle_event(1, "session.execution.failed")),
+            (r#"{"data":{"ses_ordered":{"type":"running"}}}"#, "failed", format!("{}{}", lifecycle_event(1, "session.execution.failed"), lifecycle_event(2, "session.execution.started"))),
+            (r#"{"data":{"ses_ordered":{"type":"running"}}}"#, "failed", format!("{}{}", lifecycle_event(1, "session.execution.failed"), lifecycle_event(2, "session.execution.started"))),
+            (r#"{"data":{"ses_ordered":{"type":"running"}}}"#, "failed", format!("{}{}{}", lifecycle_event(1, "session.execution.failed"), lifecycle_event(2, "session.execution.started"), lifecycle_event(3, "session.execution.failed"))),
+            // OpenCode's default non-persistent event bus can return an empty
+            // log even though the outcome snapshot still reflects an old turn.
+            (r#"{"data":{"ses_ordered":{"type":"running"}}}"#, "failed", String::new()),
+        ] {
+            responses.extend([
+                ("/api/session/active".to_owned(), active.to_owned()),
+                ("/api/session/ses_ordered/message?order=asc&limit=1".to_owned(), r#"{"data":[{"id":"message-1"}]}"#.to_owned()),
+                ("/api/session/ses_ordered".to_owned(), format!(r#"{{"data":{{"outcome":"{outcome}"}}}}"#)),
+                ("/api/session/ses_ordered/permission".to_owned(), r#"{"data":[]}"#.to_owned()),
+                ("/api/session/ses_ordered/form".to_owned(), r#"{"data":[]}"#.to_owned()),
+                ("/api/experimental/session/ses_ordered/log?follow=false".to_owned(), events),
+            ]);
+            if active.contains("ses_ordered") && outcome == "failed" && responses.last().is_some_and(|(_, body)| body.is_empty()) {
+                responses.push(("/api/session/active".to_owned(), r#"{"data":{}}"#.to_owned()));
+            }
+        }
+        let server = thread::spawn(move || {
+            for (expected_path, body) in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                reader.read_line(&mut request_line).unwrap();
+                assert_eq!(request_line.split_whitespace().nth(1), Some(expected_path.as_str()));
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line == "\r\n" { break; }
+                }
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+            }
+        });
+        let runtime = Runtime {
+            server: Mutex::new(Some(Server {
+                info: RuntimeInfo { executable: "fake".into(), version: "2.1.4".into(), base_url: format!("http://{address}") },
+                _password: "secret".into(),
+                client: api_client("secret").unwrap(),
+            })),
+            terminals: TerminalManager::default(),
+            lifecycle: AtomicU8::new(0),
+            lifecycle_gate: Mutex::new(()),
+        };
+
+        let failed = runtime.reconcile_session("ses_ordered", None).unwrap();
+        assert_eq!(failed.status, SessionApplicationStatus::Failed);
+        assert_eq!(failed.cursor.as_deref(), Some("1"), "durable seq is the numeric reconnect cursor");
+        let resumed = runtime.reconcile_session("ses_ordered", None).unwrap();
+        assert_eq!(resumed.status, SessionApplicationStatus::Running);
+        assert_eq!(resumed.cursor.as_deref(), Some("2"));
+        let snapshot_fallback = runtime.reconcile_session("ses_ordered", None).unwrap();
+        assert_eq!(snapshot_fallback.status, SessionApplicationStatus::Running,
+            "active snapshot must recover a resumed run when no lifecycle event is returned");
+        assert_eq!(snapshot_fallback.cursor.as_deref(), Some("2"));
+        let failed_again = runtime.reconcile_session("ses_ordered", None).unwrap();
+        assert_eq!(failed_again.status, SessionApplicationStatus::Failed,
+            "a later durable failure must supersede the resumed run");
+        assert_eq!(failed_again.cursor.as_deref(), Some("3"));
+        let recovered_from_snapshot = runtime.reconcile_session("ses_ordered", None).unwrap();
+        assert_eq!(recovered_from_snapshot.status, SessionApplicationStatus::Failed,
+            "a session that disappears on the post-log refresh must retain its failed outcome");
+        assert_eq!(recovered_from_snapshot.cursor, None);
 
         server.join().unwrap();
         runtime.shutdown();

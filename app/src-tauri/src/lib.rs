@@ -2897,7 +2897,10 @@ fn diagnostic_session_event_projection(
     if event_type.is_some_and(|event_type| !event_type.starts_with("session.")) {
         return None;
     }
-    let properties = event.get("properties").unwrap_or(event);
+    let properties = event
+        .get("properties")
+        .or_else(|| event.get("data"))
+        .unwrap_or(event);
     let status_type = properties
         .get("status")
         .and_then(|status| status.get("type"))
@@ -3084,7 +3087,10 @@ fn ticket_session_status_event_details(
         .unwrap_or(value);
     let kind = event.get("type").and_then(serde_json::Value::as_str);
     let kind = kind?;
-    let properties = event.get("properties").unwrap_or(event);
+    let properties = event
+        .get("properties")
+        .or_else(|| event.get("data"))
+        .unwrap_or(event);
     let session_id = properties
         .get("sessionID")
         .and_then(serde_json::Value::as_str)?;
@@ -3168,7 +3174,10 @@ fn ticket_session_event_details(value: &serde_json::Value) -> Option<(String, St
         .or_else(|| value.get("event"))
         .unwrap_or(value);
     let kind = event.get("type")?.as_str()?.to_owned();
-    let properties = event.get("properties").unwrap_or(event);
+    let properties = event
+        .get("properties")
+        .or_else(|| event.get("data"))
+        .unwrap_or(event);
     let session_id = properties
         .get("sessionID")
         .or_else(|| {
@@ -6777,6 +6786,49 @@ mod tests {
         assert!(!is_ticket_session_reconciliation_event(
             "session.text.delta"
         ));
+    }
+
+    #[test]
+    fn ticket_session_event_details_routes_v2_data_and_legacy_properties_by_session() {
+        let started = json!({
+            "type": "session.execution.started",
+            "data": {"sessionID": "ses_v2"},
+            "durable": {"sequence": 42}
+        });
+        let failed = json!({
+            "type": "session.execution.failed",
+            "data": {"sessionID": "ses_other"},
+            "durable": {"sequence": 43}
+        });
+        let legacy = json!({
+            "payload": {
+                "type": "session.execution.started",
+                "properties": {"sessionID": "ses_legacy", "executionID": "exec_legacy"}
+            }
+        });
+
+        assert_eq!(
+            ticket_session_event_details(&started),
+            Some(("ses_v2".into(), "session.execution.started".into()))
+        );
+        assert_eq!(
+            ticket_session_status_event(&started),
+            Some(("ses_v2".into(), "running"))
+        );
+        assert_eq!(
+            ticket_session_status_event(&failed),
+            Some(("ses_other".into(), "failed"))
+        );
+        assert_eq!(
+            ticket_session_event_details(&legacy),
+            Some(("ses_legacy".into(), "session.execution.started".into()))
+        );
+
+        // Event details select the routed session from each event independently.
+        assert_ne!(
+            ticket_session_event_details(&started).map(|(session_id, _)| session_id),
+            ticket_session_event_details(&failed).map(|(session_id, _)| session_id)
+        );
     }
 
     #[test]
