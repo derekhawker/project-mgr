@@ -352,10 +352,66 @@ test("discovery errors stay in the Rules popover and do not expand the header", 
     const actions = mounted.host.querySelector(".change-review-actions");
     assert.equal(actions.querySelector(":scope > [role=alert]"), null);
     assert.equal(actions.querySelector(".change-review-rules-popover [role=alert]")?.textContent, message);
-    assert.match(actions.querySelector(".change-review-rules > button")?.textContent, /Rules\s+\(error\)/);
+    assert.equal(actions.querySelector('.change-review-rules > button [role="img"]')?.getAttribute("aria-label"), "Error");
     assert.ok(actions.querySelector(".change-review-mode"));
   } finally {
     mounted.dispose();
+  }
+});
+
+test("Rules exposes discovery warnings and their details", () => {
+  const [warning, setWarning] = createSignal("Inventory was truncated.");
+  const [error, setError] = createSignal("");
+  const mounted = mount(() => createComponent(ChangeReviewPanel, {
+    ...panelProps([], () => []),
+    workspaceRules: () => ({ workspaceRules: [] }),
+    rulesWarning: warning,
+    rulesError: error,
+  }));
+  try {
+    const button = mounted.host.querySelector(".change-review-rules > button");
+    assert.equal(button.querySelector('[role="img"]')?.getAttribute("aria-label"), "Warning");
+    button.click();
+    assert.match(mounted.host.querySelector(".change-review-rules-popover").textContent, /Inventory was truncated/);
+    setError("Could not load rules");
+    assert.equal(button.querySelector('[role="img"]')?.getAttribute("aria-label"), "Error");
+    setError("");
+    setWarning("");
+    assert.equal(button.querySelector('[role="img"]'), null);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("discovery result warning appears in the proposal and Rules popover", async () => {
+  const originalShowModal = HTMLDialogElement.prototype.showModal;
+  const originalClose = HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
+  const [workspaceId, setWorkspaceId] = createSignal("first");
+  const mounted = mount(() => createComponent(ChangeReviewPanel, {
+    ...panelProps([], () => []),
+    workspaceId,
+    workspaceRules: () => ({ workspaceRules: [] }),
+    rulesReady: () => true,
+    onRediscover: async () => ({ schemaVersion: 1, workspaceRules: [], warning: "Inventory exceeds the recommended limit." }),
+  }));
+  try {
+    const button = mounted.host.querySelector(".change-review-rules > button");
+    button.click();
+    [...mounted.host.querySelectorAll("button")].find((entry) => entry.textContent === "Rediscover rules").click();
+    await Promise.resolve();
+    await Promise.resolve();
+    const dialog = [...document.querySelectorAll("dialog")].find((entry) => entry.open);
+    assert.match(dialog.textContent, /Inventory exceeds the recommended limit/);
+    assert.equal(button.querySelector('[role="img"]')?.getAttribute("aria-label"), "Warning");
+    assert.match(mounted.host.querySelector(".change-review-rules-popover").textContent, /Inventory exceeds the recommended limit/);
+    setWorkspaceId("second");
+    assert.equal(button.querySelector('[role="img"]'), null);
+  } finally {
+    mounted.dispose();
+    HTMLDialogElement.prototype.showModal = originalShowModal;
+    HTMLDialogElement.prototype.close = originalClose;
   }
 });
 

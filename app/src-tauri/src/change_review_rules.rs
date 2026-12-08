@@ -2,8 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-#[cfg(test)]
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use crate::change_review::ReviewLayer;
 
@@ -16,10 +15,18 @@ const MAX_PATTERN_BYTES: usize = 256;
 const MAX_EXPRESSION_NODES: usize = 32;
 const MAX_RULE_FILE_BYTES: usize = 128 * 1024;
 const MAX_OVERRIDES_FILE_BYTES: usize = 512 * 1024;
-const MAX_INVENTORY_PATHS: usize = 2500;
-const MAX_INVENTORY_BYTES: usize = 64 * 1024;
+const MAX_INVENTORY_PATHS: usize = 7500;
+const MAX_INVENTORY_BYTES: usize = 512 * 1024;
+const HARD_INVENTORY_PATHS: usize = MAX_INVENTORY_PATHS * 115 / 100;
+const HARD_INVENTORY_BYTES: usize = MAX_INVENTORY_BYTES * 115 / 100;
+// Bound Git's output independently of the smaller prompt budget, including
+// malformed or unrepresentable paths that cannot be put in the prompt.
+const MAX_INVENTORY_GIT_BYTES: usize = 1024 * 1024;
+#[cfg(test)]
 const MAX_INVENTORY_WALK_ENTRIES: usize = 20_000;
+#[cfg(test)]
 const MAX_INVENTORY_WALK_DEPTH: usize = 64;
+#[cfg(test)]
 const MAX_GITIGNORE_HINT_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -185,6 +192,7 @@ pub struct DiscoveryResult {
     pub schema_version: u32,
     pub workspace_rules: Vec<WorkspaceRule>,
     pub preview: Vec<CategoryPreview>,
+    pub warning: Option<String>,
 }
 
 pub(crate) fn compile_matchers(
@@ -817,6 +825,118 @@ pub fn path_inventory(repositories: &[PathBuf]) -> Result<PathInventory, String>
         generated_paths: Vec::new(),
         truncated: false,
     };
+    let mut outputs = Vec::new();
+    let mut output_bytes = 0usize;
+    let mut tracked_count = 0usize;
+    for repository in repositories {
+        let mut child = Command::new("git")
+            .arg("-C")
+            .arg(repository)
+            .args(["ls-files", "--cached", "--deduplicate", "-z", "--full-name"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| "Could not inspect Git-tracked repository paths.")?;
+        let mut output = Vec::new();
+        let read_result = child
+            .stdout
+            .take()
+            .ok_or("Could not read Git-tracked repository paths.")?
+            .take((MAX_INVENTORY_GIT_BYTES - output_bytes + 1) as u64)
+            .read_to_end(&mut output);
+        let exceeded = output.len() > MAX_INVENTORY_GIT_BYTES - output_bytes;
+        if exceeded || read_result.is_err() {
+            let _ = child.kill();
+        }
+        let status = child
+            .wait()
+            .map_err(|_| "Could not inspect Git-tracked repository paths.")?;
+        if read_result.is_err() || (!exceeded && !status.success()) {
+            return Err("Could not inspect Git-tracked repository paths.".into());
+        }
+        if exceeded {
+            return Err(format!("Git-tracked path inventory exceeds the {} byte Git output safety limit after at least {} paths. Reduce the number or length of tracked paths in the Workspace repositories, then retry.", MAX_INVENTORY_GIT_BYTES, tracked_count + output.iter().filter(|byte| **byte == 0).count()));
+        }
+        tracked_count += output.iter().filter(|byte| **byte == 0).count();
+        output_bytes += output.len();
+        outputs.push(output);
+    }
+    let selected_by_repository: Vec<_> = outputs
+        .iter()
+        .map(|output| decode_inventory_paths(output, &mut inventory.truncated))
+        .collect();
+    if let Err(error) = check_inventory_limit(tracked_count, output_bytes) {
+        let mut directories = std::collections::HashMap::<(usize, &str), usize>::new();
+        for (index, paths) in selected_by_repository.iter().enumerate() {
+            for path in paths {
+                let directory = path.split_once('/').map_or("(root)", |(dir, _)| dir);
+                *directories.entry((index, directory)).or_default() += 1;
+            }
+        }
+        let mut directories: Vec<_> = directories.into_iter().collect();
+        directories.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let largest = directories
+            .iter()
+            .take(3)
+            .map(|((index, directory), count)| {
+                format!("repository {}: {} ({count} paths)", index + 1, directory)
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(if largest.is_empty() {
+            error
+        } else {
+            format!("{error} Largest top-level directories among valid paths: {largest}.")
+        });
+    }
+    for (repository, selected) in repositories.iter().zip(selected_by_repository) {
+        for (markers, label) in [
+            (&["package.json", "pnpm-workspace.yaml"][..], "Node.js"),
+            (&["Cargo.toml"][..], "Rust/Cargo"),
+            (&["go.mod", "go.work"][..], "Go"),
+            (
+                &["pyproject.toml", "requirements.txt", "Pipfile"][..],
+                "Python",
+            ),
+            (&["pom.xml", "build.gradle", "build.gradle.kts"][..], "JVM"),
+            (&["CMakeLists.txt", "Makefile"][..], "C/C++"),
+        ] {
+            if selected.iter().any(|path| markers.contains(&path.as_str())) {
+                inventory.technology_profile.push(label.into());
+            }
+        }
+        inventory
+            .generated_paths
+            .extend(crate::change_review::generated_attribute_paths(
+                repository,
+                selected.iter().cloned(),
+            )?);
+        inventory.paths.extend(selected);
+    }
+    inventory.technology_profile.sort();
+    inventory.technology_profile.dedup();
+    inventory.generated_paths.sort();
+    inventory.generated_paths.dedup();
+    Ok(inventory)
+}
+
+fn check_inventory_limit(count: usize, bytes: usize) -> Result<(), String> {
+    if count > HARD_INVENTORY_PATHS || bytes > HARD_INVENTORY_BYTES {
+        return Err(format!("Repository path inventory exceeds the hard limit: {count} tracked paths and {bytes} path bytes including separators (limits: {HARD_INVENTORY_PATHS} paths and {HARD_INVENTORY_BYTES} bytes). Reduce the number or length of Git-tracked paths in the Workspace repositories, then retry."));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+fn legacy_path_inventory(repositories: &[PathBuf]) -> Result<PathInventory, String> {
+    let mut inventory = PathInventory {
+        technology_profile: Vec::new(),
+        omitted_trees: Vec::new(),
+        paths: Vec::new(),
+        generated_paths: Vec::new(),
+        truncated: false,
+    };
     for (repository_index, repository) in repositories.iter().enumerate() {
         let mut visited = 0;
         let mut root_entries = std::collections::HashSet::new();
@@ -984,6 +1104,7 @@ pub fn path_inventory(repositories: &[PathBuf]) -> Result<PathInventory, String>
     Ok(inventory)
 }
 
+#[cfg(test)]
 fn pruned_inventory_directories(
     repository: &Path,
     candidates: &[(&str, &str)],
@@ -1015,6 +1136,7 @@ fn inventory_path_bytes(paths: &[String]) -> usize {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 fn collect_inventory_paths(
     root: &Path,
     directory: &Path,
@@ -1118,7 +1240,6 @@ fn collect_inventory_paths(
     Ok(())
 }
 
-#[cfg(test)]
 fn decode_inventory_paths(output: &[u8], truncated: &mut bool) -> Vec<String> {
     output
         .split(|byte| *byte == 0)
@@ -1130,7 +1251,13 @@ fn decode_inventory_paths(output: &[u8], truncated: &mut bool) -> Vec<String> {
                 *truncated = true;
                 return None;
             };
-            if path.len() > 512 || path.starts_with('/') || path.split('/').any(|part| part == "..")
+            if path.len() > 512
+                || path.starts_with('/')
+                || path.contains('\\')
+                || path.chars().any(char::is_control)
+                || path
+                    .split('/')
+                    .any(|part| part.is_empty() || part == "." || part == "..")
             {
                 *truncated = true;
                 return None;
@@ -1160,7 +1287,7 @@ pub fn discovery_prompt(inventory: &PathInventory, existing: Option<&StoredRules
          Current Workspace-specific rules on rediscovery: {current}\n\
          Shallow technology profile: {}.\n\
          Omitted likely noisy trees (do not infer rules for them): {}.\n\
-         Inventory was truncated at 2500 paths: {}.\n\
+         Inventory contains Git-tracked paths only and may include deleted working-tree paths. Inventory was truncated by a safety limit: {}.\n\
          Paths marked linguist-generated at the repository HEAD: {}.\n\
          Repository-relative path inventory:\n{}",
         inventory.technology_profile.join(", "),
@@ -1250,6 +1377,11 @@ pub fn discovery_result(
     inventory: &PathInventory,
 ) -> Result<DiscoveryResult, String> {
     let matchers = compile_matchers(&proposal.workspace_rules)?;
+    let paths = inventory.paths.iter().cloned().collect();
+    let generated = inventory
+        .generated_paths
+        .iter()
+        .collect::<std::collections::HashSet<_>>();
     let preview = crate::change_review::ALL_REVIEW_LAYERS
         .into_iter()
         .map(|category_id| {
@@ -1257,11 +1389,11 @@ pub fn discovery_result(
                 .paths
                 .iter()
                 .filter(|path| {
-                    crate::change_review::classify_workspace_path_with_inventory(
+                    crate::change_review::classify_workspace_path_with_inventory_set(
                         path,
                         &matchers,
-                        inventory.generated_paths.contains(*path),
-                        &inventory.paths,
+                        generated.contains(*path),
+                        &paths,
                     ) == category_id
                 })
                 .collect::<Vec<_>>();
@@ -1276,7 +1408,16 @@ pub fn discovery_result(
         schema_version: proposal.schema_version,
         workspace_rules: proposal.workspace_rules,
         preview,
+        warning: inventory_warning(inventory),
     })
+}
+
+fn inventory_warning(inventory: &PathInventory) -> Option<String> {
+    let count = inventory.paths.len();
+    let bytes = inventory_path_bytes(&inventory.paths);
+    (count > MAX_INVENTORY_PATHS || bytes > MAX_INVENTORY_BYTES).then(|| format!(
+        "Large Git-tracked path inventory: {count} paths and {bytes} path bytes exceed the recommended limits of {MAX_INVENTORY_PATHS} paths or {MAX_INVENTORY_BYTES} bytes. Discovery may be slower or less reliable; reduce tracked paths if needed."
+    ))
 }
 
 fn category_rank(category: ReviewLayer) -> Option<u8> {
@@ -1368,6 +1509,283 @@ fn validate(stored: &StoredRules, workspace_id: &str, strict_examples: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn inventory_git(root: &Path, args: &[&str]) {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    #[test]
+    fn git_inventory_keeps_tracked_paths_and_excludes_large_ignored_and_untracked_trees() {
+        let repository = tempfile::tempdir().unwrap();
+        let root = repository.path();
+        inventory_git(root, &["init", "-q"]);
+        fs::write(root.join(".gitignore"), "artifacts/\n").unwrap();
+        fs::create_dir_all(root.join("artifacts/deep")).unwrap();
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join("src/tracked.rs"), "").unwrap();
+        fs::write(root.join("src/deleted.rs"), "").unwrap();
+        fs::write(root.join("artifacts/retained.txt"), "").unwrap();
+        inventory_git(root, &["add", ".gitignore", "src"]);
+        inventory_git(root, &["add", "-f", "artifacts/retained.txt"]);
+        inventory_git(
+            root,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-qm",
+                "fixtures",
+            ],
+        );
+        fs::remove_file(root.join("src/deleted.rs")).unwrap();
+        fs::write(root.join("src/untracked.rs"), "").unwrap();
+        for index in 0..=MAX_INVENTORY_PATHS {
+            fs::write(root.join("artifacts/deep").join(format!("{index}.o")), "").unwrap();
+        }
+
+        let inventory = path_inventory(&[root.to_path_buf()]).unwrap();
+        assert!(!inventory.truncated);
+        for path in [
+            ".gitignore",
+            "src/tracked.rs",
+            "src/deleted.rs",
+            "artifacts/retained.txt",
+        ] {
+            assert!(
+                inventory.paths.iter().any(|item| item == path),
+                "missing {path}"
+            );
+        }
+        assert!(!inventory
+            .paths
+            .iter()
+            .any(|path| path == "src/untracked.rs" || path.starts_with("artifacts/deep/")));
+    }
+
+    #[test]
+    fn discovery_handles_large_realistic_tracked_inventory_with_ignored_output() {
+        let repository = tempfile::tempdir().unwrap();
+        let root = repository.path();
+        inventory_git(root, &["init", "-q"]);
+        fs::write(root.join(".gitignore"), "build-output/\n").unwrap();
+        inventory_git(root, &["add", ".gitignore"]);
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["hash-object", "-w", "--stdin"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .status()
+            .unwrap()
+            .success());
+
+        // Populate the index directly so the fixture does not create 5,000 worktree files.
+        let mut child = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["update-index", "--index-info"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let mut expected = vec![".gitignore".to_string()];
+        for index in 0..5_000 {
+            let path = format!(
+                "packages/component-{:02}/src/features/workflow/implementation_{index:05}.rs",
+                index % 50
+            );
+            writeln!(
+                stdin,
+                "100644 e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\t{path}"
+            )
+            .unwrap();
+            expected.push(path);
+        }
+        drop(stdin);
+        assert!(child.wait().unwrap().success());
+        inventory_git(
+            root,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-qm",
+                "fixtures",
+            ],
+        );
+
+        let output = root.join("build-output/deep");
+        fs::create_dir_all(&output).unwrap();
+        for index in 0..1_000 {
+            fs::write(output.join(format!("artifact-{index:04}.o")), "").unwrap();
+        }
+        fs::File::create(output.join("large.bin"))
+            .unwrap()
+            .set_len(16 * 1024 * 1024)
+            .unwrap();
+
+        let inventory = path_inventory(&[root.to_path_buf()]).unwrap();
+        expected.sort();
+        let mut actual = inventory.paths.clone();
+        actual.sort();
+        assert_eq!(actual, expected);
+        assert!(!inventory.truncated);
+        assert!(inventory.paths.len() <= MAX_INVENTORY_PATHS);
+        assert!(inventory_path_bytes(&inventory.paths) <= MAX_INVENTORY_BYTES);
+
+        let result = discovery_result(
+            DiscoveryProposal {
+                schema_version: DISCOVERY_SCHEMA_VERSION,
+                workspace_rules: vec![],
+            },
+            &inventory,
+        )
+        .unwrap();
+        assert!(result.warning.is_none());
+        assert_eq!(
+            result.preview.iter().map(|category| category.count).sum::<usize>(),
+            expected.len()
+        );
+    }
+
+    #[test]
+    fn git_inventory_reports_hard_tracked_path_limit() {
+        let repository = tempfile::tempdir().unwrap();
+        let root = repository.path();
+        inventory_git(root, &["init", "-q"]);
+        for index in 0..=MAX_INVENTORY_PATHS {
+            fs::write(root.join(format!("file-{index:04}")), "").unwrap();
+        }
+        inventory_git(root, &["add", "."]);
+        inventory_git(
+            root,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-qm",
+                "fixtures",
+            ],
+        );
+
+        let inventory = path_inventory(&[root.to_path_buf()]).unwrap();
+        assert_eq!(inventory.paths.len(), MAX_INVENTORY_PATHS + 1);
+        assert!(!inventory.truncated);
+        assert!(inventory_warning(&inventory).is_some());
+        for index in (MAX_INVENTORY_PATHS + 1)..=HARD_INVENTORY_PATHS {
+            fs::write(root.join(format!("file-{index:04}")), "").unwrap();
+        }
+        inventory_git(root, &["add", "."]);
+        let error = path_inventory(&[root.to_path_buf()]).unwrap_err();
+        assert!(error.contains(&format!("{} tracked paths", HARD_INVENTORY_PATHS + 1)));
+        assert!(error.contains(&format!("{HARD_INVENTORY_PATHS} paths")));
+        assert!(error.contains("Reduce"));
+    }
+
+    #[test]
+    fn inventory_hard_limit_reports_complete_counts_and_largest_directory_across_repositories() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let mut expected_bytes = 0;
+        for (root, directory, count) in [
+            (first.path(), "large", HARD_INVENTORY_PATHS + 100),
+            (second.path(), "small", 12),
+        ] {
+            inventory_git(root, &["init", "-q"]);
+            fs::create_dir(root.join(directory)).unwrap();
+            for index in 0..count {
+                let path = format!("{directory}/file-{index:05}");
+                expected_bytes += path.len() + 1;
+                fs::write(root.join(path), "").unwrap();
+            }
+            inventory_git(root, &["add", "."]);
+        }
+        let error = path_inventory(&[first.path().into(), second.path().into()]).unwrap_err();
+        assert!(error.contains(&format!("{} tracked paths", HARD_INVENTORY_PATHS + 112)));
+        assert!(error.contains(&format!("{expected_bytes} path bytes")));
+        assert!(error.contains(&format!(
+            "repository 1: large ({} paths)",
+            HARD_INVENTORY_PATHS + 100
+        )));
+        assert!(error.contains("repository 2: small (12 paths)"));
+    }
+
+    #[test]
+    fn inventory_git_output_safety_limit_reports_a_lower_bound() {
+        let repository = tempfile::tempdir().unwrap();
+        inventory_git(repository.path(), &["init", "-q"]);
+        let mut child = Command::new("git")
+            .arg("-C")
+            .arg(repository.path())
+            .args(["update-index", "--index-info"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        for index in 0..12_000 {
+            writeln!(
+                stdin,
+                "100644 e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\t{index:05}-{}",
+                "x".repeat(90)
+            )
+            .unwrap();
+        }
+        drop(stdin);
+        assert!(child.wait().unwrap().success());
+        let error = path_inventory(&[repository.path().into()]).unwrap_err();
+        assert!(error.contains("Git output safety limit after at least"));
+        assert!(error.contains(&format!("{MAX_INVENTORY_GIT_BYTES} byte")));
+        assert!(!error.contains("12000 paths"));
+    }
+
+    #[test]
+    fn inventory_limit_boundaries_and_discovery_warning() {
+        assert!(check_inventory_limit(HARD_INVENTORY_PATHS, HARD_INVENTORY_BYTES).is_ok());
+        assert!(check_inventory_limit(HARD_INVENTORY_PATHS + 1, 1).is_err());
+        assert!(check_inventory_limit(1, HARD_INVENTORY_BYTES + 1).is_err());
+        let mut inventory = PathInventory {
+            technology_profile: vec![],
+            omitted_trees: vec![],
+            paths: (0..MAX_INVENTORY_PATHS)
+                .map(|i| format!("file-{i}"))
+                .collect(),
+            generated_paths: vec![],
+            truncated: false,
+        };
+        assert!(inventory_warning(&inventory).is_none());
+        inventory.paths.push("extra".into());
+        let result = discovery_result(
+            DiscoveryProposal {
+                schema_version: 1,
+                workspace_rules: vec![],
+            },
+            &inventory,
+        )
+        .unwrap();
+        assert!(result.warning.unwrap().contains("7501 paths"));
+        inventory.paths = vec!["x".repeat(MAX_INVENTORY_BYTES - 1)];
+        assert!(inventory_warning(&inventory).is_none());
+        inventory.paths.push("x".into());
+        assert!(inventory_warning(&inventory)
+            .unwrap()
+            .contains("524290 path bytes"));
+    }
 
     fn rule() -> StoredRules {
         StoredRules {
@@ -1879,7 +2297,7 @@ mod tests {
     }
 
     #[test]
-    fn inventory_uses_gitignore_only_with_a_matching_technology_profile() {
+    fn inventory_profiles_tracked_paths_and_includes_deleted_tracked_files() {
         let repository = tempfile::tempdir().unwrap();
         let run = |args: &[&str]| {
             let result = Command::new("git")
@@ -1940,17 +2358,14 @@ mod tests {
             .technology_profile
             .iter()
             .any(|item| item == "Node.js"));
+        assert!(inventory.omitted_trees.is_empty());
         assert!(inventory
-            .omitted_trees
-            .iter()
-            .any(|item| item.contains("node_modules")));
-        assert!(!inventory
             .paths
             .iter()
             .any(|path| path.starts_with("node_modules/")));
         assert!(inventory.paths.iter().any(|path| path == "src/app.js"));
-        assert!(inventory.paths.iter().any(|path| path == ".env"));
-        assert!(!inventory
+        assert!(!inventory.paths.iter().any(|path| path == ".env"));
+        assert!(inventory
             .paths
             .iter()
             .any(|path| path == "plugins/example/.claude-plugin/plugin.json"));
@@ -1958,11 +2373,11 @@ mod tests {
             .paths
             .iter()
             .any(|path| path == "plugins/example/agents/reviewer.md"));
-        assert!(inventory
+        assert!(!inventory
             .paths
             .iter()
             .any(|path| path == ".claude-plugin/plugin.json"));
-        assert!(inventory
+        assert!(!inventory
             .paths
             .iter()
             .any(|path| path == "skills/review/SKILL.md"));

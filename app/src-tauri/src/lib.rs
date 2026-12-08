@@ -2160,9 +2160,10 @@ async fn change_review_rules_accept(
             .collect::<Vec<_>>();
         let inventory = change_review_rules::path_inventory(&repositories)?;
         if inventory.truncated {
-            return Err(
-                "Repository path inventory is too large to validate these rules safely.".into(),
-            );
+            return Err(format!(
+                "Repository path inventory is incomplete after {} paths; rules cannot be validated safely. Check the repository for unusually many tracked files or unsupported paths, then rediscover rules.",
+                inventory.paths.len()
+            ));
         }
         change_review_rules::validate_inventory_examples(&proposal, &inventory)?;
         let app_data = app
@@ -2212,7 +2213,10 @@ async fn change_review_rules_discover(
             })?;
         let inventory = change_review_rules::path_inventory(&repositories)?;
         if inventory.truncated {
-            return Err("Repository path inventory is too large for safe rules discovery. Narrow the Workspace repositories and retry.".into());
+            return Err(format!(
+                "Repository path inventory is incomplete after {} paths; rules cannot be discovered safely. Check the repository for unusually many tracked files or unsupported paths, then retry.",
+                inventory.paths.len()
+            ));
         }
         let prompt = change_review_rules::discovery_prompt(&inventory, existing.as_ref());
         let response = runtime.create_ticket_proposal_session(

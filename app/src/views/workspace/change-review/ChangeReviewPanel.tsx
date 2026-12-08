@@ -21,6 +21,7 @@ export function ChangeReviewPanel(props) {
   const [rulesOpen, setRulesOpen] = createSignal(false);
   const [rulesCandidate, setRulesCandidate] = createSignal(null);
   const [rulesActionError, setRulesActionError] = createSignal("");
+  const [discoveryWarning, setDiscoveryWarning] = createSignal("");
   const [overrideMenu, setOverrideMenu] = createSignal(null);
   const [overrideBusy, setOverrideBusy] = createSignal(false);
   const [overrideError, setOverrideError] = createSignal("");
@@ -28,6 +29,14 @@ export function ChangeReviewPanel(props) {
   let reviewVisit = 0;
   let discoveryGeneration = 0;
   let initialSourceExpanded = false;
+  let warningWorkspaceId;
+  createEffect(() => {
+    const workspaceId = props.workspaceId?.();
+    if (workspaceId !== warningWorkspaceId) {
+      warningWorkspaceId = workspaceId;
+      setDiscoveryWarning("");
+    }
+  });
   const repositories = createMemo(() => props.repositories() || []);
   const layerCounts = createMemo(() => countReviewLayerFiles(repositories()));
   const selectedLayerIds = () =>
@@ -89,6 +98,7 @@ export function ChangeReviewPanel(props) {
     const generation = ++discoveryGeneration;
     setRulesBusy(true);
     setRulesActionError("");
+    setDiscoveryWarning("");
     const workspaceId = props.workspaceId?.();
     try {
       const proposal = await props.onRediscover?.();
@@ -99,6 +109,7 @@ export function ChangeReviewPanel(props) {
         workspaceId &&
         workspaceId === props.workspaceId?.()
       ) {
+        setDiscoveryWarning(proposal?.warning || "");
         setRulesCandidate({ workspaceId, proposal, visit });
       }
     } catch (error) {
@@ -122,6 +133,7 @@ export function ChangeReviewPanel(props) {
       setRulesCandidate(null);
       setRulesBusy(false);
       setRulesActionError("");
+      setDiscoveryWarning("");
       props.onVisibleLayers([]);
       initialSourceExpanded = false;
       return;
@@ -395,8 +407,8 @@ export function ChangeReviewPanel(props) {
             <span role="alert">{overrideError()}</span>
           </Show>
           <div class="change-review-rules">
-            <Button aria-expanded={rulesOpen()} aria-controls="change-review-rules-popover" onClick={() => setRulesOpen(!rulesOpen())}>
-              Rules <Icon name="chevron" /><Show when={rulesActionError() || props.rulesError?.()}><span role="alert"> (error)</span></Show>
+            <Button status={rulesActionError() || props.rulesError?.() ? "error" : discoveryWarning() || props.rulesWarning?.() ? "warning" : undefined} aria-expanded={rulesOpen()} aria-controls="change-review-rules-popover" onClick={() => setRulesOpen(!rulesOpen())}>
+              Rules <Icon name="chevron" />
             </Button>
             <Show when={rulesOpen()}>
             <div id="change-review-rules-popover" class="change-review-rules-popover">
@@ -419,6 +431,8 @@ export function ChangeReviewPanel(props) {
                   <Show when={rulesActionError()}><p role="alert">{rulesActionError()}</p></Show>
                 </div>
               </Show>
+              <Show when={props.rulesWarning?.()}><p role="status">{props.rulesWarning()}</p></Show>
+              <Show when={discoveryWarning()}><p role="status">{discoveryWarning()}</p></Show>
               <Button
                 type="button"
                 disabled={rulesBusy()}
@@ -466,6 +480,7 @@ export function ChangeReviewPanel(props) {
           )}
         >
           <p>Inventory preview using the proposed rules. Confirm to replace this Workspace’s saved rules.</p>
+          <Show when={discoveryWarning()}><p role="status">{discoveryWarning()}</p></Show>
           <ul aria-label="Proposed category preview">
             <For each={rulesCandidate()?.proposal?.preview || []}>
               {(category) => (

@@ -385,7 +385,17 @@ pub(crate) fn classify_workspace_path_with_inventory(
     inventory_paths: &[String],
 ) -> ReviewLayer {
     let paths = inventory_paths.iter().cloned().collect();
-    classify_layers_with_rules(path, None, rules, generated, "", &[], &paths)[0]
+    classify_workspace_path_with_inventory_set(path, rules, generated, &paths)
+}
+
+/// Classify using an inventory set shared across paths in the same repository.
+pub(crate) fn classify_workspace_path_with_inventory_set(
+    path: &str,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+    generated: bool,
+    inventory_paths: &std::collections::HashSet<String>,
+) -> ReviewLayer {
+    classify_layers_with_rules(path, None, rules, generated, "", &[], inventory_paths)[0]
 }
 
 pub(crate) fn generated_attribute_paths(
@@ -415,21 +425,52 @@ pub(crate) fn generated_attribute_paths(
         Ok(child) => child,
         Err(_) => return Err("Could not inspect generated attributes at the analyzed ref.".into()),
     };
-    if let Some(mut stdin) = child.stdin.take() {
-        for file in &files {
-            if stdin.write_all(file.as_bytes()).is_err() || stdin.write_all(&[0]).is_err() {
-                return Err(
-                    "Could not provide repository paths for generated-attribute inspection.".into(),
-                );
-            }
-        }
-    }
-    let output = match child.wait_with_output() {
-        Ok(output) if output.status.success() => output,
-        _ => return Err("Could not inspect generated attributes at the analyzed ref.".into()),
+    let Some(mut stdin) = child.stdin.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("Could not provide repository paths for generated-attribute inspection.".into());
     };
+    let Some(mut stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("Could not read generated-attribute inspection results.".into());
+    };
+    // Drain stdout while writing: either pipe can fill before Git has read all paths.
+    let reader = match std::thread::Builder::new().spawn(move || {
+        let mut output = Vec::new();
+        stdout.read_to_end(&mut output).map(|_| output)
+    }) {
+        Ok(reader) => reader,
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Could not read generated-attribute inspection results.".into());
+        }
+    };
+    let write_result = files.iter().try_for_each(|file| {
+        stdin.write_all(file.as_bytes())?;
+        stdin.write_all(&[0])
+    });
+    drop(stdin);
+    if write_result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait();
+    if status.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let output = reader.join();
+    if write_result.is_err() {
+        return Err("Could not provide repository paths for generated-attribute inspection.".into());
+    }
+    let output = output
+        .map_err(|_| "Could not read generated-attribute inspection results.")?
+        .map_err(|_| "Could not read generated-attribute inspection results.")?;
+    if !status.is_ok_and(|status| status.success()) {
+        return Err("Could not inspect generated attributes at the analyzed ref.".into());
+    }
     Ok(output
-        .stdout
         .split(|byte| *byte == 0)
         .collect::<Vec<_>>()
         .chunks_exact(3)
@@ -1429,6 +1470,35 @@ mod tests {
     }
 
     #[test]
+    fn shared_inventory_classification_matches_slice_api() {
+        let paths = vec![
+            ".claude-plugin/plugin.json".to_owned(),
+            "agents/reviewer.md".to_owned(),
+            "agents/reviewer.md".to_owned(),
+        ];
+        let inventory = paths.iter().cloned().collect();
+        for (path, generated, expected) in [
+            ("agents/reviewer.md", false, ReviewLayer::AgentAssets),
+            ("agents/reviewer.md", true, ReviewLayer::Generated),
+            ("src/main.rs", false, ReviewLayer::SourceCode),
+        ] {
+            assert_eq!(
+                classify_workspace_path_with_inventory_set(path, &[], generated, &inventory),
+                expected
+            );
+            assert_eq!(
+                classify_workspace_path_with_inventory(path, &[], generated, &paths),
+                expected
+            );
+        }
+        let empty = Default::default();
+        assert_eq!(
+            classify_workspace_path_with_inventory_set("agents/reviewer.md", &[], false, &empty),
+            ReviewLayer::Docs
+        );
+    }
+
+    #[test]
     fn removed_claude_plugin_manifest_is_not_inventory_evidence() {
         let repository = tempfile::tempdir().unwrap();
         let manifest = ".claude-plugin/plugin.json";
@@ -1628,6 +1698,48 @@ mod tests {
         )
         .unwrap();
         assert_eq!(generated, ["generated.js".to_owned()].into_iter().collect());
+    }
+
+    #[test]
+    fn generated_attribute_handles_input_and_output_larger_than_pipes() {
+        const CHILD_ENV: &str = "PROJECT_MGR_ATTRIBUTE_PIPE_TEST_CHILD";
+        if std::env::var_os(CHILD_ENV).is_some() {
+            let dir = repository();
+            fs::write(dir.path().join(".gitattributes"), "*.js linguist-generated\n").unwrap();
+            run(dir.path(), &["add", ".gitattributes"]);
+            run(dir.path(), &["commit", "-qm", "attributes"]);
+            let paths = (0..10_000)
+                .map(|index| format!("generated/file-{index:05}-with-spaces.js"))
+                .collect::<Vec<_>>();
+            let actual = generated_attribute_paths(dir.path(), paths.iter().cloned()).unwrap();
+            assert_eq!(actual, paths.into_iter().collect());
+            return;
+        }
+
+        // Bound a regression in which Git and the caller both block on full pipes.
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "change_review::tests::generated_attribute_handles_input_and_output_larger_than_pipes",
+            ])
+            .env(CHILD_ENV, "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert!(status.success(), "attribute pipe test failed: {status}");
+                break;
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("attribute pipe test timed out");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 
     #[test]

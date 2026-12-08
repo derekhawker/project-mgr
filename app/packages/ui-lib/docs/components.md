@@ -71,6 +71,8 @@ accepts an optional `aria-label`.
 The folder tree uses the `folder` and `folderOpen` artwork to distinguish
 collapsed and expanded directories.
 Button owns the token-based gap between an icon and its visible label.
+Its optional `status="error"` or `status="warning"` adds a labelled status icon
+before the button content; provide details separately where users can find them.
 Collapsible provides a native, initially collapsed section with a shared SVG
 chevron. Its optional `maxHeight` accepts a CSS length and makes the content
 independently scrollable and keyboard-focusable.

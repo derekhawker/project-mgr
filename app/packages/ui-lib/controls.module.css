@@ -27,6 +27,12 @@
   justify-content: center;
   gap: var(--ui-space-6);
 }
+.statusError {
+  color: var(--ui-error);
+}
+.statusWarning {
+  color: var(--ui-warning);
+}
 .control:hover:not(:disabled) {
   color: var(--ui-blue);
   background: #fff;
