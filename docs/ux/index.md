@@ -17,6 +17,7 @@ Application shell (fixed to the window)
 │   │   ├── Quick Requests heading and chevron button open the full list
 │   │   └── Recent Quick Requests (created in the last 24 hours)
 │   ├── Ticket Sidebar (Recent or existing Workspace groups)
+│   ├── Pull Requests (pinned above Ports)
 │   ├── Ports (immediately above Repositories)
 │   ├── Repositories
 │   └── Create menu (Quick Request, Ticket, Ticket from current session, Multiple Tickets, Workspace)
@@ -45,6 +46,7 @@ experience; the glossary is the vocabulary reference.
 | Workspace screen | Work in Workspace-owned interactive sessions; multi-repository workspaces have an orchestrator and repo workers.                                                                                                   | [screen-workspace.md](screen-workspace.md)           |
 | Quick Requests   | Keep the last 24 hours in navigation and browse all retained requests in a separate destination; open each in a dedicated terminal page.                                                                           | [screen-quick-requests.md](screen-quick-requests.md) |
 | Repositories     | Manage saved scan roots and individually enabled repositories; deduplicate overlaps and scan saved roots at startup.                                                                                               | [screen-directories.md](screen-directories.md)       |
+| Pull Requests    | Browse GitHub PRs by Workspace and review a selected PR's diff in a standalone subpage.                                                                                                                           | [application workflows](../application-workflows.md) |
 | Ports            | Inspect accessible TCP listeners, filter by saved port/range preferences, and stop a selected process.                                                                                                             | [screen-ports.md](screen-ports.md)                   |
 | Change Review    | Review committed and working-tree changes in a conventional file list against remote or local `main`/`master` refs.                                                                                                | [screen-change-review.md](screen-change-review.md)   |
 | Docs             | Browse found Markdown and text files by source-relative path beside the selected file.                                                                                                                             | [screen-docs.md](screen-docs.md)                     |

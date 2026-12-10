@@ -22,6 +22,8 @@ export function RightContentShell(props) {
         return props.directoriesPage?.();
       case "ports":
         return props.portsPage?.();
+      case "pull-requests":
+        return props.pullRequestsPage?.();
       case "change-review":
         return props.changeReview?.();
       case "workspace-tickets":

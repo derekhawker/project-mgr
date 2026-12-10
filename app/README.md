@@ -230,7 +230,7 @@ Component-owned tab interaction and accessibility tests live under
 application test command includes that workspace suite. Screen tests retain
 only application wiring and terminal-preservation scenarios.
 
-Top-level view areas are `directories`, `ports`, `quick-requests`, and `workspace`.
+Top-level view areas are `directories`, `ports`, `pull-requests`, `quick-requests`, and `workspace`.
 New Work is a cross-destination feature in `features/new-work/`, with its modal
 under `modal/`. Workspace navigation, tickets, sessions, Docs, Change Review,
 and Repository Tools each have a folder under `views/workspace/`. The Docs and

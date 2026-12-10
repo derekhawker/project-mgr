@@ -39,6 +39,7 @@ export function MultiFileDiffView(props) {
                 items: viewerItems,
                 viewer,
                 onViewedChange: props.onFileViewed,
+                readOnly: props.readOnly,
                 onError: (error) =>
                   setLoadError(`Could not save viewed state: ${String(error)}`),
                 onSuccess: () => setLoadError(""),

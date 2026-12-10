@@ -70,8 +70,9 @@ test("FilterableSelect filters grouped options and supports listbox keyboard sel
   assert.equal(document.activeElement?.getAttribute("role"), "combobox");
   query.value = "bet";
   query.dispatchEvent(new Event("input", { bubbles: true }));
-  assert.equal(view.host.querySelectorAll('[role="option"]').length, 1);
-  assert.equal(view.host.querySelector('[role="option"]').textContent, "Beta");
+  const listbox = document.getElementById(query.getAttribute("aria-controls"));
+  assert.equal(listbox.querySelectorAll('[role="option"]').length, 1);
+  assert.equal(listbox.querySelector('[role="option"]').textContent, "Beta");
   query.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: "ArrowDown",
@@ -87,7 +88,7 @@ test("FilterableSelect filters grouped options and supports listbox keyboard sel
     }),
   );
   assert.equal(selected, "two");
-  assert.equal(view.host.querySelector('[role="listbox"]'), null);
+  assert.equal(document.getElementById(query.getAttribute("aria-controls")), null);
   view.dispose();
 });
 

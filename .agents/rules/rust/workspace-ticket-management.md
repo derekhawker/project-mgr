@@ -13,4 +13,5 @@ paths:
 - `opencode-status` updates change only that app-owned field; never change workflow `status` or the body. Unchanged values must not rewrite the file.
 - App-owned metadata-only replacements such as `opencode-status` and temporary `created_at` backfill preserve file mtime; ordinary ticket edits retain normal mtime behavior.
 - Temporary read-time `created_at` backfill uses active file mtime, or archived `archived_at` when available; it preserves ticket status and body, including on done tickets.
+- PR candidate completion recency requires explicit valid `completed_at` on a done ticket; never infer completion from mtime. Archived tickets separately use `archived_at` or the archive-list mtime fallback.
 - New-ticket creation and ticket moves use their dedicated exclusive-create/move operations, not the existing-file replacement path.

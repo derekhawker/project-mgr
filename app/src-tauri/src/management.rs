@@ -5820,6 +5820,34 @@ impl ManagementStore {
         })
     }
 
+    /// Serialize preference read-modify-write operations across database connections.
+    pub(crate) fn update_presentation_preferences<T>(
+        &self,
+        update: impl FnOnce(Option<String>) -> Result<(String, T), String>,
+        updated_at: i64,
+    ) -> Result<T, String> {
+        let mut connection = self.lock().map_err(|e| e.to_string())?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let current = transaction
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'presentation_preferences'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let (value, result) = update(current)?;
+        transaction.execute(
+            "INSERT INTO settings(key, value, updated_at) VALUES ('presentation_preferences', ?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            params![value, updated_at],
+        ).map_err(|e| e.to_string())?;
+        transaction.commit().map_err(|e| e.to_string())?;
+        Ok(result)
+    }
+
     pub fn get_setting(&self, key: &str) -> StoreResult<Option<Setting>> {
         let connection = self.lock()?;
         connection

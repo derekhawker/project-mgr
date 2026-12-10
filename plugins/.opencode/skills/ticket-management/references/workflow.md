@@ -91,6 +91,14 @@ Stop at verified completion, a blocker, a consequential decision, or the approva
 boundary. When implementation reveals a new decision, record it and return to
 the user; do not widen scope.
 
+Triage review findings together; fix in-scope defects and record unrelated ideas
+as follow-ups. After fixes, check affected behavior and review the fixes and
+their impact. Preserve required final review and verification gates.
+
+If two rounds uncover new substantive issues, reassess the design, acceptance
+criteria, and test coverage before continuing. Do not treat the limit as
+permission to leave defects unresolved.
+
 Park unapproved ideas under `### Explore later` (or `### Follow-ups`,
 `### Deferred`) inside `## Tasks`; the agent loops ignore those. Promote one
 only after approval.
@@ -160,7 +168,10 @@ Cleanup: use OpenCode's `session_move` and `worktree_remove` tools to move the
 session out of the worktree and remove it. OpenCode creates and manages these
 resources; if its tools do not work, fall back to Git. Delete the local branch
 according to project policy. Record verification and any remaining-work
-disposition, then persist `done`.
+disposition, then persist `done` and a quoted RFC 3339 `completed_at` timestamp
+for that transition together. When reopening a completed ticket, remove
+`completed_at`; on a later completion, write the new transition time. Never
+infer a missing historical completion time from file modification time.
 
 For cancellation: record why work stopped, progress and evidence, and the
 disposition of completed and remaining work; persist `cancelled`.

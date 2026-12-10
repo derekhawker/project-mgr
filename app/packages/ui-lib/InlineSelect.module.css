@@ -1,0 +1,15 @@
+.root {
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.control {
+  min-height: 2.35rem;
+  font-family: var(--ui-control-font, ui-monospace, monospace);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+  background: #fff;
+}

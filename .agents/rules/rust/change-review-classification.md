@@ -6,6 +6,8 @@ paths:
 
 # Change Review classification
 
+- Bound PR Git fetches with a deadline and disable prompts; on Linux kill the isolated process group before reaping its leader, including on success. Never expose transport stderr. See `pr_fetch_deadline_and_success_clean_up_descendants`.
+- Disable lazy fetching for PR inspection and attribute checks so missing objects cannot start an unbounded network request; see the partial-clone regression test.
 - Classify by normalized repository path, never diff contents. Evaluate `linguist-generated` with `git check-attr --source <analyzed-ref> -z --stdin`; working-tree `.gitattributes` can differ from the ref being reviewed, and negation must be honored. See `generated_attribute_uses_analyzed_head_and_honors_negation`.
 - Discovery pruning is only for model input; never use it to hide changed files from Change Review.
 - When piping repository paths to `git check-attr`, drain stdout while writing stdin to avoid deadlock on large inventories. See `generated_attribute_handles_input_and_output_larger_than_pipes`.

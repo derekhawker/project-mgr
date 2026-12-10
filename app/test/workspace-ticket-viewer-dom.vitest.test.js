@@ -441,8 +441,8 @@ test("sort and model menus remain operable when ticket rows refresh", async () =
     await new Promise((resolve) => setTimeout(resolve, 0));
     refresh();
     assert.equal(sort.closest("details").open, true);
-    [...view.host.querySelectorAll('[aria-label="Sort tickets"] button')]
-      .find((button) => button.textContent.trim() === "Title")
+    [...document.querySelectorAll('[role="listbox"][aria-label="Sort"] [role="option"]')]
+      .find((option) => option.textContent.trim() === "Title")
       .click();
     assert.ok(view.host.querySelector('summary[aria-label="Sort: Title"]'));
     const model = view.host.querySelector('summary[aria-label="Model one"]');
@@ -1099,7 +1099,7 @@ test("ticket start-work choice is opt-in in the first step and resets for each t
   }
 });
 
-test("ticket browser keeps selection separate from Work, renders the complete safe Markdown reader, and formats frontmatter after it", () => {
+test("ticket browser keeps selection separate from Work, renders the complete safe Markdown reader, and formats frontmatter after it", async () => {
   const [selected, setSelected] = createSignal(null);
   const calls = [];
   const view = mount({
@@ -1334,7 +1334,8 @@ test("ticket browser keeps selection separate from Work, renders the complete sa
     ]);
     const sort = view.host.querySelector('summary[aria-label="Sort: Status"]');
     sort.click();
-    [...view.host.querySelectorAll("button")]
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    [...document.querySelectorAll('[role="listbox"][aria-label="Sort"] [role="option"]')]
       .find((button) => button.textContent.includes("Recently modified"))
       .click();
     assert.equal(
@@ -1344,7 +1345,8 @@ test("ticket browser keeps selection separate from Work, renders the complete sa
     view.host
       .querySelector('summary[aria-label="Sort: Recently modified"]')
       .click();
-    [...view.host.querySelectorAll("button")]
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    [...document.querySelectorAll('[role="listbox"][aria-label="Sort"] [role="option"]')]
       .find((button) => button.textContent.trim() === "Title")
       .click();
     assert.equal(
@@ -1440,10 +1442,11 @@ test("active and archived ticket sorts are independent and archived rows show ar
     onSelect: () => {},
     onArchiveChange: () => {},
   });
-  const chooseSort = (current, next) => {
+  const chooseSort = async (current, next) => {
     view.host.querySelector(`summary[aria-label="Sort: ${current}"]`).click();
-    [...view.host.querySelectorAll("[role=group] button")]
-      .find((button) => button.textContent.trim() === next)
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    [...document.querySelectorAll('[role="listbox"][aria-label="Sort"] [role="option"]')]
+      .find((option) => option.textContent.trim() === next)
       .click();
   };
   const firstTitle = () =>
@@ -1453,7 +1456,7 @@ test("active and archived ticket sorts are independent and archived rows show ar
       view.host.querySelector('summary[aria-label="Sort: Status"]') !== null,
       true,
     );
-    chooseSort("Status", "Recently modified");
+    await chooseSort("Status", "Recently modified");
     assert.equal(
       firstTitle(),
       "Earlier",
@@ -1498,7 +1501,7 @@ test("active and archived ticket sorts are independent and archived rows show ar
     await new Promise((resolve) => setTimeout(resolve, 170));
     assert.equal(document.querySelector('[role="tooltip"]'), null);
 
-    chooseSort("Archive time", "Title");
+    await chooseSort("Archive time", "Title");
     assert.equal(firstTitle(), "Earlier");
     archiveSwitch.checked = false;
     archiveSwitch.dispatchEvent(new Event("change", { bubbles: true }));

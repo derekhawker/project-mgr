@@ -156,6 +156,10 @@ the input. It is intended for long option lists; unlike `Select`, it
 does not provide native form-required validation. Its popup uses the shared
 dropdown surface and option-row treatment and portals into an open dialog to
 avoid clipping by modal scrolling.
+Both `Select` and `FilterableSelect` accept `inlineLabel` to place the label
+inside the control alongside its value. Their default label placement is unchanged.
+Inline controls size to their selected value and can shrink within a constrained
+parent. The searchable control keeps its width while the query is edited.
 `Select` keeps a labelled choice-control API while presenting options in the
 shared `ActionMenu` disclosure. Pass `label`, `options` (`{ value, label,
 disabled? }`), `value`, and `onChange(value)`; `required`, `disabled`, and

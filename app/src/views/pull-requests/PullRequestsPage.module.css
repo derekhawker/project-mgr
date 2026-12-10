@@ -1,0 +1,25 @@
+.page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.browser { display: flex; flex-direction: column; gap: var(--ui-space-8); flex: 1 1 0; min-height: 0; width: 100%; }
+.columns { display: grid; grid-template-columns: minmax(14rem, 30%) minmax(0, 1fr); gap: var(--ui-space-12); flex: 1 1 0; min-height: 0; }
+.workspacePane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.workspaceToolbar { display: flex; flex-direction: column; gap: var(--ui-space-6); padding: var(--ui-space-6) var(--ui-space-8); }
+.workspaceToolbar > label { color: var(--ui-muted); font-size: 0.82rem; }
+.workspaceList { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 0; }
+.workspaceRow { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ui-space-4); width: 100%; min-width: 0; padding: var(--ui-space-8); border-bottom: 1px solid var(--ui-border-light); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.workspaceRow[aria-pressed="true"] { background: var(--ui-surface-raised); }
+.repository { color: var(--ui-muted); font-size: 0.82rem; }
+.emptyWorkspace { padding: var(--ui-space-12); color: var(--ui-muted); }
+.pullRequestPane { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--ui-space-12); border: 1px solid var(--ui-border); background: var(--ui-surface); }
+.paneHeading { margin: 0 0 var(--ui-space-12); overflow-wrap: anywhere; font-size: 1rem; }
+.filters { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--ui-space-8); margin-bottom: var(--ui-space-8); overflow-x: auto; padding: 3px; }
+.filters > * { flex: 0 0 auto; }
+.status { min-height: 1.5rem; margin: 0 0 var(--ui-space-4); color: var(--ui-muted); }
+.list { list-style: none; padding: 0; margin: 0 0 var(--ui-space-8); }
+.row { border-bottom: 1px solid var(--ui-border-light); padding: var(--ui-space-8) 0; }
+.rowContent { min-width: 0; }
+.title { display: block; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font-weight: 600; }
+.meta { display: flex; flex-wrap: wrap; gap: var(--ui-space-2) var(--ui-space-8); margin-top: var(--ui-space-2); color: var(--ui-muted); font-size: 0.8rem; }
+.loadMore { margin-top: var(--ui-space-4); }
+@media (max-width: 48rem) {
+  .columns { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(10rem, 0.6fr) minmax(15rem, 1fr); }
+}

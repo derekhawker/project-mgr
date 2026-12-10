@@ -8,8 +8,9 @@
 
 .select > label {
   color: var(--ui-muted);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .trigger {
@@ -19,7 +20,12 @@
   color: var(--ui-text);
   background: var(--ui-surface);
   text-align: left;
+  min-height: 2.35rem;
 }
+.inlineTrigger { padding-inline: var(--ui-space-8); white-space: nowrap; overflow: hidden; background: #fff; }
+.inlineTrigger[aria-disabled="true"],
+.inlineTrigger[aria-disabled="true"]:hover,
+.inlineTrigger[aria-disabled="true"]:active { background: #fff; }
 
 .options > button {
   justify-content: space-between;

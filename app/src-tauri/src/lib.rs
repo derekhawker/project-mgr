@@ -21,6 +21,8 @@ pub mod opencode;
 pub mod os_handoff;
 pub mod ports;
 pub mod presentation_preferences;
+pub mod pull_request_browser;
+pub mod pull_requests;
 pub mod protocol_trace;
 pub mod repo_tools;
 pub mod safety;
@@ -70,6 +72,8 @@ struct AppState {
     shell_info: AppShellInfo,
     quick_request_in_flight: Arc<Mutex<bool>>,
     proposal_sessions: Mutex<HashMap<String, ProposalSession>>,
+    pr_browsers: Mutex<HashMap<u64, pull_request_browser::PullRequestBrowser>>,
+    next_pr_browser: AtomicU64,
 }
 
 #[derive(Clone)]
@@ -83,6 +87,8 @@ impl AppState {
             shell_info: AppShellInfo::initialized(env!("CARGO_PKG_VERSION")),
             quick_request_in_flight: Arc::new(Mutex::new(false)),
             proposal_sessions: Mutex::new(HashMap::new()),
+            pr_browsers: Mutex::new(HashMap::new()),
+            next_pr_browser: AtomicU64::new(1),
         }
     }
 
@@ -91,6 +97,8 @@ impl AppState {
             shell_info: AppShellInfo::storage_unavailable(env!("CARGO_PKG_VERSION"), reason),
             quick_request_in_flight: Arc::new(Mutex::new(false)),
             proposal_sessions: Mutex::new(HashMap::new()),
+            pr_browsers: Mutex::new(HashMap::new()),
+            next_pr_browser: AtomicU64::new(1),
         }
     }
 
@@ -317,6 +325,11 @@ pub fn run() {
             presentation_preferences_get,
             presentation_preferences_set_navigator_width,
             presentation_preferences_set_change_review_mode,
+            pull_request_browser_open,
+            pull_request_browser_transition,
+            pull_request_browser_fetch,
+            pull_request_browser_close,
+            pull_request_review,
             presentation_preferences_set_port_selection,
             docs_list,
             docs_read,
@@ -1959,6 +1972,211 @@ async fn run_review_work<T: Send + 'static>(
     })
     .await
     .map_err(|error| format!("Review worker failed: {error}"))?
+}
+
+// Resolve every operation again from app-owned bindings, never from a client path.
+fn pull_request_binding(
+    app: &AppHandle,
+    workspace_id: &str,
+    repository_id: &str,
+) -> Result<(PathBuf, String), String> {
+    let store = app.state::<ManagementStore>();
+    let workspace = store.get_workspace(workspace_id)
+        .map_err(|_| "Could not read Workspace.")?
+        .filter(|workspace| workspace.kind == management::WorkspaceKind::Regular)
+        .ok_or("Workspace repository is unavailable.")?;
+    let binding = store.list_workspace_repository_bindings(&workspace.id)
+        .map_err(|_| "Could not read Workspace repositories.")?
+        .into_iter()
+        .find(|binding| binding.repository_id == repository_id
+            && binding.verification_status == management::VerificationStatus::Verified)
+        .ok_or("Workspace repository is unavailable.")?;
+    let root = change_review::validate_repo_root(std::path::Path::new(&binding.checkout_path))?;
+    let origin = ticket_proposal_origin_hint(&root).ok_or("Workspace repository must have a public GitHub origin.")?;
+    let name = origin.strip_prefix("https://github.com/").ok_or("Invalid GitHub origin.")?.to_owned();
+    Ok((root, name))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PullRequestBrowserOpened {
+    browser_id: u64,
+    state: serde_json::Value,
+}
+
+#[tauri::command]
+async fn pull_request_browser_open(app: AppHandle) -> Result<PullRequestBrowserOpened, String> {
+    run_review_work(move || {
+        let store = app.state::<ManagementStore>();
+        let data = app.path().app_data_dir().map_err(|_| "Application data unavailable.")?;
+        let discovered = workspace_tickets::list_pull_request_ticket_workspaces(&store, &data)?;
+        let candidates = discovered.into_iter().filter_map(|candidate| {
+            let root = change_review::validate_repo_root(Path::new(&candidate.checkout_path)).ok()?;
+            let origin = ticket_proposal_origin_hint(&root)?;
+            Some(pull_request_browser::Candidate {
+                workspace_id: candidate.workspace.id,
+                workspace_name: candidate.workspace.name,
+                repository_id: candidate.repository_id,
+                repository_name_with_owner: origin.strip_prefix("https://github.com/")?.to_owned(),
+                has_eligible_tickets: !candidate.tickets.is_empty(),
+            })
+        }).collect();
+        let state = app.state::<AppState>();
+        // Serialize loading preferences with filter writes in every browser.
+        let mut browsers = state.pr_browsers.lock().map_err(|_| "Pull request browser unavailable.")?;
+        let preferences = presentation_preferences::load(&store)?.pull_requests;
+        let filters = serde_json::from_value(serde_json::json!({
+            "state": preferences.state, "author": if preferences.author.is_empty() { None } else { Some(preferences.author) },
+            "draft": preferences.draft, "sort": preferences.sort,
+        })).map_err(|_| "Invalid saved pull request filters.")?;
+        let mut browser = pull_request_browser::PullRequestBrowser::default();
+        browser.set_filters(filters);
+        browser.set_candidates(candidates);
+        let snapshot = browser.snapshot();
+        let id = state.next_pr_browser.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .map_err(|_| "Pull request browser limit reached.")?;
+        browsers.insert(id, browser);
+        Ok(PullRequestBrowserOpened { browser_id: id, state: snapshot })
+    }).await
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+enum PullRequestBrowserAction {
+    Snapshot,
+    Scope { scope: pull_request_browser::Scope },
+    Select { candidate: Option<pull_request_browser::CandidateKey> },
+    Filters { filters: pull_requests::PullRequestFilters },
+    Refresh,
+    NextPage,
+    FailFetch { #[serde(rename = "pendingToken")] pending_token: u64 },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestBrowserTransitionRequest {
+    browser_id: u64,
+    action: PullRequestBrowserAction,
+}
+
+async fn run_pr_browser_work<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    static LIMIT: std::sync::OnceLock<Arc<tokio::sync::Semaphore>> = std::sync::OnceLock::new();
+    let permit = LIMIT.get_or_init(|| Arc::new(tokio::sync::Semaphore::new(1))).clone()
+        .acquire_owned().await.map_err(|_| "Pull request browser unavailable.")?;
+    tauri::async_runtime::spawn_blocking(move || { let _permit = permit; work() }).await
+        .map_err(|_| "Pull request browser worker failed.")?
+}
+
+#[tauri::command]
+async fn pull_request_browser_transition(request: PullRequestBrowserTransitionRequest, app: AppHandle) -> Result<serde_json::Value, String> {
+    run_pr_browser_work(move || {
+        let state = app.state::<AppState>();
+        let mut browsers = state.pr_browsers.lock().map_err(|_| "Pull request browser unavailable.")?;
+        let browser = browsers.get_mut(&request.browser_id).ok_or("Pull request browser is closed.")?;
+        let pending = match request.action {
+            PullRequestBrowserAction::Snapshot => None,
+            PullRequestBrowserAction::Scope { scope } => { browser.set_scope(scope); None },
+            PullRequestBrowserAction::Select { candidate } => {
+                if !browser.select(candidate) { return Err("Workspace repository is unavailable.".into()); }
+                None
+            },
+            PullRequestBrowserAction::Filters { filters } => {
+                // Persistence and transition share the same lock, so older writes cannot
+                // overtake newer transitions. Validate before invalidating current work.
+                let value = serde_json::to_value(&filters).map_err(|_| "Invalid pull request filters.")?;
+                let field = |name: &str| value[name].as_str().unwrap_or_default().to_owned();
+                presentation_preferences::set_pull_request_filters(&app.state::<ManagementStore>(), field("state"), field("author"), field("draft"), field("sort"))?;
+                browser.set_filters(filters);
+                None
+            },
+            PullRequestBrowserAction::Refresh => browser.begin_refresh(),
+            PullRequestBrowserAction::NextPage => browser.begin_next_page(),
+            PullRequestBrowserAction::FailFetch { pending_token } => { browser.fail_fetch(pending_token); None },
+        };
+        let token = pending.map(|request| browser.queue(request));
+        Ok(serde_json::json!({"state": browser.snapshot(), "pendingToken": token}))
+    }).await
+}
+
+#[tauri::command]
+async fn pull_request_browser_fetch(browser_id: u64, pending_token: u64, app: AppHandle) -> Result<serde_json::Value, String> {
+    run_review_work(move || {
+        // Claim inside the bounded worker, not before waiting for its permit.
+        let pending = {
+            let state = app.state::<AppState>();
+            let mut browsers = state.pr_browsers.lock().map_err(|_| "Pull request browser unavailable.")?;
+            let browser = browsers.get_mut(&browser_id).ok_or("Pull request browser is closed.")?;
+            match browser.claim(pending_token) {
+                Some(pending) => pending,
+                None => return Ok(browser.snapshot()),
+            }
+        };
+        let result = (|| {
+            let (_, name) = pull_request_binding(&app, &pending.candidate.workspace_id, &pending.candidate.repository_id)?;
+            if name != pending.repository_name_with_owner {
+                return Err("Workspace repository changed. Reopen the pull request browser.".into());
+            }
+            let (owner, repo) = name.split_once('/').ok_or("Invalid GitHub origin.")?;
+            {
+                let state = app.state::<AppState>();
+                let browsers = state.pr_browsers.lock().map_err(|_| "Pull request browser unavailable.")?;
+                if !browsers.get(&browser_id).is_some_and(|browser| browser.is_current(&pending)) {
+                    return Err("Pull request request superseded.".into());
+                }
+            }
+            pull_requests::list_pull_requests(Path::new("gh"), owner, repo, &pending.filters, pending.cursor.as_deref())
+        })();
+        let state = app.state::<AppState>();
+        let mut browsers = state.pr_browsers.lock().map_err(|_| "Pull request browser unavailable.")?;
+        let browser = browsers.get_mut(&browser_id).ok_or("Pull request browser is closed.")?;
+        browser.complete(&pending, result);
+        Ok(browser.snapshot())
+    }).await
+}
+
+#[tauri::command]
+async fn pull_request_browser_close(browser_id: u64, app: AppHandle) -> Result<(), String> {
+    run_pr_browser_work(move || {
+        app.state::<AppState>().pr_browsers.lock().map_err(|_| "Pull request browser unavailable.")?.remove(&browser_id);
+        Ok(())
+    }).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestReviewRequest {
+    workspace_id: String,
+    repository_id: String,
+    number: u64,
+    base_ref_oid: String,
+    head_ref_oid: String,
+}
+
+#[derive(Deserialize)]
+struct GitHubPullRequestCommit { sha: String }
+#[derive(Deserialize)]
+struct GitHubPullRequestCommits { base: GitHubPullRequestCommit, head: GitHubPullRequestCommit }
+
+#[tauri::command]
+async fn pull_request_review(request: PullRequestReviewRequest, app: AppHandle) -> Result<change_review::ReviewRepository, String> {
+    run_review_work(move || {
+        if request.number == 0 { return Err("Invalid pull request number.".into()); }
+        let (root, name) = pull_request_binding(&app, &request.workspace_id, &request.repository_id)?;
+        // Re-read the PR by number; list results and client-supplied object IDs are not authority.
+        let output = pull_requests::gh_api_output(std::process::Command::new("gh")
+            .args(["api", "--hostname", "github.com", &format!("repos/{name}/pulls/{}", request.number)]))?;
+        let commits: GitHubPullRequestCommits = serde_json::from_slice(&output)
+            .map_err(|_| "GitHub returned an invalid pull request response.")?;
+        if commits.base.sha != request.base_ref_oid || commits.head.sha != request.head_ref_oid {
+            return Err("The pull request changed. Refresh the list and try again.".into());
+        }
+        let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let rules = change_review_rules::load(&app_data, &request.workspace_id)?
+            .map(|stored| change_review_rules::compile_matchers(&stored.workspace_rules))
+            .transpose()?.unwrap_or_default();
+        let overrides = change_review_rules::load_overrides(&app_data, &request.workspace_id)?;
+        change_review::review_pull_request(&request.repository_id, &name, &root, request.number, &commits.base.sha, &commits.head.sha, &rules, &overrides)
+    }).await
 }
 
 async fn run_change_review_discovery<T: Send + 'static>(

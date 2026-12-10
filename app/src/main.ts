@@ -88,6 +88,8 @@ import { createWorkspaceSessions } from "./views/workspace/sessions/createWorksp
 import { createPortsController } from "./views/ports/portsController.ts";
 import { PortsPage } from "./views/ports/PortsPage.tsx";
 import { PortsNavigationButton } from "./views/ports/PortsNavigationButton.tsx";
+import { createPullRequestsController } from "./views/pull-requests/pullRequestsController.ts";
+import { PullRequestsDestination, PullRequestsNavigationButton } from "./views/pull-requests/PullRequestsDestination.tsx";
 import { createApplicationRouter } from "./application/applicationRouter.ts";
 import { canEditWorkspaceName } from "./views/workspace/workspaceNameEligibility.ts";
 
@@ -1315,6 +1317,24 @@ const ports = createPortsController({
   },
 });
 
+const pullRequests = createPullRequestsController({
+  invoke,
+  navigate: () => rightPaneRouter.navigate("pull-requests"),
+  beforeOpen: () => {
+    clearActiveNavigationItems();
+    setTicketViewerVisible(false);
+    changeReviewController.cancelPendingReview();
+    docsController.showTerminal();
+    setChangeReviewVisible(false);
+    setDirectoriesVisible(false);
+    setPortsVisible(false);
+    setFullRequestVisible(false);
+    setNoSelectionVisible(false);
+    setWorkspaceShellVisible(false);
+    setQuickRequestTerminalPage(false);
+  },
+});
+
 function selectWorkspace(workspace, data = navigationData) {
   // Commit the destination first. The browser cannot paint Solid's updates until
   // this click handler returns, so keep the pre-paint path to selection and pane
@@ -1603,6 +1623,7 @@ const rightContentProps = {
   quickRequestHistory: quickRequests.historyPage,
   directoriesPage: directories.page,
   portsPage: () => PortsPage(ports),
+  pullRequestsPage: () => PullRequestsDestination({ controller: pullRequests, mode: changeReviewMode, visibleLayers: changeReviewVisibleLayers, navigatorWidth, onNavigatorResize: resizeNavigator, onMode: selectChangeReviewMode, onVisibleLayers: selectChangeReviewVisibleLayers }),
   noSelection,
   ticketViewerProps: workspaceTicketViewerProps,
   docsPane,
@@ -1617,6 +1638,7 @@ appLifetime.mount(
       quickRequestList: quickRequests.recentList,
       workspaceNavigation: workspaceNavigationProps,
       directoriesNavigationButton: directories.navigationButton,
+      pullRequestsNavigationButton: () => PullRequestsNavigationButton({ onOpen: () => void pullRequests.open() }),
       portsNavigationButton: () =>
         PortsNavigationButton({ onOpen: () => void ports.open() }),
       newWorkMenu: newWork.menu,

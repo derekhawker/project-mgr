@@ -2,6 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   onCleanup,
   Show,
@@ -11,9 +12,12 @@ import { Portal } from "solid-js/web";
 import { ActionMenuItem } from "./ActionMenuItem.jsx";
 import { Input } from "./Input.jsx";
 import styles from "./FilterableSelect.module.css";
+import inlineStyles from "./InlineSelect.module.css";
 
 /** Searchable listbox; arrows move, Enter selects, Escape closes. */
 export function FilterableSelect(props) {
+  const generatedId = createUniqueId();
+  const id = () => props.id || `filterable-select-${generatedId}`;
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const [activeIndex, setActiveIndex] = createSignal(-1);
@@ -58,10 +62,11 @@ export function FilterableSelect(props) {
       input?.focus();
     });
   };
-  const popupMount = () => root?.closest("dialog") ?? root ?? document.body;
+  const popupMount = () => root?.closest("dialog") ?? document.body;
   const positionPopup = () => {
     if (!open() || !input || !popup) return;
-    const anchor = input.getBoundingClientRect();
+    const anchor = (props.inlineLabel ? input.closest(`.${styles.inlineControl}`) : input)?.getBoundingClientRect();
+    if (!anchor) return;
     const dialog = root?.closest("dialog");
     const frame = dialog?.getBoundingClientRect();
     const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
@@ -209,30 +214,38 @@ export function FilterableSelect(props) {
     });
   });
   return (
-    <div class={styles.root} ref={root}>
-      <Show when={props.label}>
-        <label for={`${props.id}-trigger`}>{props.label}</label>
+    <div class={`${styles.root} ${props.inlineLabel ? inlineStyles.root : ""}`} ref={root}>
+      <Show when={props.label && !props.inlineLabel}>
+        <label for={`${id()}-trigger`}>{props.label}</label>
+      </Show>
+      <div class={props.inlineLabel ? `${styles.inlineControl} ${inlineStyles.control}` : undefined}>
+      <Show when={props.inlineLabel && props.label}>
+        <label for={`${id()}-trigger`} class={styles.inlineLabel}>{props.label}: </label>
+      </Show>
+      <div class={props.inlineLabel ? styles.inlineInputSize : undefined}>
+      <Show when={props.inlineLabel}>
+        <span aria-hidden="true" class={styles.inputSizer}>{selected()?.label || props.placeholder || "Search…"}</span>
       </Show>
       <Input
-        id={`${props.id}-trigger`}
+        id={`${id()}-trigger`}
         ref={input}
         type="text"
-        class={styles.input}
+        class={`${styles.input} ${props.inlineLabel ? styles.inlineInput : ""}`}
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={String(open())}
-        aria-controls={`${props.id}-listbox`}
+        aria-controls={`${id()}-listbox`}
         aria-autocomplete="list"
         aria-label={props.searchLabel ?? props.label ?? "Filter options"}
         aria-required={props.required ? "true" : undefined}
         aria-activedescendant={
           open() && activeIndex() >= 0
-            ? `${props.id}-option-${activeIndex()}`
+            ? `${id()}-option-${activeIndex()}`
             : undefined
         }
         disabled={disabled()}
         autofocus={props.autoFocus}
-        placeholder={props.placeholder ?? "Type to filter…"}
+        placeholder={props.placeholder ?? (props.inlineLabel ? "Search…" : "Type to filter…")}
         value={open() ? query() : (selected()?.label ?? "")}
         onClick={openList}
         onInput={(event) => {
@@ -249,6 +262,8 @@ export function FilterableSelect(props) {
         }}
         onKeyDown={onKeyDown}
       />
+      </div>
+      </div>
       <Show when={open()}>
         <Portal mount={popupMount()}>
           <div
@@ -260,7 +275,7 @@ export function FilterableSelect(props) {
             style={popupStyle()}
           >
             <div
-              id={`${props.id}-listbox`}
+              id={`${id()}-listbox`}
               role="listbox"
               aria-label={props.label ?? "Options"}
               class={styles.options}
@@ -283,7 +298,7 @@ export function FilterableSelect(props) {
                           const index = () => filtered().indexOf(option);
                           return (
                             <ActionMenuItem
-                              id={`${props.id}-option-${index()}`}
+                              id={`${id()}-option-${index()}`}
                               role="option"
                               aria-selected={String(activeIndex() === index())}
                               data-option-index={index()}

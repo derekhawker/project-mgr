@@ -264,3 +264,34 @@ test("created ticket fixtures stay scoped to their owning workspace", async () =
   assert.equal(ownerTickets.some((item) => item.filename === ticket.ticket.filename), true);
   assert.equal(otherTickets.some((item) => item.filename === ticket.ticket.filename), false);
 });
+
+test("pull request browser fixture follows the snapshot contract", async () => {
+  const opened = await invokeCommand(invokeBrowserFixture, "pull_request_browser_open");
+  assert.equal(opened.state.scope, "recent");
+  const candidate = opened.state.candidates[0];
+  assert.ok(candidate);
+  const send = action => invokeCommand(invokeBrowserFixture, "pull_request_browser_transition", { request: { browserId: opened.browserId, action } });
+  const fetch = pendingToken => invokeCommand(invokeBrowserFixture, "pull_request_browser_fetch", { browserId: opened.browserId, pendingToken });
+  const selected = await send({ type: "select", candidate: { workspaceId: candidate.workspaceId, repositoryId: candidate.repositoryId } });
+  assert.equal(selected.pendingToken, null);
+  const begin = await send({ type: "refresh" });
+  assert.notEqual(begin.pendingToken, null);
+  assert.equal(begin.state.loading, true);
+  const loaded = await fetch(begin.pendingToken);
+  assert.ok(loaded.revision > selected.state.revision);
+  assert.ok(loaded.rows.length);
+  const filtered = await send({ type: "filters", filters: { ...loaded.filters, state: "closed" } });
+  assert.equal(filtered.state.stale, true);
+  const refresh = await send({ type: "refresh" });
+  const newer = await send({ type: "filters", filters: { ...loaded.filters, state: "all" } });
+  assert.equal(newer.state.filters.state, "all");
+  const latest = await send({ type: "refresh" });
+  const superseded = await fetch(refresh.pendingToken);
+  assert.equal(superseded.filters.state, "all");
+  assert.equal(superseded.loading, true, "a superseded fetch must not end the newer request");
+  const latestLoaded = await fetch(latest.pendingToken);
+  assert.equal(latestLoaded.filters.state, "all");
+  assert.deepEqual(await fetch(refresh.pendingToken), latestLoaded, "a superseded fetch must not change newer results");
+  await invokeCommand(invokeBrowserFixture, "pull_request_browser_close", { browserId: opened.browserId });
+  await assert.rejects(send({ type: "snapshot" }), /closed/);
+});

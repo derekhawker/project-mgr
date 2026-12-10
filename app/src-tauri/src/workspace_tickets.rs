@@ -1815,6 +1815,157 @@ pub struct NavigationTicket {
     pub archived: bool,
 }
 
+/// A Workspace and its verified checkout, with tickets eligible for PR lookup.
+/// The checkout is a binding, not proof of a GitHub remote; callers may resolve
+/// the configured origin once per distinct checkout when actually needed.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestTicketWorkspace {
+    pub workspace: crate::management::Workspace,
+    pub repository_id: String,
+    pub checkout_path: String,
+    pub tickets: Vec<PullRequestTicket>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestTicket {
+    #[serde(flatten)]
+    pub ticket: NavigationTicket,
+    pub recently_created: bool,
+}
+
+/// Discover PR ticket candidates without modifying ticket files or invoking Git.
+/// Completion requires explicit metadata; only archive dates fall back to mtime.
+pub fn list_pull_request_ticket_workspaces(
+    store: &crate::management::ManagementStore,
+    app_data: &Path,
+) -> Result<Vec<PullRequestTicketWorkspace>, String> {
+    let mut result = Vec::new();
+    for workspace in store.list_workspaces().map_err(|error| error.to_string())? {
+        if workspace.kind != crate::management::WorkspaceKind::Regular {
+            continue;
+        }
+        let bindings = store
+            .list_workspace_repository_bindings(&workspace.id)
+            .map_err(|error| error.to_string())?;
+        let verified: Vec<_> = bindings
+            .into_iter()
+            .filter(|binding| {
+                binding.verification_status == crate::management::VerificationStatus::Verified
+            })
+            .collect();
+        if verified.is_empty() {
+            continue;
+        }
+        let directory = workspace_ticket_dir(app_data, &workspace.slug)?;
+        let tickets = list_pull_request_tickets(&directory, &workspace.name, Utc::now())?;
+        for binding in verified {
+            result.push(PullRequestTicketWorkspace {
+                workspace: workspace.clone(),
+                repository_id: binding.repository_id,
+                checkout_path: binding.checkout_path,
+                tickets: tickets.clone(),
+            });
+        }
+    }
+    Ok(result)
+}
+
+fn list_pull_request_tickets(
+    directory: &Path,
+    default_label: &str,
+    now: DateTime<Utc>,
+) -> Result<Vec<PullRequestTicket>, String> {
+    let mut tickets = Vec::new();
+    for (folder, archived) in [
+        (directory.to_path_buf(), false),
+        (directory.join("archived"), true),
+    ] {
+        if !folder.exists() {
+            continue;
+        }
+        for entry in fs::read_dir(&folder).map_err(|error| error.to_string())? {
+            let path = entry.map_err(|error| error.to_string())?.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("md") || !path.is_file() {
+                continue;
+            }
+            let fallback = path
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .unwrap_or("Ticket");
+            let file =
+                fs::File::open(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+            let (title, status, has_work_session, opencode_status, project_label) =
+                navigation_metadata(file, fallback)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+            let modified_at = ticket_modified_at(&path);
+            let frontmatter = read_ticket_frontmatter(&path)?;
+            let recently_created = frontmatter_value(&frontmatter, "created_at")
+                .ok()
+                .flatten()
+                .and_then(|value| DateTime::parse_from_rfc3339(&value).ok())
+                .is_some_and(|time| time.with_timezone(&Utc) >= now - chrono::Duration::days(30));
+            if !recently_created && (archived || status == "done") {
+                let completed = (status == "done")
+                    .then(|| {
+                        frontmatter_value(&frontmatter, "completed_at")
+                            .ok()
+                            .flatten()
+                    })
+                    .flatten()
+                    .and_then(|value| DateTime::parse_from_rfc3339(&value).ok())
+                    .map(|value| value.with_timezone(&Utc));
+                let archived_time = archived
+                    .then(|| {
+                        archived_at(&frontmatter)
+                            .and_then(|value| DateTime::parse_from_rfc3339(&value).ok())
+                            .map(|value| value.with_timezone(&Utc))
+                            .or_else(|| {
+                                fs::metadata(&path)
+                                    .ok()?
+                                    .modified()
+                                    .ok()
+                                    .map(DateTime::<Utc>::from)
+                            })
+                    })
+                    .flatten();
+                let cutoff = now - chrono::Duration::days(30);
+                if !completed.is_some_and(|time| time >= cutoff)
+                    && !archived_time.is_some_and(|time| time >= cutoff)
+                {
+                    continue;
+                }
+            } else if !recently_created
+                && !matches!(status.as_str(), "draft" | "in_progress" | "blocked")
+            {
+                continue;
+            }
+            tickets.push(PullRequestTicket {
+                ticket: NavigationTicket {
+                    filename: path.file_name().unwrap().to_string_lossy().into_owned(),
+                    title,
+                    status,
+                    has_work_session,
+                    opencode_status,
+                    project_label: project_label
+                        .or_else(|| (!default_label.is_empty()).then(|| default_label.to_owned())),
+                    modified_at,
+                    archived,
+                },
+                recently_created,
+            });
+        }
+    }
+    tickets.sort_by(|a, b| {
+        b.ticket
+            .modified_at
+            .cmp(&a.ticket.modified_at)
+            .then_with(|| a.ticket.filename.cmp(&b.ticket.filename))
+    });
+    Ok(tickets)
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TicketIdeaProposal {
@@ -3217,6 +3368,228 @@ pub fn work_session_id(text: &str) -> Result<Option<String>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "local timing experiment; run explicitly with --nocapture"]
+    fn timing_pull_request_ticket_workspaces() {
+        use super::*;
+        use std::time::Instant;
+
+        for workspace_count in [10, 100] {
+            let root = tempfile::tempdir().unwrap();
+            let home = root.path().join("home");
+            fs::create_dir(&home).unwrap();
+            let database = root.path().join("management.sqlite");
+            let store =
+                crate::management::ManagementStore::open_with_paths(&database, &home, root.path())
+                    .unwrap();
+            let connection = rusqlite::Connection::open(&database).unwrap();
+            connection.execute("INSERT INTO repository_catalog(id,name,repository_path,repository_identity,purpose,purpose_status,created_at,updated_at) VALUES ('repo','Repo','/fixture/repo','fixture',NULL,'unavailable',1,1)", []).unwrap();
+            for index in 0..workspace_count {
+                let id = format!("workspace-{index}");
+                store
+                    .create_workspace(&crate::management::NewWorkspace {
+                        id: id.clone(),
+                        name: format!("Workspace {index}"),
+                        slug: id.clone(),
+                        description: None,
+                        kind: crate::management::WorkspaceKind::Regular,
+                        created_at: 1,
+                    })
+                    .unwrap();
+                connection.execute("INSERT INTO workspace_repositories(workspace_id,repository_id,checkout_path,checkout_mode,branch,verification_status,source_identity,checkout_identity,default_branch,created_at) VALUES (?1,'repo','/fixture/repo','existing','main','verified','fixture','fixture','main',1)", [&id]).unwrap();
+                let directory = workspace_ticket_dir(root.path(), &id).unwrap();
+                let archived = directory.join("archived");
+                fs::create_dir_all(&archived).unwrap();
+                for ticket in 0..50 {
+                    let (folder, status) = if ticket < 40 {
+                        (&directory, "draft")
+                    } else {
+                        (&archived, "done")
+                    };
+                    fs::write(folder.join(format!("ticket-{ticket}.md")), format!("---\ntitle: Ticket {ticket}\nstatus: {status}\ncreated_at: 2020-01-01T00:00:00Z\narchived_at: 2020-01-01T00:00:00Z\n---\nA representative ticket body.\n")).unwrap();
+                }
+            }
+            for sample in 0..5 {
+                let start = Instant::now();
+                let result = list_pull_request_ticket_workspaces(&store, root.path()).unwrap();
+                let elapsed = start.elapsed();
+                assert_eq!(result.len(), workspace_count);
+                assert_eq!(
+                    result
+                        .iter()
+                        .map(|workspace| workspace.tickets.len())
+                        .sum::<usize>(),
+                    workspace_count * 40
+                );
+                eprintln!(
+                    "workspaces={workspace_count} files={} eligible={} sample={} elapsed_ms={:.3}",
+                    workspace_count * 50,
+                    workspace_count * 40,
+                    sample + 1,
+                    elapsed.as_secs_f64() * 1000.0
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pull_request_candidates_are_recent_and_read_only() {
+        use super::*;
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("archived");
+        fs::create_dir(&archive).unwrap();
+        let now = Utc::now();
+        let cases = [
+            (root.path().join("draft.md"), "draft", None),
+            (root.path().join("blocked.md"), "blocked", None),
+            (root.path().join("cancelled.md"), "cancelled", None),
+            (
+                archive.join("recent.md"),
+                "done",
+                Some(now - chrono::Duration::days(29)),
+            ),
+            (
+                archive.join("old.md"),
+                "done",
+                Some(now - chrono::Duration::days(31)),
+            ),
+            (archive.join("legacy.md"), "done", None),
+        ];
+        for (path, status, timestamp) in &cases {
+            let stamp = timestamp
+                .map(|value| format!("archived_at: {}\n", value.to_rfc3339()))
+                .unwrap_or_default();
+            fs::write(
+                path,
+                format!("---\ntitle: Test\nstatus: {status}\n{stamp}---\nBody\n"),
+            )
+            .unwrap();
+        }
+        let new_cancelled = root.path().join("new-cancelled.md");
+        let new_archived = archive.join("new-old-archive.md");
+        for path in [&new_cancelled, &new_archived] {
+            fs::write(
+                path,
+                format!(
+                    "---\ntitle: New\nstatus: cancelled\ncreated_at: {}\narchived_at: {}\n---\n",
+                    (now - chrono::Duration::days(1)).to_rfc3339(),
+                    (now - chrono::Duration::days(31)).to_rfc3339()
+                ),
+            )
+            .unwrap();
+        }
+        let before: Vec<_> = cases
+            .iter()
+            .map(|(path, _, _)| fs::read(path).unwrap())
+            .collect();
+        let tickets = list_pull_request_tickets(root.path(), "Workspace", now).unwrap();
+        let names: std::collections::HashSet<_> = tickets
+            .iter()
+            .map(|ticket| ticket.ticket.filename.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "draft.md",
+                "blocked.md",
+                "recent.md",
+                "legacy.md",
+                "new-cancelled.md",
+                "new-old-archive.md"
+            ]
+            .into_iter()
+            .collect()
+        );
+        assert!(
+            tickets
+                .iter()
+                .find(|ticket| ticket.ticket.filename == "new-old-archive.md")
+                .unwrap()
+                .recently_created
+        );
+        assert!(
+            !tickets
+                .iter()
+                .find(|ticket| ticket.ticket.filename == "draft.md")
+                .unwrap()
+                .recently_created
+        );
+        for ((path, _, _), original) in cases.iter().zip(before) {
+            assert_eq!(fs::read(path).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn pull_request_completion_requires_valid_explicit_timestamp() {
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("archived");
+        fs::create_dir(&archive).unwrap();
+        let now = Utc::now();
+        for (path, status, metadata) in [
+            (
+                root.path().join("recent.md"),
+                "done",
+                format!(
+                    "completed_at: {}\n",
+                    (now - chrono::Duration::days(29)).to_rfc3339()
+                ),
+            ),
+            (
+                root.path().join("old.md"),
+                "done",
+                format!(
+                    "completed_at: {}\n",
+                    (now - chrono::Duration::days(31)).to_rfc3339()
+                ),
+            ),
+            (root.path().join("missing.md"), "done", String::new()),
+            (
+                root.path().join("invalid.md"),
+                "done",
+                "completed_at: invalid\n".into(),
+            ),
+            (
+                root.path().join("cancelled.md"),
+                "cancelled",
+                format!("completed_at: {}\n", now.to_rfc3339()),
+            ),
+            (
+                archive.join("completed.md"),
+                "done",
+                format!(
+                    "completed_at: {}\narchived_at: {}\n",
+                    now.to_rfc3339(),
+                    (now - chrono::Duration::days(31)).to_rfc3339()
+                ),
+            ),
+            (
+                archive.join("archived.md"),
+                "done",
+                format!(
+                    "completed_at: {}\narchived_at: {}\n",
+                    (now - chrono::Duration::days(31)).to_rfc3339(),
+                    now.to_rfc3339()
+                ),
+            ),
+        ] {
+            fs::write(
+                path,
+                format!("---\ntitle: Test\nstatus: {status}\n{metadata}---\n"),
+            )
+            .unwrap();
+        }
+        let tickets = list_pull_request_tickets(root.path(), "", now).unwrap();
+        let names: std::collections::HashSet<_> = tickets
+            .iter()
+            .map(|ticket| ticket.ticket.filename.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["recent.md", "completed.md", "archived.md"]
+                .into_iter()
+                .collect()
+        );
+    }
     use super::*;
 
     #[test]

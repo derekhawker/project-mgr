@@ -55,6 +55,12 @@ The detailed New-work proposal and repository-provisioning sequences later in
 this document describe the retired Workspace path. They are historical only;
 the independent Quick Request proposal and session flow remains current.
 
+## Pull Requests
+
+The pinned **Pull Requests** navigation button opens a standalone browser, not a ticket workbench. A compact searchable Workspace and GitHub repository list sits beside the selected Workspace's PR list, following the Workspace Tickets split-list pattern. Recent options have an active draft, in-progress, or blocked ticket, or a ticket created, archived, or completed in the last 30 days; All Workspaces includes older options. Completion requires a valid RFC 3339 `completed_at` on a done ticket; an unarchived historic done ticket without it does not qualify by completion, even if recently edited. Archived tickets use `archived_at`, falling back to file mtime when unavailable. The ticket-management workflow writes `completed_at` on completion; the app does not infer or backfill it.
+
+GitHub PR results load in bounded pages through `gh`. State, author, draft, and sort filters are global preferences; changing a filter starts a new query. Author options come from loaded PRs rather than a separate lookup. Selecting a PR opens its locally generated merge-base-to-head diff in a standalone Change Review presentation without local working-tree changes. Back restores the list and its place. The existing ticket Change Review remains independent.
+
 ## Workspace ticket browser and ticket creation
 
 Renaming a Workspace updates its SQLite display name without changing its

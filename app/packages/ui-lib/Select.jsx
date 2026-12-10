@@ -1,11 +1,13 @@
-import { For, Show, splitProps } from "solid-js";
+import { createUniqueId, For, Show, splitProps } from "solid-js";
 import { ActionMenu } from "./ActionMenu.jsx";
 import { ActionMenuItem } from "./ActionMenuItem.jsx";
 import { Icon } from "./Icon.jsx";
 import styles from "./Select.module.css";
+import inlineStyles from "./InlineSelect.module.css";
 
 /** A labelled choice control with native form validity and an ActionMenu popup. */
 export function Select(props) {
+  const generatedId = createUniqueId();
   const [local, rest] = splitProps(props, [
     "id",
     "label",
@@ -21,19 +23,21 @@ export function Select(props) {
     "aria-busy",
     "aria-describedby",
     "portal",
+    "inlineLabel",
   ]);
   const options = () => local.options || [];
   const selected = () =>
     options().find((option) => String(option.value) === String(local.value));
   const selectedLabel = () =>
     selected()?.label || local.placeholder || "Choose an option";
-  const triggerId = () => local.id;
+  const triggerId = () => local.id || `select-${generatedId}`;
+  const id = () => triggerId();
 
   return (
-    <div class={`${styles.select} ${local.class || local.className || ""}`}>
-      <Show when={local.label}>
+    <div class={`${styles.select} ${local.inlineLabel ? inlineStyles.root : ""} ${local.class || local.className || ""}`}>
+      <Show when={local.label && !local.inlineLabel}>
         <label
-          id={`${local.id}-label`}
+          id={`${id()}-label`}
           for={triggerId()}
           onClick={() => document.getElementById(triggerId())?.focus()}
         >
@@ -43,16 +47,16 @@ export function Select(props) {
       <ActionMenu
         triggerProps={rest}
         triggerId={triggerId()}
-        contentId={`${local.id}-options`}
+        contentId={`${id()}-options`}
         label={`${local.label ? `${local.label}: ` : ""}${selectedLabel()}`}
-        triggerText={selectedLabel()}
+        triggerText={local.inlineLabel && local.label ? `${local.label}: ${selectedLabel()}` : selectedLabel()}
         actionsLabel={local.label || "Choose an option"}
         triggerRole="combobox"
         triggerHasPopup="listbox"
-        triggerLabelledBy={local.label ? `${local.id}-label ${local.id}-current` : undefined}
+        triggerLabelledBy={local.label && !local.inlineLabel ? `${id()}-label ${id()}-current` : undefined}
         triggerDescribedBy={local["aria-describedby"]}
         triggerBusy={local["aria-busy"]}
-        triggerClass={styles.trigger}
+        triggerClass={`${styles.trigger} ${local.inlineLabel ? `${styles.inlineTrigger} ${inlineStyles.control}` : ""}`}
         contentClass={styles.options}
         contentRole="listbox"
         portal={local.portal !== false}
@@ -81,11 +85,11 @@ export function Select(props) {
           )}
         </For>
       </ActionMenu>
-      <span id={`${local.id}-current`} class={styles.accessibleValue}>
+      <span id={`${id()}-current`} class={styles.accessibleValue}>
         {selectedLabel()}
       </span>
       <input
-        id={`${local.id}-value`}
+        id={`${id()}-value`}
         class={styles.validation}
         type="text"
         name={local.name}

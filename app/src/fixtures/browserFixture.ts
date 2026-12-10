@@ -3,6 +3,15 @@
 const timestamp = 1700000000000;
 let navigatorWidth = 285;
 let changeReviewMode = "unified";
+let pullRequestFilters = { state: "open", author: "", draft: "ready", sort: "recentlyUpdated" };
+let nextPrBrowserId = 1;
+const prBrowsers = new Map();
+const prPending = new Map();
+let nextPrToken = 1;
+
+function prBrowserSnapshot(state) {
+  return { ...state, candidates: state.candidates.filter(item => state.scope === "all" || item.hasEligibleTickets) };
+}
 const changeReviewVisibleLayers = [];
 const viewedReviewFiles = new Map();
 const changeReviewRules = new Map();
@@ -74,6 +83,22 @@ const makeSession = (workspace) => ({
   selectedModel: null,
 });
 const example = makeWorkspace("fixture-workspace", "Example Workspace");
+const prCandidates = [
+  { workspace: example, repositoryId: "fixture-repo", repositoryNameWithOwner: "example/project", recent: true },
+  { workspace: makeWorkspace("fixture-older-workspace", "Older Workspace"), repositoryId: "fixture-older-repo", repositoryNameWithOwner: "example/older", recent: false },
+].map(({ recent, ...candidate }) => ({ ...candidate, tickets: [{ filename: "example.md", title: "Example ticket", status: "draft", hasWorkSession: false, opencodeStatus: null, projectLabel: null, modifiedAt: timestamp, archived: false, recentlyCreated: recent }] }));
+const fixturePullRequests = (candidate) => Array.from({ length: 6 }, (_, index) => ({
+  number: index + 1,
+  title: ["Improve navigation", "Update dependencies", "Draft new workflow", "Fix startup", "Add documentation", "Refine search"][index],
+  url: `https://github.com/${candidate.repositoryNameWithOwner}/pull/${index + 1}`,
+  state: ["OPEN", "OPEN", "OPEN", "CLOSED", "MERGED", "OPEN"][index],
+  isDraft: index === 2,
+  createdAt: `2026-01-0${index + 1}T00:00:00Z`,
+  updatedAt: `2026-02-0${index + 1}T00:00:00Z`,
+  author: { login: index % 2 ? "bob" : "alice" },
+  baseRefName: "main", baseRefOid: "a".repeat(40), baseRepository: { nameWithOwner: candidate.repositoryNameWithOwner },
+  headRefName: `fixture-${index + 1}`, headRefOid: "b".repeat(40), headRepository: { nameWithOwner: candidate.repositoryNameWithOwner },
+}));
 const repository = {
   id: "fixture-repo",
   name: "Example repository",
@@ -708,8 +733,80 @@ export async function invokeBrowserFixture(name, payload = {}) {
           visibleLayers: changeReviewVisibleLayers,
         },
         ports: { selection: portSelection },
+        pullRequests: { ...pullRequestFilters },
       };
       break;
+    case "pull_request_browser_open": {
+      const browserId = nextPrBrowserId++;
+      const state = { revision: 2, candidates: prCandidates.map(item => ({ workspaceId: item.workspace.id, workspaceName: item.workspace.name, repositoryId: item.repositoryId, repositoryNameWithOwner: item.repositoryNameWithOwner, hasEligibleTickets: item.tickets.length > 0 })), scope: "recent", selected: null, filters: { ...pullRequestFilters, author: pullRequestFilters.author || null }, authors: [], rows: [], cursor: null, hasMore: false, totalCount: null, searchLimitReached: false, loading: false, stale: false, error: null };
+      prBrowsers.set(browserId, state);
+      result = { browserId, state: prBrowserSnapshot(state) };
+      break;
+    }
+    case "pull_request_browser_close":
+      prBrowsers.delete(payload.browserId);
+      prPending.delete(payload.browserId);
+      result = null;
+      break;
+    case "pull_request_browser_transition": {
+      const state = prBrowsers.get(request.browserId);
+      if (!state) throw new Error("Pull request browser is closed.");
+      const action = request.action;
+      let pendingToken = null;
+      const clear = () => { prPending.delete(request.browserId); state.loading = false; state.rows = []; state.authors = []; state.cursor = null; state.hasMore = false; state.totalCount = null; state.searchLimitReached = false; state.stale = false; state.error = null; };
+      if (action.type === "scope") {
+        state.revision++; state.scope = action.scope;
+        if (state.selected && !prBrowserSnapshot(state).candidates.some(item => item.workspaceId === state.selected.workspaceId && item.repositoryId === state.selected.repositoryId)) { state.selected = null; clear(); }
+      } else if (action.type === "select") {
+        if (action.candidate && !prBrowserSnapshot(state).candidates.some(item => item.workspaceId === action.candidate.workspaceId && item.repositoryId === action.candidate.repositoryId)) throw new Error("Workspace repository is unavailable.");
+        if (JSON.stringify(state.selected) !== JSON.stringify(action.candidate)) { state.revision++; state.selected = action.candidate; clear(); }
+      } else if (action.type === "filters") {
+        prPending.delete(request.browserId); state.loading = false;
+        state.revision++; state.filters = { ...action.filters }; pullRequestFilters = { ...action.filters, author: action.filters.author || "" };
+        state.cursor = null; state.hasMore = false; state.totalCount = null; state.searchLimitReached = false; state.stale = state.rows.length > 0; state.error = null;
+      } else if (action.type === "failFetch") {
+        if (state.loading && prPending.get(request.browserId)?.token === action.pendingToken) {
+          prPending.delete(request.browserId); state.loading = false; state.error = "Pull request loading failed. Please try again."; state.revision++;
+        }
+      } else if ((action.type === "refresh" || action.type === "nextPage") && state.selected && (action.type === "refresh" || (!state.loading && !state.stale && state.hasMore))) {
+        const token = nextPrToken++;
+        pendingToken = token;
+        prPending.set(request.browserId, { token, action: action.type });
+        state.loading = true; state.error = null; state.revision++;
+        if (action.type === "refresh") { state.cursor = null; state.hasMore = false; state.totalCount = null; state.searchLimitReached = false; state.stale = state.rows.length > 0; }
+      }
+      result = { state: prBrowserSnapshot(state), pendingToken };
+      break;
+    }
+    case "pull_request_browser_fetch": {
+      const state = prBrowsers.get(payload.browserId);
+      if (!state) throw new Error("Pull request browser is closed.");
+      const pending = prPending.get(payload.browserId);
+      if (pending && pending.token === payload.pendingToken) {
+        prPending.delete(payload.browserId);
+        const candidate = prCandidates.find(item => item.workspace.id === state.selected.workspaceId && item.repositoryId === state.selected.repositoryId);
+        const filters = state.filters;
+        const rows = fixturePullRequests(candidate).filter(pr => (filters.state === "all" || pr.state.toLowerCase() === filters.state) && (!filters.author || pr.author.login.toLowerCase() === filters.author.toLowerCase()) && (filters.draft === "all" || (filters.draft === "draft") === pr.isDraft));
+        const field = ["newest", "oldest"].includes(filters.sort) ? "createdAt" : "updatedAt";
+        const direction = ["oldest", "leastRecentlyUpdated"].includes(filters.sort) ? 1 : -1;
+        rows.sort((a, b) => direction * a[field].localeCompare(b[field]));
+        const offset = pending.action === "nextPage" ? Number(state.cursor) : 0, next = offset + 2;
+        const page = rows.slice(offset, next);
+        state.rows = pending.action === "nextPage" ? [...state.rows, ...page] : page;
+        state.authors = [...new Set([...state.authors, ...page.map(pr => pr.author?.login).filter(Boolean)])].sort();
+        state.cursor = next < rows.length ? String(next) : null; state.hasMore = next < rows.length; state.totalCount = rows.length; state.stale = false; state.error = null; state.revision++;
+        state.loading = false;
+      }
+      result = prBrowserSnapshot(state);
+      break;
+    }
+    case "pull_request_review": {
+      const candidate = prCandidates.find((item) => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      const pr = candidate && fixturePullRequests(candidate).find((item) => item.number === request.number);
+      if (!pr || pr.baseRefOid !== request.baseRefOid || pr.headRefOid !== request.headRefOid) throw new Error("Pull request unavailable or changed.");
+      result = { repositoryId: candidate.repositoryId, name: candidate.repositoryNameWithOwner, path: "/fixture/repository", comparisonTarget: "main", mergeBase: pr.baseRefOid, comparisonError: null, pathOverrides: [], files: [{ path: "src/example.js", layers: ["sourceCode"], status: "modified", changeSource: "branch", diff: "--- a/src/example.js\n+++ b/src/example.js\n@@ -1 +1 @@\n-hello\n+hello world\n", diffError: null, viewed: false }] };
+      break;
+    }
     case "presentation_preferences_set_navigator_width":
       navigatorWidth = payload.request.width;
       result = {

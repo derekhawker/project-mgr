@@ -402,17 +402,32 @@ pub(crate) fn generated_attribute_paths(
     path: &Path,
     files: impl Iterator<Item = String>,
 ) -> Result<std::collections::HashSet<String>, String> {
+    generated_attribute_paths_at(path, "HEAD", files, false)
+}
+
+fn generated_attribute_paths_at(
+    path: &Path,
+    revision: &str,
+    files: impl Iterator<Item = String>,
+    no_replace_objects: bool,
+) -> Result<std::collections::HashSet<String>, String> {
     let files = files.collect::<Vec<_>>();
     if files.is_empty() {
         return Ok(std::collections::HashSet::new());
     }
-    let mut child = match Command::new("git")
+    let mut command = Command::new("git");
+    if no_replace_objects {
+        command
+            .env("GIT_NO_REPLACE_OBJECTS", "1")
+            .arg("--no-lazy-fetch");
+    }
+    let mut child = match command
         .arg("-C")
         .arg(path)
         .args([
             "check-attr",
             "--source",
-            "HEAD",
+            revision,
             "-z",
             "linguist-generated",
             "--stdin",
@@ -428,7 +443,9 @@ pub(crate) fn generated_attribute_paths(
     let Some(mut stdin) = child.stdin.take() else {
         let _ = child.kill();
         let _ = child.wait();
-        return Err("Could not provide repository paths for generated-attribute inspection.".into());
+        return Err(
+            "Could not provide repository paths for generated-attribute inspection.".into(),
+        );
     };
     let Some(mut stdout) = child.stdout.take() else {
         let _ = child.kill();
@@ -452,6 +469,15 @@ pub(crate) fn generated_attribute_paths(
         stdin.write_all(&[0])
     });
     drop(stdin);
+    finish_attribute_inspection(child, reader, write_result, no_replace_objects)
+}
+
+fn finish_attribute_inspection(
+    mut child: std::process::Child,
+    reader: std::thread::JoinHandle<std::io::Result<Vec<u8>>>,
+    write_result: std::io::Result<()>,
+    no_replace_objects: bool,
+) -> Result<std::collections::HashSet<String>, String> {
     if write_result.is_err() {
         let _ = child.kill();
     }
@@ -462,12 +488,20 @@ pub(crate) fn generated_attribute_paths(
     }
     let output = reader.join();
     if write_result.is_err() {
-        return Err("Could not provide repository paths for generated-attribute inspection.".into());
+        if no_replace_objects {
+            return Err(PR_INSPECTION_ERROR.into());
+        }
+        return Err(
+            "Could not provide repository paths for generated-attribute inspection.".into(),
+        );
     }
     let output = output
         .map_err(|_| "Could not read generated-attribute inspection results.")?
         .map_err(|_| "Could not read generated-attribute inspection results.")?;
     if !status.is_ok_and(|status| status.success()) {
+        if no_replace_objects {
+            return Err(PR_INSPECTION_ERROR.into());
+        }
         return Err("Could not inspect generated attributes at the analyzed ref.".into());
     }
     Ok(output
@@ -479,6 +513,12 @@ pub(crate) fn generated_attribute_paths(
                 .then(|| String::from_utf8_lossy(entry[0]).into_owned())
         })
         .collect())
+}
+
+fn is_binary_patch(text: &str) -> bool {
+    text.lines()
+        .take_while(|line| !line.starts_with("@@ "))
+        .any(|line| line.starts_with("Binary files ") || line == "GIT binary patch")
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -514,6 +554,117 @@ fn git(path: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
     Ok(output.stdout)
+}
+
+const PR_INSPECTION_ERROR: &str = "Could not inspect pull request objects. Ensure the repository has complete objects (fetch missing objects in the partial clone) and Git supports --no-lazy-fetch, then try again.";
+
+// Fail closed on Git versions without --no-lazy-fetch: inspection must never
+// start an unbounded network fetch for a missing partial-clone object.
+// Bound memory before waiting for Git, killing it when the cap is exceeded.
+fn pr_git_bounded(path: &Path, args: &[&str], limit: usize) -> Result<Vec<u8>, String> {
+    let mut child = Command::new("git")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .arg("--no-lazy-fetch")
+        .arg("-C")
+        .arg(path)
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "Could not run Git.")?;
+    let mut bytes = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .unwrap()
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes);
+    if read.is_err() || bytes.len() > limit {
+        let _ = child.kill();
+    }
+    let status = child.wait().map_err(|_| "Could not wait for Git.")?;
+    if read.is_err() {
+        return Err("Could not read Git output.".into());
+    }
+    if bytes.len() > limit {
+        return Err("Git output exceeds the review limit.".into());
+    }
+    if !status.success() {
+        return Err(PR_INSPECTION_ERROR.into());
+    }
+    Ok(bytes)
+}
+
+// Fetch may invoke network transports and credential helpers. Keep the leader
+// unreaped until its process group has been killed, even on successful exit.
+fn pr_fetch_with_timeout(
+    command: &mut Command,
+    timeout: std::time::Duration,
+) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "Could not fetch pull request commits.")?;
+    let deadline = std::time::Instant::now() + timeout;
+    let result = loop {
+        #[cfg(target_os = "linux")]
+        let finished = {
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            let rc = unsafe {
+                libc::waitid(
+                    libc::P_PID,
+                    child.id(),
+                    &mut info,
+                    libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+                )
+            };
+            if rc == -1 {
+                Err(())
+            } else {
+                Ok(unsafe { info.si_pid() } != 0)
+            }
+        };
+        #[cfg(not(target_os = "linux"))]
+        let finished = child
+            .try_wait()
+            .map(|status| status.is_some())
+            .map_err(|_| ());
+        match finished {
+            Ok(true) => break Ok(()),
+            Ok(false) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(20))
+            }
+            Ok(false) => {
+                break Err(
+                    "Pull request fetch timed out. Check network connectivity and try again.",
+                )
+            }
+            Err(()) => break Err("Could not wait for pull request fetch."),
+        }
+    };
+    #[cfg(target_os = "linux")]
+    unsafe {
+        libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
+    }
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child
+        .wait()
+        .map_err(|_| "Could not wait for pull request fetch.")?;
+    result?;
+    if !status.success() {
+        return Err("Could not fetch pull request commits.".into());
+    }
+    Ok(())
 }
 
 fn classify_status(raw: &str) -> String {
@@ -601,11 +752,12 @@ fn diff_for(
         if let Some(new_ref) = new_ref {
             args.push(new_ref);
         }
-        args.extend(["--", file]);
+        let literal = format!(":(literal){file}");
+        args.extend(["--", &literal]);
         let target_label = new_ref.unwrap_or("working tree");
         match git(path, &args) {
             Ok(bytes) => match String::from_utf8(bytes) {
-                Ok(text) if text.contains("Binary files ") || text.contains("GIT binary patch") => {
+                Ok(text) if is_binary_patch(&text) => {
                     (None, Some("Binary file; text diff unavailable.".into()))
                 }
                 Ok(text) if text.is_empty() && status == "conflicted" => (
@@ -626,6 +778,196 @@ fn diff_for(
             Some("Diff unavailable because the comparison base could not be resolved.".into()),
         )
     }
+}
+
+/// Review immutable PR commits in a verified checkout. `origin` must be the
+/// GitHub base repository selected by the caller, not the fork. Missing objects
+/// are fetched without updating refs or FETCH_HEAD; no checkout is performed.
+/// The caller must obtain both full object IDs and the PR number from GitHub.
+pub(crate) fn review_pull_request(
+    repository_id: &str,
+    name: &str,
+    path: &Path,
+    number: u64,
+    base: &str,
+    head: &str,
+    rules: &[crate::change_review_rules::CompiledWorkspaceRule],
+    overrides: &[crate::change_review_rules::PathCategoryOverride],
+) -> Result<ReviewRepository, String> {
+    const LIST_LIMIT: usize = 8 * 1024 * 1024;
+    const PATCH_LIMIT: usize = 1024 * 1024;
+    const TOTAL_PATCH_LIMIT: usize = 8 * 1024 * 1024;
+    const PATCH_COUNT_LIMIT: usize = 1000;
+    if number == 0
+        || ![base, head].iter().all(|id| {
+            matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+    {
+        return Err("Invalid pull request number or commit ID.".into());
+    }
+    let root = validate_repo_root(path)?;
+    let shallow = pr_git_bounded(&root, &["rev-parse", "--is-shallow-repository"], 16)
+        .map_err(|error| format!("Could not determine whether the repository is shallow. {error}"))?;
+    if shallow != b"false\n" {
+        return Err("Pull request review is unavailable in a shallow repository; complete its history first.".into());
+    }
+    let has_commit = |id: &str| {
+        pr_git_bounded(&root, &["cat-file", "-e", &format!("{id}^{{commit}}")], 128).is_ok()
+    };
+    for (id, source) in [
+        (head, format!("refs/pull/{number}/head")),
+        (base, base.to_owned()),
+    ] {
+        if !has_commit(id) {
+            let mut command = Command::new("git");
+            command
+                .env("GIT_NO_REPLACE_OBJECTS", "1")
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .arg("-C")
+                .arg(&root)
+                .args([
+                    "-c",
+                    "fetch.writeCommitGraph=false",
+                    "fetch",
+                    "--no-tags",
+                    "--no-recurse-submodules",
+                    "--no-write-fetch-head",
+                    "--no-auto-maintenance",
+                    "--refmap=",
+                    "origin",
+                    &source,
+                ]);
+            pr_fetch_with_timeout(&mut command, std::time::Duration::from_secs(30))?;
+            if !has_commit(id) {
+                return Err(format!("Could not fetch the exact pull request commits from origin; the pull request may have changed or the remote may be unavailable. {PR_INSPECTION_ERROR}"));
+            }
+        }
+    }
+    let merge_base = pr_git_bounded(&root, &["merge-base", base, head], 128)
+        .map_err(|error| format!("Could not find a merge base for the pull request commits. {error}"))?;
+    let merge_base = String::from_utf8(merge_base)
+        .map_err(|_| "Invalid merge base.")?
+        .trim()
+        .to_owned();
+    if merge_base.is_empty() {
+        return Err("Could not find a merge base for the pull request commits.".into());
+    }
+    let names = pr_git_bounded(
+        &root,
+        &[
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            &merge_base,
+            head,
+            "--",
+        ],
+        LIST_LIMIT,
+    )
+    .map_err(|error| format!("Could not list pull request changes. {error}"))?;
+    let files = names
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| String::from_utf8_lossy(entry).into_owned())
+        .collect::<Vec<_>>();
+    let (inventory, inventory_warning) = match pr_git_bounded(&root, &["ls-tree", "-r", "--name-only", "-z", head], LIST_LIMIT) {
+        Ok(inventory) => (inventory.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()).map(|entry| String::from_utf8_lossy(entry).into_owned()).collect(), None),
+        Err(error) => (Default::default(), Some(format!("Tree inventory unavailable; plugin classification may be incomplete. {error}"))),
+    };
+    let (generated, mut comparison_error) =
+        match generated_attribute_paths_at(&root, head, files.iter().cloned(), true) {
+            Ok(paths) => (paths, None),
+            Err(error) => (
+                Default::default(),
+                Some(format!(
+                    "Generated-file classification unavailable: {error}"
+                )),
+            ),
+        };
+    if let Some(warning) = inventory_warning {
+        append_comparison_warning(&mut comparison_error, warning);
+    }
+    let mut total_patch_bytes = 0usize;
+    let mut patch_count = 0usize;
+    let files = files
+        .into_iter()
+        .map(|file| {
+            let (diff, diff_error) =
+                if patch_count >= PATCH_COUNT_LIMIT || total_patch_bytes >= TOTAL_PATCH_LIMIT {
+                    (None, Some("Pull request patch budget exceeded.".into()))
+                } else {
+                    patch_count += 1;
+                    let literal = format!(":(literal){file}");
+                    let limit = PATCH_LIMIT.min(TOTAL_PATCH_LIMIT - total_patch_bytes);
+                    match pr_git_bounded(
+                        &root,
+                        &[
+                            "--no-pager",
+                            "diff",
+                            "--no-ext-diff",
+                            "--no-textconv",
+                            "--no-renames",
+                            "--no-color",
+                            "--unified=3",
+                            &merge_base,
+                            head,
+                            "--",
+                            &literal,
+                        ],
+                        limit,
+                    ) {
+                        Ok(bytes) => {
+                            total_patch_bytes += bytes.len();
+                            match String::from_utf8(bytes) {
+                                Ok(text) if !is_binary_patch(&text) =>
+                                {
+                                    (Some(text), None)
+                                }
+                                _ => (
+                                    None,
+                                    Some("Binary or non-text file; text diff unavailable.".into()),
+                                ),
+                            }
+                        }
+                        Err(error) => (None, Some(error)),
+                    }
+                };
+            ReviewFile {
+                layers: classify_layers_with_rules(
+                    &file,
+                    diff.as_deref(),
+                    rules,
+                    generated.contains(&file),
+                    repository_id,
+                    overrides,
+                    &inventory,
+                ),
+                path: file,
+                status: "changed".into(),
+                change_source: "branch".into(),
+                diff,
+                diff_error,
+                viewed: false,
+            }
+        })
+        .collect();
+    Ok(ReviewRepository {
+        repository_id: repository_id.into(),
+        name: name.into(),
+        path: root.display().to_string(),
+        comparison_target: Some(base.into()),
+        merge_base: Some(merge_base),
+        comparison_error,
+        files,
+        path_overrides: overrides
+            .iter()
+            .filter(|entry| entry.repository_id == repository_id)
+            .cloned()
+            .collect(),
+    })
 }
 
 pub fn review_repository(repository_id: &str, name: &str, path: &Path) -> ReviewRepository {
@@ -1003,7 +1345,7 @@ pub fn full_diff_for_path(root: &Path, file: &str) -> Result<String, String> {
     if text.is_empty() {
         return Err("No tracked text changes are available for this file.".into());
     }
-    if text.contains("Binary files ") || text.contains("GIT binary patch") {
+    if is_binary_patch(&text) {
         return Err("Binary file; text diff unavailable.".into());
     }
     Ok(text)
@@ -1199,6 +1541,209 @@ mod tests {
     use super::*;
     use crate::management::{NewWorkspace, WorkspaceKind};
     use tempfile::TempDir;
+
+    #[test]
+    fn binary_patch_detection_ignores_source_lines() {
+        let patch = "diff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -1 +1,2 @@\n+Binary files are useful\n+GIT binary patch\n";
+        assert!(!is_binary_patch(patch));
+        assert!(is_binary_patch(
+            "diff --git a/file b/file\nBinary files a/file and b/file differ\n"
+        ));
+        assert!(is_binary_patch("diff --git a/file b/file\nGIT binary patch\nliteral 1\n"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn attribute_write_failure_reaps_child_and_joins_reader() {
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+        for no_replace_objects in [false, true] {
+            let mut child = Command::new("sleep")
+                .arg("60")
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let pid = child.id();
+            let mut stdout = child.stdout.take().unwrap();
+            let joined = Arc::new(AtomicBool::new(false));
+            let reader_joined = Arc::clone(&joined);
+            let reader = std::thread::spawn(move || {
+                let mut output = Vec::new();
+                let result = stdout.read_to_end(&mut output).map(|_| output);
+                reader_joined.store(true, Ordering::SeqCst);
+                result
+            });
+            let error = finish_attribute_inspection(
+                child,
+                reader,
+                Err(std::io::ErrorKind::BrokenPipe.into()),
+                no_replace_objects,
+            )
+            .unwrap_err();
+            assert_eq!(
+                error,
+                if no_replace_objects {
+                    PR_INSPECTION_ERROR
+                } else {
+                    "Could not provide repository paths for generated-attribute inspection."
+                }
+            );
+            assert!(joined.load(Ordering::SeqCst));
+            assert!(!Path::new(&format!("/proc/{pid}")).exists());
+        }
+    }
+
+    #[test]
+    fn pr_inspection_does_not_lazy_fetch_partial_clone_blobs() {
+        fn run(root: &Path, args: &[&str]) -> String {
+            let output = Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args(args)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "fixture Git failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        }
+        let dir = TempDir::new().unwrap();
+        let source = dir.path().join("source");
+        fs::create_dir(&source).unwrap();
+        run(&source, &["init", "-q"]);
+        run(&source, &["config", "user.name", "Fixture"]);
+        run(&source, &["config", "user.email", "fixture@example.invalid"]);
+        run(&source, &["config", "uploadpack.allowFilter", "true"]);
+        fs::write(source.join("file.txt"), "before\n").unwrap();
+        run(&source, &["add", "."]);
+        run(&source, &["commit", "-q", "-m", "base"]);
+        let base = run(&source, &["rev-parse", "HEAD"]);
+        fs::write(source.join("file.txt"), "after\n").unwrap();
+        run(&source, &["commit", "-qam", "head"]);
+        let head = run(&source, &["rev-parse", "HEAD"]);
+        let blob = run(&source, &["rev-parse", "HEAD:file.txt"]);
+        let clone = dir.path().join("clone");
+        let url = format!("file://{}", source.display());
+        run(
+            dir.path(),
+            &["clone", "-q", "--filter=blob:none", "--no-checkout", &url, clone.to_str().unwrap()],
+        );
+
+        let error = pr_git_bounded(&clone, &["cat-file", "-e", &blob], 128).unwrap_err();
+        assert!(error.contains("fetch missing objects"));
+        let review = review_pull_request("repo", "Repo", &clone, 1, &base, &head, &[], &[]).unwrap();
+        assert_eq!(review.files.len(), 1);
+        assert!(review.files[0]
+            .diff_error
+            .as_deref()
+            .unwrap()
+            .contains("fetch missing objects"));
+        // The inspection must not have fetched the blob, even though origin can supply it.
+        assert!(pr_git_bounded(&clone, &["cat-file", "-e", &blob], 128).is_err());
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&clone)
+            .args(["cat-file", "-e", &blob])
+            .status()
+            .unwrap()
+            .success());
+    }
+
+    // Opt in: creates 1,000 files and launches approximately 1,000 Git processes.
+    // Run with: cargo test --lib measure_pull_request_review -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn measure_pull_request_review() {
+        fn fixture_git(root: &Path, args: &[&str]) -> String {
+            let output = Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args(args)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "git fixture command failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        }
+
+        let dir = TempDir::new().unwrap();
+        let root = dir.path();
+        fixture_git(root, &["init", "-q"]);
+        fixture_git(root, &["config", "user.name", "Performance fixture"]);
+        fixture_git(root, &["config", "user.email", "fixture@example.invalid"]);
+        fixture_git(root, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        let base = fixture_git(root, &["rev-parse", "HEAD"]);
+        let git_version = Command::new("git").arg("--version").output().unwrap();
+        println!(
+            "environment: os={} arch={} git={} profile=debug; single sample; local objects; fixture setup excluded",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            String::from_utf8_lossy(&git_version.stdout).trim()
+        );
+        let mut previous = 0;
+        for count in [10, 100, 1000] {
+            for index in previous..count {
+                fs::write(
+                    root.join(format!("file-{index:04}.txt")),
+                    "small changed file\n",
+                )
+                .unwrap();
+            }
+            fixture_git(root, &["add", "."]);
+            fixture_git(root, &["commit", "-q", "-m", "changes"]);
+            let head = fixture_git(root, &["rev-parse", "HEAD"]);
+            let start = std::time::Instant::now();
+            let review =
+                review_pull_request("fixture", "fixture", root, 1, &base, &head, &[], &[]).unwrap();
+            let elapsed = start.elapsed();
+            assert_eq!(review.files.len(), count);
+            assert!(review.comparison_error.is_none(), "{:?}", review.comparison_error);
+            assert!(review
+                .files
+                .iter()
+                .all(|file| file.diff.is_some() && file.diff_error.is_none()));
+            println!(
+                "small files={count} returned={} patches={} elapsed_ms={:.3} git_processes_expected={} (1 per patch + 8 fixed)",
+                review.files.len(),
+                review.files.iter().filter(|file| file.diff.is_some()).count(),
+                elapsed.as_secs_f64() * 1000.0,
+                count + 8
+            );
+            previous = count;
+        }
+        fs::write(root.join("oversized.txt"), "x\n".repeat(600_000)).unwrap();
+        fixture_git(root, &["add", "oversized.txt"]);
+        fixture_git(root, &["commit", "-q", "-m", "oversized"]);
+        let large_head = fixture_git(root, &["rev-parse", "HEAD"]);
+        let small_head = fixture_git(root, &["rev-parse", "HEAD^"]);
+        let start = std::time::Instant::now();
+        let review = review_pull_request(
+            "fixture", "fixture", root, 1, &small_head, &large_head, &[], &[],
+        )
+        .unwrap();
+        let elapsed = start.elapsed();
+        assert_eq!(review.files.len(), 1);
+        assert_eq!(
+            review.files[0].diff_error.as_deref(),
+            Some("Git output exceeds the review limit.")
+        );
+        println!(
+            "oversized input_bytes=1200000 files={} errors=1 elapsed_ms={:.3} git_processes_expected=9",
+            review.files.len(),
+            elapsed.as_secs_f64() * 1000.0
+        );
+    }
 
     #[test]
     fn generated_attribute_lookup_failure_is_visible_on_repository_result() {
@@ -1675,6 +2220,210 @@ mod tests {
     }
 
     #[test]
+    fn workspace_diff_honors_textconv_while_pull_request_diff_disables_it() {
+        let dir = repository();
+        let root = dir.path();
+        fs::write(root.join(".gitattributes"), "tracked.txt diff=fixture\n").unwrap();
+        run(
+            root,
+            &["config", "diff.fixture.textconv", "sed s/^/converted-/"],
+        );
+        run(root, &["add", ".gitattributes"]);
+        run(root, &["commit", "-qm", "configure diff"]);
+        let base = current_head_commit(root).unwrap();
+        fs::write(root.join("tracked.txt"), "changed\n").unwrap();
+
+        let (diff, error) = diff_for(root, "tracked.txt", "modified", Some("HEAD"), None);
+        assert!(error.is_none(), "{error:?}");
+        assert!(diff.unwrap().contains("+converted-changed"));
+
+        run(root, &["add", "tracked.txt"]);
+        run(root, &["commit", "-qm", "change"]);
+        let head = current_head_commit(root).unwrap();
+        let review = review_pull_request("repo", "Repo", root, 1, &base, &head, &[], &[]).unwrap();
+        let diff = review
+            .files
+            .iter()
+            .find(|file| file.path == "tracked.txt")
+            .unwrap()
+            .diff
+            .as_ref()
+            .unwrap();
+        assert!(diff.contains("+changed"));
+        assert!(!diff.contains("converted-"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn pr_fetch_deadline_and_success_clean_up_descendants() {
+        use std::time::{Duration, Instant};
+
+        for (script, should_timeout) in [
+            ("sleep 60 & echo $! > \"$1\"; wait", true),
+            ("sleep 60 & echo $! > \"$1\"; exit 0", false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let pid_file = dir.path().join("pid");
+            let mut command = Command::new("sh");
+            command.args(["-c", script, "fetch-test"]).arg(&pid_file);
+            let start = Instant::now();
+            let result = pr_fetch_with_timeout(&mut command, Duration::from_millis(300));
+            assert_eq!(result.is_err(), should_timeout);
+            assert!(start.elapsed() < Duration::from_secs(5));
+            if should_timeout {
+                assert!(result.unwrap_err().contains("timed out"));
+            }
+            let pid: u32 = fs::read_to_string(pid_file)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                let stat = fs::read_to_string(format!("/proc/{pid}/stat"));
+                if stat.as_ref().map_or(true, |s| {
+                    s.rsplit_once(") ")
+                        .is_some_and(|(_, rest)| rest.starts_with('Z'))
+                }) {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "fetch descendant survived cleanup"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+
+    #[test]
+    fn pull_request_review_fetches_fork_ref_and_preserves_checkout() {
+        let remote = repository();
+        let root = remote.path();
+        let ancestor = current_head_commit(root).unwrap();
+        fs::write(root.join("base-only.txt"), "base\n").unwrap();
+        run(root, &["add", "."]);
+        run(root, &["commit", "-qm", "base advance"]);
+        let base = current_head_commit(root).unwrap();
+        run(root, &["checkout", "-qb", "fork", &ancestor]);
+        fs::write(root.join("pr.js"), "pull request\n").unwrap();
+        fs::write(root.join(".gitattributes"), "*.js linguist-generated\n").unwrap();
+        run(root, &["add", "."]);
+        run(root, &["commit", "-qm", "fork change"]);
+        let head = current_head_commit(root).unwrap();
+        run(root, &["update-ref", "refs/pull/42/head", &head]);
+        run(root, &["checkout", "-q", "main"]);
+        let checkout = tempfile::tempdir().unwrap();
+        run(checkout.path(), &["init", "-q"]);
+        run(
+            checkout.path(),
+            &["remote", "add", "origin", root.to_str().unwrap()],
+        );
+        run(checkout.path(), &["fetch", "-q", "origin", "main"]);
+        run(
+            checkout.path(),
+            &["checkout", "-q", "-b", "main", "FETCH_HEAD"],
+        );
+        fs::write(checkout.path().join("base-only.txt"), "dirty\n").unwrap();
+        let before = git(checkout.path(), &["status", "--porcelain=v1"]).unwrap();
+        let refs = git(checkout.path(), &["show-ref"]).unwrap();
+        let fetch_head = fs::read(checkout.path().join(".git/FETCH_HEAD")).unwrap();
+        let review =
+            review_pull_request("repo", "Repo", checkout.path(), 42, &base, &head, &[], &[])
+                .unwrap();
+        assert_eq!(review.merge_base.as_deref(), Some(ancestor.as_str()));
+        assert!(!review.files.iter().any(|file| file.path == "base-only.txt"));
+        let file = review
+            .files
+            .iter()
+            .find(|file| file.path == "pr.js")
+            .unwrap();
+        assert!(file.diff.as_deref().unwrap().contains("+pull request"));
+        if review.comparison_error.is_none() {
+            assert_eq!(file.layers, vec![ReviewLayer::Generated]);
+        }
+        assert_eq!(
+            git(checkout.path(), &["status", "--porcelain=v1"]).unwrap(),
+            before
+        );
+        assert_eq!(git(checkout.path(), &["show-ref"]).unwrap(), refs);
+        assert_eq!(
+            fs::read(checkout.path().join(".git/FETCH_HEAD")).unwrap(),
+            fetch_head
+        );
+        assert!(review_pull_request(
+            "repo",
+            "Repo",
+            checkout.path(),
+            42,
+            "--bad",
+            &head,
+            &[],
+            &[]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn pull_request_review_ignores_replace_refs_and_limits_patches() {
+        let dir = repository();
+        let root = dir.path();
+        let base = current_head_commit(root).unwrap();
+        fs::write(root.join("large.txt"), "x".repeat(1_100_000)).unwrap();
+        fs::write(root.join("small.txt"), "real head\n").unwrap();
+        run(root, &["add", "."]);
+        run(root, &["commit", "-qm", "head"]);
+        let head = current_head_commit(root).unwrap();
+        run(root, &["replace", &head, &base]);
+        let review = review_pull_request("repo", "Repo", root, 1, &base, &head, &[], &[]).unwrap();
+        let large = review.files.iter().find(|f| f.path == "large.txt").unwrap();
+        assert!(large.diff.is_none());
+        assert!(large.diff_error.as_ref().unwrap().contains("limit"));
+        let small = review.files.iter().find(|f| f.path == "small.txt").unwrap();
+        assert!(small.diff.as_ref().unwrap().contains("+real head"));
+    }
+
+    #[test]
+    fn workspace_git_and_attributes_honor_replace_refs() {
+        let dir = repository();
+        let root = dir.path();
+        fs::write(root.join(".gitattributes"), "*.js linguist-generated\n").unwrap();
+        run(root, &["add", "."]);
+        run(root, &["commit", "-qm", "generated attributes"]);
+        let generated_commit = current_head_commit(root).unwrap();
+        fs::write(root.join(".gitattributes"), "*.js -linguist-generated\n").unwrap();
+        run(root, &["add", "."]);
+        run(root, &["commit", "-qm", "ordinary attributes"]);
+        let head = current_head_commit(root).unwrap();
+        run(root, &["replace", &head, &generated_commit]);
+        let show = git(root, &["show", "HEAD:.gitattributes"]).unwrap();
+        assert_eq!(show, b"*.js linguist-generated\n");
+        let paths = || ["example.js".to_owned()].into_iter();
+        assert!(generated_attribute_paths(root, paths())
+            .unwrap()
+            .contains("example.js"));
+        assert!(!generated_attribute_paths_at(root, &head, paths(), true)
+            .unwrap()
+            .contains("example.js"));
+    }
+
+    #[test]
+    fn pull_request_review_rejects_shallow_history_without_mutation() {
+        let dir = repository();
+        let root = dir.path();
+        let base = current_head_commit(root).unwrap();
+        let shallow = format!("{base}\n");
+        fs::write(root.join(".git/shallow"), &shallow).unwrap();
+        let error =
+            review_pull_request("repo", "Repo", root, 1, &base, &base, &[], &[]).unwrap_err();
+        assert!(error.contains("shallow"));
+        assert_eq!(
+            fs::read_to_string(root.join(".git/shallow")).unwrap(),
+            shallow
+        );
+    }
+
+    #[test]
     fn generated_attribute_uses_analyzed_head_and_honors_negation() {
         let dir = repository();
         fs::write(
@@ -1705,7 +2454,11 @@ mod tests {
         const CHILD_ENV: &str = "PROJECT_MGR_ATTRIBUTE_PIPE_TEST_CHILD";
         if std::env::var_os(CHILD_ENV).is_some() {
             let dir = repository();
-            fs::write(dir.path().join(".gitattributes"), "*.js linguist-generated\n").unwrap();
+            fs::write(
+                dir.path().join(".gitattributes"),
+                "*.js linguist-generated\n",
+            )
+            .unwrap();
             run(dir.path(), &["add", ".gitattributes"]);
             run(dir.path(), &["commit", "-qm", "attributes"]);
             let paths = (0..10_000)

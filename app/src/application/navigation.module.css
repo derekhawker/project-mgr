@@ -20,10 +20,16 @@
   min-width: 0;
 }
 
+.pinnedDestinations {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-8);
+}
+
 .destinations {
   display: flex;
   gap: var(--ui-space-8);
-  margin-top: auto;
 }
 
 .directoriesSlot,

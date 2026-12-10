@@ -15,6 +15,7 @@ import {
   ErrorMessage,
   Icon,
   IconButton,
+  Select,
   Switch,
   Tooltip,
 } from "@ui-lib";
@@ -93,8 +94,6 @@ export function WorkspaceTicketViewer(props) {
   const sort = () => (archived() ? archivedSort() : activeSort());
   const setSort = (value) =>
     archived() ? setArchivedSort(value) : setActiveSort(value);
-  const sortLabel = () =>
-    sortOptions().find(([value]) => value === sort())?.[1] ?? "Status";
   const selectedModelLabel = () =>
     (props.modelOptions?.() ?? []).find(
       (option) => option.value === props.selectedModel?.(),
@@ -227,28 +226,14 @@ export function WorkspaceTicketViewer(props) {
                   >
                     <Icon name="refresh" />
                   </IconButton>
-                  <ActionMenu
+                  <Select
                     class={styles.sortMenu}
-                    label={`Sort: ${sortLabel()}`}
-                    actionsLabel="Sort tickets"
-                    triggerVariant="compact"
-                    surfaceVariant="neutral"
-                  >
-                    <For each={sortOptions()}>
-                      {([value, label]) => (
-                        <ActionMenuItem
-                          class={styles.menuOption}
-                          aria-pressed={sort() === value}
-                          onClick={() => setSort(value)}
-                        >
-                          {label}
-                          <Show when={sort() === value}>
-                            <Icon name="check" />
-                          </Show>
-                        </ActionMenuItem>
-                      )}
-                    </For>
-                  </ActionMenu>
+                    inlineLabel
+                    label="Sort"
+                    options={sortOptions().map(([value, label]) => ({ value, label }))}
+                    value={sort()}
+                    onChange={setSort}
+                  />
                 </div>
               </div>
               <ul

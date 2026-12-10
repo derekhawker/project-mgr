@@ -12,6 +12,7 @@ test("preference adapters use the checked command contract", async () => {
   const value = {
     shared: { fileNavigator: { width: 320 } },
     changeReview: { mode: "split", visibleLayers: ["tests", "docs"] },
+    pullRequests: { state: "open", author: "", draft: "ready", sort: "recentlyUpdated" },
   };
   const invoke = (name, payload) =>
     invokeCommand(

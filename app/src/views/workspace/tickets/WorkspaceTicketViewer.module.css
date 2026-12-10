@@ -103,8 +103,9 @@
 .listActions > button {
   flex: 0 0 auto;
 }
+.listActions { min-width: 0; }
 .sortMenu {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 .menuOption {
   justify-content: space-between;

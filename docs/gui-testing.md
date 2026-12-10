@@ -42,14 +42,22 @@ not describe those as native IPC or visual acceptance.
 
 Run the built or development app in the target Wayland session when reviewing
 layout, rendered content, terminal behavior, window visibility, tray actions, or
-application lifecycle. For the current shell, run `npm run tauri:dev` from
-`app/`, bring its window to the foreground, and confirm `Connected to the Rust
-core` and the Rust command response appear.
+application lifecycle. Reuse the existing `npm run live --prefix app` runtime;
+bring its native window to the foreground without restarting the app or sessions.
 
 When a window appears missing, first determine whether it is covered by another
 application. Do not treat an empty screenshot from a shared desktop as evidence
 of an application failure. Record the compositor, exact interaction, observed
 result, and any occlusion when reporting a manual check.
+
+For UI changes, inspect the full affected screen at the default and selected
+states, during loading when applicable, when empty, and with relevant popups
+open. Check supported narrow and wide window sizes; verify labels, row heights,
+list patterns, navigation spacing, and that popups do not shift page content.
+Treat screenshots as evidence for finding defects, not as acceptance by
+themselves: correct visible inconsistencies and repeat the checks. Finish with
+the actual app in native Wayland; browser screenshots do not establish native
+appearance.
 
 ## Display and automation notes
 

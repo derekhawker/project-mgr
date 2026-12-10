@@ -14,6 +14,8 @@ identity. Front-matter keys:
 - `worktree_path`, `worktree_branch`: the ticket's checkout. Record both when work
   starts; a branch without a path is invalid.
 - `project_label`: optional grouping label.
+- `completed_at`: quoted RFC 3339 time of the latest transition to `done`;
+  absent while reopened or when a historical completion time is unknown.
 - `opencode-status`, `archived_at`: written by the app or at archival; do not
   edit `opencode-status`.
 

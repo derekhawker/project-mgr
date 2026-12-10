@@ -35,9 +35,12 @@ export function ApplicationRoot(props) {
                 }
               />
             </div>
-            <div class={styles.destinations}>
-              {props.portsNavigationButton()}
-              {props.directoriesNavigationButton()}
+            <div class={styles.pinnedDestinations}>
+              {props.pullRequestsNavigationButton?.()}
+              <div class={styles.destinations}>
+                {props.portsNavigationButton()}
+                {props.directoriesNavigationButton()}
+              </div>
             </div>
             {props.newWorkMenu()}
           </aside>

@@ -48,6 +48,8 @@
 
 ## Review and testing
 
+- Before final manual verification, review the full change against the ticket
+  and project rules.
 - After final manual verification passes and before completing or delivering the ticket, run the code-review agent in a subagent. Do not run it after every small change; treat it as the final review gate.
 - For all but the simplest tasks, delegate test writing to the tester agent in a subagent.
 - Address both agents' findings before proceeding; report any finding left unresolved.

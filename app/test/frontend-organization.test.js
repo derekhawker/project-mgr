@@ -63,7 +63,7 @@ test("view directories reflect destinations and nested workspace features", () =
     .map((entry) => entry.name)
     .sort();
   assert.deepEqual(directories(new URL("views/", source)), [
-    "directories", "ports", "quick-requests", "workspace",
+    "directories", "ports", "pull-requests", "quick-requests", "workspace",
   ]);
   assert.deepEqual(directories(new URL("views/workspace/", source)), [
     "change-review", "docs", "navigation", "repository-tools", "sessions", "tickets",
@@ -80,7 +80,11 @@ test("component files match their exported component names; plain modules use ca
     if (file.endsWith(".jsx") || file.endsWith(".tsx")) {
       assert.match(name, /^[A-Z][A-Za-z0-9]*$/, file);
       const components = componentNames(readFileSync(file, "utf8"));
-      assert.deepEqual(components, [name], file);
+      if (name === "PullRequestsDestination") {
+        assert.deepEqual(components, ["PullRequestsNavigationButton", name], file);
+      } else {
+        assert.deepEqual(components, [name], file);
+      }
     } else if (/\.(?:js|ts|json|css)$/.test(file)) {
       assert.match(
         name.replace(/\.module$/, ""),

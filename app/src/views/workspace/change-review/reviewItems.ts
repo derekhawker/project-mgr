@@ -60,6 +60,7 @@ export function createReviewHeaderPrefix({
   items,
   viewer,
   onViewedChange,
+  readOnly,
   onError,
   onSuccess,
   styles,
@@ -68,50 +69,52 @@ export function createReviewHeaderPrefix({
     const entry =
       fileByDiff.get(fileDiff) || fileByDiffKey.get(reviewKey(fileDiff));
     if (!entry) return undefined;
-    const label = document.createElement("label");
-    label.className = styles.viewedControl;
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = Boolean(entry.file.viewed);
-    checkbox.setAttribute("aria-label", `Viewed ${entry.file.path}`);
-    checkbox.title = "Mark file as viewed";
-    checkbox.addEventListener("click", (event) => event.stopPropagation());
-    checkbox.addEventListener("change", async () => {
-      const viewed = checkbox.checked;
-      checkbox.disabled = true;
-      const itemId = itemByFile.get(entry.file);
-      const item = itemId
-        ? items.find((candidate) => candidate.id === itemId)
-        : undefined;
-      entry.file.viewed = viewed;
-      if (item) {
-        item.collapsed = viewed;
-        viewer.setItems(items);
-      }
-      try {
-        await onViewedChange?.(
-          entry.repository.repositoryId,
-          entry.file.path,
-          viewed,
-        );
-        onSuccess?.();
-      } catch (error) {
-        checkbox.checked = !viewed;
-        entry.file.viewed = !viewed;
-        if (item) {
-          item.collapsed = !viewed;
-          viewer.setItems(items);
-        }
-        onError?.(error);
-      } finally {
-        checkbox.disabled = false;
-      }
-    });
-    label.append(checkbox);
-    label.append(document.createTextNode("Viewed"));
     const prefix = document.createElement("span");
     prefix.className = styles.reviewHeaderPrefix;
-    prefix.append(label);
+    if (!readOnly) {
+      const label = document.createElement("label");
+      label.className = styles.viewedControl;
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = Boolean(entry.file.viewed);
+      checkbox.setAttribute("aria-label", `Viewed ${entry.file.path}`);
+      checkbox.title = "Mark file as viewed";
+      checkbox.addEventListener("click", (event) => event.stopPropagation());
+      checkbox.addEventListener("change", async () => {
+        const viewed = checkbox.checked;
+        checkbox.disabled = true;
+        const itemId = itemByFile.get(entry.file);
+        const item = itemId
+          ? items.find((candidate) => candidate.id === itemId)
+          : undefined;
+        entry.file.viewed = viewed;
+        if (item) {
+          item.collapsed = viewed;
+          viewer.setItems(items);
+        }
+        try {
+          await onViewedChange?.(
+            entry.repository.repositoryId,
+            entry.file.path,
+            viewed,
+          );
+          onSuccess?.();
+        } catch (error) {
+          checkbox.checked = !viewed;
+          entry.file.viewed = !viewed;
+          if (item) {
+            item.collapsed = !viewed;
+            viewer.setItems(items);
+          }
+          onError?.(error);
+        } finally {
+          checkbox.disabled = false;
+        }
+      });
+      label.append(checkbox);
+      label.append(document.createTextNode("Viewed"));
+      prefix.append(label);
+    }
     const badge = document.createElement("span");
     badge.className = styles.sourceBadge;
     badge.textContent =

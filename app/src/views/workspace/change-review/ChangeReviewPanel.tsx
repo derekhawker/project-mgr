@@ -141,6 +141,7 @@ export function ChangeReviewPanel(props) {
     const workspaceId = props.workspaceId?.();
     if (
       props.visible() &&
+      !props.readOnly &&
       props.rulesReady?.() &&
       !props.rulesError?.() &&
       workspaceId &&
@@ -333,7 +334,7 @@ export function ChangeReviewPanel(props) {
                               files={files}
                               isSelected={(entry) => file() === entry}
                               onSelect={setSelectedFile}
-                              onFileContextMenu={(event, entry) =>
+                              onFileContextMenu={props.readOnly ? undefined : (event, entry) =>
                                 openOverrideMenu(
                                   event,
                                   repository,
@@ -341,7 +342,7 @@ export function ChangeReviewPanel(props) {
                                   "file",
                                 )
                               }
-                              onFolderContextMenu={(event, path) =>
+                              onFolderContextMenu={props.readOnly ? undefined : (event, path) =>
                                 openOverrideMenu(
                                   event,
                                   repository,
@@ -373,8 +374,9 @@ export function ChangeReviewPanel(props) {
       id="change-review-page"
       class={`change-review-page ${styles.review}`}
       hidden={!props.visible()}
-      role="tabpanel"
-      aria-labelledby="show-change-review"
+      role={props.readOnly ? "region" : "tabpanel"}
+      aria-label={props.readOnly ? "Pull request changes" : undefined}
+      aria-labelledby={props.readOnly ? undefined : "show-change-review"}
       tabindex="0"
     >
       <header class="change-review-heading">
@@ -406,7 +408,7 @@ export function ChangeReviewPanel(props) {
           <Show when={overrideError()}>
             <span role="alert">{overrideError()}</span>
           </Show>
-          <div class="change-review-rules">
+          <Show when={!props.readOnly}><div class="change-review-rules">
             <Button status={rulesActionError() || props.rulesError?.() ? "error" : discoveryWarning() || props.rulesWarning?.() ? "warning" : undefined} aria-expanded={rulesOpen()} aria-controls="change-review-rules-popover" onClick={() => setRulesOpen(!rulesOpen())}>
               Rules <Icon name="chevron" />
             </Button>
@@ -442,7 +444,7 @@ export function ChangeReviewPanel(props) {
               </Button>
             </div>
             </Show>
-          </div>
+          </div></Show>
           <label class="change-review-mode">
             <span>Split diff</span>
             <input
@@ -589,6 +591,7 @@ export function ChangeReviewPanel(props) {
             mode={props.mode}
             visible={props.visible}
             onFileViewed={props.onFileViewed}
+            readOnly={props.readOnly}
           />
         </div>
       </Show>
