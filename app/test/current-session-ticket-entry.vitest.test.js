@@ -78,7 +78,7 @@ for (const startWork of [false, true]) {
       window.dispatchEvent(new CustomEvent("open-ticket-from-session", { detail: { sessionId: "session-other" } }));
       input(view.host.querySelector("#ticket-idea"), "  Exact idea\ntext  ");
       if (startWork) view.host.querySelector('input[type="checkbox"]').click();
-      button(view.host, "Review proposal").click();
+      button(view.host, "Generate proposal").click();
       await tick();
       assert.deepEqual(view.calls, [{ command: "workspace_ticket_proposal_from_session", args: { request: {
         sessionId: "session-original", idea: "  Exact idea\ntext  ", startWork, requestId: "request-1",
@@ -104,7 +104,7 @@ test("an unavailable inferred Workspace requires an explicit destination before 
     view.setSession("session");
     button(view.host, "Create from current session").click();
     input(view.host.querySelector("#ticket-idea"), "An idea");
-    button(view.host, "Review proposal").click();
+    button(view.host, "Generate proposal").click();
     await tick();
     const workspace = view.host.querySelector('[role="combobox"]');
     assert.equal(workspace.value, "");

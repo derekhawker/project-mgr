@@ -100,7 +100,7 @@ export function DeleteWorkspaceModal(props) {
                   {busy()
                     ? "Loading tickets…"
                     : tickets().length
-                      ? "Archive tickets and continue"
+                      ? "Archive tickets"
                       : "Continue"}
                 </Button>
               </Show>

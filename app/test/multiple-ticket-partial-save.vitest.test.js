@@ -18,11 +18,11 @@ test("first save failure keeps reviewed edits and workspace across close", async
     onCreateBatch: async (items) => ({ created: [], remaining: items, error: "Unavailable" }),
   }), host);
   try {
-    button(host, "Create multiple tickets…").click();
+    button(host, "Create tickets…").click();
     const idea = host.querySelector("textarea");
     idea.value = "Initial idea";
     idea.dispatchEvent(new Event("input", { bubbles: true }));
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     const title = host.querySelector("#batch-title-0");
     title.value = "Reviewed title";
@@ -31,7 +31,7 @@ test("first save failure keeps reviewed edits and workspace across close", async
     await tick();
     button(host, "Cancel").click();
     workspace = "other";
-    button(host, "Create multiple tickets…").click();
+    button(host, "Create tickets…").click();
     assert.equal(host.querySelector("#batch-title-0").value, "Reviewed title");
     assert.match(host.textContent, /Workspace: original/);
     assert.match(host.textContent, /Unavailable/);
@@ -66,11 +66,11 @@ test("partial save retains only unsaved tickets for retry", async () => {
     host,
   );
   try {
-    button(host, "Create multiple tickets…").click();
+    button(host, "Create tickets…").click();
     const idea = host.querySelector("textarea");
     idea.value = "Capture both ideas";
     idea.dispatchEvent(new Event("input", { bubbles: true }));
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     host.querySelector('input[type="checkbox"]').click();
     button(host, "Create tickets").click();
@@ -129,11 +129,11 @@ test("repeated partial saves preserve every earlier start selection", async () =
     host,
   );
   try {
-    button(host, "Create multiple tickets…").click();
+    button(host, "Create tickets…").click();
     const idea = host.querySelector("textarea");
     idea.value = "Capture three ideas";
     idea.dispatchEvent(new Event("input", { bubbles: true }));
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     host.querySelector('input[type="checkbox"]').click();
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -168,11 +168,11 @@ test("cannot dismiss the dialog while ticket creation is pending", async () => {
     host,
   );
   try {
-    button(host, "Create multiple tickets…").click();
+    button(host, "Create tickets…").click();
     const idea = host.querySelector("textarea");
     idea.value = "Capture an idea";
     idea.dispatchEvent(new Event("input", { bubbles: true }));
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     button(host, "Create tickets").click();
     assert.equal(button(host, "Cancel").disabled, true);
@@ -213,7 +213,7 @@ test("persistent dialog recovers a pending partial save across navigation and ac
     const idea = host.querySelector("textarea");
     idea.value = "Two ideas";
     idea.dispatchEvent(new Event("input", { bubbles: true }));
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     button(host, "Create tickets").click();
     // A different route requests a dialog while the original operation is pending.
@@ -266,7 +266,7 @@ test("recovery opens without a model and can explicitly discard only unsaved pro
     const idea = host.querySelector("textarea");
     idea.value = "Two ideas";
     idea.dispatchEvent(new Event("input", { bubbles: true }));
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     button(host, "Create tickets").click();
     await tick();

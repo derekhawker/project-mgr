@@ -19,7 +19,7 @@ function setup(callbacks) {
     workspaceId: () => "workspace",
     ...callbacks,
   }), host);
-  button(host, "Create multiple tickets…").click();
+  button(host, "Create tickets…").click();
   return { host, cleanup: () => { dispose(); host.remove(); } };
 }
 
@@ -36,16 +36,16 @@ test("insufficient information and malformed JSON errors preserve the descriptio
   try {
     const prompt = "Capture the work from the product page";
     input(host.querySelector("textarea"), prompt);
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     assert.match(host.textContent, /More information is needed: Which product\?/);
     assert.equal(host.querySelector("textarea").value, prompt);
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     assert.match(host.textContent, /Could not prepare ticket proposals:.*Malformed JSON/);
     assert.doesNotMatch(host.textContent, /More information is needed/);
     assert.equal(host.querySelector("textarea").value, prompt);
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     assert.equal(host.querySelector("#batch-title-0").value, "First");
     assert.deepEqual(calls, Array(3).fill({ idea: prompt, workspace: "workspace" }));
@@ -66,7 +66,7 @@ test("review edits and start-all and individual selections reach creation", asyn
   });
   try {
     input(host.querySelector("textarea"), "Two related tasks");
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     input(host.querySelector("#batch-title-0"), "Edited title");
     button(host, "Second").click();

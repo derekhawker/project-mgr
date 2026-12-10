@@ -20,11 +20,11 @@ test("incomplete file blocks batch retry and survives closing the dialog", async
     },
   }), host);
   try {
-    button(host, "Create multiple tickets…").click();
+    button(host, "Create tickets…").click();
     const idea = host.querySelector("textarea");
     idea.value = "Idea";
     idea.dispatchEvent(new Event("input", { bubbles: true }));
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     button(host, "Create tickets").click();
     await tick();
@@ -37,8 +37,8 @@ test("incomplete file blocks batch retry and survives closing the dialog", async
     button(host, "Discard unsaved proposals…").click();
     expect(host.textContent).toContain("a.md will remain");
     button(host, "Confirm discard").click();
-    button(host, "Create multiple tickets…").click();
-    expect(button(host, "Review proposals")).toBeTruthy();
+    button(host, "Create tickets…").click();
+    expect(button(host, "Generate proposals")).toBeTruthy();
     expect(calls).toBe(1);
   } finally { dispose(); host.remove(); }
 });
@@ -58,7 +58,7 @@ test("single save cannot be dismissed while pending or while its incomplete file
     const idea = host.querySelector("textarea");
     idea.value = "Idea";
     idea.dispatchEvent(new Event("input", { bubbles: true }));
-    button(host, "Review proposal").click();
+    button(host, "Generate proposal").click();
     await tick();
     button(host, "Create ticket").click();
     expect(button(host, "Cancel").disabled).toBe(true);
@@ -75,7 +75,7 @@ test("single save cannot be dismissed while pending or while its incomplete file
     button(host, "Abandon proposal…").click();
     button(host, "Confirm abandon").click();
     button(host, "Create ticket…").click();
-    expect(button(host, "Review proposal")).toBeTruthy();
+    expect(button(host, "Generate proposal")).toBeTruthy();
     expect(calls).toBe(1);
   } finally { dispose(); host.remove(); }
 });

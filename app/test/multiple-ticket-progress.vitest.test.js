@@ -26,12 +26,12 @@ function setup() {
       return proposeTicketBatch(invoke, workspace, idea, true, false, `request-${attempts.length + 1}`);
     },
   }), host);
-  const open = () => button(host, "Create multiple tickets…").click();
+  const open = () => button(host, "Create tickets…").click();
   const submit = (text = "Capture both tasks") => {
     const input = host.querySelector("textarea");
     input.value = text;
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
   };
   return { host, attempts, open, submit, cleanup: () => { dispose(); host.remove(); } };
 }
@@ -79,7 +79,7 @@ test("pending-input errors preserve the prompt; retry and reopen reject old acti
     assert.match(view.host.textContent, /waiting for interactive input.*ses_retained/s);
     assert.equal(view.host.querySelector("textarea").value, "Investigate the source");
     assert.equal(first.signal.aborted, true);
-    button(view.host, "Review proposals").click();
+    button(view.host, "Generate proposals").click();
     const second = view.attempts[1];
     emit(first.progress, "old", "stale_tool");
     emit(second.progress, "new", "webfetch");

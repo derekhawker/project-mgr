@@ -24,9 +24,9 @@ test("review identifies an invalid ticket even when another ticket is selected",
     ] }),
   }), host);
   try {
-    button(host, "Create multiple tickets…").click();
+    button(host, "Create tickets…").click();
     input(host.querySelector("textarea"), "Two tasks");
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     input(host.querySelector('textarea[id^="batch-body-"]'), " ");
     button(host, "Second").click();
@@ -57,9 +57,9 @@ test("review switches between proposals while retaining edits and independent st
     onCreateBatch: (drafts, workspace, saved) => createTicketBatch(invoke, workspace, drafts, saved),
   }), host);
   try {
-    button(host, "Create multiple tickets…").click();
+    button(host, "Create tickets…").click();
     input(host.querySelector("textarea"), "Two tasks");
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     assert.ok(button(host, "First"));
     assert.ok(button(host, "Second"));
@@ -109,9 +109,9 @@ test("partial-save review can select saved and remaining tickets without resavin
     onCreateBatch: (drafts, workspace, saved) => createTicketBatch(invoke, workspace, drafts, saved),
   }), host);
   try {
-    button(host, "Create multiple tickets…").click();
+    button(host, "Create tickets…").click();
     input(host.querySelector("textarea"), "Two tasks");
-    button(host, "Review proposals").click();
+    button(host, "Generate proposals").click();
     await tick();
     checkbox(host, "Start all tickets").click();
     button(host, "Create tickets").click();

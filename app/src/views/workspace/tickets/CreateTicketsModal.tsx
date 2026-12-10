@@ -67,7 +67,7 @@ export function CreateTicketsModal(props) {
           type="button"
           onClick={openDialog}
         >
-          {props.triggerLabel ?? "Create multiple tickets…"}
+          {props.triggerLabel ?? "Create tickets…"}
         </Button>
       </Show>
       <Modal
@@ -363,7 +363,7 @@ export function CreateTicketsModal(props) {
                     variant="primary"
                     disabled={busy() || props.disabled?.() || !workspace() || !idea().trim()}
                   >
-                    {busy() ? "Preparing…" : "Review proposals"}
+                    {busy() ? "Preparing…" : "Generate proposals"}
                   </Button>
                 </Show>
                 <Show when={step() === 2 && tickets().length && !confirmAbandon()}>

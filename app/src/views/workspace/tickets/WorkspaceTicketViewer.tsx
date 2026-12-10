@@ -147,7 +147,7 @@ export function WorkspaceTicketViewer(props) {
               onClick={() => window.dispatchEvent(new CustomEvent("open-multiple-tickets", {
                 detail: { workspaceId: props.workspaceId() },
               }))}
-            >Create multiple tickets…</Button>
+            >Create tickets…</Button>
             <DeleteWorkspaceModal
               workspaceName={props.workspaceName}
               onLoadTickets={props.onLoadDeletionTickets}

@@ -104,7 +104,7 @@ test("ticket idea modal preserves its shell and resets content on close", async 
 
   evaluate("(window.__deferWorkspaceTicketProposal = true)");
   browser("fill", "#ticket-idea", "A proposal that will finish after close");
-  browser("find", "role", "button", "click", "--name", "Review proposal");
+  browser("find", "role", "button", "click", "--name", "Generate proposal");
   browser(
     "wait",
     "--fn",

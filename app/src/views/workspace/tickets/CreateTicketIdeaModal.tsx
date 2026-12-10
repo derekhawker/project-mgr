@@ -187,7 +187,7 @@ export function CreateTicketIdeaModal(props) {
                   variant="primary"
                   disabled={busy() || !idea().trim() || (!props.sessionMode && !workspaceAvailable())}
                 >
-                  {busy() ? "Preparing…" : "Review proposal"}
+                  {busy() ? "Preparing…" : "Generate proposal"}
                 </Button>
               </Show>
               <Show when={step() === 2}>

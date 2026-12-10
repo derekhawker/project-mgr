@@ -42,7 +42,7 @@ test("Create menu opens ticket flows and multiple tickets require a Workspace an
     assert.ok(dialog);
     assert.match(dialog.textContent, /Create multiple tickets/);
     const review = [...dialog.querySelectorAll("button")].find(
-      (button) => button.textContent.trim() === "Review proposals",
+      (button) => button.textContent.trim() === "Generate proposals",
     );
     const idea = dialog.querySelector("textarea");
     const workspace = dialog.querySelector('[role="combobox"]');

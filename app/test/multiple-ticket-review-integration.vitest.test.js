@@ -29,11 +29,11 @@ async function setup(createResponses) {
     onCreateBatch: (drafts, workspace, saved) => createTicketBatch(invoke, workspace, drafts, saved),
     onTicketsCreated: (created, workspace) => navigation.push({ created, workspace }),
   }), host);
-  button(host, "Create multiple tickets…").click();
+  button(host, "Create tickets…").click();
   const idea = host.querySelector("textarea");
   idea.value = "Capture both tasks";
   idea.dispatchEvent(new Event("input", { bubbles: true }));
-  button(host, "Review proposals").click();
+  button(host, "Generate proposals").click();
   await tick();
   host.querySelector('input[type="checkbox"]').click();
   return { host, calls, navigation, cleanup: () => { dispose(); host.remove(); } };
