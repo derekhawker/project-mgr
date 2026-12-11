@@ -35,8 +35,7 @@ export function RepositoryToolsMenu(props) {
       disabled={props.disabled()}
       hidden={!props.available()}
       open={props.open}
-      onRequestToggle={props.onToggle}
-      onRequestClose={props.onToggle}
+      onOpenChange={props.onToggle}
     >
       <ActionMenuGroup label="Open in…">
         <For each={

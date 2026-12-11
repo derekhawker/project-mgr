@@ -9,9 +9,9 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { TabListContext } from "./tabListContext.js";
-import controlStyles from "./controls.module.css";
-import { IconButton } from "./IconButton.jsx";
-import { Icon } from "./Icon.jsx";
+import controlStyles from "../controls.module.css";
+import { IconButton } from "../IconButton.jsx";
+import { Icon } from "../Icon.jsx";
 import styles from "./TabList.module.css";
 
 /** A tab with optional actions shown beside the list while it is selected. */

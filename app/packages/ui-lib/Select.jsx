@@ -1,6 +1,6 @@
 import { createUniqueId, For, Show, splitProps } from "solid-js";
-import { ActionMenu } from "./ActionMenu.jsx";
-import { ActionMenuItem } from "./ActionMenuItem.jsx";
+import { ActionMenu } from "./action-menu/ActionMenu.jsx";
+import { ActionMenuItem } from "./action-menu/ActionMenuItem.jsx";
 import { Icon } from "./Icon.jsx";
 import styles from "./Select.module.css";
 import inlineStyles from "./InlineSelect.module.css";

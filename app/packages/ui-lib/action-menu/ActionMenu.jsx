@@ -1,10 +1,10 @@
 import { createEffect, createSignal, createUniqueId, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import styles from "./ActionMenu.module.css";
-import controlStyles from "./controls.module.css";
-import { useDismissableLayer } from "./dismissableLayer.js";
+import controlStyles from "../controls.module.css";
+import { useDismissableLayer } from "../dismissableLayer.js";
 import { MenuSurface } from "./MenuSurface.jsx";
-import { Icon } from "./Icon.jsx";
+import { Icon } from "../Icon.jsx";
 
 /** A native disclosure; direction="up" reverses placement and the chevron. */
 export function ActionMenu(props) {
@@ -149,7 +149,7 @@ export function ActionMenu(props) {
   const close = () => {
     if (controlled) {
       if (menu) menu.open = false;
-      props.onRequestClose?.();
+      props.onOpenChange?.(false);
     } else if (menu) menu.open = false;
   };
   createEffect(() => {
@@ -265,8 +265,7 @@ export function ActionMenu(props) {
           else stopTrackingLayout();
         }
         if (event.currentTarget.open) queueMicrotask(positionPortal);
-        if (!controlled)
-          props.onToggle?.(event.currentTarget.open);
+        if (!controlled) props.onOpenChange?.(event.currentTarget.open);
       }}
     >
       <summary
@@ -291,7 +290,7 @@ export function ActionMenu(props) {
           if (props.disabled || controlled)
             event.preventDefault();
           if (!props.disabled && controlled)
-            props.onRequestToggle?.();
+            props.onOpenChange?.(!isOpen());
         }}
       >
         {props.triggerText ?? props.label}

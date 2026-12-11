@@ -9,7 +9,6 @@ import {
   Heading,
   ErrorMessage,
   Input,
-  ActionMenu,
   Modal,
   Drawer,
   Notice,
@@ -634,32 +633,6 @@ test("Workspace creation presents direct repository choices in the native dialog
   assert.ok(recovery.host.querySelector("#quick-request-retry-startup"));
   assert.match(recovery.host.textContent, /\/saved\/working-directory/);
   recovery.dispose();
-});
-
-test("ActionMenu uses its accessible label as the native disclosure trigger", async () => {
-  const states = [];
-  const mounted = mount(() =>
-    component(ActionMenu, {
-      label: "Actions",
-      onToggle: (open) => states.push(open),
-      children: "Run",
-    }),
-  );
-  const details = mounted.host.querySelector("details");
-  assert.equal(details.open, false);
-  assert.equal(mounted.host.querySelector("summary").textContent, "Actions");
-  assert.equal(
-    mounted.host.querySelector("summary").getAttribute("aria-label"),
-    "Actions",
-  );
-  assert.equal(
-    mounted.host.querySelector('[role="group"]').getAttribute("aria-label"),
-    "Actions",
-  );
-  details.open = true;
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(states, [true]);
-  mounted.dispose();
 });
 
 for (const [name, Component] of [

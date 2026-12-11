@@ -5,7 +5,7 @@ import { createComponent, createSignal } from "solid-js";
 import { WorkspaceTicketViewer } from "../src/views/workspace/tickets/WorkspaceTicketViewer.tsx";
 import { CreateTicketIdeaModal } from "../src/views/workspace/tickets/CreateTicketIdeaModal.tsx";
 import { DeleteWorkspaceModal } from "../src/views/workspace/tickets/DeleteWorkspaceModal.tsx";
-import { ActionMenu } from "../packages/ui-lib/ActionMenu.jsx";
+import { ActionMenu } from "@ui-lib";
 import { canEditWorkspaceName } from "../src/views/workspace/workspaceNameEligibility.ts";
 
 function mount(props) {

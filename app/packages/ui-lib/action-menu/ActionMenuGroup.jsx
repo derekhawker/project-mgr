@@ -1,5 +1,5 @@
 import { splitProps } from "solid-js";
-import { Heading } from "./Heading.jsx";
+import { Heading } from "../Heading.jsx";
 import styles from "./ActionMenuGroup.module.css";
 
 /** A named, vertically stacked menu section; nested sections may use level 3. */

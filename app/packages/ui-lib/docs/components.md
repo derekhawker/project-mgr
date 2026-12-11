@@ -35,8 +35,11 @@ IconButton, Input, TextArea, Select, FilterableSelect, Checkbox, Switch, ActionM
 ActionMenuGroup, ActionMenuSeparator, Collapsible, Modal, Drawer, TabList, Tab, Tabs,
 Tooltip, Notice and Status. ErrorMessage supports inline and page-banner placements and
 announces errors assertively.
-Each component lives in its exact-name PascalCase file (`ActionMenu.jsx`,
-`Status.jsx`); dedicated styles use the same stem (`ActionMenu.module.css`).
+Each component lives in its exact-name PascalCase file (`Status.jsx`); dedicated
+styles use the same stem (`Status.module.css`). Related menu components live in
+`action-menu/` and tab components in `tabs/`, with their component-specific styles
+alongside them. Shared styles such as `controls.module.css` remain at the package
+root.
 Shared styles such as `controls.module.css` remain shared. App components live
 under `app/src/components/`; screen-specific components live beside their screen
 under `app/src/views/<area>/`.
@@ -81,7 +84,8 @@ DeleteButton belong in `app/src/components/` and compose these primitives.
 Switch is a native checkbox input with `role="switch"`; pair it with a visible
 label. It forwards standard input attributes, checked state, and change events.
 ActionMenu supports both native disclosures and controlled menus with app-owned
-state. Its summary trigger shares Button's base control styling and accepts the
+state. `onOpenChange(nextOpen)` reports opening and closing requests in either
+mode; controlled callers update their `open` value in response. Its summary trigger shares Button's base control styling and accepts the
 same visual variants, including `triggerVariant="compact"` for dense toolbars.
 A decorative shared SVG chevron replaces the native marker
 and rotates smoothly on opening and closing; the summary retains native disclosure
