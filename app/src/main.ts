@@ -92,6 +92,8 @@ import { createPullRequestsController } from "./views/pull-requests/pullRequests
 import { PullRequestsDestination, PullRequestsNavigationButton } from "./views/pull-requests/PullRequestsDestination.tsx";
 import { createApplicationRouter } from "./application/applicationRouter.ts";
 import { canEditWorkspaceName } from "./views/workspace/workspaceNameEligibility.ts";
+import { createPullRequestToolsController } from "./views/pull-requests/pullRequestToolsController.ts";
+import { PullRequestTerminalSurface } from "./views/pull-requests/PullRequestTerminalSurface.tsx";
 
 const browserFixture = isBrowserFixture(
   import.meta.env.DEV,
@@ -1334,6 +1336,43 @@ const pullRequests = createPullRequestsController({
     setQuickRequestTerminalPage(false);
   },
 });
+// PR tool terminals use the shared app TerminalRuntime and remain mounted
+// outside RouteOutlet so navigating away does not destroy their xterm state.
+const [pullRequestTerminalId, setPullRequestTerminalId] = createSignal(null);
+const pullRequestTools = createPullRequestToolsController({
+  invoke,
+  getModel: () => {
+    try { return JSON.parse(ticketModelSelected()); } catch { return null; }
+  },
+  getSelection: () => {
+    try {
+      const [workspaceId, repositoryId] = JSON.parse(pullRequests.workspace() || "[]");
+      const selected = pullRequests.selected();
+      const number = selected?.number;
+      const expectedHead = selected?.headRefOid;
+      return workspaceId && repositoryId && number && expectedHead ? { workspaceId, repositoryId, number, expectedHead } : null;
+    } catch { return null; }
+  },
+  ensureReviewCheckout: () => pullRequests.ensureSelectedReviewCheckout(),
+  getRuntime: () => terminalRuntime,
+  showTerminal: setPullRequestTerminalId,
+  getSelectedTerminal: pullRequestTerminalId,
+  reportError: setAppNotice,
+});
+const pullRequestTerminalsForSelection = () => pullRequestTools.terminalRecords().filter((item) => {
+    try { const [workspaceId, repositoryId] = JSON.parse(pullRequests.workspace() || "[]"); return item.owner === `${workspaceId}:${repositoryId}:${pullRequests.selected()?.number}`; } catch { return false; }
+  });
+const pullRequestTerminalActive = () => rightPaneRouter.location().destination === "pull-requests" && pullRequestTerminalsForSelection().some((item) => item.id === pullRequestTerminalId());
+const pullRequestTerminalSurface = () => PullRequestTerminalSurface({
+  terminals: pullRequestTerminalsForSelection,
+  allTerminals: pullRequestTools.terminalRecords,
+  selected: pullRequestTerminalId,
+  onSelect: pullRequestTools.selectTerminal,
+  onRetry: pullRequestTools.retryAttach,
+  onClose: pullRequestTools.closeTerminal,
+  onBack: () => setPullRequestTerminalId(null),
+  active: pullRequestTerminalActive,
+});
 
 function selectWorkspace(workspace, data = navigationData) {
   // Commit the destination first. The browser cannot paint Solid's updates until
@@ -1623,7 +1662,8 @@ const rightContentProps = {
   quickRequestHistory: quickRequests.historyPage,
   directoriesPage: directories.page,
   portsPage: () => PortsPage(ports),
-  pullRequestsPage: () => PullRequestsDestination({ controller: pullRequests, mode: changeReviewMode, visibleLayers: changeReviewVisibleLayers, navigatorWidth, onNavigatorResize: resizeNavigator, onMode: selectChangeReviewMode, onVisibleLayers: selectChangeReviewVisibleLayers }),
+  pullRequestsPage: () => PullRequestsDestination({ controller: pullRequests, terminalActive: pullRequestTerminalActive, toolsProps: { ...pullRequestTools.props, terminals: () => pullRequestTools.terminalRecords().filter((item) => { try { const [workspaceId, repositoryId] = JSON.parse(pullRequests.workspace() || "[]"); return item.owner === `${workspaceId}:${repositoryId}:${pullRequests.selected()?.number}`; } catch { return false; } }), onShowTerminal: () => { const first = pullRequestTools.terminalRecords().find((item) => { try { const [workspaceId, repositoryId] = JSON.parse(pullRequests.workspace() || "[]"); return item.owner === `${workspaceId}:${repositoryId}:${pullRequests.selected()?.number}`; } catch { return false; } }); if (first) pullRequestTools.selectTerminal(first.id); } }, mode: changeReviewMode, visibleLayers: changeReviewVisibleLayers, navigatorWidth, onNavigatorResize: resizeNavigator, onMode: selectChangeReviewMode, onVisibleLayers: selectChangeReviewVisibleLayers }),
+  pullRequestTerminalSurface,
   noSelection,
   ticketViewerProps: workspaceTicketViewerProps,
   docsPane,
@@ -1637,6 +1677,7 @@ appLifetime.mount(
       quickRequestHistoryButton: quickRequests.historyButton,
       quickRequestList: quickRequests.recentList,
       workspaceNavigation: workspaceNavigationProps,
+      pullRequestReviewSelected: () => rightPaneRouter.location().destination === "pull-requests" && Boolean(pullRequests.selected()),
       directoriesNavigationButton: directories.navigationButton,
       pullRequestsNavigationButton: () => PullRequestsNavigationButton({ onOpen: () => void pullRequests.open() }),
       portsNavigationButton: () =>

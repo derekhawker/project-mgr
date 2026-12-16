@@ -504,6 +504,71 @@ test("Ticket Sidebar tabs render accessible selection and report selected view",
   view.dispose();
 });
 
+test("ApplicationRoot hides all workspace navigation for PR review and restores it afterward", () => {
+  const [reviewSelected, setReviewSelected] = createSignal(false);
+  const [viewMode] = createSignal("tickets");
+  const button = (label) => {
+    const element = document.createElement("button");
+    element.textContent = label;
+    return element;
+  };
+  const view = mount(ApplicationRoot, {
+    pullRequestReviewSelected: reviewSelected,
+    workspaceNavigation: {
+      data: () => ({ workspaces: [], workspaceTickets: {} }),
+      busy: () => false,
+      selected: () => null,
+      onSelect: () => {},
+      viewMode,
+      onViewChange: () => {},
+      onWork: () => {},
+      onLoadLabels: async () => [],
+      onSetTicketLabel: async () => {},
+    },
+    newWorkModal: () => null,
+    quickRequestHistoryButton: () => button("Quick Request history"),
+    quickRequestList: () => button("A Quick Request"),
+    pullRequestsNavigationButton: () => button("Pull Requests"),
+    portsNavigationButton: () => button("Ports"),
+    directoriesNavigationButton: () => button("Repos"),
+    newWorkMenu: () => button("Create"),
+    workspaceShell: () => button("Selected workspace content"),
+    rightContent: () => null,
+    applicationStatus: () => null,
+    appNotice: () => null,
+    ticketWorkWarning: () => null,
+    ticketWorkBusy: () => false,
+    onTicketWorkWarningCancel: () => {},
+    onTicketWorkWarningContinue: () => {},
+  });
+  const assertWorkspaceNavigationVisible = (visible) => {
+    assert.equal(
+      Boolean(view.host.querySelector('aside[aria-label="Workspace navigation"]')),
+      visible,
+    );
+  };
+
+  assertWorkspaceNavigationVisible(true);
+  assert.equal(view.host.textContent.includes("Quick Requests"), true);
+  assert.equal(view.host.textContent.includes("Quick Request history"), true);
+  assert.equal(view.host.textContent.includes("Pull Requests"), true);
+  assert.equal(view.host.textContent.includes("Ports"), true);
+  assert.equal(view.host.textContent.includes("Repos"), true);
+  assert.equal(view.host.textContent.includes("Create"), true);
+  setReviewSelected(true);
+  assertWorkspaceNavigationVisible(false);
+  assert.equal(view.host.textContent.includes("Selected workspace content"), true);
+  setReviewSelected(false);
+  assertWorkspaceNavigationVisible(true);
+  assert.equal(view.host.textContent.includes("Quick Requests"), true);
+  assert.equal(view.host.textContent.includes("Quick Request history"), true);
+  assert.equal(view.host.textContent.includes("Pull Requests"), true);
+  assert.equal(view.host.textContent.includes("Ports"), true);
+  assert.equal(view.host.textContent.includes("Repos"), true);
+  assert.equal(view.host.textContent.includes("Create"), true);
+  view.dispose();
+});
+
 test("Recent create-ticket picker ranks completed workspaces before alphabetized remainder", async () => {
   const view = mount(WorkspaceNavigation, {
     data: () => ({

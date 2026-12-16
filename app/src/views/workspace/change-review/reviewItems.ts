@@ -1,4 +1,4 @@
-export function buildReviewItems(repositories, parsePatchFiles) {
+export function buildReviewItems(repositories, parsePatchFiles, localViewed = {}) {
   const items = [];
   const itemByFile = new Map();
   const fileByDiff = new Map();
@@ -7,6 +7,7 @@ export function buildReviewItems(repositories, parsePatchFiles) {
   for (const repository of repositories) {
     for (const file of repository.files) {
       const source = file.changeSource || "workingTree";
+      const viewed = localViewed[`${repository.repositoryId}:${source}:${file.path}`] ?? file.viewed;
       const prefix = [repository.repositoryId, source, file.path]
         .map(encodeURIComponent)
         .join(":");
@@ -21,7 +22,7 @@ export function buildReviewItems(repositories, parsePatchFiles) {
           id,
           type: "file",
           file: fileContents,
-          collapsed: file.viewed,
+          collapsed: viewed,
         });
         itemByFile.set(file, id);
         fileByDiff.set(fileContents, { repository, file });
@@ -37,7 +38,7 @@ export function buildReviewItems(repositories, parsePatchFiles) {
           fileDiff.name = file.path;
           fileDiff.reviewKey = fileDiff.cacheKey || `${prefix}:${fileIndex}`;
           const id = `${prefix}:${fileIndex++}`;
-          items.push({ id, type: "diff", fileDiff, collapsed: file.viewed });
+          items.push({ id, type: "diff", fileDiff, collapsed: viewed });
           itemByFile.set(file, id);
           fileByDiff.set(fileDiff, { repository, file });
           fileByDiffKey.set(fileDiff.reviewKey, { repository, file });
@@ -60,7 +61,7 @@ export function createReviewHeaderPrefix({
   items,
   viewer,
   onViewedChange,
-  readOnly,
+  localViewed,
   onError,
   onSuccess,
   styles,
@@ -71,12 +72,18 @@ export function createReviewHeaderPrefix({
     if (!entry) return undefined;
     const prefix = document.createElement("span");
     prefix.className = styles.reviewHeaderPrefix;
-    if (!readOnly) {
+    {
       const label = document.createElement("label");
       label.className = styles.viewedControl;
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
-      checkbox.checked = Boolean(entry.file.viewed);
+      const localViewKey = `${entry.repository.repositoryId}:${entry.file.changeSource || "workingTree"}:${entry.file.path}`;
+      const isLocallyTracked = localViewed !== undefined;
+      checkbox.checked = Boolean(
+        isLocallyTracked
+          ? localViewed[localViewKey] ?? entry.file.viewed
+          : entry.file.viewed,
+      );
       checkbox.setAttribute("aria-label", `Viewed ${entry.file.path}`);
       checkbox.title = "Mark file as viewed";
       checkbox.addEventListener("click", (event) => event.stopPropagation());
@@ -87,23 +94,22 @@ export function createReviewHeaderPrefix({
         const item = itemId
           ? items.find((candidate) => candidate.id === itemId)
           : undefined;
-        entry.file.viewed = viewed;
+        const previous = !viewed;
+        if (!isLocallyTracked) entry.file.viewed = viewed;
         if (item) {
           item.collapsed = viewed;
           viewer.setItems(items);
         }
         try {
-          await onViewedChange?.(
-            entry.repository.repositoryId,
-            entry.file.path,
-            viewed,
-          );
+          if (isLocallyTracked) await onViewedChange?.(entry.repository.repositoryId, entry.file.path, entry.file.changeSource || "workingTree", viewed);
+          else await onViewedChange?.(entry.repository.repositoryId, entry.file.path, viewed);
           onSuccess?.();
         } catch (error) {
           checkbox.checked = !viewed;
-          entry.file.viewed = !viewed;
+          if (!isLocallyTracked) entry.file.viewed = previous;
+          else await onViewedChange?.(entry.repository.repositoryId, entry.file.path, entry.file.changeSource || "workingTree", previous);
           if (item) {
-            item.collapsed = !viewed;
+            item.collapsed = previous;
             viewer.setItems(items);
           }
           onError?.(error);

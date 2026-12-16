@@ -16,6 +16,16 @@ import {
 
 export function ChangeReviewPanel(props) {
   const [selectedFile, setSelectedFile] = createSignal(null);
+  let selectedFileKey = null;
+  const [prViewed, setPrViewed] = createSignal({});
+  let viewedIdentity;
+  createEffect(() => {
+    const identity = props.reviewIdentity;
+    if (identity !== viewedIdentity) {
+      viewedIdentity = identity;
+      setPrViewed({});
+    }
+  });
   const [search, setSearch] = createSignal("");
   const [rulesBusy, setRulesBusy] = createSignal(false);
   const [rulesOpen, setRulesOpen] = createSignal(false);
@@ -186,9 +196,16 @@ export function ChangeReviewPanel(props) {
     }
   });
   createEffect(() => {
-    repositories();
-    setSelectedFile(null);
+    const next = repositories();
+    const selected = selectedFile();
+    if (selected && selectedFileKey) {
+      const [repositoryId, ...parts] = selectedFileKey.split(":");
+      const replacement = next.find((repository) => repository.repositoryId === repositoryId)?.files.find((entry) => entry.path === parts.join(":"));
+      if (replacement) setSelectedFile(replacement);
+      else { setSelectedFile(null); selectedFileKey = null; }
+    }
   });
+  const selectFile = (repositoryId, entry) => { selectedFileKey = `${repositoryId}:${entry.path}`; setSelectedFile(entry); };
   const visibleFiles = (repository) =>
     repository.files.filter((entry) =>
       reviewLayersForFile(entry).some((layer) =>
@@ -333,7 +350,7 @@ export function ChangeReviewPanel(props) {
                             <FileTree
                               files={files}
                               isSelected={(entry) => file() === entry}
-                              onSelect={setSelectedFile}
+                              onSelect={(entry) => selectFile(repository.repositoryId, entry)}
                               onFileContextMenu={props.readOnly ? undefined : (event, entry) =>
                                 openOverrideMenu(
                                   event,
@@ -591,7 +608,12 @@ export function ChangeReviewPanel(props) {
             mode={props.mode}
             visible={props.visible}
             onFileViewed={props.onFileViewed}
+            onLocalFileViewed={(repositoryId, path, source, viewed) => setPrViewed((current) => ({ ...current, [`${repositoryId}:${source}:${path}`]: viewed }))}
+            localViewed={prViewed}
+            onLoadDiffFiles={props.onLoadDiffFiles}
             readOnly={props.readOnly}
+            onFunctionLookup={props.onFunctionLookup}
+            onExplainLine={props.onExplainLine}
           />
         </div>
       </Show>

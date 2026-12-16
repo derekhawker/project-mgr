@@ -4927,6 +4927,521 @@
       "files": { "type": "array", "items": { "type": "object", "additionalProperties": false, "properties": { "path": { "type": "string" }, "layers": { "type": "array", "items": { "type": "string", "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"] } }, "status": { "type": "string" }, "changeSource": { "type": "string", "enum": ["branch", "workingTree"] }, "diff": { "type": "string", "nullable": true }, "diffError": { "type": "string", "nullable": true }, "viewed": { "type": "boolean" } }, "required": ["path", "layers", "status", "changeSource", "diff", "diffError", "viewed"] } }
     } }
   },
+  "pull_request_latest_head": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "string"
+    }
+  },
+  "pull_request_provision": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "string"
+    }
+  },
+  "pull_request_possible_definitions": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead", "name"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "name": {
+              "type": "string"
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidates", "incomplete"],
+      "properties": {
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "line", "column", "name", "label"],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "line": {
+                "type": "number"
+              },
+              "column": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "incomplete": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "pull_request_source_read": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead", "path"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "path": {
+              "type": "string"
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content"],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "pull_request_diff_contents": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead", "path"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "path": {
+              "type": "string"
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["oldContents", "newContents", "baseSha", "headSha"],
+      "properties": {
+        "oldContents": {
+          "type": "string"
+        },
+        "newContents": {
+          "type": "string"
+        },
+        "baseSha": {
+          "type": "string"
+        },
+        "headSha": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "pull_request_explain_line": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead", "path", "lineNumber", "selectedLine", "prompt", "model"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "path": {
+              "type": "string"
+            },
+            "lineNumber": {
+              "type": "number"
+            },
+            "selectedLine": {
+              "type": "string"
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "model": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["providerId", "id"],
+              "properties": {
+                "providerId": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sessionId", "promptStatus"],
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "promptStatus": {
+          "type": "string",
+          "enum": ["submitted", "submissionFailed"]
+        }
+      }
+    }
+  },
+  "pull_request_tools_list": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repositoryId", "name", "path", "packageScripts", "makeTargets", "packageScriptEntries", "makeTargetEntries", "npmInstallNeeded"],
+        "properties": {
+          "repositoryId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "packageScripts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "makeTargets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "packageScriptEntries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "directory"],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "directory": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "makeTargetEntries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "directory"],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "directory": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "npmInstallNeeded": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "pull_request_tool_terminal_start": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead", "kind", "name"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "sourceDirectory": {
+              "type": "string",
+              "nullable": true
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["terminalId", "label", "directory"],
+      "properties": {
+        "terminalId": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "directory": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "pull_request_workbench_shell_start": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["terminalId", "label", "directory"],
+      "properties": {
+        "terminalId": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "directory": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "pull_request_os_handoff": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedHead", "action"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "action": {
+              "type": "string"
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "null"
+    }
+  },
   "presentation_preferences_set_navigator_width": {
     "payload": {
       "type": "object",
@@ -6269,6 +6784,127 @@
       },
       "required": ["ticket"],
       "additionalProperties": false
+    }
+  },
+  "pull_request_review_live": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workspaceId", "repositoryId", "number", "expectedBase", "expectedHead"],
+          "properties": {
+            "workspaceId": {
+              "type": "string"
+            },
+            "repositoryId": {
+              "type": "string"
+            },
+            "number": {
+              "type": "number"
+            },
+            "expectedBase": {
+              "type": "string"
+            },
+            "expectedHead": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repositoryId", "name", "path", "comparisonTarget", "mergeBase", "comparisonError", "pathOverrides", "files"],
+      "properties": {
+        "repositoryId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "comparisonTarget": {
+          "type": "string",
+          "nullable": true
+        },
+        "mergeBase": {
+          "type": "string",
+          "nullable": true
+        },
+        "comparisonError": {
+          "type": "string",
+          "nullable": true
+        },
+        "pathOverrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "repositoryId": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string",
+                "enum": ["file", "directory"]
+              },
+              "categoryId": {
+                "type": "string",
+                "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"]
+              }
+            },
+            "required": ["repositoryId", "path", "scope", "categoryId"]
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "layers": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["lockfiles", "generated", "dataFixtures", "tests", "agentAssets", "docs", "configCi", "dependencies", "sourceCode", "otherChanges"]
+                }
+              },
+              "status": {
+                "type": "string"
+              },
+              "changeSource": {
+                "type": "string",
+                "enum": ["branch", "workingTree"]
+              },
+              "diff": {
+                "type": "string",
+                "nullable": true
+              },
+              "diffError": {
+                "type": "string",
+                "nullable": true
+              },
+              "viewed": {
+                "type": "boolean"
+              }
+            },
+            "required": ["path", "layers", "status", "changeSource", "diff", "diffError", "viewed"]
+          }
+        }
+      }
     }
   }
 }

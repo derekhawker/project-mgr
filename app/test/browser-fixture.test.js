@@ -13,6 +13,7 @@ import {
   startQuickRequestPrompt,
 } from "../src/services/shell.ts";
 import { invokeCommand } from "../src/services/commandContract.ts";
+import { listPullRequestTools, startPullRequestShell, startPullRequestTool, handoffPullRequestWorkspace } from "../src/services/pullRequestToolsUi.ts";
 
 test("browser fixture is deterministic, isolated, and blocks unimplemented effects without logging payloads", async () => {
   const first = await invokeBrowserFixture("workspace_navigation");
@@ -37,6 +38,28 @@ test("browser fixture is deterministic, isolated, and blocks unimplemented effec
   } finally {
     console.error = original;
   }
+});
+
+test("pull request tool fixture returns typed tools and simulates terminal actions safely", async () => {
+  const invoke = (name, payload) => invokeBrowserFixture(name, payload);
+  const expectedHead = "b".repeat(40);
+  await assert.rejects(
+    listPullRequestTools(invoke, "fixture-workspace", "fixture-repo", 1, "wrong-head"),
+    /unavailable or changed/,
+  );
+  const tools = await listPullRequestTools(invoke, "fixture-workspace", "fixture-repo", 1, expectedHead);
+  assert.deepEqual(tools[0].packageScriptEntries, [{ name: "test", directory: "" }]);
+  assert.equal(tools[0].npmInstallNeeded, false);
+  const tool = await startPullRequestTool(invoke, "fixture-workspace", "fixture-repo", 1, expectedHead, "package_script", "test");
+  const shell = await startPullRequestShell(invoke, "fixture-workspace", "fixture-repo", 1, expectedHead);
+  for (const terminal of [tool, shell]) {
+    assert.equal(typeof terminal.terminalId, "string");
+    assert.equal(terminal.directory, "/fixture/repository");
+  }
+  assert.equal(await handoffPullRequestWorkspace(invoke, "fixture-workspace", "fixture-repo", 1, expectedHead, "open"), null);
+  assert.deepEqual(await invokeBrowserFixture("repo_tool_terminal_replay", { terminalId: tool.terminalId }), {
+    replay: [{ kind: "output", sessionId: tool.terminalId, dataBase64: "Rml4dHVyZSB0ZXJtaW5hbDogbm8gcHJvY2VzcyB3YXMgc3RhcnRlZC4NCg==", operation: null, message: null }],
+  });
 });
 
 test("Ports fixture shows informative default-range listeners and simulates stop without processes", async () => {
@@ -294,4 +317,30 @@ test("pull request browser fixture follows the snapshot contract", async () => {
   assert.deepEqual(await fetch(refresh.pendingToken), latestLoaded, "a superseded fetch must not change newer results");
   await invokeCommand(invokeBrowserFixture, "pull_request_browser_close", { browserId: opened.browserId });
   await assert.rejects(send({ type: "snapshot" }), /closed/);
+});
+
+test("pull request definition fixture lazily provisions and reads only the verified PR source", async () => {
+  const opened = await invokeCommand(invokeBrowserFixture, "pull_request_browser_open");
+  const candidate = opened.state.candidates[0];
+  const identity = { workspaceId: candidate.workspaceId, repositoryId: candidate.repositoryId, number: 1, expectedHead: "b".repeat(40) };
+  const head = await invokeCommand(invokeBrowserFixture, "pull_request_latest_head", { request: identity });
+  assert.match(head, /^[a-f0-9]{40}$/);
+  const checkout = await invokeCommand(invokeBrowserFixture, "pull_request_provision", { request: identity });
+  assert.match(checkout, /head-[a-f0-9]{40}\/checkout$/);
+  const liveReview = await invokeCommand(invokeBrowserFixture, "pull_request_review_live", { request: { ...identity, expectedBase: "a".repeat(40) } });
+  assert.equal(liveReview.files[0].changeSource, "workingTree");
+  await assert.rejects(
+    invokeCommand(invokeBrowserFixture, "pull_request_review_live", { request: { ...identity, expectedBase: "c".repeat(40) } }),
+    /unavailable or changed/,
+  );
+  const lookup = await invokeCommand(invokeBrowserFixture, "pull_request_possible_definitions", { request: { ...identity, name: "run" } });
+  assert.equal(lookup.candidates[0].path, "src/example.js");
+  const source = await invokeCommand(invokeBrowserFixture, "pull_request_source_read", { request: { ...identity, path: lookup.candidates[0].path } });
+  assert.match(source.content, /function run/);
+  const explanation = await invokeCommand(invokeBrowserFixture, "pull_request_explain_line", { request: { ...identity, path: "src/example.js", lineNumber: 2, selectedLine: "  return 'fixture source';", prompt: "Explain this line.", model: { providerId: "fixture", id: "model" } } });
+  assert.deepEqual(explanation, { sessionId: "fixture-explanation-1-2", promptStatus: "submitted" });
+  await assert.rejects(
+    invokeCommand(invokeBrowserFixture, "pull_request_source_read", { request: { ...identity, repositoryId: "other", path: "src/example.js" } }),
+    /unavailable or changed/,
+  );
 });

@@ -7,16 +7,23 @@ const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve()
 const candidate = { workspaceId: "w", workspaceName: "Workspace", repositoryId: "r", repositoryNameWithOwner: "org/repo", hasEligibleTickets: true };
 const initial = () => ({ revision: 2, candidates: [candidate], scope: "recent", selected: null, filters: { state: "open", author: null, draft: "ready", sort: "recentlyUpdated" }, authors: [], rows: [], cursor: null, hasMore: false, totalCount: null, searchLimitReached: false, loading: false, stale: false, error: null });
 function fixture() {
-  let state = initial(), nextToken = 0, rejectRecovery = false; const calls = [], pending = [], navigation = [], tokens = new Map();
+  let state = initial(), latestHead = "head", nextToken = 0, rejectRecovery = false, liveError = null; const calls = [], pending = [], navigation = [], tokens = new Map(), livePending = [];
   const invoke = (name, payload) => {
     calls.push({ name, payload });
     if (name === "pull_request_browser_open") return Promise.resolve({ browserId: 1, state });
     if (name === "pull_request_browser_close") return Promise.resolve(null);
     if (name === "pull_request_review") { const d = deferred(); pending.push({ type: "review", ...d }); return d.promise; }
+    if (name === "pull_request_review_live") return liveError ? Promise.reject(liveError) : livePending.length ? livePending.shift().promise : Promise.resolve({ repositoryId: "r", files: [{ path: "a.js" }] });
+    if (name === "pull_request_latest_head") return Promise.resolve(latestHead);
+    if (name === "pull_request_provision") return Promise.resolve("/managed/pr-7");
+    if (name === "pull_request_possible_definitions") return Promise.resolve({ candidates: [], incomplete: false });
+    if (name === "pull_request_source_read") return Promise.resolve({ path: payload.request.path, content: "" });
+    if (name === "pull_request_diff_contents") { const d = deferred(); pending.push({ type: "diffContents", payload, ...d }); return d.promise; }
     if (name === "pull_request_browser_fetch") {
       const d = deferred(); pending.push({ type: tokens.get(payload.pendingToken), token: payload.pendingToken, ...d }); return d.promise;
     }
-    const action = payload.request.action;
+    const action = payload?.request?.action;
+    if (!action) return Promise.resolve({ state, pendingToken: null });
     if (action.type === "failFetch") {
       if (rejectRecovery) { rejectRecovery = false; return Promise.reject(new Error("recovery unavailable")); }
       if (action.pendingToken === nextToken && state.loading) state = { ...state, revision: state.revision + 1, loading: false, error: "Pull request loading failed." };
@@ -34,7 +41,7 @@ function fixture() {
     return Promise.resolve({ state, pendingToken });
   };
   let dispose; const controller = createRoot(d => { dispose = d; return createPullRequestsController({ invoke, beforeOpen: () => navigation.push("before"), navigate: () => navigation.push("navigate") }); });
-  return { controller, calls, pending, navigation, dispose, state: () => state, setState: next => { state = next; }, rejectRecovery: () => { rejectRecovery = true; } };
+  return { controller, calls, pending, navigation, dispose, state: () => state, setState: next => { state = next; }, setLatestHead: value => { latestHead = value; }, setLiveError: value => { liveError = value; }, delayLive: () => { const d = deferred(); livePending.push(d); return d; }, rejectRecovery: () => { rejectRecovery = true; } };
 }
 const row = number => ({ number, baseRefOid: "base", headRefOid: "head", author: { login: "alice" } });
 test("refresh retries a failed list fetch without changing selection or filters", async () => {
@@ -85,6 +92,89 @@ test("opens a snapshot, refreshes selection and cancels review without losing ro
   const review = c.openReview(row(1)); await flush(); c.back(); f.pending[1].resolve({ files: [] }); await review;
   expect(c.selected()).toBeNull(); expect(c.repositories()).toEqual([]); expect(c.rows()).toEqual([row(1)]);
   f.dispose(); await flush(); expect(f.calls.at(-1)).toEqual({ name: "pull_request_browser_close", payload: { browserId: 1 } });
+});
+test("definition lookup and source reads send the selected PR head and path/name", async () => {
+  const f = fixture(), c = f.controller; await c.open();
+  c.changeWorkspace(c.workspaces()[0].value); await flush();
+  const loaded = { ...f.state(), revision: 5, loading: false, rows: [row(7)] };
+  f.setState(loaded); f.pending[0].resolve(loaded); await flush();
+  const opening = c.openReview(row(7)); await flush();
+  f.pending[1].resolve({ files: [] }); await opening;
+  await c.lookupDefinitions("run");
+  await c.readSource({ path: "src/example.js", line: 3 });
+  expect(f.calls.filter(call => ["pull_request_latest_head", "pull_request_provision", "pull_request_review_live", "pull_request_possible_definitions", "pull_request_source_read"].includes(call.name))).toEqual([
+    ...["pull_request_latest_head", "pull_request_provision", "pull_request_latest_head"].map(name => ({ name, payload: { request: { workspaceId: "w", repositoryId: "r", number: 7, expectedHead: "head" } } })),
+    { name: "pull_request_review_live", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7, expectedHead: "head", expectedBase: "base" } } },
+    { name: "pull_request_possible_definitions", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7, expectedHead: "head", name: "run" } } },
+    ...["pull_request_latest_head", "pull_request_latest_head"].map(name => ({ name, payload: { request: { workspaceId: "w", repositoryId: "r", number: 7, expectedHead: "head" } } })),
+    { name: "pull_request_source_read", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7, expectedHead: "head", path: "src/example.js" } } },
+  ]);
+  f.dispose();
+});
+test("refresh changes rereads the verified live diff in place and retains it on error", async () => {
+  const f = fixture(), c = f.controller; await c.open();
+  c.changeWorkspace(c.workspaces()[0].value); await flush();
+  const loaded = { ...f.state(), revision: 5, loading: false, rows: [row(7)] };
+  f.setState(loaded); f.pending[0].resolve(loaded); await flush();
+  const opening = c.openReview(row(7)); await flush(); f.pending[1].resolve({ files: [{ path: "a.js" }] }); await opening;
+  expect(c.repositories()[0].files[0].path).toBe("a.js");
+  const refreshing = c.refreshReview(); await flush();
+  expect(c.repositories()[0].files[0].path).toBe("a.js");
+  expect(f.calls.filter(call => call.name === "pull_request_review_live")).toHaveLength(1);
+  await refreshing;
+  expect(c.reviewRefreshing()).toBe(false);
+  expect(c.repositories()[0].files).toEqual([{ path: "a.js" }]);
+  f.setLiveError(new Error("live read failed"));
+  await c.refreshReview();
+  expect(c.reviewError()).toContain("live read failed");
+  expect(c.repositories()[0].files).toEqual([{ path: "a.js" }]);
+  expect(f.calls.filter(call => call.name === "pull_request_review_live")).toHaveLength(2);
+  f.dispose();
+});
+test("the latest explicit review refresh wins over an older delayed live checkout", async () => {
+  const f = fixture(), c = f.controller; await c.open();
+  c.changeWorkspace(c.workspaces()[0].value); await flush();
+  const loaded = { ...f.state(), revision: 5, loading: false, rows: [row(7)] };
+  f.setState(loaded); f.pending[0].resolve(loaded); await flush();
+  const opening = c.openReview(row(7)); await flush(); f.pending[1].resolve({ files: [{ path: "initial.js" }] }); await opening;
+
+  const olderLive = f.delayLive(), newerLive = f.delayLive();
+  const oldLoad = c.ensureSelectedReviewCheckout(); await flush();
+  const refreshing = c.refreshReview(); await flush();
+  expect(f.calls.filter(call => call.name === "pull_request_review_live")).toHaveLength(2);
+  newerLive.resolve({ repositoryId: "r", files: [{ path: "new.js" }] }); await refreshing;
+  expect(c.repositories()[0].files).toEqual([{ path: "new.js" }]);
+  olderLive.resolve({ repositoryId: "r", files: [{ path: "old.js" }] }); await expect(oldLoad).rejects.toThrow("review changed");
+  expect(c.repositories()[0].files).toEqual([{ path: "new.js" }]);
+  expect(c.reviewRefreshing()).toBe(false);
+  f.dispose();
+});
+test("loads full PR diff contents with review identity and rejects stale PR generations", async () => {
+  const f = fixture(), c = f.controller; await c.open();
+  c.changeWorkspace(c.workspaces()[0].value); await flush();
+  const loaded = { ...f.state(), revision: 5, loading: false, rows: [row(7)] };
+  f.setState(loaded); f.pending[0].resolve(loaded); await flush();
+  const opening = c.openReview(row(7)); await flush();
+  f.pending[1].resolve({ files: [] }); await opening;
+  const loading = c.loadDiffFiles("r", "src/example.js"); await flush();
+  expect(f.calls.at(-1)).toEqual({ name: "pull_request_diff_contents", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7, expectedHead: "head", path: "src/example.js" } } });
+  c.back();
+  f.pending[2].resolve({ oldContents: "old", newContents: "new", baseSha: "base", headSha: "head" });
+  await expect(loading).rejects.toThrow("changed while loading");
+  f.dispose();
+});
+test("deduplicates checkout provisioning for one review and refuses a newer head", async () => {
+  const f = fixture(), c = f.controller; await c.open();
+  c.changeWorkspace(c.workspaces()[0].value); await flush();
+  const loaded = { ...f.state(), revision: 5, loading: false, rows: [row(7)] };
+  f.setState(loaded); f.pending[0].resolve(loaded); await flush();
+  const opening = c.openReview(row(7)); await flush(); f.pending[1].resolve({ files: [] }); await opening;
+  await Promise.all([c.lookupDefinitions("run"), c.readSource({ path: "src/example.js" })]);
+  expect(f.calls.filter(call => call.name === "pull_request_provision")).toHaveLength(1);
+  f.setLatestHead("new-head");
+  await expect(c.loadDiffFiles("r", "src/example.js")).rejects.toThrow("newer head");
+  expect(f.calls.filter(call => call.name === "pull_request_diff_contents")).toHaveLength(0);
+  f.dispose();
 });
 test("serializes filter transitions and ignores a reversed older snapshot", async () => {
   const f = fixture(), c = f.controller; await c.open(); c.changeWorkspace(c.workspaces()[0].value); await flush();

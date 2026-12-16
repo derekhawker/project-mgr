@@ -22,9 +22,13 @@ pub mod os_handoff;
 pub mod ports;
 pub mod presentation_preferences;
 pub mod pull_request_browser;
+pub mod pull_request_worktree;
+pub mod pull_request_session;
 pub mod pull_requests;
+pub mod possible_definitions;
 pub mod protocol_trace;
 pub mod repo_tools;
+pub mod runtime_launch;
 pub mod safety;
 pub mod session_restore;
 pub mod startup_recovery;
@@ -33,6 +37,10 @@ pub mod terminal;
 pub mod ticket_worktree_plugin;
 pub mod workspace_setup;
 pub mod workspace_tickets;
+
+#[cfg(test)]
+#[path = "change_review_live_validation.rs"]
+mod change_review_live_validation;
 
 use management::ManagementStore;
 
@@ -330,6 +338,17 @@ pub fn run() {
             pull_request_browser_fetch,
             pull_request_browser_close,
             pull_request_review,
+            pull_request_review_live,
+            pull_request_latest_head,
+            pull_request_provision,
+            pull_request_possible_definitions,
+            pull_request_source_read,
+            pull_request_diff_contents,
+            pull_request_explain_line,
+            pull_request_tools_list,
+            pull_request_tool_terminal_start,
+            pull_request_workbench_shell_start,
+            pull_request_os_handoff,
             presentation_preferences_set_port_selection,
             docs_list,
             docs_read,
@@ -2153,7 +2172,7 @@ struct PullRequestReviewRequest {
 }
 
 #[derive(Deserialize)]
-struct GitHubPullRequestCommit { sha: String }
+struct GitHubPullRequestCommit { sha: String, #[serde(rename = "ref")] ref_name: String, repo: Option<GitHubRepositoryIdentity> }
 #[derive(Deserialize)]
 struct GitHubPullRequestCommits { base: GitHubPullRequestCommit, head: GitHubPullRequestCommit }
 
@@ -2176,6 +2195,502 @@ async fn pull_request_review(request: PullRequestReviewRequest, app: AppHandle) 
             .transpose()?.unwrap_or_default();
         let overrides = change_review_rules::load_overrides(&app_data, &request.workspace_id)?;
         change_review::review_pull_request(&request.repository_id, &name, &root, request.number, &commits.base.sha, &commits.head.sha, &rules, &overrides)
+    }).await
+}
+
+#[tauri::command]
+async fn pull_request_review_live(request: PullRequestLiveReviewRequest, app: AppHandle) -> Result<change_review::ReviewRepository, String> {
+    run_review_work(move || {
+        if request.number == 0 { return Err("Invalid pull request number.".into()); }
+        let identity = PullRequestIdentityRequest {
+            workspace_id: request.workspace_id.clone(), repository_id: request.repository_id.clone(),
+            number: request.number, expected_head: request.expected_head.clone(),
+        };
+        let (_repository, name, head, checkout) = verified_pull_request_checkout(&app, &identity)?;
+        let commits = verified_live_review_commits(&name, request.number, &request.expected_base, &request.expected_head)?;
+        if !head.eq_ignore_ascii_case(&commits.head.sha) {
+            return Err("The pull request head changed. Reopen it to review the latest changes.".into());
+        }
+        let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let rules = change_review_rules::load(&app_data, &request.workspace_id)?
+            .map(|stored| change_review_rules::compile_matchers(&stored.workspace_rules))
+            .transpose()?.unwrap_or_default();
+        let overrides = change_review_rules::load_overrides(&app_data, &request.workspace_id)?;
+        let review = change_review::review_pull_request_live(&request.repository_id, &name, &checkout, request.number,
+            &commits.base.sha, &commits.head.sha, &rules, &overrides)?;
+        // Pin the result to the diff the user saw. The PR may advance while the
+        // local review is being assembled; never return a silently different diff.
+        verified_live_review_commits(&name, request.number, &request.expected_base, &request.expected_head)?;
+        Ok(review)
+    }).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestLiveReviewRequest {
+    workspace_id: String,
+    repository_id: String,
+    number: u64,
+    expected_base: String,
+    expected_head: String,
+}
+
+fn verified_live_review_commits(name: &str, number: u64, expected_base: &str, expected_head: &str) -> Result<GitHubPullRequestCommits, String> {
+    let output = pull_requests::gh_api_output(std::process::Command::new("gh")
+        .args(["api", "--hostname", "github.com", &format!("repos/{name}/pulls/{number}")]))?;
+    let commits: GitHubPullRequestCommits = serde_json::from_slice(&output)
+        .map_err(|_| "GitHub returned an invalid pull request response.")?;
+    require_expected_pull_request_base(expected_base, &commits.base.sha)?;
+    require_expected_pull_request_head(expected_head, &commits.head.sha)?;
+    Ok(commits)
+}
+
+fn require_expected_pull_request_base(expected: &str, actual: &str) -> Result<(), String> {
+    if expected.len() != actual.len() || !expected.bytes().all(|b| b.is_ascii_hexdigit()) || !expected.eq_ignore_ascii_case(actual) {
+        return Err("The pull request base changed. Reopen it to review the latest changes.".into());
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestIdentityRequest { workspace_id: String, repository_id: String, number: u64, expected_head: String }
+
+#[derive(Deserialize)]
+struct PullRequestHeadResponse { head: GitHubPullRequestCommit }
+#[derive(Deserialize)]
+struct GitHubRepositoryIdentity { full_name: String }
+
+fn latest_pull_request_head(app: &AppHandle, request: &PullRequestIdentityRequest) -> Result<(PathBuf, String, String, String, String), String> {
+    if request.number == 0 { return Err("Invalid pull request number.".into()); }
+    let (root, name) = pull_request_binding(app, &request.workspace_id, &request.repository_id)?;
+    let output = pull_requests::gh_api_output(std::process::Command::new("gh")
+        .args(["api", "--hostname", "github.com", &format!("repos/{name}/pulls/{}", request.number)]))?;
+    let pr: PullRequestHeadResponse = serde_json::from_slice(&output)
+        .map_err(|_| "GitHub returned an invalid pull request response.")?;
+    if !matches!(pr.head.sha.len(), 40 | 64) || !pr.head.sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("GitHub returned an invalid pull request head.".into());
+    }
+    let head = pr.head.sha.to_ascii_lowercase();
+    require_expected_pull_request_head(&request.expected_head, &head)?;
+    let head_repository = pr.head.repo.map(|repo| repo.full_name).ok_or("GitHub pull request head repository is unavailable.")?;
+    if pr.head.ref_name.is_empty() { return Err("GitHub returned an invalid pull request branch.".into()); }
+    Ok((root, name, head, pr.head.ref_name, head_repository))
+}
+
+fn require_expected_pull_request_head(expected: &str, actual: &str) -> Result<(), String> {
+    if expected.len() != actual.len() || !expected.bytes().all(|b| b.is_ascii_hexdigit()) || !expected.eq_ignore_ascii_case(actual) {
+        return Err("The pull request head changed. Reopen it to review the latest changes.".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod pull_request_head_pin_tests {
+    use super::{require_expected_pull_request_base, require_expected_pull_request_head};
+
+    #[test]
+    fn rejects_an_advanced_head_before_action_checkout_resolution() {
+        let displayed = "a".repeat(40);
+        let current = "b".repeat(40);
+        assert!(require_expected_pull_request_head(&displayed, &current)
+            .unwrap_err()
+            .contains("head changed"));
+    }
+
+    #[test]
+    fn accepts_the_pinned_head_case_insensitively() {
+        let head = "a".repeat(40);
+        assert!(require_expected_pull_request_head(&head.to_ascii_uppercase(), &head).is_ok());
+        assert!(require_expected_pull_request_head("invalid", &head).is_err());
+    }
+
+    #[test]
+    fn rejects_a_base_that_advanced_since_the_review_was_displayed() {
+        let displayed = "a".repeat(40);
+        let current = "b".repeat(40);
+        assert!(require_expected_pull_request_base(&displayed, &current)
+            .unwrap_err()
+            .contains("base changed"));
+        assert!(require_expected_pull_request_base(&displayed.to_ascii_uppercase(), &displayed).is_ok());
+    }
+}
+
+#[tauri::command]
+async fn pull_request_latest_head(request: PullRequestIdentityRequest, app: AppHandle) -> Result<String, String> {
+    run_review_work(move || latest_pull_request_head(&app, &request).map(|(_, _, head, _, _)| head)).await
+}
+
+#[tauri::command]
+async fn pull_request_provision(request: PullRequestIdentityRequest, app: AppHandle) -> Result<String, String> {
+    run_review_work(move || {
+        let _launch = runtime_launch::lock()?;
+        let (repository, name, head, head_ref, head_repository) = latest_pull_request_head(&app, &request)?;
+        let common = change_review::pr_git_bounded(&repository, &["rev-parse", "--path-format=absolute", "--git-common-dir"], 4096)
+            .map_err(|_| "Could not verify repository identity.")?;
+        let common = std::fs::canonicalize(String::from_utf8(common).map_err(|_| "Could not verify repository identity.")?.trim()).map_err(|_| "Could not verify repository identity.")?;
+        let app_data = app.path().app_data_dir().map_err(|_| "Application data unavailable.")?;
+        let managed = app_data.join("pull-request-worktrees").join(&request.repository_id);
+        let runtime = app.state::<opencode::Runtime>();
+        let worktree_request = pull_request_worktree::Request { repository: &repository, expected_common_dir: &common, managed_root: &managed, repository_name_with_owner: &name, number: request.number, head: &head };
+        let reused = if head_repository == name {
+            pull_request_worktree::reuse_matching_branch(&worktree_request, &head_ref, &head_repository)?
+        } else { None };
+        let checkout = match reused { Some(path) => path, None => pull_request_worktree::provision(&worktree_request, |checkout| {
+            // A failed/unknown process snapshot is activity, never permission to mutate.
+            let active = runtime.active_sessions().map_err(|_| "OpenCode activity is uncertain.".to_owned())?;
+            let mut paths = runtime.terminals.active_directories();
+            let store = app.state::<ManagementStore>();
+            for id in active.keys() {
+                let session = store.get_session(id).map_err(|_| "OpenCode activity is uncertain.")?;
+                if let Some(session) = session { paths.push(PathBuf::from(session.directory)); } else { return Ok(true); }
+            }
+            let target = std::fs::canonicalize(checkout).unwrap_or_else(|_| checkout.to_path_buf());
+            for path in paths {
+                match std::fs::canonicalize(path) { Ok(path) if path == target => return Ok(true), Ok(_) => {}, Err(_) => return Ok(true) }
+            }
+            Ok(false)
+        })? };
+        checkout.to_str().map(str::to_owned).ok_or_else(|| "Invalid managed checkout path.".into())
+    }).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestDefinitionRequest { workspace_id: String, repository_id: String, number: u64, expected_head: String, name: String }
+
+#[tauri::command]
+async fn pull_request_possible_definitions(request: PullRequestDefinitionRequest, app: AppHandle) -> Result<possible_definitions::DefinitionLookup, String> {
+    run_review_work(move || {
+        let identity = PullRequestIdentityRequest { workspace_id: request.workspace_id.clone(), repository_id: request.repository_id.clone(), number: request.number, expected_head: request.expected_head.clone() };
+        let (_, _, _, checkout) = verified_pull_request_checkout(&app, &identity)?;
+        possible_definitions::lookup(&checkout, &request.name)
+    }).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestSourceRequest { workspace_id: String, repository_id: String, number: u64, expected_head: String, path: String }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestDiffContentsRequest { workspace_id: String, repository_id: String, number: u64, expected_head: String, path: String }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PullRequestDiffContents { old_contents: String, new_contents: String, base_sha: String, head_sha: String }
+
+#[tauri::command]
+async fn pull_request_diff_contents(request: PullRequestDiffContentsRequest, app: AppHandle) -> Result<PullRequestDiffContents, String> {
+    run_review_work(move || {
+        if request.number == 0 { return Err("Invalid pull request number.".into()); }
+        let identity = PullRequestIdentityRequest { workspace_id: request.workspace_id.clone(), repository_id: request.repository_id.clone(), number: request.number, expected_head: request.expected_head.clone() };
+        let (_, name) = pull_request_binding(&app, &identity.workspace_id, &identity.repository_id)?;
+        let output = pull_requests::gh_api_output(std::process::Command::new("gh")
+            .args(["api", "--hostname", "github.com", &format!("repos/{name}/pulls/{}", identity.number)]))?;
+        let pr: GitHubPullRequestCommits = serde_json::from_slice(&output).map_err(|_| "GitHub returned an invalid pull request response.")?;
+        if !pr.head.sha.eq_ignore_ascii_case(&request.expected_head) { return Err("The pull request head changed. Reopen it to review the latest changes.".into()); }
+        let valid = |id: &str| matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+        if !valid(&pr.base.sha) || !valid(&pr.head.sha) { return Err("GitHub returned an invalid pull request identity.".into()); }
+        let (_, _, verified_head, checkout) = verified_pull_request_checkout(&app, &identity)?;
+        if !verified_head.eq_ignore_ascii_case(&pr.head.sha) { return Err("The pull request changed. Refresh and try again.".into()); }
+        let (old_contents, new_contents) = change_review::pull_request_diff_contents(&checkout, &pr.base.sha, &pr.head.sha, &request.path)?;
+        // Re-check GitHub after reading to avoid returning content for a PR that
+        // advanced during the operation. The local head check alone is not atomic.
+        let confirm = pull_requests::gh_api_output(std::process::Command::new("gh")
+            .args(["api", "--hostname", "github.com", &format!("repos/{name}/pulls/{}", identity.number)]))?;
+        let current: GitHubPullRequestCommits = serde_json::from_slice(&confirm).map_err(|_| "GitHub returned an invalid pull request response.")?;
+        if current.base.sha != pr.base.sha || current.head.sha != pr.head.sha { return Err("The pull request changed while loading this file. Refresh and try again.".into()); }
+        Ok(PullRequestDiffContents { old_contents, new_contents, base_sha: pr.base.sha, head_sha: pr.head.sha })
+    }).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PullRequestSource { path: String, content: String, head_sha: String }
+
+#[tauri::command]
+async fn pull_request_source_read(request: PullRequestSourceRequest, app: AppHandle) -> Result<PullRequestSource, String> {
+    run_review_work(move || {
+        let identity = PullRequestIdentityRequest { workspace_id: request.workspace_id.clone(), repository_id: request.repository_id.clone(), number: request.number, expected_head: request.expected_head.clone() };
+        let (_, _, head, checkout) = verified_pull_request_checkout(&app, &identity)?;
+        let relative = Path::new(&request.path);
+        if relative.as_os_str().is_empty() || relative.components().any(|c| !matches!(c, std::path::Component::Normal(_))) { return Err("Invalid source path.".into()); }
+        let contents = read_pull_request_source(&checkout, relative)?;
+        // This is the SHA observed immediately before checkout verification;
+        // GitHub can still advance after the API response (there is no atomic
+        // snapshot across GitHub and the local read), so return the provenance.
+        Ok(PullRequestSource { path: request.path, content: contents, head_sha: head })
+    }).await
+}
+
+fn read_pull_request_source(checkout: &Path, relative: &Path) -> Result<String, String> {
+    let dir = cap_std::fs::Dir::open_ambient_dir(checkout, cap_std::ambient_authority()).map_err(|_| "Could not open pull request source.")?;
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use cap_std::fs::OpenOptionsExt;
+        // Anchored resolution prevents symlink escapes; nofollow rejects a
+        // swapped final symlink and nonblocking prevents a swapped-in FIFO hang.
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
+    let file = dir.open_with(relative, &options).map_err(|_| "Could not read pull request source.")?;
+    let metadata = file.metadata().map_err(|_| "Could not inspect pull request source.")?;
+    if !metadata.is_file() || metadata.len() > 1024 * 1024 { return Err("Pull request source is not a bounded regular file.".into()); }
+    let mut bytes = Vec::new();
+    file.take(1024 * 1024 + 1).read_to_end(&mut bytes).map_err(|_| "Could not read pull request source.")?;
+    if bytes.len() > 1024 * 1024 { return Err("Pull request source is too large.".into()); }
+    String::from_utf8(bytes).map_err(|_| "Pull request source is not UTF-8 text.".into())
+}
+
+fn managed_pull_request_checkout(app: &AppHandle, repository_id: &str, number: u64, head: &str) -> Result<PathBuf, String> {
+    let root = app.path().app_data_dir().map_err(|_| "Application data unavailable.")?.join("pull-request-worktrees").join(repository_id);
+    Ok(root.join(format!("pr-{number}")).join(format!("head-{}", head.to_ascii_lowercase())).join("checkout"))
+}
+
+fn verify_managed_checkout(checkout: &Path, repository: &Path, name: &str, number: u64, head: &str) -> Result<(), String> {
+    let checkout = std::fs::canonicalize(checkout).map_err(|_| "Provision the current pull request head first.")?;
+    let repository = std::fs::canonicalize(repository).map_err(|_| "Workspace repository is unavailable.")?;
+    let run = |path: &Path, args: &[&str]| -> Result<String, String> {
+        let output = change_review::pr_git_bounded(path, args, 64 * 1024).map_err(|_| "Could not verify pull request checkout.")?;
+        String::from_utf8(output).map(|s| s.trim().to_owned()).map_err(|_| "Could not verify pull request checkout.".into())
+    };
+    let common = run(&repository, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+    let checkout_common = run(&checkout, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+    if std::fs::canonicalize(common).ok() != std::fs::canonicalize(checkout_common).ok() || run(&checkout, &["rev-parse", "HEAD"])? != head || run(&checkout, &["rev-parse", "--abbrev-ref", "HEAD"])? != "HEAD" {
+        return Err("The managed pull request checkout identity changed.".into());
+    }
+    let origin = run(&checkout, &["remote", "get-url", "origin"])?;
+    if crate::normalize_github_origin(&origin).as_deref() != Some(format!("https://github.com/{name}").as_str()) { return Err("The managed pull request repository identity changed.".into()); }
+    let marker = checkout.parent().ok_or("Invalid managed pull request checkout.")?.join("owner.json");
+    let owner: serde_json::Value = serde_json::from_slice(&std::fs::read(marker).map_err(|_| "Managed pull request ownership is unavailable.")?).map_err(|_| "Managed pull request ownership is invalid.")?;
+    let repository_common = std::fs::canonicalize(run(&repository, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?).map_err(|_| "Could not verify repository identity.")?;
+    if owner.get("repository").and_then(|v| v.as_str()) != Some(name)
+        || owner.get("number").and_then(|v| v.as_u64()) != Some(number)
+        || owner.get("head").and_then(|v| v.as_str()).map(str::to_ascii_lowercase).as_deref() != Some(head.to_ascii_lowercase().as_str())
+        || owner.get("common_dir").and_then(|v| v.as_str()).and_then(|v| std::fs::canonicalize(v).ok()).as_ref() != Some(&repository_common)
+    { return Err("Managed pull request ownership does not match this request.".into()); }
+    let registry = run(&repository, &["worktree", "list", "--porcelain"])?;
+    if !registry.lines().any(|line| line.strip_prefix("worktree ").and_then(|path| std::fs::canonicalize(path).ok()).as_ref() == Some(&checkout)) {
+        return Err("Managed pull request checkout is not registered with its repository.".into());
+    }
+    Ok(())
+}
+
+// PR workbench requests carry only the managed PR identity. Resolve the current
+// GitHub head on the backend and never accept a checkout path from the client.
+fn verified_pull_request_checkout(app: &AppHandle, request: &PullRequestIdentityRequest) -> Result<(PathBuf, String, String, PathBuf), String> {
+    let (repository, name, head, head_ref, head_repository) = latest_pull_request_head(app, request)?;
+    let app_data = app.path().app_data_dir().map_err(|_| "Application data unavailable.")?;
+    let common = change_review::pr_git_bounded(&repository, &["rev-parse", "--path-format=absolute", "--git-common-dir"], 4096)
+        .map_err(|_| "Could not verify repository identity.")?;
+    let common = std::fs::canonicalize(String::from_utf8(common).map_err(|_| "Could not verify repository identity.")?.trim())
+        .map_err(|_| "Could not verify repository identity.")?;
+    let managed = app_data.join("pull-request-worktrees").join(&request.repository_id);
+    let worktree_request = pull_request_worktree::Request {
+        repository: &repository,
+        expected_common_dir: &common,
+        managed_root: &managed,
+        repository_name_with_owner: &name,
+        number: request.number,
+        head: &head,
+    };
+    // Only a GitHub-verified same-repository head branch is eligible for reuse.
+    // Forks and absent matching checkouts use the immutable app-managed checkout.
+    let managed_checkout = managed_pull_request_checkout(app, &request.repository_id, request.number, &head)?;
+    let (checkout, reused_branch) = select_pull_request_checkout(&managed_checkout, &name, &head_repository, || {
+        pull_request_worktree::reuse_matching_branch(&worktree_request, &head_ref, &head_repository)
+    })?;
+    if reused_branch {
+        // reuse_matching_branch verifies the registered path, common directory,
+        // branch ref, exact head, and canonical identity. Do not apply managed
+        // owner-marker rules to this intentionally user-owned checkout.
+    } else {
+        verify_managed_checkout(&checkout, &repository, &name, request.number, &head)?;
+    }
+    Ok((repository, name, head, checkout))
+}
+
+fn select_pull_request_checkout(
+    managed: &Path,
+    repository: &str,
+    head_repository: &str,
+    matching_branch: impl FnOnce() -> Result<Option<PathBuf>, String>,
+) -> Result<(PathBuf, bool), String> {
+    if head_repository != repository {
+        return Ok((managed.to_path_buf(), false));
+    }
+    match matching_branch()? {
+        Some(path) => Ok((path, true)),
+        None => Ok((managed.to_path_buf(), false)),
+    }
+}
+
+#[cfg(test)]
+mod pull_request_checkout_resolution_tests {
+    use super::select_pull_request_checkout;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn uses_verified_matching_branch_or_managed_checkout_fallback() {
+        let managed = Path::new("/managed");
+        let (path, reused) = select_pull_request_checkout(managed, "owner/repo", "owner/repo", || {
+            Ok(Some(PathBuf::from("/existing-branch")))
+        }).unwrap();
+        assert_eq!(path, PathBuf::from("/existing-branch"));
+        assert!(reused);
+
+        let (path, reused) = select_pull_request_checkout(managed, "owner/repo", "owner/repo", || Ok(None)).unwrap();
+        assert_eq!(path, managed);
+        assert!(!reused);
+    }
+
+    #[test]
+    fn fork_heads_skip_branch_reuse_and_use_managed_checkout() {
+        let managed = Path::new("/managed");
+        let (path, reused) = select_pull_request_checkout(managed, "owner/repo", "contributor/fork", || {
+            panic!("fork branch must not be inspected or adopted")
+        }).unwrap();
+        assert_eq!(path, managed);
+        assert!(!reused);
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestExplainLineRequest {
+    workspace_id: String,
+    repository_id: String,
+    number: u64,
+    expected_head: String,
+    path: String,
+    line_number: u32,
+    selected_line: String,
+    prompt: String,
+    model: opencode::ModelReference,
+}
+
+struct PullRequestExplanationRuntime<'a> {
+    app: AppHandle,
+    runtime: &'a opencode::Runtime,
+    model: opencode::ModelReference,
+}
+
+impl pull_request_session::SessionRuntime for PullRequestExplanationRuntime<'_> {
+    fn create(&mut self, title: &str, directory: &Path) -> Result<String, String> {
+        session_id_from_response(&self.runtime.create_session(title, directory, self.model.clone())?)
+    }
+    fn attach(&mut self, id: &str, directory: &Path) -> Result<(), String> {
+        self.runtime.attach_terminal(self.app.clone(), id, directory)
+    }
+    fn wait_until_ready(&mut self, id: &str) -> Result<(), String> {
+        self.runtime.wait_for_terminal_ready(id)
+    }
+    fn submit_prompt(&mut self, id: &str, prompt: &str) -> Result<(), String> {
+        self.runtime.prompt(id, prompt)
+    }
+    fn cleanup_terminal(&mut self, id: &str) { let _ = self.runtime.cleanup_terminal(id); }
+    fn delete_session(&mut self, id: &str) { let _ = self.runtime.delete_session(id); }
+}
+
+#[tauri::command]
+async fn pull_request_explain_line(request: PullRequestExplainLineRequest, app: AppHandle) -> Result<pull_request_session::ExplainChangedLineResult, String> {
+    run_review_work(move || {
+        if request.number == 0 || request.line_number == 0 {
+            return Err("Invalid pull request or changed-line identity.".into());
+        }
+        let relative = Path::new(&request.path);
+        if request.path.is_empty() || request.path.len() > 4096 || relative.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
+            return Err("Invalid pull request source path.".into());
+        }
+        if request.selected_line.len() > 8192 || request.selected_line.contains('\0') {
+            return Err("Invalid selected changed line.".into());
+        }
+        // Re-read GitHub identity and require the app-owned checkout for that
+        // exact current head. A client-supplied checkout path is never trusted.
+        let identity = PullRequestIdentityRequest {
+            workspace_id: request.workspace_id,
+            repository_id: request.repository_id,
+            number: request.number,
+            expected_head: request.expected_head,
+        };
+        let (_, _, _, checkout) = verified_pull_request_checkout(&app, &identity)?;
+        let _launch = runtime_launch::lock()?;
+        let runtime = app.state::<opencode::Runtime>();
+        let mut adapter = PullRequestExplanationRuntime { app: app.clone(), runtime: &runtime, model: request.model };
+        let title = format!("Explain PR #{} changed line", identity.number);
+        let prompt = format!(
+            "Explain this selected changed line from pull request #{} in the current repository. Use the checked-out code for context.\n\nFile: {}\nLine: {}\nSelected line: {}\n\n{}",
+            identity.number, request.path, request.line_number, request.selected_line, request.prompt
+        );
+        // Prompt contents are transient command data: never put them in app
+        // records, filesystem state, or diagnostics.
+        pull_request_session::explain_changed_line(&mut adapter, &checkout, &title, &prompt)
+    }).await
+}
+
+#[tauri::command]
+async fn pull_request_tools_list(request: PullRequestIdentityRequest, app: AppHandle) -> Result<Vec<repo_tools::RepositoryToolGroup>, String> {
+    run_review_work(move || {
+        let (_, name, _, checkout) = verified_pull_request_checkout(&app, &request)?;
+        repo_tools::list_for_repository_path(&request.repository_id, &name, &checkout)
+    }).await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestToolStartRequest {
+    workspace_id: String,
+    repository_id: String,
+    number: u64,
+    expected_head: String,
+    kind: String,
+    name: String,
+    source_directory: Option<String>,
+}
+
+static NEXT_PULL_REQUEST_TOOL_TERMINAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+#[tauri::command]
+async fn pull_request_tool_terminal_start(request: PullRequestToolStartRequest, app: AppHandle) -> Result<RepositoryToolTerminal, String> {
+    run_review_work(move || {
+        let _launch = runtime_launch::lock()?;
+        let identity = PullRequestIdentityRequest { workspace_id: request.workspace_id, repository_id: request.repository_id, number: request.number, expected_head: request.expected_head };
+        let (_, _, _, checkout) = verified_pull_request_checkout(&app, &identity)?;
+        let launch = repo_tools::launch_for_subdirectory(&checkout, request.source_directory.as_deref().unwrap_or_default(), &request.kind, &request.name)?;
+        let terminal_id = format!("pr-tool-{}", NEXT_PULL_REQUEST_TOOL_TERMINAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        app.state::<opencode::Runtime>().start_repository_tool(app.clone(), &terminal_id, &launch.executable, &launch.args, &launch.directory)?;
+        Ok(RepositoryToolTerminal { terminal_id, label: launch.label, directory: launch.directory.display().to_string() })
+    }).await
+}
+
+#[tauri::command]
+async fn pull_request_workbench_shell_start(request: PullRequestIdentityRequest, app: AppHandle) -> Result<WorkbenchShellTerminal, String> {
+    run_review_work(move || {
+        let _launch = runtime_launch::lock()?;
+        let (_, _, _, directory) = verified_pull_request_checkout(&app, &request)?;
+        let shell = if cfg!(target_os = "windows") { std::env::var_os("COMSPEC").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("cmd.exe")) } else {
+            std::env::var_os("SHELL").map(PathBuf::from).filter(|path| path.is_absolute() && path.is_file()).unwrap_or_else(|| PathBuf::from("/bin/sh"))
+        };
+        let terminal_id = format!("pr-shell-{}", NEXT_WORKBENCH_SHELL_TERMINAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        app.state::<opencode::Runtime>().start_repository_tool(app.clone(), &terminal_id, &shell, &[], &directory)?;
+        Ok(WorkbenchShellTerminal { terminal_id, label: "Terminal".into(), directory: directory.display().to_string() })
+    }).await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullRequestHandoffRequest { workspace_id: String, repository_id: String, number: u64, expected_head: String, action: String }
+
+#[tauri::command]
+async fn pull_request_os_handoff(request: PullRequestHandoffRequest, app: AppHandle) -> Result<(), String> {
+    run_review_work(move || {
+        let _launch = runtime_launch::lock()?;
+        let identity = PullRequestIdentityRequest { workspace_id: request.workspace_id, repository_id: request.repository_id, number: request.number, expected_head: request.expected_head };
+        let (_, _, _, directory) = verified_pull_request_checkout(&app, &identity)?;
+        let launch = os_handoff::external_launch(&request.action, &directory, os_handoff::platform())?;
+        os_handoff::spawn_external(&launch)
     }).await
 }
 
@@ -6567,6 +7082,28 @@ async fn opencode_pending_inputs_all(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pull_request_source_is_anchored_and_reads_only_regular_files() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("source.rs"), "safe").unwrap();
+        std::fs::write(outside.path().join("secret"), "outside").unwrap();
+        assert_eq!(read_pull_request_source(root.path(), Path::new("source.rs")).unwrap(), "safe");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(outside.path().join("secret"), root.path().join("escape")).unwrap();
+            std::os::unix::fs::symlink(outside.path(), root.path().join("dir-link")).unwrap();
+            assert!(read_pull_request_source(root.path(), Path::new("escape")).is_err());
+            assert!(read_pull_request_source(root.path(), Path::new("dir-link/secret")).is_err());
+            let fifo = root.path().join("pipe");
+            let path = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+            assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+            let started = std::time::Instant::now();
+            assert!(read_pull_request_source(root.path(), Path::new("pipe")).is_err());
+            assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        }
+    }
 
     #[test]
     fn cleanup_skips_snapshot_when_there_are_no_pending_jobs() {
