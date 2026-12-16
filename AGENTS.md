@@ -17,10 +17,11 @@
 - Put each rule in the narrowest matching area, and write it as a concise, searchable action or invariant with its triggering condition; link to a test when that makes the lesson verifiable.
 - Keep task steps, activity history, and broad product requirements in their proper ticket or documentation instead of duplicating them in agent rules.
 
-## Bug Discussions
+## Research and Bug Discussions
 
 - **When diagnosing a crash, launch failure, or unexplained runtime behavior, follow [Find the relevant live-run log](docs/crash-diagnostics.md#find-the-relevant-live-run-log) before drawing conclusions from logs.** Match the affected worktree and incident time; use the native PID marker when a coredump PID is available.
-- When a bug is discussed, first inspect the reported context and accessible evidence, including relevant logs and errors, without changing user data. Confirm only the material unknowns with the user before relying on assumptions or making changes: for UI bugs, the screen or interaction area, preconditions, reproduction steps, and expected versus actual behavior. Preserve safety and obtain authorization before operations that could affect user data or live services.
+- Research before asking: inspect the request, relevant code/docs/tests, and available diagnostics; resolve what evidence settles and continue safe, in-scope work. Ask only about material decisions evidence cannot resolve, blockers only the user can clear, or required authorization. Batch independent questions when practical.
+- For bugs, inspect available evidence without changing user data. If material facts remain unresolved, pause only fixes that depend on them and ask; continue independent safe work. Obtain authorization before operations that could affect user data or live services.
 - For native initial-prompt failures, inspect Tauri's `app_log_dir()/application.log`: on Linux, `${XDG_DATA_HOME:-$HOME/.local/share}/dev.opencode.projectmgr/logs/application.log`; on macOS, `~/Library/Logs/dev.opencode.projectmgr/application.log`; on Windows, `%LOCALAPPDATA%\dev.opencode.projectmgr\logs\application.log`. An application directory override changes the location to `<override>/logs/application.log`. The file may not exist until a failure is logged; inspect terminal stderr and the UI error too. Never copy prompts, credentials, or other secrets into reports or logs.
 - For frontend command failures, inspect `window.appDiagnostics()` in the browser/WebView developer console, or `agent-browser console` in the mock browser. These bounded, in-memory records contain command names and categories only and reset on reload; they do not cover failures before frontend startup. UI and other console/stderr messages may contain sensitive details, so review before sharing.
 
@@ -40,23 +41,23 @@
 - For performance-sensitive Rust/Tauri changes or slow/unresponsive UI reports, consult [Performance Pitfalls and Safe Patterns](docs/performance-pitfalls.md).
 - Treat `npm run live --prefix app` as a persistent, user-owned development runtime: reuse it and let frontend changes hot-reload. Preserve its launch script and running process; restart or change either only when the work requires it, and explain why first.
 - When adding or moving frontend files, follow [frontend organization and naming](app/README.md#frontend-organization): colocate screen code in `app/src/views/<area>/`, use exact-name PascalCase component files, and keep plain JavaScript modules camelCase.
-- Before implementation, understand how the intended behavior could work end to end within the current architecture. Identify whether the feature extends an existing feature or calls for a different organization of code. Refine this understanding as implementation reveals more.
+- Before implementation, research how intended behavior fits the current architecture; determine whether it extends an existing feature or needs a different organization.
 
 ## Code Indexing
 
-- When using Codesitter in this repository, keep the frontend and Rust indexes separate: index `app/` with `--lang js,ts,tsx`, and `app/src-tauri/` with `--lang rust`. These are distinct project roots, each with its own `.codesitter` index; run queries against the matching root and use file paths relative to that root. `app/` is the frontend root because it includes its source, tests, and HTML entry point; `app/src-tauri/` is the Rust root. Codesitter skips generated `target/` directories.
+- Keep Codesitter indexes separate: index `app/` with `--lang js,ts,tsx` and `app/src-tauri/` with `--lang rust`; query each from its own root. Generated `target/` directories are skipped.
 
 ## Review and testing
 
 - Before final manual verification, review the full change against the ticket
   and project rules.
-- After final manual verification passes and before completing or delivering the ticket, run the code-review agent in a subagent. Do not run it after every small change; treat it as the final review gate.
+- After final manual verification passes, run the code-review agent in a subagent before completing or delivering the ticket; this is the final review gate, not a per-change check.
 - For all but the simplest tasks, delegate test writing to the tester agent in a subagent.
 - Address both agents' findings before proceeding; report any finding left unresolved.
 
 ## Final manual verification
 
-- Manual verification is a precondition for completing a ticket, not a requirement after every development step. Finish implementation and relevant automated checks in the ticket worktree first; then verify the final committed candidate before marking the ticket complete.
+- Manual verification is required before completing a ticket. Finish implementation and focused checks in the ticket worktree, then verify the final committed candidate.
 - Run final manual verification proactively in the main worktree; do not wait for the user to ask where to test. The sequence is: finish implementation and automated checks in the ticket worktree, commit the candidate on its ticket branch, confirm main is clean, then check out that exact commit in main in detached HEAD state. This validation commit is part of approved ticket work, not ticket closeout or publishing; do not ask for separate commit approval. Never implement or commit from main.
 - Use the main worktree as the single, serialized manual-verification lane. Keep the existing `npm run live --prefix app` runtime and native app running; checking out the candidate there is the intended way to let frontend changes hot-reload. Use the app's normal reload/navigation behavior. Existing OpenCode sessions or child processes are not by themselves a reason to stop verification: preserve them, and do not restart or close the app or sessions to refresh the UI.
 - At final verification time, identify worktrees with `git worktree list`. If working in a ticket worktree, locate main and confirm it is clean before changing its checkout. Check out the exact candidate commit detached; never check out the ticket branch, which is already in use by its worktree. If main is dirty, inspect and preserve its changes; ask before proceeding only if switching would affect them. If the normal live runtime cannot show the candidate after its ordinary reload, stop and report that blocker rather than restarting it or switching to another verification lane.

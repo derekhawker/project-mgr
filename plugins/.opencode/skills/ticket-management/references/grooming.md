@@ -1,18 +1,14 @@
 # Grooming
 
-Work collaboratively with the user to turn an idea into an approved, bounded
-outcome. Keep unresolved material decisions visible; ask about one consequential
-decision at a time. Record the outcome, scope, acceptance checks, non-goals,
-validation, dependencies, and approval in the ticket when relevant. A ticket
-stays `draft` while clarification or approval remains open; grooming does not
-start implementation.
+Turn the idea into an approved, bounded outcome. Record scope, acceptance
+checks, non-goals, validation, dependencies, and approval as relevant. Keep new
+tickets `draft` until approval; return an existing ticket to `draft` only when
+its scope or acceptance needs renewed grooming.
 
-Before proposing implementation details, inspect the relevant existing behavior,
-boundaries, and tests. Identify constraints, material unknowns, and realistic
-approaches; ask the user only about decisions the evidence cannot resolve.
-Record the chosen approach and verification where they affect scope or acceptance.
+Before proposing implementation details, inspect relevant behavior, boundaries,
+tests, constraints, and realistic approaches. Record choices that affect scope or
+acceptance; follow the research-first rule in the [ticket-management skill](../SKILL.md).
 
-Distinguish the user-visible or engineering value from implementation machinery.
-Use concrete observable behavior and evidence rather than capability labels.
-Do not silently expand the approved boundary when implementation reveals new
-decisions; record the discovery and return to the user for grooming.
+State observable value and outcomes, not implementation machinery. Do not widen
+approved scope; record newly discovered decisions and defer affected work pending
+approval.

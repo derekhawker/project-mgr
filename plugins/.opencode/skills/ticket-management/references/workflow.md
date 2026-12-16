@@ -31,13 +31,13 @@ changing files) skip it. Reproducing a bug by running tests in main is not
 investigation; implementation that an investigation prompt allows still passes
 this gate.
 
-1. **Approval.** Confirm outcomes, scope, non-goals, and acceptance checks with
-   the user, reusing earlier answers that already cover them. Research tickets
-   need only the question and the form of the answer. The user's decisions or
-   "go ahead" are approval; do not ask twice. List each distinct ask from the
-   request with a disposition (in scope, follow-up, needs clarification, not
-   applicable) and never silently drop one. An approved experiment authorizes
-   only that experiment, not production work.
+1. **Approval.** Establish outcomes, scope, non-goals, and acceptance from the
+   ticket, request, and available evidence. Give each ask a disposition (in
+   scope, follow-up, needs clarification, or not applicable); don't drop one.
+   Reuse prior decisions or a go-ahead only when they cover the bounded work;
+   don't ask twice. Otherwise obtain approval before starting. Research tickets
+   need a question and answer format. Experiment
+   approval covers only the experiment.
 2. **Reuse.** `worktree_list()`. If the ticket records a worktree and branch that
    exist, resume there: run steps 5–7. Reconcile the ticket's existing status,
    tasks, and approval with the actual checkout; preserve valid work and do not
@@ -82,14 +82,15 @@ canonical file for content.
 
 ## Execute
 
-Work in coherent user journeys: connect the steps needed to deliver and exercise
-one useful outcome rather than isolated pieces. At each checkpoint, reconcile
-`## Tasks` against approved outcomes and the actual checkout, then take the next
-ready task. If the list is empty but acceptance checks remain open, add tasks for
-the gaps; an empty list means completion only when every acceptance check passes.
-Stop at verified completion, a blocker, a consequential decision, or the approval
-boundary. When implementation reveals a new decision, record it and return to
-the user; do not widen scope.
+Follow the [ticket-management skill's research-first rule](../SKILL.md) when a
+question arises. Work in coherent journeys; at checkpoints reconcile ticket
+status, `## Tasks`, and the recorded checkout against approved outcomes and the
+actual checkout, then continue the next ready task. Pause work that depends on an
+unresolved material decision; ask about it and continue independent ready tasks.
+Keep the ticket `in_progress` while approved work remains ready; return it to
+`draft` only when its scope or acceptance needs renewed grooming. Add tasks for
+open acceptance checks; completion requires every check to pass.
+Record new decisions and defer affected out-of-scope work pending approval.
 
 Triage review findings together; fix in-scope defects and record unrelated ideas
 as follow-ups. After fixes, check affected behavior and review the fixes and
