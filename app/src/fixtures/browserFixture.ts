@@ -7,6 +7,7 @@ let pullRequestFilters = { state: "open", author: "", draft: "ready", sort: "rec
 let nextPrBrowserId = 1;
 const prBrowsers = new Map();
 const prPending = new Map();
+const prManagedCheckouts = new Set();
 let nextPrToken = 1;
 
 function prBrowserSnapshot(state) {
@@ -807,6 +808,76 @@ export async function invokeBrowserFixture(name, payload = {}) {
       result = { repositoryId: candidate.repositoryId, name: candidate.repositoryNameWithOwner, path: "/fixture/repository", comparisonTarget: "main", mergeBase: pr.baseRefOid, comparisonError: null, pathOverrides: [], files: [{ path: "src/example.js", layers: ["sourceCode"], status: "modified", changeSource: "branch", diff: "--- a/src/example.js\n+++ b/src/example.js\n@@ -1 +1 @@\n-hello\n+hello world\n", diffError: null, viewed: false }] };
       break;
     }
+    case "pull_request_latest_head": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      const pr = candidate && fixturePullRequests(candidate).find(item => item.number === request.number);
+      if (!pr) throw new Error("Pull request unavailable or changed.");
+      result = pr.headRefOid;
+      break;
+    }
+    case "pull_request_provision": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      const pr = candidate && fixturePullRequests(candidate).find(item => item.number === request.number);
+      if (!pr) throw new Error("Pull request unavailable or changed.");
+      prManagedCheckouts.add(`${request.repositoryId}:${request.number}:${pr.headRefOid}`);
+      result = `/fixture/pull-request-worktrees/${request.repositoryId}/pr-${request.number}/head-${pr.headRefOid}/checkout`;
+      break;
+    }
+    case "pull_request_possible_definitions": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      const pr = candidate && fixturePullRequests(candidate).find(item => item.number === request.number);
+      if (!pr) throw new Error("Pull request unavailable or changed.");
+      if (!prManagedCheckouts.has(`${request.repositoryId}:${request.number}:${pr.headRefOid}`)) throw new Error("Pull request checkout has not been provisioned.");
+      result = request.name === "run"
+        ? { candidates: [{ path: "src/example.js", line: 1, column: 10, name: "run", label: "Possible definition" }], incomplete: false }
+        : { candidates: [], incomplete: false };
+      break;
+    }
+    case "pull_request_source_read": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      const pr = candidate && fixturePullRequests(candidate).find(item => item.number === request.number);
+      if (!pr) throw new Error("Pull request unavailable or changed.");
+      if (!prManagedCheckouts.has(`${request.repositoryId}:${request.number}:${pr.headRefOid}`)) throw new Error("Pull request checkout has not been provisioned.");
+      if (request.path !== "src/example.js") throw new Error("Could not read pull request source.");
+      result = { path: request.path, content: "function run() {\n  return 'fixture source';\n}\n" };
+      break;
+    }
+    case "pull_request_diff_contents": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      const pr = candidate && fixturePullRequests(candidate).find(item => item.number === request.number);
+      if (!pr) throw new Error("Pull request unavailable or changed.");
+      if (!prManagedCheckouts.has(`${request.repositoryId}:${request.number}:${pr.headRefOid}`)) throw new Error("Pull request checkout has not been provisioned.");
+      if (request.path !== "src/example.js") throw new Error("Could not load pull request file contents.");
+      result = { oldContents: "function run() {\n  return 'fixture';\n}\n", newContents: "function run() {\n  return 'fixture source';\n}\n", baseSha: pr.baseRefOid, headSha: pr.headRefOid };
+      break;
+    }
+    case "pull_request_explain_line": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      const pr = candidate && fixturePullRequests(candidate).find(item => item.number === request.number);
+      if (!pr || !prManagedCheckouts.has(`${request.repositoryId}:${request.number}:${pr.headRefOid}`)) throw new Error("Pull request checkout has not been provisioned.");
+      if (!request.path || !request.lineNumber || typeof request.selectedLine !== "string" || !request.prompt || !request.model?.providerId || !request.model?.id) throw new Error("Invalid changed-line explanation request.");
+      result = `fixture-explanation-${request.number}-${request.lineNumber}`;
+      break;
+    }
+    case "pull_request_tools_list": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      if (!candidate || !fixturePullRequests(candidate).some(item => item.number === request.number)) throw new Error("Pull request unavailable or changed.");
+      result = [{ repositoryId: candidate.repositoryId, name: candidate.repositoryNameWithOwner, path: "/fixture/repository", packageScripts: ["test"], makeTargets: ["build"], packageScriptEntries: [{ name: "test", directory: "" }], makeTargetEntries: [{ name: "build", directory: "" }], npmInstallNeeded: false }];
+      break;
+    }
+    case "pull_request_tool_terminal_start":
+    case "pull_request_workbench_shell_start": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      if (!candidate || !fixturePullRequests(candidate).some(item => item.number === request.number)) throw new Error("Pull request unavailable or changed.");
+      result = { terminalId: `fixture-pr-terminal-${nextTool++}`, label: name === "pull_request_workbench_shell_start" ? "Fixture shell" : `Fixture ${request.name || request.kind}`, directory: "/fixture/repository" };
+      break;
+    }
+    case "pull_request_os_handoff": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      if (!candidate || !fixturePullRequests(candidate).some(item => item.number === request.number)) throw new Error("Pull request unavailable or changed.");
+      result = null;
+      break;
+    }
     case "presentation_preferences_set_navigator_width":
       navigatorWidth = payload.request.width;
       result = {
@@ -1187,6 +1258,13 @@ export async function invokeBrowserFixture(name, payload = {}) {
         label: `Fixture ${request.name}`,
         directory: "/fixture/repository",
       };
+      break;
+    case "repo_tool_terminal_replay":
+      result = terminalReplay(payload.terminalId);
+      break;
+    case "pull_request_tool_terminal_replay":
+    case "pull_request_terminal_replay":
+      result = terminalReplay(payload.terminalId);
       break;
     case "repo_tool_terminal_replay":
       result = terminalReplay(payload.terminalId);

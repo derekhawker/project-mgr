@@ -30,7 +30,7 @@ pub struct Info {
     pub pid: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ModelReference {
     #[serde(rename = "providerID")]
     pub provider_id: String,

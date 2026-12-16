@@ -1,0 +1,42 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-8);
+  padding: var(--ui-space-8) var(--ui-space-12);
+  border-bottom: 1px solid var(--ui-border-light);
+  background: var(--ui-surface);
+}
+
+.heading > strong {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.heading > :global(button) {
+  flex: 0 0 auto;
+}
+
+.tools {
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: 100%;
+}
+
+@media (max-width: 36rem) {
+  .heading > strong {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .heading > :global(button) { order: 0; }
+  .tools { order: 2; }
+}

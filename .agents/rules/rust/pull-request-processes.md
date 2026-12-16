@@ -1,6 +1,8 @@
 ---
 paths:
   - "app/src-tauri/src/pull_requests.rs"
+  - "app/src-tauri/src/pull_request_worktree.rs"
+  - "app/src-tauri/src/pull_request_worktree/**/*.rs"
   - "app/src-tauri/src/lib.rs"
 ---
 
@@ -10,3 +12,4 @@ paths:
 - Windows currently terminates only the direct GitHub CLI child. A job assigned after spawning leaves a child-creation race; full containment requires establishing the job atomically at spawn.
 - For PR browser requests, acknowledge the ordered begin transition before later transitions; claim its server-owned token only after obtaining a bounded worker permit, and reject invalidated completions.
 - Recover a rejected browser fetch with its request token, including after it was claimed; stale recovery must not cancel a newer request. See `rejected_fetch_recovery_is_token_scoped_and_allows_retry`.
+- Advance a managed PR worktree only while runtime launches are serialized and all process owners confirm it idle. Require app ownership, matching common directory, a registered detached checkout at its last recorded head, no Git operation/lock, and clean status including ignored files; never reset, clean, or force checkout. See `pull_request_worktree::tests`.

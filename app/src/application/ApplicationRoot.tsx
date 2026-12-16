@@ -1,4 +1,4 @@
-import { createComponent, createSignal } from "solid-js";
+import { createComponent, createSignal, Show } from "solid-js";
 import styles from "./navigation.module.css";
 import { WorkspaceNavigation } from "../views/workspace/navigation/WorkspaceNavigation.tsx";
 import { TicketSidebarTabs } from "../views/workspace/navigation/TicketSidebarTabs.tsx";
@@ -23,18 +23,20 @@ export function ApplicationRoot(props) {
                 {props.quickRequestList()}
               </ul>
             </section>
-            <TicketSidebarTabs
-              value={props.workspaceNavigation.viewMode}
-              onChange={props.workspaceNavigation.onViewChange}
-            />
-            <div class="navigation-scroll">
-              <WorkspaceNavigation
-                {...props.workspaceNavigation}
-                onChangeLabel={(workspace, ticket) =>
-                  setTicketLabelSelection({ workspace, ticket })
-                }
+            <Show when={!props.pullRequestReviewSelected?.()}>
+              <TicketSidebarTabs
+                value={props.workspaceNavigation.viewMode}
+                onChange={props.workspaceNavigation.onViewChange}
               />
-            </div>
+              <div class="navigation-scroll">
+                <WorkspaceNavigation
+                  {...props.workspaceNavigation}
+                  onChangeLabel={(workspace, ticket) =>
+                    setTicketLabelSelection({ workspace, ticket })
+                  }
+                />
+              </div>
+            </Show>
             <div class={styles.pinnedDestinations}>
               {props.pullRequestsNavigationButton?.()}
               <div class={styles.destinations}>

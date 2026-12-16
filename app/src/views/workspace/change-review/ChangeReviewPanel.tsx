@@ -591,7 +591,10 @@ export function ChangeReviewPanel(props) {
             mode={props.mode}
             visible={props.visible}
             onFileViewed={props.onFileViewed}
+            onLoadDiffFiles={props.onLoadDiffFiles}
             readOnly={props.readOnly}
+            onFunctionLookup={props.onFunctionLookup}
+            onExplainLine={props.onExplainLine}
           />
         </div>
       </Show>
