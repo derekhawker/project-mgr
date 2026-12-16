@@ -37,7 +37,7 @@ export function PullRequestsDestination(props) {
   return <>
     <PullRequestsPage hidden={Boolean(c.selected())} workspaceScope={c.scope()} onWorkspaceScopeChange={c.changeScope} authorOptions={c.authorOptions()} workspaces={workspaceOptions.items} workspace={c.workspace()} onWorkspaceChange={c.changeWorkspace} filters={c.filters()} {...filterOptions} onFilterChange={c.changeFilter} pullRequests={list.rows} onOpen={c.openReview} loading={c.loading()} initializing={c.initializing()} stale={c.stale()} error={c.error()} hasMore={showLoadMore()} onLoadMore={c.loadMore} onRefresh={c.refresh} />
    <Show when={c.selected()}>
-      <div class={`change-review-page ${reviewStyles.page}`}>
+       <div class={`change-review-page ${reviewStyles.page}`} hidden={Boolean(props.terminalActive?.())}>
          <header class={reviewStyles.heading}><Button onClick={c.back}>Back to pull requests</Button><strong>#{c.selected()?.number} {c.selected()?.title}</strong>
            <Show when={props.toolsProps?.terminals?.().length}><Button onClick={props.toolsProps.onShowTerminal}>Show terminals</Button></Show>
           <Show when={props.toolsProps}><PullRequestTools class={reviewStyles.tools} {...props.toolsProps} available={() => Boolean(c.selected())} /></Show>

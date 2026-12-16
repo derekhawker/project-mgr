@@ -1360,6 +1360,7 @@ const pullRequestTools = createPullRequestToolsController({
 const pullRequestTerminalsForSelection = () => pullRequestTools.terminalRecords().filter((item) => {
     try { const [workspaceId, repositoryId] = JSON.parse(pullRequests.workspace() || "[]"); return item.owner === `${workspaceId}:${repositoryId}:${pullRequests.selected()?.number}`; } catch { return false; }
   });
+const pullRequestTerminalActive = () => rightPaneRouter.location().destination === "pull-requests" && pullRequestTerminalsForSelection().some((item) => item.id === pullRequestTerminalId());
 const pullRequestTerminalSurface = () => PullRequestTerminalSurface({
   terminals: pullRequestTerminalsForSelection,
   allTerminals: pullRequestTools.terminalRecords,
@@ -1367,7 +1368,7 @@ const pullRequestTerminalSurface = () => PullRequestTerminalSurface({
   onSelect: setPullRequestTerminalId,
   onClose: pullRequestTools.closeTerminal,
   onBack: () => setPullRequestTerminalId(null),
-  active: () => rightPaneRouter.location().destination === "pull-requests" && pullRequestTerminalsForSelection().some((item) => item.id === pullRequestTerminalId()),
+  active: pullRequestTerminalActive,
 });
 
 function selectWorkspace(workspace, data = navigationData) {
@@ -1658,7 +1659,7 @@ const rightContentProps = {
   quickRequestHistory: quickRequests.historyPage,
   directoriesPage: directories.page,
   portsPage: () => PortsPage(ports),
-  pullRequestsPage: () => PullRequestsDestination({ controller: pullRequests, toolsProps: { ...pullRequestTools.props, terminals: () => pullRequestTools.terminalRecords().filter((item) => { try { const [workspaceId, repositoryId] = JSON.parse(pullRequests.workspace() || "[]"); return item.owner === `${workspaceId}:${repositoryId}:${pullRequests.selected()?.number}`; } catch { return false; } }), onShowTerminal: () => { const first = pullRequestTools.terminalRecords().find((item) => { try { const [workspaceId, repositoryId] = JSON.parse(pullRequests.workspace() || "[]"); return item.owner === `${workspaceId}:${repositoryId}:${pullRequests.selected()?.number}`; } catch { return false; } }); if (first) setPullRequestTerminalId(first.id); } }, mode: changeReviewMode, visibleLayers: changeReviewVisibleLayers, navigatorWidth, onNavigatorResize: resizeNavigator, onMode: selectChangeReviewMode, onVisibleLayers: selectChangeReviewVisibleLayers }),
+  pullRequestsPage: () => PullRequestsDestination({ controller: pullRequests, terminalActive: pullRequestTerminalActive, toolsProps: { ...pullRequestTools.props, terminals: () => pullRequestTools.terminalRecords().filter((item) => { try { const [workspaceId, repositoryId] = JSON.parse(pullRequests.workspace() || "[]"); return item.owner === `${workspaceId}:${repositoryId}:${pullRequests.selected()?.number}`; } catch { return false; } }), onShowTerminal: () => { const first = pullRequestTools.terminalRecords().find((item) => { try { const [workspaceId, repositoryId] = JSON.parse(pullRequests.workspace() || "[]"); return item.owner === `${workspaceId}:${repositoryId}:${pullRequests.selected()?.number}`; } catch { return false; } }); if (first) setPullRequestTerminalId(first.id); } }, mode: changeReviewMode, visibleLayers: changeReviewVisibleLayers, navigatorWidth, onNavigatorResize: resizeNavigator, onMode: selectChangeReviewMode, onVisibleLayers: selectChangeReviewVisibleLayers }),
   pullRequestTerminalSurface,
   noSelection,
   ticketViewerProps: workspaceTicketViewerProps,

@@ -12,6 +12,7 @@ vi.mock("../src/views/workspace/change-review/ChangeReviewPanel.tsx", () => ({ C
 
 test("back restores the same mounted list after viewing a pull request", async () => {
   const [selected, setSelected] = createSignal(null);
+  const [terminalActive, setTerminalActive] = createSignal(false);
   const controller = {
     selected, scope: () => "recent", changeScope() {}, authorOptions: () => [{ value: "", label: "All authors" }],
     workspaces: () => [], workspace: () => "", changeWorkspace() {},
@@ -24,12 +25,19 @@ test("back restores the same mounted list after viewing a pull request", async (
     reviewLoading: () => false, reviewError: () => "", repositories: () => [],
   };
   const host = document.createElement("div"); document.body.append(host);
-  const dispose = render(() => createComponent(PullRequestsDestination, { controller }), host);
+  const dispose = render(() => createComponent(PullRequestsDestination, { controller, terminalActive }), host);
   try {
     const list = host.querySelector('section[aria-label="Pull requests"]');
     expect(list.hidden).toBe(false);
     [...list.querySelectorAll("button")].find(button => button.textContent === "Example").click();
     expect(list.hidden).toBe(true);
+    const review = host.querySelector(".change-review-page");
+    expect(review.hidden).toBe(false);
+    setTerminalActive(true);
+    expect(review.hidden).toBe(true);
+    expect(host.querySelector(".change-review-page")).toBe(review);
+    setTerminalActive(false);
+    expect(review.hidden).toBe(false);
     expect(host.querySelector('section[aria-label="Pull requests"]')).toBe(list);
     [...host.querySelectorAll("button")].find(button => button.textContent === "Select function in diff").click();
     await Promise.resolve(); await Promise.resolve();
