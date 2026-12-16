@@ -36,7 +36,7 @@ export function PullRequestTools(props) {
 
   return (
     <ActionMenu
-      class={styles.menu}
+      class={`${styles.menu} ${props.class ?? ""}`}
       label="PR tools"
       triggerId={props.triggerId ?? "show-pr-tools"}
       contentId={props.contentId ?? "pr-tools-menu"}

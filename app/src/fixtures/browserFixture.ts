@@ -859,6 +859,25 @@ export async function invokeBrowserFixture(name, payload = {}) {
       result = `fixture-explanation-${request.number}-${request.lineNumber}`;
       break;
     }
+    case "pull_request_tools_list": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      if (!candidate || !fixturePullRequests(candidate).some(item => item.number === request.number)) throw new Error("Pull request unavailable or changed.");
+      result = [{ repositoryId: candidate.repositoryId, name: candidate.repositoryNameWithOwner, path: "/fixture/repository", packageScripts: ["test"], makeTargets: ["build"], packageScriptEntries: [{ name: "test", directory: "" }], makeTargetEntries: [{ name: "build", directory: "" }], npmInstallNeeded: false }];
+      break;
+    }
+    case "pull_request_tool_terminal_start":
+    case "pull_request_workbench_shell_start": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      if (!candidate || !fixturePullRequests(candidate).some(item => item.number === request.number)) throw new Error("Pull request unavailable or changed.");
+      result = { terminalId: `fixture-pr-terminal-${nextTool++}`, label: name === "pull_request_workbench_shell_start" ? "Fixture shell" : `Fixture ${request.name || request.kind}`, directory: "/fixture/repository" };
+      break;
+    }
+    case "pull_request_os_handoff": {
+      const candidate = prCandidates.find(item => item.workspace.id === request.workspaceId && item.repositoryId === request.repositoryId);
+      if (!candidate || !fixturePullRequests(candidate).some(item => item.number === request.number)) throw new Error("Pull request unavailable or changed.");
+      result = null;
+      break;
+    }
     case "presentation_preferences_set_navigator_width":
       navigatorWidth = payload.request.width;
       result = {
@@ -1239,6 +1258,13 @@ export async function invokeBrowserFixture(name, payload = {}) {
         label: `Fixture ${request.name}`,
         directory: "/fixture/repository",
       };
+      break;
+    case "repo_tool_terminal_replay":
+      result = terminalReplay(payload.terminalId);
+      break;
+    case "pull_request_tool_terminal_replay":
+    case "pull_request_terminal_replay":
+      result = terminalReplay(payload.terminalId);
       break;
     case "repo_tool_terminal_replay":
       result = terminalReplay(payload.terminalId);

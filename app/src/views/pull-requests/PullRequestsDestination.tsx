@@ -7,6 +7,7 @@ import { PullRequestsPage } from "./PullRequestsPage.tsx";
 import { PossibleDefinitionsPanel } from "./PossibleDefinitionsPanel.tsx";
 import { filterOptions } from "./pullRequestsController.ts";
 import { PullRequestTools } from "./PullRequestTools.tsx";
+import reviewStyles from "./PullRequestReview.module.css";
 
 export function PullRequestsNavigationButton(props) {
   return <div class={styles.portsSlot}><Button class={styles.directoriesButton} aria-label="Open pull requests" onClick={props.onOpen}><Icon name="branch" muted />Pull requests</Button></div>;
@@ -36,10 +37,10 @@ export function PullRequestsDestination(props) {
   return <>
     <PullRequestsPage hidden={Boolean(c.selected())} workspaceScope={c.scope()} onWorkspaceScopeChange={c.changeScope} authorOptions={c.authorOptions()} workspaces={workspaceOptions.items} workspace={c.workspace()} onWorkspaceChange={c.changeWorkspace} filters={c.filters()} {...filterOptions} onFilterChange={c.changeFilter} pullRequests={list.rows} onOpen={c.openReview} loading={c.loading()} initializing={c.initializing()} stale={c.stale()} error={c.error()} hasMore={showLoadMore()} onLoadMore={c.loadMore} onRefresh={c.refresh} />
    <Show when={c.selected()}>
-     <div class="change-review-page" style={{ display: "flex", "flex-direction": "column", height: "100%" }}>
-        <header><Button onClick={c.back}>Back to pull requests</Button> <strong>#{c.selected()?.number} {c.selected()?.title}</strong>
-          <Show when={props.toolsProps?.terminals?.().length}><Button onClick={props.toolsProps.onShowTerminal}>Show terminals</Button></Show>
-         <Show when={props.toolsProps}><PullRequestTools {...props.toolsProps} available={() => Boolean(c.selected())} /></Show>
+      <div class={`change-review-page ${reviewStyles.page}`}>
+         <header class={reviewStyles.heading}><Button onClick={c.back}>Back to pull requests</Button><strong>#{c.selected()?.number} {c.selected()?.title}</strong>
+           <Show when={props.toolsProps?.terminals?.().length}><Button onClick={props.toolsProps.onShowTerminal}>Show terminals</Button></Show>
+          <Show when={props.toolsProps}><PullRequestTools class={reviewStyles.tools} {...props.toolsProps} available={() => Boolean(c.selected())} /></Show>
        </header>
       <Show when={c.reviewLoading()}><p role="status">Loading pull request changes…</p></Show>
       <Show when={c.reviewError()}><p role="alert">{c.reviewError()}</p></Show>

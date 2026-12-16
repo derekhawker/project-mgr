@@ -13,6 +13,7 @@ import {
   startQuickRequestPrompt,
 } from "../src/services/shell.ts";
 import { invokeCommand } from "../src/services/commandContract.ts";
+import { listPullRequestTools, startPullRequestShell, startPullRequestTool, handoffPullRequestWorkspace } from "../src/services/pullRequestToolsUi.ts";
 
 test("browser fixture is deterministic, isolated, and blocks unimplemented effects without logging payloads", async () => {
   const first = await invokeBrowserFixture("workspace_navigation");
@@ -37,6 +38,23 @@ test("browser fixture is deterministic, isolated, and blocks unimplemented effec
   } finally {
     console.error = original;
   }
+});
+
+test("pull request tool fixture returns typed tools and simulates terminal actions safely", async () => {
+  const invoke = (name, payload) => invokeBrowserFixture(name, payload);
+  const tools = await listPullRequestTools(invoke, "fixture-workspace", "fixture-repo", 1);
+  assert.deepEqual(tools[0].packageScriptEntries, [{ name: "test", directory: "" }]);
+  assert.equal(tools[0].npmInstallNeeded, false);
+  const tool = await startPullRequestTool(invoke, "fixture-workspace", "fixture-repo", 1, "package_script", "test");
+  const shell = await startPullRequestShell(invoke, "fixture-workspace", "fixture-repo", 1);
+  for (const terminal of [tool, shell]) {
+    assert.equal(typeof terminal.terminalId, "string");
+    assert.equal(terminal.directory, "/fixture/repository");
+  }
+  assert.equal(await handoffPullRequestWorkspace(invoke, "fixture-workspace", "fixture-repo", 1, "open"), null);
+  assert.deepEqual(await invokeBrowserFixture("repo_tool_terminal_replay", { terminalId: tool.terminalId }), {
+    replay: [{ kind: "output", sessionId: tool.terminalId, dataBase64: "Rml4dHVyZSB0ZXJtaW5hbDogbm8gcHJvY2VzcyB3YXMgc3RhcnRlZC4NCg==", operation: null, message: null }],
+  });
 });
 
 test("Ports fixture shows informative default-range listeners and simulates stop without processes", async () => {
