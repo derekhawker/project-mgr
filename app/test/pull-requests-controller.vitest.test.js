@@ -7,12 +7,17 @@ const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve()
 const candidate = { workspaceId: "w", workspaceName: "Workspace", repositoryId: "r", repositoryNameWithOwner: "org/repo", hasEligibleTickets: true };
 const initial = () => ({ revision: 2, candidates: [candidate], scope: "recent", selected: null, filters: { state: "open", author: null, draft: "ready", sort: "recentlyUpdated" }, authors: [], rows: [], cursor: null, hasMore: false, totalCount: null, searchLimitReached: false, loading: false, stale: false, error: null });
 function fixture() {
-  let state = initial(), nextToken = 0, rejectRecovery = false; const calls = [], pending = [], navigation = [], tokens = new Map();
+  let state = initial(), latestHead = "head", nextToken = 0, rejectRecovery = false; const calls = [], pending = [], navigation = [], tokens = new Map();
   const invoke = (name, payload) => {
     calls.push({ name, payload });
     if (name === "pull_request_browser_open") return Promise.resolve({ browserId: 1, state });
     if (name === "pull_request_browser_close") return Promise.resolve(null);
     if (name === "pull_request_review") { const d = deferred(); pending.push({ type: "review", ...d }); return d.promise; }
+    if (name === "pull_request_latest_head") return Promise.resolve(latestHead);
+    if (name === "pull_request_provision") return Promise.resolve("/managed/pr-7");
+    if (name === "pull_request_possible_definitions") return Promise.resolve({ candidates: [], incomplete: false });
+    if (name === "pull_request_source_read") return Promise.resolve({ path: payload.request.path, content: "" });
+    if (name === "pull_request_diff_contents") { const d = deferred(); pending.push({ type: "diffContents", payload, ...d }); return d.promise; }
     if (name === "pull_request_browser_fetch") {
       const d = deferred(); pending.push({ type: tokens.get(payload.pendingToken), token: payload.pendingToken, ...d }); return d.promise;
     }
@@ -34,7 +39,7 @@ function fixture() {
     return Promise.resolve({ state, pendingToken });
   };
   let dispose; const controller = createRoot(d => { dispose = d; return createPullRequestsController({ invoke, beforeOpen: () => navigation.push("before"), navigate: () => navigation.push("navigate") }); });
-  return { controller, calls, pending, navigation, dispose, state: () => state, setState: next => { state = next; }, rejectRecovery: () => { rejectRecovery = true; } };
+  return { controller, calls, pending, navigation, dispose, state: () => state, setState: next => { state = next; }, setLatestHead: value => { latestHead = value; }, rejectRecovery: () => { rejectRecovery = true; } };
 }
 const row = number => ({ number, baseRefOid: "base", headRefOid: "head", author: { login: "alice" } });
 test("refresh retries a failed list fetch without changing selection or filters", async () => {
@@ -85,6 +90,53 @@ test("opens a snapshot, refreshes selection and cancels review without losing ro
   const review = c.openReview(row(1)); await flush(); c.back(); f.pending[1].resolve({ files: [] }); await review;
   expect(c.selected()).toBeNull(); expect(c.repositories()).toEqual([]); expect(c.rows()).toEqual([row(1)]);
   f.dispose(); await flush(); expect(f.calls.at(-1)).toEqual({ name: "pull_request_browser_close", payload: { browserId: 1 } });
+});
+test("definition lookup and source reads send only the selected PR identity and path/name", async () => {
+  const f = fixture(), c = f.controller; await c.open();
+  c.changeWorkspace(c.workspaces()[0].value); await flush();
+  const loaded = { ...f.state(), revision: 5, loading: false, rows: [row(7)] };
+  f.setState(loaded); f.pending[0].resolve(loaded); await flush();
+  const opening = c.openReview(row(7)); await flush();
+  f.pending[1].resolve({ files: [] }); await opening;
+  await c.lookupDefinitions("run");
+  await c.readSource({ path: "src/example.js", line: 3 });
+  expect(f.calls.filter(call => ["pull_request_latest_head", "pull_request_provision", "pull_request_possible_definitions", "pull_request_source_read"].includes(call.name))).toEqual([
+    { name: "pull_request_latest_head", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7 } } },
+    { name: "pull_request_provision", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7 } } },
+    { name: "pull_request_latest_head", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7 } } },
+    { name: "pull_request_possible_definitions", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7, name: "run" } } },
+    { name: "pull_request_latest_head", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7 } } },
+    { name: "pull_request_latest_head", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7 } } },
+    { name: "pull_request_source_read", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7, path: "src/example.js" } } },
+  ]);
+  f.dispose();
+});
+test("loads full PR diff contents with review identity and rejects stale PR generations", async () => {
+  const f = fixture(), c = f.controller; await c.open();
+  c.changeWorkspace(c.workspaces()[0].value); await flush();
+  const loaded = { ...f.state(), revision: 5, loading: false, rows: [row(7)] };
+  f.setState(loaded); f.pending[0].resolve(loaded); await flush();
+  const opening = c.openReview(row(7)); await flush();
+  f.pending[1].resolve({ files: [] }); await opening;
+  const loading = c.loadDiffFiles("r", "src/example.js"); await flush();
+  expect(f.calls.at(-1)).toEqual({ name: "pull_request_diff_contents", payload: { request: { workspaceId: "w", repositoryId: "r", number: 7, path: "src/example.js" } } });
+  c.back();
+  f.pending[2].resolve({ oldContents: "old", newContents: "new", baseSha: "base", headSha: "head" });
+  await expect(loading).rejects.toThrow("changed while loading");
+  f.dispose();
+});
+test("deduplicates checkout provisioning for one review and refuses a newer head", async () => {
+  const f = fixture(), c = f.controller; await c.open();
+  c.changeWorkspace(c.workspaces()[0].value); await flush();
+  const loaded = { ...f.state(), revision: 5, loading: false, rows: [row(7)] };
+  f.setState(loaded); f.pending[0].resolve(loaded); await flush();
+  const opening = c.openReview(row(7)); await flush(); f.pending[1].resolve({ files: [] }); await opening;
+  await Promise.all([c.lookupDefinitions("run"), c.readSource({ path: "src/example.js" })]);
+  expect(f.calls.filter(call => call.name === "pull_request_provision")).toHaveLength(1);
+  f.setLatestHead("new-head");
+  await expect(c.loadDiffFiles("r", "src/example.js")).rejects.toThrow("newer head");
+  expect(f.calls.filter(call => call.name === "pull_request_diff_contents")).toHaveLength(0);
+  f.dispose();
 });
 test("serializes filter transitions and ignores a reversed older snapshot", async () => {
   const f = fixture(), c = f.controller; await c.open(); c.changeWorkspace(c.workspaces()[0].value); await flush();

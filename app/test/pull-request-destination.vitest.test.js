@@ -3,16 +3,23 @@ import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { PullRequestsDestination } from "../src/views/pull-requests/PullRequestsDestination.tsx";
 
-vi.mock("../src/views/workspace/change-review/ChangeReviewPanel.tsx", () => ({ ChangeReviewPanel: () => document.createElement("div") }));
+vi.mock("../src/views/workspace/change-review/ChangeReviewPanel.tsx", () => ({ ChangeReviewPanel: (props) => {
+  const button = document.createElement("button");
+  button.textContent = "Select function in diff";
+  button.onclick = () => props.onFunctionLookup?.("run");
+  return button;
+} }));
 
-test("back restores the same mounted list after viewing a pull request", () => {
+test("back restores the same mounted list after viewing a pull request", async () => {
   const [selected, setSelected] = createSignal(null);
   const controller = {
     selected, scope: () => "recent", changeScope() {}, authorOptions: () => [{ value: "", label: "All authors" }],
     workspaces: () => [], workspace: () => "", changeWorkspace() {},
     filters: () => ({ state: "open", author: "", draft: "ready", sort: "recentlyUpdated" }), changeFilter() {},
     rows: () => [{ number: 1, title: "Example", author: { login: "alice" }, state: "OPEN", isDraft: false }],
-    openReview: () => setSelected({ number: 1, title: "Example" }), back: () => setSelected(null),
+    openReview: () => setSelected({ number: 1, title: "Example", headRefOid: "fresh-head" }), back: () => setSelected(null),
+    lookupDefinitions: vi.fn(async () => ({ candidates: [{ path: "src/example.js", line: 1, column: 10, name: "run", label: "Possible definition" }], incomplete: false })),
+    readSource: vi.fn(async candidate => ({ path: candidate.path, content: "function run() {}" })),
     loading: () => false, initializing: () => false, stale: () => false, error: () => "", hasMore: () => false, loadMore() {},
     reviewLoading: () => false, reviewError: () => "", repositories: () => [],
   };
@@ -24,6 +31,17 @@ test("back restores the same mounted list after viewing a pull request", () => {
     [...list.querySelectorAll("button")].find(button => button.textContent === "Example").click();
     expect(list.hidden).toBe(true);
     expect(host.querySelector('section[aria-label="Pull requests"]')).toBe(list);
+    [...host.querySelectorAll("button")].find(button => button.textContent === "Select function in diff").click();
+    await Promise.resolve(); await Promise.resolve();
+    expect(controller.lookupDefinitions).toHaveBeenCalledWith("run");
+    const definition = [...host.querySelectorAll("button")].find(button => button.textContent === "Possible definition: src/example.js:1");
+    expect(definition).toBeTruthy();
+    definition.click();
+    await Promise.resolve(); await Promise.resolve();
+    expect(controller.readSource).toHaveBeenCalledWith(expect.objectContaining({ path: "src/example.js" }));
+    expect(document.body.textContent).toContain("function run() {}");
+    [...document.body.querySelectorAll("button")].find(button => button.textContent === "Back to diff").click();
+    expect(host.querySelector('section[aria-label="Function navigation"]')).toBeTruthy();
     [...host.querySelectorAll("button")].find(button => button.textContent === "Back to pull requests").click();
     expect(host.querySelector('section[aria-label="Pull requests"]')).toBe(list);
     expect(list.hidden).toBe(false);

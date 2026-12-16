@@ -561,44 +561,138 @@ const PR_INSPECTION_ERROR: &str = "Could not inspect pull request objects. Ensur
 // Fail closed on Git versions without --no-lazy-fetch: inspection must never
 // start an unbounded network fetch for a missing partial-clone object.
 // Bound memory before waiting for Git, killing it when the cap is exceeded.
-fn pr_git_bounded(path: &Path, args: &[&str], limit: usize) -> Result<Vec<u8>, String> {
-    let mut child = Command::new("git")
+pub(crate) fn pr_git_bounded(path: &Path, args: &[&str], limit: usize) -> Result<Vec<u8>, String> {
+    use std::time::{Duration, Instant};
+    let mut command = Command::new("git");
+    command
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
         .arg("--no-lazy-fetch")
         .arg("-C")
         .arg(path)
         .args(args)
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Could not run Git.")?;
-    let mut bytes = Vec::new();
-    let read = child
-        .stdout
-        .take()
-        .unwrap()
-        .take(limit as u64 + 1)
-        .read_to_end(&mut bytes);
-    if read.is_err() || bytes.len() > limit {
-        let _ = child.kill();
+        .stderr(Stdio::null());
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
     }
-    let status = child.wait().map_err(|_| "Could not wait for Git.")?;
+    let mut child = command.spawn().map_err(|_| "Could not run Git.")?;
+    let stdout = child.stdout.take().expect("piped stdout");
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let result = stdout.take(limit as u64 + 1).read_to_end(&mut bytes);
+        (result, bytes)
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let finished = loop {
+        #[cfg(target_os = "linux")]
+        let state = {
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            let rc = unsafe { libc::waitid(libc::P_PID, child.id() as libc::id_t, &mut info, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) };
+            if rc == -1 { Err(()) } else { Ok(unsafe { info.si_pid() } != 0) }
+        };
+        #[cfg(not(target_os = "linux"))]
+        let state = child.try_wait().map(|status| status.is_some()).map_err(|_| ());
+        match state {
+            Ok(true) => break true,
+            Ok(false) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+            _ => break false,
+        }
+    };
+    // Kill descendants before reaping the leader: they can retain the pipe and
+    // otherwise make the bounded reader join hang forever.
+    #[cfg(target_os = "linux")]
+    unsafe { libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL); }
+    if !finished { let _ = child.kill(); }
+    let waited = child.wait();
+    let (read, bytes) = reader.join().map_err(|_| "Could not read Git output.")?;
+    if !finished || waited.is_err() {
+        return Err("Git verification timed out or failed.".into());
+    }
     if read.is_err() {
         return Err("Could not read Git output.".into());
     }
     if bytes.len() > limit {
         return Err("Git output exceeds the review limit.".into());
     }
-    if !status.success() {
+    if !waited.unwrap().success() {
         return Err(PR_INSPECTION_ERROR.into());
     }
     Ok(bytes)
 }
 
+/// Return merge-base contents and the current managed checkout contents for a
+/// single PR path. Git object reads and the live file read are independently
+/// bounded; no checkout, filters, textconv, or repository scripts are run.
+pub(crate) fn pull_request_diff_contents(
+    checkout: &Path,
+    base: &str,
+    head: &str,
+    file: &str,
+) -> Result<(String, String), String> {
+    const LIMIT: usize = 1024 * 1024;
+    if file.is_empty() || file.len() > 4096 || file.contains('\0')
+        || !Path::new(file).components().all(|part| matches!(part, std::path::Component::Normal(_)))
+        || ![base, head].iter().all(|id| matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit())) {
+        return Err("Invalid pull request diff identity or path.".into());
+    }
+    let head_at_checkout = pr_git_bounded(checkout, &["rev-parse", "HEAD"], 128)?;
+    if String::from_utf8(head_at_checkout).map_err(|_| "Invalid checkout head.")?.trim() != head {
+        return Err("Pull request checkout is stale; provision the current head first.".into());
+    }
+    let merge_base = pr_git_bounded(checkout, &["merge-base", base, head], 128)?;
+    let merge_base = String::from_utf8(merge_base).map_err(|_| "Invalid merge base.")?;
+    let merge_base = merge_base.trim();
+    if merge_base.is_empty() { return Err("Could not find a pull request merge base.".into()); }
+
+    let literal = format!(":(literal){file}");
+    let tree_entry = pr_git_bounded(checkout, &["ls-tree", "-z", merge_base, "--", &literal], 8192)?;
+    let old = if tree_entry.is_empty() {
+        String::new() // Added relative to merge base.
+    } else {
+        let mode = tree_entry.split(|byte| *byte == 0).next().and_then(|entry| entry.split(|byte| *byte == b' ').next()).unwrap_or_default();
+        if mode == b"120000" { return Err("Symbolic links are not available as text contents.".into()); }
+        if !matches!(mode, b"100644" | b"100755") { return Err("Pull request path is not a regular file.".into()); }
+        let spec = format!("{merge_base}:{file}");
+        let bytes = pr_git_bounded(checkout, &["cat-file", "blob", &spec], LIMIT)?;
+        decode_pr_text(bytes)?
+    };
+
+    let dir = cap_std::fs::Dir::open_ambient_dir(checkout, cap_std::ambient_authority())
+        .map_err(|_| "Could not open pull request checkout.")?;
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)] { use cap_std::fs::OpenOptionsExt; options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW); }
+    let live = match dir.open_with(Path::new(file), &options) {
+        Ok(file) => {
+            let metadata = file.metadata().map_err(|_| "Could not inspect pull request file.")?;
+            if !metadata.is_file() || metadata.len() > LIMIT as u64 { return Err("Pull request file is not a bounded regular file.".into()); }
+            let mut bytes = Vec::new();
+            file.take(LIMIT as u64 + 1).read_to_end(&mut bytes).map_err(|_| "Could not read pull request file.")?;
+            if bytes.len() > LIMIT { return Err("Pull request file exceeds the 1 MiB limit.".into()); }
+            decode_pr_text(bytes)?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(), // Deleted.
+        Err(_) => return Err("Could not safely read pull request file.".into()),
+    };
+    let final_head = pr_git_bounded(checkout, &["rev-parse", "HEAD"], 128)?;
+    if String::from_utf8(final_head).map_err(|_| "Invalid checkout head.")?.trim() != head {
+        return Err("Pull request checkout changed while loading this file.".into());
+    }
+    Ok((old, live))
+}
+
+fn decode_pr_text(bytes: Vec<u8>) -> Result<String, String> {
+    if bytes.contains(&0) { return Err("Binary file; text contents unavailable.".into()); }
+    String::from_utf8(bytes).map_err(|_| "Pull request file is not UTF-8 text.".into())
+}
+
 // Fetch may invoke network transports and credential helpers. Keep the leader
 // unreaped until its process group has been killed, even on successful exit.
-fn pr_fetch_with_timeout(
+pub(crate) fn pr_fetch_with_timeout(
     command: &mut Command,
     timeout: std::time::Duration,
 ) -> Result<(), String> {
@@ -663,6 +757,48 @@ fn pr_fetch_with_timeout(
     result?;
     if !status.success() {
         return Err("Could not fetch pull request commits.".into());
+    }
+    Ok(())
+}
+
+/// Fetch the PR ref without writing local refs or FETCH_HEAD, then verify the
+/// immutable GitHub head. The caller must verify the repository's origin first.
+pub(crate) fn ensure_pull_request_head(path: &Path, number: u64, head: &str) -> Result<(), String> {
+    if number == 0
+        || !matches!(head.len(), 40 | 64)
+        || !head.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err("Invalid pull request number or commit ID.".into());
+    }
+    ensure_pr_commit(path, head, &format!("refs/pull/{number}/head"))
+}
+
+fn ensure_pr_commit(root: &Path, id: &str, source: &str) -> Result<(), String> {
+    let has_commit =
+        || pr_git_bounded(root, &["cat-file", "-e", &format!("{id}^{{commit}}")], 128).is_ok();
+    if !has_commit() {
+        let mut command = Command::new("git");
+        command
+            .env("GIT_NO_REPLACE_OBJECTS", "1")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .arg("-C")
+            .arg(root)
+            .args([
+                "-c",
+                "fetch.writeCommitGraph=false",
+                "fetch",
+                "--no-tags",
+                "--no-recurse-submodules",
+                "--no-write-fetch-head",
+                "--no-auto-maintenance",
+                "--refmap=",
+                "origin",
+                source,
+            ]);
+        pr_fetch_with_timeout(&mut command, std::time::Duration::from_secs(30))?;
+        if !has_commit() {
+            return Err(format!("Could not fetch the exact pull request commits from origin; the pull request may have changed or the remote may be unavailable. {PR_INSPECTION_ERROR}"));
+        }
     }
     Ok(())
 }
@@ -811,37 +947,11 @@ pub(crate) fn review_pull_request(
     if shallow != b"false\n" {
         return Err("Pull request review is unavailable in a shallow repository; complete its history first.".into());
     }
-    let has_commit = |id: &str| {
-        pr_git_bounded(&root, &["cat-file", "-e", &format!("{id}^{{commit}}")], 128).is_ok()
-    };
     for (id, source) in [
         (head, format!("refs/pull/{number}/head")),
         (base, base.to_owned()),
     ] {
-        if !has_commit(id) {
-            let mut command = Command::new("git");
-            command
-                .env("GIT_NO_REPLACE_OBJECTS", "1")
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .arg("-C")
-                .arg(&root)
-                .args([
-                    "-c",
-                    "fetch.writeCommitGraph=false",
-                    "fetch",
-                    "--no-tags",
-                    "--no-recurse-submodules",
-                    "--no-write-fetch-head",
-                    "--no-auto-maintenance",
-                    "--refmap=",
-                    "origin",
-                    &source,
-                ]);
-            pr_fetch_with_timeout(&mut command, std::time::Duration::from_secs(30))?;
-            if !has_commit(id) {
-                return Err(format!("Could not fetch the exact pull request commits from origin; the pull request may have changed or the remote may be unavailable. {PR_INSPECTION_ERROR}"));
-            }
-        }
+        ensure_pr_commit(&root, id, &source)?;
     }
     let merge_base = pr_git_bounded(&root, &["merge-base", base, head], 128)
         .map_err(|error| format!("Could not find a merge base for the pull request commits. {error}"))?;
@@ -1541,6 +1651,34 @@ mod tests {
     use super::*;
     use crate::management::{NewWorkspace, WorkspaceKind};
     use tempfile::TempDir;
+
+    #[test]
+    fn pr_diff_contents_uses_merge_base_and_live_worktree_and_fails_closed() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        let run = |args: &[&str]| {
+            let output = Command::new("git").arg("-C").arg(root).args(args).output().unwrap();
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        };
+        run(&["init", "-b", "main"]);
+        run(&["config", "user.name", "Test"]);
+        run(&["config", "user.email", "test@example.invalid"]);
+        std::fs::write(root.join("file.txt"), "base\n").unwrap();
+        run(&["add", "."]); run(&["commit", "-m", "base"]);
+        let base = run(&["rev-parse", "HEAD"]);
+        std::fs::write(root.join("file.txt"), "head\n").unwrap();
+        run(&["commit", "-am", "head"]);
+        let head = run(&["rev-parse", "HEAD"]);
+        std::fs::write(root.join("file.txt"), "live\n").unwrap();
+        assert_eq!(pull_request_diff_contents(root, &base, &head, "file.txt").unwrap(), ("base\n".into(), "live\n".into()));
+        assert!(pull_request_diff_contents(root, &base, &"a".repeat(40), "file.txt").is_err());
+        assert!(pull_request_diff_contents(root, &base, &head, "../outside").is_err());
+        #[cfg(unix)] {
+            std::os::unix::fs::symlink("file.txt", root.join("link.txt")).unwrap();
+            assert!(pull_request_diff_contents(root, &base, &head, "link.txt").is_err());
+        }
+    }
 
     #[test]
     fn binary_patch_detection_ignores_source_lines() {

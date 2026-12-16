@@ -21,6 +21,7 @@ export function createPullRequestsController({ invoke, navigate, beforeOpen }) {
   const [reviewError, setReviewError] = createSignal("");
   let browserId = null, epoch = 0, openGeneration = 0, reviewGeneration = 0, operation = 0, filterSequence = 0;
   let transitions = Promise.resolve(), recoveryToken = null;
+  let provisioning = null;
   const key = item => JSON.stringify([item.workspaceId, item.repositoryId]);
   const workspaces = createMemo(() => (snapshot()?.candidates || []).map(item => ({ value: key(item), label: `${item.workspaceName} — ${item.repositoryNameWithOwner}` })));
   const workspace = () => snapshot()?.selected ? key(snapshot().selected) : "";
@@ -33,7 +34,15 @@ export function createPullRequestsController({ invoke, navigate, beforeOpen }) {
   const hasMore = () => Boolean(snapshot()?.hasMore);
   const error = () => localError() || snapshot()?.error || (snapshot()?.searchLimitReached ? "GitHub search is limited to 1,000 results. Narrow the filters to see more." : "");
   function apply(state, id, currentEpoch) {
-    if (epoch === currentEpoch && browserId === id && (!snapshot() || state.revision >= snapshot().revision)) setSnapshot(state);
+    if (epoch !== currentEpoch || browserId !== id || (snapshot() && state.revision < snapshot().revision)) return;
+    setSnapshot(state);
+    const current = selected();
+    const updated = current && state.rows?.find(item => item.number === current.number);
+    if (updated && (updated.baseRefOid !== current.baseRefOid || updated.headRefOid !== current.headRefOid)) {
+      ++reviewGeneration;
+      setSelected(null); setRepositories([]); setReviewLoading(false);
+      setReviewError("This pull request changed. Open it again to review the latest changes.");
+    }
   }
   function close(id) { if (id !== null) void invokeCommand(invoke, "pull_request_browser_close", { browserId: id }).catch(() => {}); }
   onCleanup(() => { ++epoch; ++openGeneration; ++reviewGeneration; close(browserId); browserId = null; });
@@ -134,6 +143,67 @@ export function createPullRequestsController({ invoke, navigate, beforeOpen }) {
     } catch (e) { if (token === reviewGeneration) setReviewError(String(e)); }
     finally { if (token === reviewGeneration) setReviewLoading(false); }
   }
+  function reviewRequest(extra = {}) {
+    const pr = selected();
+    const candidate = snapshot()?.selected;
+    if (!pr || !candidate) throw new Error("Select a pull request before looking up source.");
+    return { workspaceId: candidate.workspaceId, repositoryId: candidate.repositoryId, number: pr.number, ...extra };
+  }
+  function reviewContext() {
+    const pr = selected(), token = reviewGeneration, request = reviewRequest();
+    if (!pr) throw new Error("Select a pull request before looking up source.");
+    return { pr, token, request };
+  }
+  function assertReviewCurrent(context) {
+    const current = selected();
+    if (context.token !== reviewGeneration || !current || current.number !== context.pr.number || current.headRefOid !== context.pr.headRefOid || current.baseRefOid !== context.pr.baseRefOid)
+      throw new Error("The pull request review changed. Reopen it before continuing.");
+  }
+  async function ensureReviewCheckout(context) {
+    assertReviewCurrent(context);
+    const latest = await invokeCommand(invoke, "pull_request_latest_head", { request: context.request });
+    assertReviewCurrent(context);
+    if (latest !== context.pr.headRefOid) throw new Error("The pull request has a newer head than the displayed diff. Reopen it to review the latest changes.");
+    const key = `${context.token}:${context.request.workspaceId}:${context.request.repositoryId}:${context.pr.number}:${context.pr.headRefOid}`;
+    if (!provisioning || provisioning.key !== key) {
+      const promise = invokeCommand(invoke, "pull_request_provision", { request: context.request });
+      provisioning = { key, promise };
+      promise.catch(() => { if (provisioning?.promise === promise) provisioning = null; });
+    }
+    await provisioning.promise;
+    assertReviewCurrent(context);
+    const verifiedHead = await invokeCommand(invoke, "pull_request_latest_head", { request: context.request });
+    assertReviewCurrent(context);
+    if (verifiedHead !== context.pr.headRefOid) throw new Error("The pull request changed while preparing its worktree. Reopen it to review the latest changes.");
+  }
+  async function ensureSelectedReviewCheckout() {
+    const context = reviewContext();
+    await ensureReviewCheckout(context);
+    return { workspaceId: context.request.workspaceId, repositoryId: context.request.repositoryId, number: context.pr.number };
+  }
+  async function lookupDefinitions(name) {
+    const context = reviewContext();
+    await ensureReviewCheckout(context);
+    return invokeCommand(invoke, "pull_request_possible_definitions", { request: { ...context.request, name } });
+  }
+  async function readSource(candidate) {
+    const context = reviewContext();
+    await ensureReviewCheckout(context);
+    return invokeCommand(invoke, "pull_request_source_read", { request: { ...context.request, path: candidate.path } });
+  }
+  async function loadDiffFiles(repositoryId, path) {
+    const pr = selected();
+    const token = reviewGeneration;
+    const context = reviewContext();
+    const identity = { ...context.request, path };
+    if (!pr || repositoryId !== identity.repositoryId) throw new Error("The pull request review changed while loading file contents.");
+    await ensureReviewCheckout(context);
+    const result = await invokeCommand(invoke, "pull_request_diff_contents", { request: identity });
+    const current = selected();
+    if (token !== reviewGeneration || !current || current.number !== pr.number || current.baseRefOid !== pr.baseRefOid || current.headRefOid !== pr.headRefOid || result.baseSha !== pr.baseRefOid || result.headSha !== pr.headRefOid)
+      throw new Error("The pull request changed while loading this file. Reopen it to review the latest changes.");
+    return result;
+  }
   function back() { ++reviewGeneration; setSelected(null); setReviewLoading(false); }
-  return { workspaces, workspace, scope, changeScope, authorOptions, filters, rows, loading, initializing, stale, error, hasMore, selected, repositories, reviewLoading, reviewError, open, changeWorkspace, changeFilter, loadMore, refresh, openReview, back };
+  return { workspaces, workspace, scope, changeScope, authorOptions, filters, rows, loading, initializing, stale, error, hasMore, selected, repositories, reviewLoading, reviewError, open, changeWorkspace, changeFilter, loadMore, refresh, openReview, ensureSelectedReviewCheckout, lookupDefinitions, readSource, loadDiffFiles, back };
 }

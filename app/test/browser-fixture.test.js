@@ -295,3 +295,23 @@ test("pull request browser fixture follows the snapshot contract", async () => {
   await invokeCommand(invokeBrowserFixture, "pull_request_browser_close", { browserId: opened.browserId });
   await assert.rejects(send({ type: "snapshot" }), /closed/);
 });
+
+test("pull request definition fixture lazily provisions and reads only the verified PR source", async () => {
+  const opened = await invokeCommand(invokeBrowserFixture, "pull_request_browser_open");
+  const candidate = opened.state.candidates[0];
+  const identity = { workspaceId: candidate.workspaceId, repositoryId: candidate.repositoryId, number: 1 };
+  const head = await invokeCommand(invokeBrowserFixture, "pull_request_latest_head", { request: identity });
+  assert.match(head, /^[a-f0-9]{40}$/);
+  const checkout = await invokeCommand(invokeBrowserFixture, "pull_request_provision", { request: identity });
+  assert.match(checkout, /head-[a-f0-9]{40}\/checkout$/);
+  const lookup = await invokeCommand(invokeBrowserFixture, "pull_request_possible_definitions", { request: { ...identity, name: "run" } });
+  assert.equal(lookup.candidates[0].path, "src/example.js");
+  const source = await invokeCommand(invokeBrowserFixture, "pull_request_source_read", { request: { ...identity, path: lookup.candidates[0].path } });
+  assert.match(source.content, /function run/);
+  const sessionId = await invokeCommand(invokeBrowserFixture, "pull_request_explain_line", { request: { ...identity, path: "src/example.js", lineNumber: 2, selectedLine: "  return 'fixture source';", prompt: "Explain this line.", model: { providerId: "fixture", id: "model" } } });
+  assert.match(sessionId, /^fixture-explanation-1-2$/);
+  await assert.rejects(
+    invokeCommand(invokeBrowserFixture, "pull_request_source_read", { request: { ...identity, repositoryId: "other", path: "src/example.js" } }),
+    /unavailable or changed/,
+  );
+});

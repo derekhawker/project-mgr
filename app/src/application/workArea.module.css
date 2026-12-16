@@ -60,6 +60,12 @@
   padding: var(--ui-space-4);
 }
 
+.review[aria-label="Pull request changes"] :global(.change-review-files button) {
+  padding-block: var(--ui-space-8);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
 .review :global(.change-review-files button[aria-current="true"]) {
   color: var(--ui-text);
   background: var(--ui-surface-pressed);

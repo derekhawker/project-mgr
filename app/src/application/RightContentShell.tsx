@@ -56,6 +56,7 @@ export function RightContentShell(props) {
       />
       {/* This live app resource survives route disposal; route views do not. */}
       {props.terminalSurface?.(ownerSurfaceActive)}
+      {props.pullRequestTerminalSurface?.()}
     </div>
   );
 }

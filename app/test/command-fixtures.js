@@ -120,6 +120,8 @@ export const repositoryDirectoryPage = {
 
 export function resultForCommand(name) {
   switch (name) {
+    case "pull_request_diff_contents":
+      return { oldContents: "old\n", newContents: "new\n", baseSha: "a".repeat(40), headSha: "b".repeat(40) };
     case "opencode_session_history":
       return history;
     case "new_work_proposal_start":
