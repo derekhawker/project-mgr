@@ -16,8 +16,8 @@ identity. Front-matter keys:
 - `project_label`: optional grouping label.
 - `completed_at`: quoted RFC 3339 time of the latest transition to `done`;
   absent while reopened or when a historical completion time is unknown.
-- `opencode-status`, `archived_at`: written by the app or at archival; do not
-  edit `opencode-status`.
+- `opencode-status`: app-owned; do not edit.
+- `archived_at`: quoted ISO 8601 date-time set when archiving.
 
 A concise initial ticket can use:
 
@@ -38,11 +38,8 @@ status: draft
 [The consequence or value stated only from the captured idea.]
 ```
 
-As grooming proceeds, add the relevant high-level outcomes, scope, non-goals,
-acceptance checks, validation, material decisions, and approval. The main ticket
-remains authoritative for identity, status, outcomes, acceptance criteria, scope,
-decisions, session ID, and tasks. For active execution, use a `## Tasks` checklist
-in the ticket as the actionable plan. Update task statuses, add or change tasks,
-and remove obsolete tasks as needed. Keep status notes concise and current rather
-than a history of activity. For cancellation, record the reason and
-disposition of completed and remaining work in the ticket.
+As the idea develops, record useful evidence, decisions, an evaluation gate, and
+any constraints that shape the work. The ticket remains authoritative for its
+identity, status, scope, decisions, session, and tasks. Use `## Tasks` for the
+current next steps; update or remove them as learning changes the plan. Keep
+notes concise and current. For cancellation, record why and what remains.

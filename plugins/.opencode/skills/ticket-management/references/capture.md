@@ -1,13 +1,11 @@
 # Capture and Clarify
 
-Check the canonical Workspace ticket directory for an existing same-intent
-ticket before creating one. Save a new ticket as `<slug>.md` with `draft` status.
-Preserve the user's observation, uncertainty, and why it might matter; do not
-invent requirements, scope, acceptance checks, architecture, or decisions.
+Before creating a ticket, check for an existing one with the same intent. Save
+new tickets as `<slug>.md` with `draft` status. Preserve the user's idea and
+uncertainty; don't turn guesses into requirements.
 
-Draft status permits ongoing clarification and grooming. Refine the canonical
-Markdown ticket as the user supplies context. Keep its status `draft` until
-approved work begins or it is cancelled.
+Use the skill's discovery guidance to refine the idea and define how to evaluate
+it.
 
-Completion criterion: the idea is durable, searchable, and recognizably the
-user's idea without invented decisions.
+Keep the ticket recognizable as the user's idea. Record useful findings and
+decisions in its canonical Markdown.

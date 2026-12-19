@@ -595,12 +595,14 @@ test("the toolbar follows the selected repository in a multi-repository review",
     visible: () => true,
     repositories: () => [
       {
+        repositoryId: "alpha",
         name: "Alpha",
         path: "/alpha",
         comparisonTarget: "origin/main",
         files: [{ path: "a.txt", status: "M", diff: "" }],
       },
       {
+        repositoryId: "beta",
         name: "Beta",
         path: "/beta",
         comparisonTarget: "local master",
@@ -671,7 +673,9 @@ test("Change Review selects files in the navigator and keeps the all-files viewe
   ];
   const view = mount(ChangeReviewPanel, {
     visible: () => true,
-    repositories: () => [{ name: "Repo", path: "/repo", files }],
+    repositories: () => [
+      { repositoryId: "repo", name: "Repo", path: "/repo", files },
+    ],
     summary: () => "",
     error: () => "",
     mode: () => "unified",

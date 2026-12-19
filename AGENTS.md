@@ -1,98 +1,96 @@
 # Project Principles
 
-- For UI changes, read matching rules:
-  - [App component boundaries](.agents/rules/ui/component-boundaries.md)
-  - [App and UI-library interaction patterns](.agents/rules/ui/interaction-patterns.md)
-  - [Frontend test ownership](.agents/rules/ui/test-ownership.md)
-  - [UI-library boundaries](.agents/rules/ui/library.md)
-- Put application behavior, validation, state changes, persistence, and process ownership in Rust. Keep raw HTML/CSS/JavaScript as presentation and a Tauri-command adapter.
-- [Application workflows](docs/application-workflows.md)
-- Workspace/task prompts are transient inputs, never application database/file records. Log their send failures to Tauri's OS-specific `app_log_dir()/application.log` with session/error metadata only; do not write prompt contents to logs.
-- Application-owned logs must contain only necessary diagnostic metadata; never log prompts, PII, credentials, secrets, environment dumps, or process command lines. Review raw diagnostic output for sensitive content before sharing it. See [crash diagnostics](docs/crash-diagnostics.md) for live-run log locations and coverage.
+## Architecture and product behavior
 
-## Scoped Rules
+- Put application behavior, validation, persistence, state changes, and process
+  ownership in Rust. HTML/CSS/JavaScript present the UI and adapt Tauri commands.
+- Follow [application workflows](docs/application-workflows.md). Before changing
+  architecture, inspect how the behavior fits the existing design.
+- Follow `.agents/rules/<area>/` rules whose YAML `paths` match changed files.
+- Add a scoped rule when work uncovers a reusable invariant or a hard-won
+  failure, race, retry, migration, or recovery lesson. Keep rules searchable and
+  put them in the narrowest matching area. Keep task history and broad product
+  requirements in tickets or docs, not rules.
 
-- Read rules under `.agents/rules/<area>/` whose YAML `paths` match the files being changed; the areas are UI, Tauri interface, Rust, OpenCode, and SQL.
-- Add or update a scoped rule when implementation exposes a reusable invariant or a hard-won failure, retry, race, migration, or recovery lesson that future work would otherwise miss.
-- Put each rule in the narrowest matching area, and write it as a concise, searchable action or invariant with its triggering condition; link to a test when that makes the lesson verifiable.
-- Keep task steps, activity history, and broad product requirements in their proper ticket or documentation instead of duplicating them in agent rules.
+## Research and safety
 
-## Research and Bug Discussions
+- Investigate the request, relevant code/docs/tests, and available diagnostics
+  before asking. Resolve what evidence can settle; continue safe, independent
+  work. Ask when evidence cannot settle a material decision, a user-only blocker,
+  or required authorization.
+- For bugs, inspect evidence without changing user data. Get authorization before
+  actions that could affect user data or live services. For crash or launch
+  diagnosis, follow [crash diagnostics](docs/crash-diagnostics.md); review raw
+  output for secrets or sensitive content before sharing.
+- Workspace prompts are transient, not app records. Log send failures only to
+  Tauri's `app_log_dir()/application.log`, with session/error metadata—never the
+  prompt. App logs must exclude prompts, PII, credentials, secrets, environment
+  dumps, and process command lines.
+- For frontend command failures, `window.appDiagnostics()` or `agent-browser
+  console` provides bounded in-memory command names and categories. It resets on
+  reload and does not cover pre-startup failures; inspect other output carefully.
 
-- **When diagnosing a crash, launch failure, or unexplained runtime behavior, follow [Find the relevant live-run log](docs/crash-diagnostics.md#find-the-relevant-live-run-log) before drawing conclusions from logs.** Match the affected worktree and incident time; use the native PID marker when a coredump PID is available.
-- Research before asking: inspect the request, relevant code/docs/tests, and available diagnostics; resolve what evidence settles and continue safe, in-scope work. Ask only about material decisions evidence cannot resolve, blockers only the user can clear, or required authorization. Batch independent questions when practical.
-- For bugs, inspect available evidence without changing user data. If material facts remain unresolved, pause only fixes that depend on them and ask; continue independent safe work. Obtain authorization before operations that could affect user data or live services.
-- For native initial-prompt failures, inspect Tauri's `app_log_dir()/application.log`: on Linux, `${XDG_DATA_HOME:-$HOME/.local/share}/dev.opencode.projectmgr/logs/application.log`; on macOS, `~/Library/Logs/dev.opencode.projectmgr/application.log`; on Windows, `%LOCALAPPDATA%\dev.opencode.projectmgr\logs\application.log`. An application directory override changes the location to `<override>/logs/application.log`. The file may not exist until a failure is logged; inspect terminal stderr and the UI error too. Never copy prompts, credentials, or other secrets into reports or logs.
-- For frontend command failures, inspect `window.appDiagnostics()` in the browser/WebView developer console, or `agent-browser console` in the mock browser. These bounded, in-memory records contain command names and categories only and reset on reload; they do not cover failures before frontend startup. UI and other console/stderr messages may contain sensitive details, so review before sharing.
+## Terms
 
-## UX Terms
+- **Workspace:** project tied to one repository; existing repos stay put unless
+  the user chooses otherwise.
+- **Ticket:** Workspace-owned Markdown outside Git; selecting it establishes
+  context, and **Work** opens or resumes its session.
+- **Task:** retained legacy record; managed worktrees are under
+  `<task-home>/worktrees/`.
+- **Quick Request:** named, tracked work in the special workspace.
+- **Prompt:** text supplied to OpenCode, not a product record. Initial user text
+  is the *original prompt*; text prepared for a new session is the *starting
+  prompt*.
+- **Interactive terminal:** the user's live OpenCode or tool session, including
+  progress, approvals, and follow-ups.
 
-- For UI names and locations, consult `docs/ux/glossary.md` and the screen map in `docs/ux/index.md` before asking the user to identify an area.
-- **Workspace:** A project grouping coupled to one repository. Existing repositories stay where they are unless the user explicitly chooses otherwise. The ticket-first transition and its remaining proof are tracked in `docs/workspace-ticket-workflow-proposal.md`.
-- **Ticket:** A Workspace-owned Markdown work record outside Git. Selecting it establishes context; **Work** opens or resumes its OpenCode session.
-- **Task:** A retained legacy record, distinct from a Workspace ticket; managed legacy worktrees live under `<task-home>/worktrees/`.
-- **Quick Request:** A named one-off tracked item under the special Quick Requests workspace. It is important work with its own status and lifecycle, not a generic label for a user's text or an OpenCode interaction.
-- **Prompt:** Text supplied to OpenCode. The initial user text is the **original prompt**; text prepared for a new session is the **starting prompt**. A prompt is not a product record.
-- **Interactive terminal:** The user's live interface to an OpenCode session or interactive tool process. Users watch progress and handle follow-ups, approvals, input, and changes there. The terminal is not an app-rendered transcript or a background-only process.
+See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 
 ## Implementation
 
-- Default user-facing Tauri backend commands to async orchestration. Put blocking Rust work on a bounded blocking executor. Make explicit exceptions for UI-thread operations and measured, high-frequency lightweight commands.
-- For performance-sensitive Rust/Tauri changes or slow/unresponsive UI reports, consult [Performance Pitfalls and Safe Patterns](docs/performance-pitfalls.md).
-- Treat `npm run live --prefix app` as a persistent, user-owned development runtime: reuse it and let frontend changes hot-reload. Preserve its launch script and running process; restart or change either only when the work requires it, and explain why first.
-- When adding or moving frontend files, follow [frontend organization and naming](app/README.md#frontend-organization): colocate screen code in `app/src/views/<area>/`, use exact-name PascalCase component files, and keep plain JavaScript modules camelCase.
-- Before implementation, research how intended behavior fits the current architecture; determine whether it extends an existing feature or needs a different organization.
+- Default user-facing Tauri commands to async orchestration; run blocking Rust
+  work on a bounded blocking executor. Exceptions are UI-thread work and
+  measured, frequent lightweight commands.
+- For performance-sensitive Rust/Tauri work, see
+  [performance pitfalls](docs/performance-pitfalls.md).
+- Preserve the running `npm run live --prefix app` runtime. Frontend changes
+  should hot-reload; do not restart it or its app unless required, and explain
+  why first.
+- Follow [frontend organization](app/README.md#frontend-organization) when
+  adding or moving frontend files. Codesitter indexes stay separate: `app/`
+  (`js,ts,tsx`) and `app/src-tauri/` (`rust`); generated `target/` is skipped.
 
-## Code Indexing
+## Ticket work, review, and delivery
 
-- Keep Codesitter indexes separate: index `app/` with `--lang js,ts,tsx` and `app/src-tauri/` with `--lang rust`; query each from its own root. Generated `target/` directories are skipped.
-
-## Review and testing
-
-- Before final manual verification, review the full change against the ticket
-  and project rules.
-- After final manual verification passes, run the code-review agent in a subagent before completing or delivering the ticket; this is the final review gate, not a per-change check.
-- For all but the simplest tasks, delegate test writing to the tester agent in a subagent.
-- Address both agents' findings before proceeding; report any finding left unresolved.
-
-## Final manual verification
-
-- Manual verification is required before completing a ticket. Finish implementation and focused checks in the ticket worktree, then verify the final committed candidate.
-- Run final manual verification proactively in the main worktree; do not wait for the user to ask where to test. The sequence is: finish implementation and automated checks in the ticket worktree, commit the candidate on its ticket branch, confirm main is clean, then check out that exact commit in main in detached HEAD state. This validation commit is part of approved ticket work, not ticket closeout or publishing; do not ask for separate commit approval. Never implement or commit from main.
-- Use the main worktree as the single, serialized manual-verification lane. Keep the existing `npm run live --prefix app` runtime and native app running; checking out the candidate there is the intended way to let frontend changes hot-reload. Use the app's normal reload/navigation behavior. Existing OpenCode sessions or child processes are not by themselves a reason to stop verification: preserve them, and do not restart or close the app or sessions to refresh the UI.
-- At final verification time, identify worktrees with `git worktree list`. If working in a ticket worktree, locate main and confirm it is clean before changing its checkout. Check out the exact candidate commit detached; never check out the ticket branch, which is already in use by its worktree. If main is dirty, inspect and preserve its changes; ask before proceeding only if switching would affect them. If the normal live runtime cannot show the candidate after its ordinary reload, stop and report that blocker rather than restarting it or switching to another verification lane.
-- Do not implement or commit from the main worktree. Record the candidate commit and manual verification results in the ticket. If the candidate changes after verification, verify the new final candidate before completing the ticket.
-
-## Delivery
-
-- Keep a dedicated branch and worktree for each ticket; multiple ticket worktrees may remain open. Do all implementation and revisions in the ticket worktree.
-- Before delivery, ensure the latest changes from `main` are incorporated.
-- Do not implement or commit from main, except the delivery squash-merge commit. For ticket work, do not create pull requests or push the ticket branch. After required checks and final manual verification pass, squash-merge the ticket into `main` as a single commit, publish `main`, verify the main worktree is clean and up to date, confirm no undelivered changes remain in the ticket worktree or branch, then force-remove the ticket worktree and local branch.
-- Clarification: the user may explicitly authorize a one-off exception to the `main` restriction; proceed only when they give direct permission for that specific action.
+- Follow the ticket-management skill. Draft means an initial idea, not a reason
+  to halt discovery; inspect, experiment, and define how success can be evaluated.
+- Use OpenCode's worktree tools and branch for each ticket; move the session
+  there before edits. Never implement on `main`. Reuse the ticket checkout and
+  incorporate current `main` before delivery; preserve user changes.
+- Manual verification is required before closeout. Commit the candidate in the
+  ticket worktree and verify that exact commit detached in clean `main`. Preserve
+  main changes; don't switch if that would affect them. For UI, reuse the live
+  app with normal reload and preserve processes; if it cannot show the candidate,
+  stop and report. Record the commit and result; reverify changes.
+- After manual verification, run the code-review agent. For all but the simplest
+  work, delegate test writing; address both agents' findings or report any left
+  unresolved.
+- After checks, squash-merge to `main`, publish it, confirm clean/current, and
+  remove the worktree and branch. Don't push the ticket branch or create a PR;
+  exceptions to the `main` restriction need direct permission.
 
 ## Testing
-- Do not run lint manually; the commit hook runs it and reports failures.
-- Do not run an entire test suite manually. Consider the scope of the changes and run only relevant, focused tests; the main-branch commit hook runs the full app suite automatically during ticket delivery.
-- CSS is configuration, not application behavior: do not add automated tests
-  that read CSS files or assert selectors, declarations, computed styles, or
-  layout measurements. Test UI semantics and interaction. For visual changes,
-  run the app in a browser, capture and inspect screenshots at relevant window
-  sizes, and use computed styles only to diagnose a mismatch; use native Wayland
-  for final platform-specific appearance checks.
-- **NEVER run `node --test` directly or through another shell command in this repository. A runaway test can exhaust RAM and swap and kill the user's session.** For focused app tests, use the bounded runner with selected files, for example `npm test --prefix app -- test/ui-dom.vitest.test.js test/navigation-dom.vitest.test.js`; for a named test, add `--name='pattern'` (a regular expression). Paths can also start with `app/`. Tests run in hard-limited Linux systemd scopes; Vitest files can share a scope. For focused plugin tests, use `npm test --prefix plugins/.opencode/plugins/agent-loop -- filename.test.js` or `npm test --prefix plugins/.opencode/plugins/agent-loop-model-gate -- filename.test.js`; use `-- --name='pattern'` to filter by name. Do not bypass or disable the limit if it fails; stop and report the problem.
-- Avoid end-to-end tests; their cost is not justified.
-- Test application behavior below the Tauri command-handler layer. Do not call Tauri handlers from tests, since that duplicates framework testing.
-- Keep frontend and backend tests within their respective boundaries; do not add tests that span both sides.
 
-### Integration testing
-- `npm run live --prefix app` automatically starts `npm run dev`, which provides the mocked integration environment used for integration testing.
-
-## References
-
-### Scoped rules
-
-- [UI](.agents/rules/ui/) — presentation and components.
-- [Tauri interface](.agents/rules/tauri-interface/) — commands and events.
-- [Rust](.agents/rules/rust/) — backend behavior.
-- [OpenCode](.agents/rules/opencode/) — sessions and plugins.
-- [SQL](.agents/rules/sql/) — schema and persistence.
+- Run only focused tests. Do not run lint manually; the commit hook runs it.
+  Avoid full suites and end-to-end tests except where project delivery requires
+  them. Do not test through Tauri command handlers or span frontend/backend
+  boundaries.
+- **Never run `node --test` directly or through another shell command.** Use the
+  bounded runner: `npm test --prefix app -- <selected test files>`. For plugins,
+  use `npm test --prefix plugins/.opencode/plugins/<plugin> -- <test file>`.
+  Do not bypass a failed test limit.
+- CSS is configuration: don't test CSS files, selectors, computed styles, or
+  layout measurements. Test UI semantics. For visual changes, inspect screenshots
+  at relevant sizes; use computed styles only to diagnose mismatches and native
+  Wayland for platform-specific appearance. Live build provides mock integration.
