@@ -64,11 +64,7 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 
 ## Ticket work, review, and delivery
 
-- Follow the ticket-management skill. For a draft, explore before asking for a
-  complete spec; define a checkable outcome as evidence emerges.
-- Use OpenCode's worktree tools and branch for each ticket; move the session
-  there before edits. Never implement on `main`. Reuse the ticket checkout and
-  incorporate current `main` before delivery; preserve user changes.
+- Follow the ticket-management skill for exploration, checkpoints, and closeout.
 - Commit the candidate in the ticket worktree and verify that exact commit with
   focused checks appropriate to the change. Use a real session or UI when it
   provides evidence tests cannot; preserve running processes and user data.
@@ -77,9 +73,9 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 - After verification, run the code-review agent. For all but the simplest
   work, delegate test writing. Address actionable findings; report any that
   remain unresolved rather than treating review as complete.
-- After checks, squash-merge to `main`, publish it, confirm clean/current, and
-  remove the worktree and branch. Don't push the ticket branch or create a PR;
-  exceptions to the `main` restriction need direct permission.
+- After checks, squash-merge the verified worktree commit onto `main`, publish
+  it, confirm clean/current, and clean up resources that are no longer needed
+  (for example, the worktree). Don't push the ticket branch or create a PR.
 
 ## Testing
 

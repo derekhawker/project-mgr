@@ -10,9 +10,15 @@ irreversible changes.
 
 ## Checkout and checkpoints
 
-Inspect relevant evidence; use a small experiment when it teaches more than
-discussion. State an observable evaluation gate, and ask only about unresolved
-material choices or risks.
+For a draft proposal, investigate the request and current behavior, clarify
+unclear requirements from available evidence, and consult relevant project and
+reference documents. Explore workable approaches and recommend a concrete
+solution with an observable evaluation gate. Compare alternatives and recommend
+technology when they help resolve the proposal; explain why the direction fits
+the evidence. Identify choices that genuinely require the user's intent,
+judgment, or authorization; resolve routine design details yourself. Keep
+exploring before the approach checkpoint rather than asking the user to design
+the solution.
 
 Use the ticket worktree and branch; never implement on `main`. On resume, compare
 ticket metadata with the checkout and diff. If path or branch is missing, locate
@@ -29,6 +35,29 @@ forward without changing companion files. Update the ticket at checkpoints;
 remove stale tasks and keep experiments distinct from decisions. Delegate
 bounded work when useful; verify the result.
 
+## User checkpoints
+
+Pause twice during active work:
+
+These checkpoints build shared understanding of the intended work and its
+result; they are not meant to narrow exploration or prescribe the eventual
+output.
+
+1. **Approach:** once discovery supports a workable direction and before
+   implementation, summarize the intended outcome, clarified scope, proposed
+   direction, and how success will be evaluated. Include meaningful alternatives,
+   relevant technology choices, and genuinely user-owned decisions where they
+   help explain the proposal. Ask the user to correct or confirm that the
+   outcome, scope, and direction match their intent. Do not treat sign-off as
+   approval of every implementation detail; continue resolving those details as
+   evidence emerges. Do not implement until the user signs off on the proposal.
+2. **Implementation completion:** after implementation, checks, and review,
+   summarize what changed and the evidence, then ask the user to verify and
+   explicitly approve completion before closeout. After approval, handle fixes
+   found in code review or commit-level closeout validation autonomously, then
+   revalidate without seeking approval again. Reopen discussion only for a
+   material change in scope, approach, risk, or required authorization.
+
 ## Verify and close
 
 Check the evaluation gate with focused evidence and review the full diff. Record
@@ -38,8 +67,9 @@ user corrections from the work. Capture reusable lessons in the project's
 scoped rules when appropriate. Ticket differences are leads, not automatic
 rules: distinguish task-specific decisions from guidance for future work, and
 omit private session content.
-For `done`, proceed to delivery when checks pass and review has no actionable
-findings. Ask only for an unresolved material decision or required authorization.
+For `done`, proceed to delivery after the completion checkpoint, when checks pass
+and review has no actionable findings. Ask earlier only for an unresolved
+material decision or required authorization.
 For `cancelled`, record why and what remains. For either terminal status, move
 the session out and remove the worktree and branch; set `completed_at` only for
 `done` (clear it if reopened). If delivery or cleanup fails, preserve resources

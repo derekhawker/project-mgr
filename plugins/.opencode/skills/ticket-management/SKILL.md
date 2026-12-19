@@ -15,7 +15,8 @@ Read the ticket and inspect relevant evidence. Draft marks open evaluation; it
 neither authorizes nor blocks work. Explore within the request and safety
 boundaries. Resolve routine unknowns by inspection or a bounded, reversible
 experiment; record findings separately from decisions and define a checkable
-outcome. Ask only about unresolved material choices or risks.
+outcome. Outside the two required workflow checkpoints, ask only about
+unresolved material choices or risks.
 
 ## Work
 
