@@ -1,11 +1,6 @@
 # Grooming
 
-Groom the idea into an observable outcome. Inspect relevant behavior, boundaries,
-constraints, and options; use an experiment or prototype when it answers questions
-faster than discussion.
-
-State what result would show success and how to check it. Treat missing details
-as investigation, not blockers. Ask only if evidence and safe experiments cannot
-resolve a material choice.
-
-Update the ticket with findings, constraints, evaluation, and next step.
+Inspect behavior, boundaries, and options; experiment when useful. Define a
+checkable outcome, resolve routine unknowns through investigation, and ask only
+about material unresolved choices. Record findings and the next step in the
+ticket.
