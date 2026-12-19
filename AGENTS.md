@@ -63,8 +63,8 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 
 ## Ticket work, review, and delivery
 
-- Follow the ticket-management skill. Draft means an initial idea, not a reason
-  to halt discovery; inspect, experiment, and define how success can be evaluated.
+- Follow the ticket-management skill. For a draft, explore before asking for a
+  complete spec; define a checkable outcome as evidence emerges.
 - Use OpenCode's worktree tools and branch for each ticket; move the session
   there before edits. Never implement on `main`. Reuse the ticket checkout and
   incorporate current `main` before delivery; preserve user changes.
