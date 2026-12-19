@@ -16,16 +16,18 @@ material choices or risks.
 
 Use the ticket worktree and branch; never implement on `main`. On resume, compare
 ticket metadata with the checkout and diff. If path or branch is missing, locate
-the branch and inspect changes before editing; preserve uncertainty. Start from
-the current project base (check remote divergence); new worktrees start detached.
-Move the session, then verify root, branch, and status. Preserve other changes;
-don't transfer them without asking. Never symlink `node_modules`.
+the branch and inspect changes before editing; if state is uncertain or missing,
+preserve it and report before editing. Start from the current project base (check
+remote divergence); new worktrees start detached. Move the session, then verify
+root, branch, and status. Preserve other changes; don't transfer them without
+asking. Never symlink `node_modules`.
 
 When work starts, set `in_progress`, add concise `## Tasks`, and record
 `worktree_path`, `worktree_branch`, and exact `work_session_id`. Update the
 session ID when replacing a session; carry open legacy `.todo` tasks/blockers
-forward. Update the ticket at checkpoints; remove stale tasks and keep experiments
-distinct from decisions. Delegate bounded work when useful; verify the result.
+forward without changing companion files. Update the ticket at checkpoints;
+remove stale tasks and keep experiments distinct from decisions. Delegate
+bounded work when useful; verify the result.
 
 ## Verify and close
 
