@@ -6,7 +6,8 @@ and status in YAML. The Markdown is authoritative. Supported front matter:
 
 - `title`, `status`: required.
 - `work_session_id`: exact session ID (not `session`).
-- `worktree_path`, `worktree_branch`: record both when work starts.
+- `worktree_path`, `worktree_branch`: record both when work starts; a branch
+  without a path is invalid.
 - `project_label`: optional grouping label.
 - `completed_at`: quoted RFC 3339 time of the latest transition to `done`;
   absent while reopened or when a historical completion time is unknown.
