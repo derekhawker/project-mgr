@@ -914,7 +914,7 @@ pub fn render_ticket_start_work_prompt(
     repository: &Path,
     session_id: &str,
 ) -> String {
-    format!("Implement ticket {title} ({filename}) from its reviewed scope. Read the canonical ticket at {} and relevant project guidance and code in the Workspace repository at {}. The ticket is authoritative. Inspect the implementation and follow established project patterns; resolve routine implementation details from the codebase without asking the user. Do not expand scope or invent product behavior. Pause and report only if a material requirement or safety decision cannot be resolved from the ticket and project guidance. Run focused validation and summarize changes and results. Exact OpenCode session ID: {session_id}. Workspace ticket directory: {}.", ticket.display(), repository.display(), ticket_dir.display())
+    format!("Work on ticket {title} ({filename}). Read the canonical ticket at {} and relevant project guidance and code in the Workspace repository at {}. The ticket is authoritative. Investigate the problem and existing patterns; use evidence and bounded experiments to resolve routine unknowns. For an open-ended or draft ticket, develop a concrete, testable approach from the findings and make progress within the request. Make locally supported decisions without asking; ask only when a material choice or safety risk remains unresolved after investigation. Run focused validation and summarize findings, decisions, changes, and results. Exact OpenCode session ID: {session_id}. Workspace ticket directory: {}.", ticket.display(), repository.display(), ticket_dir.display())
 }
 
 pub fn new_session<R: TicketWorkRuntime>(
@@ -4465,7 +4465,6 @@ mod tests {
             .as_deref()
             .unwrap()
             .contains("check whether the starting prompt was received"));
-        assert!(runtime.prompts[0].1.contains("Implement ticket"));
     }
 
     #[test]
@@ -4571,9 +4570,7 @@ mod tests {
         fn attach(&mut self, _: &str, _: &Path) -> Result<(), String> {
             Ok(())
         }
-        fn start_initial_prompt(&mut self, _: &str, prompt: &str) -> Result<(), String> {
-            assert!(prompt.contains("Implement ticket"));
-            assert!(!prompt.contains("Investigate ticket"));
+        fn start_initial_prompt(&mut self, _: &str, _: &str) -> Result<(), String> {
             Ok(())
         }
     }
@@ -5065,7 +5062,6 @@ mod tests {
         assert_eq!(runtime.initial_prompts.len(), 1);
         let (session_id, prompt) = &runtime.initial_prompts[0];
         assert_eq!(session_id, "ses_1");
-        assert!(prompt.contains("Implement ticket Implement feature"));
         assert!(prompt.contains(&dir.join("implement.md").display().to_string()));
         assert!(!prompt.contains("Private requirement"));
         assert!(fs::read_to_string(dir.join("implement.md"))

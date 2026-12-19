@@ -7,10 +7,11 @@
 - Follow [application workflows](docs/application-workflows.md). Before changing
   architecture, inspect how the behavior fits the existing design.
 - Follow `.agents/rules/<area>/` rules whose YAML `paths` match changed files.
-- Add a scoped rule when work uncovers a reusable invariant or a hard-won
-  failure, race, retry, migration, or recovery lesson. Keep rules searchable and
-  put them in the narrowest matching area. Keep task history and broad product
-  requirements in tickets or docs, not rules.
+- Capture reusable session learnings and user corrections as scoped rules,
+  including hard-won failure, race, retry, migration, or recovery lessons.
+  Check for an existing rule first; keep the lesson actionable and put it in
+  the narrowest matching area. Keep task history, private session content, and
+  broad product requirements in tickets or docs, not rules.
 
 ## Research and safety
 
@@ -68,14 +69,14 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 - Use OpenCode's worktree tools and branch for each ticket; move the session
   there before edits. Never implement on `main`. Reuse the ticket checkout and
   incorporate current `main` before delivery; preserve user changes.
-- Manual verification is required before closeout. Commit the candidate in the
-  ticket worktree and verify that exact commit detached in clean `main`. Preserve
-  main changes; don't switch if that would affect them. For UI, reuse the live
-  app with normal reload and preserve processes; if it cannot show the candidate,
-  stop and report. Record the commit and result; reverify changes.
-- After manual verification, run the code-review agent. For all but the simplest
-  work, delegate test writing; address both agents' findings or report any left
-  unresolved.
+- Commit the candidate in the ticket worktree and verify that exact commit with
+  focused checks appropriate to the change. Use a real session or UI when it
+  provides evidence tests cannot; preserve running processes and user data.
+  Record the commit and result; reverify changes. Do not switch `main` solely
+  for verification when the ticket checkout can provide the same evidence.
+- After verification, run the code-review agent. For all but the simplest
+  work, delegate test writing. Address actionable findings; report any that
+  remain unresolved rather than treating review as complete.
 - After checks, squash-merge to `main`, publish it, confirm clean/current, and
   remove the worktree and branch. Don't push the ticket branch or create a PR;
   exceptions to the `main` restriction need direct permission.

@@ -60,9 +60,11 @@ reading a filename in prose or seeing it only in old conversation history does
 not count as an observation.
 
 The plugin observes successful `read`, `write`, `edit`, `apply_patch`, and
-`lsp` tool calls. It does not implement other `opencode-rules` conditions,
-TUI status display, or live reload of rule files during an already loaded
-session.
+`lsp` tool calls. When a rule is successfully delivered, the active session's
+TUI shows a toast with its project-relative path. Toasts are live notifications,
+not a history; a disconnected or background session can miss them. The plugin
+does not implement other `opencode-rules` conditions or live reload of rule
+files during an already loaded session.
 
 ## Tests
 

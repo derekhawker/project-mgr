@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { Plugin } from "@opencode/plugin";
 import { discoverRules, matchesPath, observedFilePaths } from "./rules.js";
+import { control, id } from "./rpc.js";
+import { relative } from "node:path";
 
 export async function setup(ctx) {
   const directory = ctx.location.directory;
   const rules = await discoverRules(directory);
+  const registration = await ctx.rpc.register(control, {});
   const delivered = new Map();
   const queues = new Map();
 
@@ -23,6 +26,9 @@ export async function setup(ctx) {
           resume: false,
         });
         sessionDelivered.add(rule.filePath);
+        const name = relative(directory, rule.filePath).replace(/[\r\n\x00-\x1f\x7f]/g, "?");
+        try { await registration.events.emit("loaded", { sessionID, rule: name }); }
+        catch { /* Notification failure must not undo successful delivery. */ }
       }
     });
     queues.set(sessionID, next);
@@ -47,8 +53,9 @@ export async function setup(ctx) {
   return async () => {
     await toolRegistration.dispose();
     await promptRegistration.dispose();
+    await registration.dispose();
     delivered.clear();
   };
 }
 
-export default Plugin.define({ id: "project-mgr-shared-path-rules", setup });
+export default Plugin.define({ id, setup });
