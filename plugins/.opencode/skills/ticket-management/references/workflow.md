@@ -20,7 +20,7 @@ the branch and inspect changes before editing; if state is uncertain or missing,
 preserve it and report before editing. Start from the current project base (check
 remote divergence); new worktrees start detached. Move the session, then verify
 root, branch, and status. Preserve other changes; don't transfer them without
-asking. Never symlink `node_modules`.
+asking. Install worktree dependencies; never symlink `node_modules`.
 
 When work starts, set `in_progress`, add concise `## Tasks`, and record
 `worktree_path`, `worktree_branch`, and exact `work_session_id`. Update the
@@ -33,8 +33,8 @@ bounded work when useful; verify the result.
 
 Check the evaluation gate with focused evidence and review the full diff. Record
 failed or unavailable checks; they are not passes. Follow project delivery rules.
-Get explicit user confirmation before closeout. For `done`, deliver, move the
-session out, remove the worktree and branch, and set `completed_at` (clear it if
-reopened). If delivery or cleanup fails, preserve resources and don't mark
-terminal. Archive only terminal tickets; set `archived_at` when moving the file
-to `archived/<slug>.md`.
+Get explicit user confirmation before closeout. For `cancelled`, record why and
+what remains. For `done`, deliver, move the session out, remove the worktree and
+branch, and set `completed_at` (clear it if reopened). If delivery or cleanup
+fails, preserve resources and don't mark terminal. Archive only terminal tickets;
+set `archived_at` when moving the file to `archived/<slug>.md`.
