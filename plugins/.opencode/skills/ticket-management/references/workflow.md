@@ -34,7 +34,8 @@ bounded work when useful; verify the result.
 Check the evaluation gate with focused evidence and review the full diff. Record
 failed or unavailable checks; they are not passes. Follow project delivery rules.
 Get explicit user confirmation before closeout. For `cancelled`, record why and
-what remains. For `done`, deliver, move the session out, remove the worktree and
-branch, and set `completed_at` (clear it if reopened). If delivery or cleanup
-fails, preserve resources and don't mark terminal. Archive only terminal tickets;
-set `archived_at` when moving the file to `archived/<slug>.md`.
+what remains. For `done`, deliver. For either terminal status, move the session
+out and remove the worktree and branch; set `completed_at` only for `done` (clear
+it if reopened). If delivery or cleanup fails, preserve resources and don't mark
+terminal. Archive only terminal tickets; set `archived_at` when moving the file
+to `archived/<slug>.md`.
