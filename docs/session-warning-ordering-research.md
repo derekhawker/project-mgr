@@ -7,7 +7,7 @@
 - OpenCode separates a session's terminal `outcome` (`succeeded`, `failed`, or `interrupted`) from its active-session snapshot. `/api/session/active` absence means inactive, not successful completion. See [the repository's v2 contract](opencode-v2-contract.md#api-routes-and-payloads) and the official [v2 API](https://opencode.ai/v2/docs/api), `Session.Info` and `SessionActive` schemas.
 - The API has explicit `session.execution.started`, `.succeeded`, `.failed`, and `.interrupted` events. Session-scoped durable event log is `GET /api/experimental/session/{sessionID}/log`; its `after` cursor is exclusive, and the endpoint can follow live activity. The route/schema are experimental. See [official API reference](https://opencode.ai/v2/docs/api) (Session log operation; `Session.Event.Durable`, `SessionLogItem`) and [repository v2 contract](opencode-v2-contract.md#api-routes-and-payloads).
 - In this repository, reconciliation fetches history, outcome, pending requests, active-session state, and durable events as separate calls (`app/src-tauri/src/opencode.rs`, `reconcile_session_with_active_and_event`, lines 951–994). It passes a saved cursor as `after`, parses SSE `id:` or event `cursor`/`seq`, then saves the latest cursor (lines 903–923, 1354–1375). The local classifier uses the order of events in the returned array, not timestamps (`latest_session_event_status`, lines 304–337).
-- The existing local rule is to let newer execution activity supersede a prior failure, but keep a later failure visible; tests cover failed→started, started→failed, and an unaffected separate session (`app/src-tauri/src/opencode.rs`, lines 2175–2234; `.agents/rules/rust/session-status.md`).
+- The existing local rule is to let newer execution activity supersede a prior failure, but keep a later failure visible; tests cover failed→started, started→failed, and an unaffected separate session (`app/src-tauri/src/opencode.rs`, lines 2175–2234).
 
 ## Ordering and resume conclusion
 
@@ -36,4 +36,3 @@ Snapshot endpoints and event-log reads are independent; the API does not documen
 - OpenCode official [v2 API reference](https://opencode.ai/v2/docs/api) (experimental session log, event and session schemas; accessed 2026-12-07).
 - Repository's versioned contract and source links: [`opencode-v2-contract.md`](opencode-v2-contract.md#api-routes-and-payloads), especially its pinned `v2.0.27` session contract and v2.1.4 installed-service context.
 - Local implementation: [`app/src-tauri/src/opencode.rs`](../app/src-tauri/src/opencode.rs), reconciliation (903–994), event parsing (1354–1375), classification (212–337), and resume ordering tests (2175–2234).
-- Local status invariant: [`.agents/rules/rust/session-status.md`](../.agents/rules/rust/session-status.md).

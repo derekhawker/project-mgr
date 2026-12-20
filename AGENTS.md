@@ -2,8 +2,9 @@
 
 ## Architecture and product behavior
 
-- Put application behavior, validation, persistence, state changes, and process
-  ownership in Rust. HTML/CSS/JavaScript present the UI and adapt Tauri commands.
+- For Go screens, reusable controls, workflows, async state, storage or process
+  ownership, follow [Go architecture](docs/go-architecture.md).
+- For Go loading UI, follow the scoped [loading-state rule](.agents/rules/go/loading-states.md).
 - Follow [application workflows](docs/application-workflows.md). Before changing
   architecture, inspect how the behavior fits the existing design.
 - Follow `.agents/rules/<area>/` rules whose YAML `paths` match changed files.
@@ -20,16 +21,10 @@
   work. Ask when evidence cannot settle a material decision, a user-only blocker,
   or required authorization.
 - For bugs, inspect evidence without changing user data. Get authorization before
-  actions that could affect user data or live services. For crash or launch
-  diagnosis, follow [crash diagnostics](docs/crash-diagnostics.md); review raw
+  actions that could affect user data or live services. Review raw diagnostic
   output for secrets or sensitive content before sharing.
-- Workspace prompts are transient, not app records. Log send failures only to
-  Tauri's `app_log_dir()/application.log`, with session/error metadata—never the
-  prompt. App logs must exclude prompts, PII, credentials, secrets, environment
-  dumps, and process command lines.
-- For frontend command failures, `window.appDiagnostics()` or `agent-browser
-  console` provides bounded in-memory command names and categories. It resets on
-  reload and does not cover pre-startup failures; inspect other output carefully.
+- Workspace prompts are transient, not app records. App logs must exclude prompts,
+  PII, credentials, secrets, environment dumps, and process command lines.
 
 ## Product glossary
 
@@ -48,17 +43,16 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 
 ## Implementation
 
-- Default user-facing Tauri commands to async orchestration; run blocking Rust
-  work on a bounded blocking executor. Exceptions are UI-thread work and
-  measured, frequent lightweight commands.
-- For performance-sensitive Rust/Tauri work, see
-  [performance pitfalls](docs/performance-pitfalls.md).
-- Preserve the running `npm run live --prefix app` runtime. Frontend changes
-  should hot-reload; do not restart it or its app unless required, and explain
-  why first.
-- Follow [frontend organization](app/README.md#frontend-organization) when
-  adding or moving frontend files. Codesitter indexes stay separate: `app/`
-  (`js,ts,tsx`) and `app/src-tauri/` (`rust`); generated `target/` is skipped.
+- For go-gui APIs and component guidance, consult upstream
+  [llms.txt](https://github.com/go-gui-org/go-gui/blob/main/llms.txt); verify
+  API details against the version pinned in `project-manager-go/go.mod`.
+- For the Go preview loop and post-review tests, see
+  [development](project-manager-go/README.md#development) and
+  [testing and debugging](docs/go-gui-testing-debugging.md).
+- Keep at most one Go app preview running. Stop the exact preview process you
+  started before launching a replacement; never stop the user's Tauri runtime.
+- Preserve the running Tauri runtime; do not restart it or its app unless
+  required, and explain why first.
 
 ## Ticket work, review, and delivery
 
@@ -68,8 +62,11 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
   the subagent investigate unclear requirements and explore design on its own,
   reporting material choices instead of pausing for approval on every detail.
   The main session verifies the returned work and signs off on it.
-- At ticket closeout, maintain the glossary above and add one concise, undated
-  bullet per new user-facing ability to the [feature log](docs/feature-log.md).
+- Maintain the [feature log](docs/feature-log.md) throughout discovery and
+  delivery. Group user abilities by entry point; link connected workflows to
+  notes describing their context, entry, outcome, transitions, and evidence.
+  Check an ability only when the Go reproduction is implemented and verified.
+  At ticket closeout, maintain the glossary above.
 - Commit the candidate in the ticket worktree and verify that exact commit with
   focused checks appropriate to the change. Use a real session or UI when it
   provides evidence tests cannot; preserve running processes and user data.
@@ -86,13 +83,10 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 
 - Run only focused tests. Do not run lint manually; the commit hook runs it.
   Avoid full suites and end-to-end tests except where project delivery requires
-  them. Do not test through Tauri command handlers or span frontend/backend
-  boundaries.
+  them.
 - **Never run `node --test` directly or through another shell command.** Use the
   bounded runner: `npm test --prefix app -- <selected test files>`. For plugins,
   use `npm test --prefix plugins/.opencode/plugins/<plugin> -- <test file>`.
   Do not bypass a failed test limit.
-- CSS is configuration: don't test CSS files, selectors, computed styles, or
-  layout measurements. Test UI semantics. For visual changes, inspect screenshots
-  at relevant sizes; use computed styles only to diagnose mismatches and native
-  Wayland for platform-specific appearance. Live build provides mock integration.
+- Test UI behavior and semantics. For visual changes, inspect screenshots at
+  relevant sizes and native Wayland for platform-specific appearance.

@@ -1,0 +1,443 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/go-gui-org/go-gui/gui"
+)
+
+func (s *appState) workspaceTicketDirectory(workspaceID string) (workspace, string, error) {
+	w, ok := findWorkspace(s.workspaces, workspaceID)
+	if !ok {
+		return workspace{}, "", errors.New("Workspace not found")
+	}
+	if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+		return workspace{}, "", errors.New("invalid Workspace ticket location")
+	}
+	return w, filepath.Join(s.ticketRoot, w.Slug), nil
+}
+
+// lazyTicketIdleChecker only contacts OpenCode when the ticket actually has
+// session bindings that must be checked; invalid or done tickets fail without
+// starting the shared service.
+func lazyTicketIdleChecker() func(string) error {
+	var client *openCodeClient
+	var initErr error
+	initialized := false
+	return func(id string) error {
+		if !initialized {
+			initialized = true
+			client, initErr = newOpenCodeClient()
+		}
+		if initErr != nil {
+			return errors.New("Cannot verify that the ticket session is idle. Try again when OpenCode is available.")
+		}
+		return client.checkTicketSessionIdle(id)
+	}
+}
+
+func (s *appState) cancelTicketAction(window *gui.Window, t ticket) {
+	if s.ticketActionPending {
+		return
+	}
+	workspaceID, archived := s.selectedWorkspace, s.archived
+	_, directory, err := s.workspaceTicketDirectory(workspaceID)
+	if err != nil {
+		s.ticketActionError = err
+		return
+	}
+	s.ticketActionPending = true
+	s.ticketActionError, s.ticketActionNotice = nil, ""
+	go func() {
+		err := cancelTicket(directory, t.Name, archived, lazyTicketIdleChecker())
+		window.QueueCommand(func(window *gui.Window) {
+			defer window.InvalidateLayout()
+			current := gui.State[appState](window)
+			current.ticketActionPending = false
+			sameContext := current.selectedWorkspace == workspaceID && current.archived == archived
+			if err != nil {
+				if sameContext {
+					current.ticketActionError = err
+				}
+				return
+			}
+			if sameContext {
+				current.ticketActionNotice = "Ticket cancelled and archived."
+				current.selected = nil
+				if current.work.Active && current.work.TicketName == t.Name && current.work.WorkspaceID == workspaceID {
+					current.closeWorkbench()
+				}
+				current.refreshTickets(window)
+			}
+			current.loadWorkspaceCounts(window)
+			current.loadRecentTickets(window)
+		})
+	}()
+}
+
+func (s *appState) restoreTicketAction(window *gui.Window, t ticket) {
+	if s.ticketActionPending {
+		return
+	}
+	workspaceID, archived := s.selectedWorkspace, s.archived
+	_, directory, err := s.workspaceTicketDirectory(workspaceID)
+	if err != nil {
+		s.ticketActionError = err
+		return
+	}
+	s.ticketActionPending = true
+	s.ticketActionError, s.ticketActionNotice = nil, ""
+	go func() {
+		err := uncancelTicket(directory, t.Name, archived, lazyTicketIdleChecker())
+		window.QueueCommand(func(window *gui.Window) {
+			defer window.InvalidateLayout()
+			current := gui.State[appState](window)
+			current.ticketActionPending = false
+			sameContext := current.selectedWorkspace == workspaceID && current.archived == archived
+			if err != nil {
+				if sameContext {
+					current.ticketActionError = err
+				}
+				return
+			}
+			if sameContext {
+				current.ticketActionNotice = "Ticket restored as a draft."
+				current.selected = nil
+				current.refreshTickets(window)
+			}
+			current.loadWorkspaceCounts(window)
+			current.loadRecentTickets(window)
+		})
+	}()
+}
+
+func workspaceTicketToolbar(state *appState) gui.View {
+	if state.archived || state.selectedWorkspace == "" {
+		return nil
+	}
+	create := gui.Button(gui.ButtonCfg{
+		ID: "new-ticket", Label: "Create ticket…", Padding: gui.NewPadding(3, 6, 3, 6),
+		Disabled: state.create.open || state.create.saving || state.create.generating,
+		OnClick: func(ctx gui.EventCtx) {
+			s := gui.State[appState](ctx.Window)
+			ws, ok := findWorkspace(s.workspaces, s.selectedWorkspace)
+			if !ok {
+				s.ticketActionError = errors.New("Workspace not found")
+				return
+			}
+			s.openCreateDialog(ctx.Window, ws)
+			ctx.Consume()
+		},
+	})
+	multiple := gui.Button(gui.ButtonCfg{
+		ID: "new-multiple-tickets", Label: "Create multiple tickets…", Padding: gui.NewPadding(3, 6, 3, 6),
+		Disabled: state.batch.open || state.loading,
+		OnClick: func(ctx gui.EventCtx) {
+			s := gui.State[appState](ctx.Window)
+			ws, ok := findWorkspace(s.workspaces, s.selectedWorkspace)
+			if !ok {
+				s.ticketActionError = errors.New("Workspace not found")
+				return
+			}
+			s.openBatchDialog(ctx.Window, ws)
+			ctx.Consume()
+		},
+	})
+	return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: []gui.View{create, multiple}})
+}
+
+func ticketWorkPage(w *gui.Window, state *appState) gui.View {
+	title := state.work.TicketTitle
+	if title == "" {
+		title = state.work.TicketName
+	}
+	if title == "" {
+		title = "Ticket"
+	}
+	return workPageLayout(title, state.work.WorkspaceName, func(ctx gui.EventCtx) {
+		gui.State[appState](ctx.Window).showWorkPage = false
+		ctx.Consume()
+	}, workbenchView(w, state))
+}
+
+// workbenchTab renders one inline tab in the sidebar-like underline style:
+// a quiet ghost label with optional close button over a bottom accent line.
+func workbenchTab(id, label string, selected, closable bool, onClick func(gui.EventCtx), onClose func(gui.EventCtx)) gui.View {
+	labelStyle := gui.CurrentTheme().TextStyleBodySmall
+	if selected {
+		labelStyle = labelStyle.Bold()
+	}
+	btn := gui.Button(gui.ButtonCfg{
+		ID:      id,
+		A11YCfg: gui.A11YCfg{A11YLabel: "Open " + label},
+		Content: []gui.View{gui.Text(gui.TextCfg{Text: label, TextStyle: labelStyle, Sizing: gui.FitFit})},
+		Variant: gui.ButtonGhost,
+		Padding: gui.NewPadding(4, 6, 4, 6),
+		A11YState: func() gui.AccessState {
+			if selected {
+				return gui.AccessStateSelected
+			}
+			return 0
+		}(),
+		OnClick: onClick,
+	})
+	parts := []gui.View{btn}
+	if closable {
+		parts = append(parts, appIconButton(appIconButtonConfig{
+			ID: stableWidgetID("close-tab", id), Icon: "close", A11YLabel: "Close " + label,
+			Variant: gui.ButtonGhost, Size: 20, IconSize: 11,
+			OnClick: onClose,
+		}))
+	}
+	underlineColor := gui.ColorTransparent
+	if selected {
+		underlineColor = gui.CurrentTheme().ColorSelect
+	}
+	underline := gui.Row(gui.ContainerCfg{
+		Sizing: gui.FillFixed, Height: 2, Color: underlineColor, Padding: gui.NoPadding,
+		SizeBorder: gui.NoBorder,
+	})
+	return gui.Column(gui.ContainerCfg{
+		Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+		Content: []gui.View{
+			gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), VAlign: gui.VAlignMiddle, Content: parts}),
+			underline,
+		},
+	})
+}
+
+func workbenchTabs(w *gui.Window, state *appState) []gui.View {
+	work := &state.work
+	var tabs []gui.View
+	openTicketTab := func(ctx gui.EventCtx) {
+		gui.State[appState](ctx.Window).work.ActiveTab = "ticket"
+		ctx.Consume()
+	}
+	openDocsTab := func(ctx gui.EventCtx) {
+		gui.State[appState](ctx.Window).work.ActiveTab = "docs"
+		ctx.Consume()
+	}
+	tabs = append(tabs, workbenchTab("work-tab-ticket", "Ticket", work.ActiveTab == "ticket", false, openTicketTab, nil))
+	for index, tab := range work.OpenSessions {
+		label := "OpenCode"
+		if len(work.OpenSessions) > 1 && index > 0 {
+			label = fmt.Sprintf("OpenCode %d", index+1)
+		}
+		sessionTab := tab
+		selected := work.ActiveTab == "terminal" && work.ActiveToolID == "" && work.ActiveSessionID == sessionTab.SessionID
+		tabs = append(tabs, workbenchTab(
+			stableWidgetID("work-tab-opencode", sessionTab.SessionID), label, selected, true,
+			func(ctx gui.EventCtx) {
+				s := gui.State[appState](ctx.Window)
+				s.work.ActiveTab = "terminal"
+				s.work.ActiveToolID = ""
+				s.work.ActiveSessionID = sessionTab.SessionID
+				ctx.Consume()
+			},
+			func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).closeTicketSessionTab(ctx.Window, sessionTab.SessionID)
+				ctx.Consume()
+			},
+		))
+	}
+	for _, item := range state.toolTerminals {
+		tool := item
+		selected := work.ActiveTab == "terminal" && work.ActiveToolID == tool.ID
+		tabs = append(tabs, workbenchTab(
+			stableWidgetID("work-tab-tool", tool.ID), tool.Spec.Label, selected, true,
+			func(ctx gui.EventCtx) {
+				s := gui.State[appState](ctx.Window)
+				s.work.ActiveTab = "terminal"
+				s.work.ActiveToolID = tool.ID
+				ctx.Consume()
+			},
+			func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).closeToolTerminal(tool.ID)
+				ctx.Consume()
+			},
+		))
+	}
+	docsDisabled := !state.docs.loading && state.docs.loaded && len(state.docs.files) == 0 && state.docs.err == nil
+	if docsDisabled {
+		tabs = append(tabs, gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NewPadding(4, 8, 4, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: "Docs", TextStyle: gui.CurrentTheme().TextStyleDisabled, Sizing: gui.FitFit})}}))
+	} else {
+		tabs = append(tabs, workbenchTab("work-tab-docs", "Docs", work.ActiveTab == "docs", false, openDocsTab, nil))
+	}
+	return tabs
+}
+
+func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
+	work := &state.work
+	if work.ActiveToolID != "" {
+		var selected *toolTerminal
+		for _, item := range state.toolTerminals {
+			if item.ID == work.ActiveToolID {
+				selected = item
+				break
+			}
+		}
+		if selected == nil || selected.Term == nil {
+			return gui.Label("The tool terminal is unavailable.", gui.TextStyle{})
+		}
+		var items []gui.View
+		if selected.Exited {
+			items = append(items, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
+				gui.Label("Terminal exited.", gui.TextStyle{}),
+				gui.Button(gui.ButtonCfg{ID: "restart-tool-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
+					s := gui.State[appState](ctx.Window)
+					spec := selected.Spec
+					id := selected.ID
+					s.closeToolTerminal(id)
+					s.startTool(ctx.Window, spec)
+					ctx.Consume()
+				}}),
+			}}))
+		}
+		syncTerminalFocus(w, selected.Term)
+		items = append(items, selected.Term.View(w))
+		return gui.Column(gui.ContainerCfg{ID: "work-tool-terminal", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+	}
+	sessionID := work.ActiveSessionID
+	if sessionID == "" {
+		sessionID = work.SessionID
+	}
+	if sessionID == "" {
+		message := "No OpenCode session is attached. Use New session to start one."
+		if work.SessionID == "" && work.Error == nil && !work.Loading {
+			message = "No OpenCode session is attached. Use New session to start one."
+		}
+		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NewPadding(12, 12, 12, 12), Content: []gui.View{gui.Label(message, gui.TextStyle{})}})
+	}
+	entry := state.terminals[sessionID]
+	if entry == nil {
+		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NewPadding(12, 12, 12, 12), Content: []gui.View{gui.Label("The OpenCode terminal is unavailable. Use Restart to attach this session.", gui.TextStyle{})}})
+	}
+	if entry.Loading {
+		return terminalLoadingSkeleton("Opening OpenCode terminal…")
+	}
+	directory := entry.Directory
+	if entry.Err != nil || entry.Term == nil {
+		message := "The OpenCode terminal is unavailable. Use Restart to attach this session."
+		if entry.Err != nil {
+			message = "Could not start the OpenCode terminal: " + entry.Err.Error()
+		}
+		return gui.Column(gui.ContainerCfg{ID: "work-opencode-terminal", Sizing: gui.FillFill, Padding: gui.NewPadding(12, 12, 12, 12), Spacing: gui.SpacingPx(8), Content: []gui.View{
+			gui.Label(message, gui.TextStyle{}),
+			gui.Button(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).restartWorkTerminal(ctx.Window, sessionID, directory)
+				ctx.Consume()
+			}}),
+		}})
+	}
+	var items []gui.View
+	if entry.Exited {
+		items = append(items, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
+			gui.Label("Terminal exited. Restart reuses the same OpenCode session.", gui.TextStyle{}),
+			gui.Button(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).restartWorkTerminal(ctx.Window, sessionID, directory)
+				ctx.Consume()
+			}}),
+		}}))
+	}
+	syncTerminalFocus(w, entry.Term)
+	items = append(items, entry.Term.View(w))
+	return gui.Column(gui.ContainerCfg{ID: "work-opencode-terminal", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+}
+
+func workbenchView(w *gui.Window, state *appState) gui.View {
+	work := &state.work
+	newSession := appIconButton(appIconButtonConfig{
+		ID: "new-ticket-session", Icon: "plus", A11YLabel: "Start a new ticket session",
+		Disabled: work.Loading || work.NewSessionBusy, Loading: work.NewSessionBusy,
+		OnClick: func(ctx gui.EventCtx) {
+			gui.State[appState](ctx.Window).newTicketSession(ctx.Window)
+			ctx.Consume()
+		},
+	})
+	tabList := gui.Wrap(gui.ContainerCfg{
+		ID: "work-session-tab-list", Sizing: gui.FitFit, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(2), VAlign: gui.VAlignBottom, HAlign: gui.HAlignStart,
+		Content: workbenchTabs(w, state),
+	})
+	rightActions := []gui.View{
+		appIconButton(appIconButtonConfig{ID: "refresh-workbench", Icon: "refresh", A11YLabel: "Refresh session", Disabled: work.Loading || work.Polling, Loading: work.Polling, OnClick: func(ctx gui.EventCtx) {
+			s := gui.State[appState](ctx.Window)
+			s.refreshWorkbench(ctx.Window, s.work.generation)
+			ctx.Consume()
+		}}),
+	}
+	if work.Error != nil && !work.Loading {
+		rightActions = append(rightActions, appLabeledIconButton(appLabeledIconButtonConfig{
+			ID: "retry-workbench", Label: "Retry", A11YLabel: "Retry opening ticket session", OnClick: func(ctx gui.EventCtx) {
+				s := gui.State[appState](ctx.Window)
+				ws, ok := findWorkspace(s.workspaces, s.work.WorkspaceID)
+				if !ok || s.work.TicketName == "" {
+					return
+				}
+				s.startWork(ctx.Window, ws, s.work.TicketName, false)
+				ctx.Consume()
+			},
+		}))
+	}
+	if work.ProjectDirectory != "" {
+		rightActions = append(rightActions, repositoryToolsMenu(w, state, work.ProjectDirectory, work.WorkspaceName, work.WorkspaceID, true, func(win *gui.Window) {
+			s := gui.State[appState](win)
+			spec, err := repoLaunchSpec(s.work.ProjectDirectory, "", "shell", "")
+			if err != nil {
+				s.work.ToolError = err
+				return
+			}
+			s.startTool(win, spec)
+		}, work.Loading))
+	}
+	statusLine := ""
+	if work.Loading {
+		statusLine = ""
+	} else if work.Error != nil {
+		statusLine = "Work failed: " + work.Error.Error()
+	} else if work.ActionError != nil {
+		statusLine = work.ActionError.Error()
+	} else if work.HistoryError != nil {
+		statusLine = work.HistoryError.Error()
+	} else if work.ToolError != nil {
+		statusLine = work.ToolError.Error()
+	} else if work.Status != "" {
+		statusLine = work.Status
+	}
+	statusStyle := gui.CurrentTheme().TextStyleBodySmall
+	if work.Error != nil || work.ActionError != nil || work.HistoryError != nil || work.ToolError != nil {
+		statusStyle = gui.CurrentTheme().TextStyleError
+	}
+	items := []gui.View{
+		gui.Row(gui.ContainerCfg{
+			ID: "ticket-work-toolbar", Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4),
+			Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
+			Content: []gui.View{
+				newSession, tabList,
+				gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
+				gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: rightActions}),
+			},
+		}),
+		gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(2, 0, 2, 0)}),
+		gui.Column(gui.ContainerCfg{ID: "work-status-line", Sizing: gui.FillFit, MinHeight: 18, Padding: gui.NewPadding(0, 8, 0, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: statusLine, TextStyle: statusStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit})}}),
+	}
+	if work.Loading {
+		items = append(items, terminalLoadingSkeleton("Opening ticket session…"))
+		return gui.Column(gui.ContainerCfg{ID: "ticket-workbench", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+	}
+	var surface gui.View
+	if work.Error != nil && len(work.OpenSessions) == 0 {
+		surface = gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NewPadding(12, 12, 12, 12), Content: []gui.View{gui.Label("Work could not start. Retry above to try this ticket again.", gui.TextStyle{})}})
+	} else if work.ActiveTab == "ticket" {
+		surface = state.workTicketPanel(w, state)
+	} else if work.ActiveTab == "docs" {
+		surface = state.docsPanel(w, state)
+	} else {
+		surface = workbenchTerminalSurface(w, state)
+	}
+	items = append(items, surface)
+	return gui.Column(gui.ContainerCfg{ID: "ticket-workbench", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+}

@@ -7,3 +7,5 @@
 **/.codesitter/
 **/.idea/
 /.opencode-handoff.md
+/project-manager-go/project-manager-go
+/project-manager-go/.dev-preview.lock

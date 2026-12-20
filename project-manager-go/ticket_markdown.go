@@ -1,0 +1,872 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Ticket Markdown is authoritative. These helpers change only the requested
+// front-matter fields and preserve all other bytes, including CRLF newlines.
+
+var ticketMarkdownMu sync.Mutex
+
+func splitLinesInclusive(text string) []string {
+	var lines []string
+	for len(text) > 0 {
+		index := strings.IndexByte(text, '\n')
+		if index < 0 {
+			lines = append(lines, text)
+			break
+		}
+		lines = append(lines, text[:index+1])
+		text = text[index+1:]
+	}
+	return lines
+}
+
+func trimLineEnding(line string) string {
+	return strings.TrimRight(line, "\r\n")
+}
+
+func frontmatterBounds(lines []string) (int, error) {
+	if len(lines) == 0 || trimLineEnding(lines[0]) != "---" {
+		return 0, errors.New("Ticket must begin with YAML front matter")
+	}
+	for index := 1; index < len(lines); index++ {
+		if trimLineEnding(lines[index]) == "---" {
+			return index, nil
+		}
+	}
+	return 0, errors.New("Ticket YAML front matter is not closed")
+}
+
+func frontmatterValue(markdown, key string) (string, bool, error) {
+	lines := splitLinesInclusive(markdown)
+	end, err := frontmatterBounds(lines)
+	if err != nil {
+		return "", false, err
+	}
+	prefix := key + ":"
+	var value string
+	found := false
+	for _, line := range lines[1:end] {
+		content := trimLineEnding(line)
+		if strings.HasPrefix(content, prefix) {
+			value = strings.TrimSpace(strings.TrimPrefix(content, prefix))
+			found = true
+		}
+	}
+	if !found {
+		return "", false, nil
+	}
+	if strings.HasPrefix(value, `"`) {
+		var decoded string
+		if err := json.Unmarshal([]byte(value), &decoded); err != nil {
+			return "", false, fmt.Errorf("Invalid %s in ticket front matter", key)
+		}
+		return decoded, true, nil
+	}
+	return strings.Trim(value, `'"`), true, nil
+}
+
+func yamlString(value string) string {
+	encoded, _ := json.Marshal(value)
+	return string(encoded)
+}
+
+type frontmatterField struct {
+	Key   string
+	Value *string
+}
+
+func stringPointer(value string) *string {
+	return &value
+}
+
+func replaceFrontmatterFields(markdown string, fields []frontmatterField) (string, error) {
+	lines := splitLinesInclusive(markdown)
+	end, err := frontmatterBounds(lines)
+	if err != nil {
+		return "", err
+	}
+	newline := "\n"
+	if strings.HasSuffix(lines[0], "\r\n") {
+		newline = "\r\n"
+	}
+	keys := make(map[string]bool, len(fields))
+	for _, field := range fields {
+		keys[field.Key] = true
+	}
+	remove := make([]bool, len(lines))
+	listBlock := false
+	for index := 1; index < end; index++ {
+		content := trimLineEnding(lines[index])
+		key, _, hasColon := strings.Cut(content, ":")
+		key = strings.TrimSpace(key)
+		if hasColon && keys[key] {
+			remove[index] = true
+			listBlock = key == "work_session_ids"
+			continue
+		}
+		if listBlock {
+			if strings.HasPrefix(content, "  - ") || strings.TrimSpace(content) == "" {
+				remove[index] = true
+				continue
+			}
+			listBlock = false
+		}
+	}
+	kept := make([]string, 0, len(lines))
+	for index, line := range lines {
+		if index < len(remove) && remove[index] {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	closing, err := frontmatterBounds(kept)
+	if err != nil {
+		return "", err
+	}
+	var additions []string
+	for _, field := range fields {
+		if field.Value == nil {
+			continue
+		}
+		value := *field.Value
+		if strings.HasPrefix(value, "\n") {
+			additions = append(additions, field.Key+":"+value)
+		} else {
+			additions = append(additions, field.Key+": "+value+newline)
+		}
+	}
+	updated := make([]string, 0, len(kept)+len(additions))
+	updated = append(updated, kept[:closing]...)
+	updated = append(updated, additions...)
+	updated = append(updated, kept[closing:]...)
+	return strings.Join(updated, ""), nil
+}
+
+func validTicketSessionID(id string) bool {
+	if !strings.HasPrefix(id, "ses_") || len(id) <= 4 {
+		return false
+	}
+	for _, character := range id {
+		if !(character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' ||
+			character >= '0' && character <= '9' || character == '_' || character == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// ticketSessionID returns the active session binding, falling back to the most
+// recently recorded legacy work_session_ids entry. It validates both forms.
+func ticketSessionID(markdown string) (string, error) {
+	lines := splitLinesInclusive(markdown)
+	end, err := frontmatterBounds(lines)
+	if err != nil {
+		return "", err
+	}
+	var active string
+	var hasActive bool
+	var listValues []string
+	inList := false
+	for _, line := range lines[1:end] {
+		content := trimLineEnding(line)
+		if value, ok := strings.CutPrefix(content, "work_session_id:"); ok {
+			value = strings.TrimSpace(value)
+			active, hasActive = value, value != ""
+		}
+		if strings.TrimSpace(content) == "work_session_ids:" {
+			listValues = nil
+			inList = true
+			continue
+		}
+		if inList {
+			if value, ok := strings.CutPrefix(content, "  - "); ok {
+				listValues = append(listValues, strings.TrimSpace(value))
+			} else if !strings.HasPrefix(content, " ") && content != "" {
+				inList = false
+			}
+		}
+	}
+	var ids []string
+	for _, id := range listValues {
+		if !validTicketSessionID(id) {
+			return "", errors.New("Invalid session ID in work_session_ids front matter")
+		}
+		for _, existing := range ids {
+			if existing == id {
+				return "", errors.New("Ticket has duplicate work_session_ids entries")
+			}
+		}
+		ids = append(ids, id)
+	}
+	if hasActive && !validTicketSessionID(active) {
+		return "", errors.New("Invalid work_session_id in ticket front matter")
+	}
+	if hasActive && len(ids) > 0 {
+		found := false
+		for _, id := range ids {
+			if id == active {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return "", errors.New("Active work_session_id is not present in work_session_ids")
+		}
+	}
+	if hasActive {
+		return active, nil
+	}
+	if len(ids) > 0 {
+		return ids[len(ids)-1], nil
+	}
+	return "", nil
+}
+
+func workSessionIDFromMarkdown(markdown string) (string, error) {
+	value, found, err := frontmatterValue(markdown, "work_session_id")
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", nil
+	}
+	if !validTicketSessionID(value) {
+		return "", errors.New("Invalid work_session_id in ticket front matter")
+	}
+	return value, nil
+}
+
+// collectTicketSessionIDs validates and returns every active and legacy ID.
+func collectTicketSessionIDs(markdown string) ([]string, error) {
+	active, err := ticketSessionID(markdown)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	if active != "" {
+		ids = append(ids, active)
+	}
+	lines := splitLinesInclusive(markdown)
+	end, err := frontmatterBounds(lines)
+	if err != nil {
+		return nil, err
+	}
+	inList := false
+	for _, line := range lines[1:end] {
+		content := trimLineEnding(line)
+		if content == "work_session_ids:" {
+			inList = true
+			continue
+		}
+		if inList {
+			if value, ok := strings.CutPrefix(content, "  - "); ok {
+				id := strings.TrimSpace(value)
+				if !validTicketSessionID(id) {
+					return nil, errors.New("Invalid session ID in work_session_ids front matter")
+				}
+				duplicate := false
+				for _, existing := range ids {
+					if existing == id {
+						duplicate = true
+						break
+					}
+				}
+				if !duplicate {
+					ids = append(ids, id)
+				}
+			} else if !strings.HasPrefix(content, " ") && content != "" {
+				inList = false
+			}
+		}
+	}
+	return ids, nil
+}
+
+// recordTicketSession replaces the active work_session_id, removes the legacy
+// list, and clears stale opencode-status only when the active binding changes.
+func recordTicketSession(markdown string, sessionID *string) (string, error) {
+	previous, err := workSessionIDFromMarkdown(markdown)
+	if err != nil {
+		return "", err
+	}
+	if sessionID != nil && !validTicketSessionID(*sessionID) {
+		return "", errors.New("Invalid OpenCode session ID")
+	}
+	lines := splitLinesInclusive(markdown)
+	end, err := frontmatterBounds(lines)
+	if err != nil {
+		return "", err
+	}
+	hasLegacy := false
+	for _, line := range lines[:end] {
+		if trimLineEnding(line) == "work_session_ids:" {
+			hasLegacy = true
+			break
+		}
+	}
+	same := previous == "" && sessionID == nil || previous != "" && sessionID != nil && previous == *sessionID
+	if same && !hasLegacy {
+		return markdown, nil
+	}
+	var value *string
+	if sessionID != nil {
+		copied := *sessionID
+		value = &copied
+	}
+	updated, err := replaceFrontmatterFields(markdown, []frontmatterField{
+		{Key: "work_session_id", Value: value},
+		{Key: "work_session_ids", Value: nil},
+	})
+	if err != nil {
+		return "", err
+	}
+	if !same {
+		return replaceFrontmatterFields(updated, []frontmatterField{{Key: "opencode-status", Value: nil}})
+	}
+	return updated, nil
+}
+
+func canonicalTicket(directory, filename string) (string, error) {
+	if filename == "" || filename != filepath.Base(filename) || !strings.HasSuffix(filename, ".md") || filename == "archived" {
+		return "", errors.New("Invalid Workspace ticket filename")
+	}
+	root, err := filepath.EvalSymlinks(directory)
+	if err != nil {
+		return "", fmt.Errorf("Ticket directory: %w", err)
+	}
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	path, err := filepath.EvalSymlinks(filepath.Join(root, filename))
+	if err != nil {
+		return "", fmt.Errorf("Ticket file: %w", err)
+	}
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if filepath.Dir(path) != root || !info.Mode().IsRegular() {
+		return "", errors.New("Ticket must be a Markdown file directly inside the Workspace ticket directory")
+	}
+	return path, nil
+}
+
+func ticketArchiveDirectory(directory string, create bool) (string, error) {
+	root, err := filepath.EvalSymlinks(directory)
+	if err != nil {
+		return "", fmt.Errorf("Ticket directory: %w", err)
+	}
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	archive := filepath.Join(root, "archived")
+	if create {
+		if err := os.MkdirAll(archive, 0700); err != nil {
+			return "", fmt.Errorf("Ticket archive: %w", err)
+		}
+	}
+	canonical, err := filepath.EvalSymlinks(archive)
+	if err != nil {
+		return "", fmt.Errorf("Ticket archive: %w", err)
+	}
+	canonical, err = filepath.Abs(canonical)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(canonical)
+	if err != nil {
+		return "", err
+	}
+	if filepath.Dir(canonical) != root || !info.IsDir() {
+		return "", errors.New("Ticket archive must be inside the Workspace ticket directory")
+	}
+	return canonical, nil
+}
+
+// replaceTicketMarkdown atomically replaces an existing file only when its
+// bytes still match original. It never overwrites concurrent external edits.
+func replaceTicketMarkdown(path, original, updated string) (bool, error) {
+	if updated == original {
+		return false, nil
+	}
+	ticketMarkdownMu.Lock()
+	defer ticketMarkdownMu.Unlock()
+	current, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	if string(current) != original {
+		return false, errors.New("Ticket changed before replacement; no content was overwritten. Retry.")
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return false, fmt.Errorf("Could not create temporary ticket file: %w", err)
+	}
+	temporaryName := temporary.Name()
+	cleanup := func() {
+		_ = temporary.Close()
+		_ = os.Remove(temporaryName)
+	}
+	if _, err := temporary.WriteString(updated); err != nil {
+		cleanup()
+		return false, err
+	}
+	if err := temporary.Sync(); err != nil {
+		cleanup()
+		return false, err
+	}
+	if err := temporary.Close(); err != nil {
+		_ = os.Remove(temporaryName)
+		return false, err
+	}
+	current, err = os.ReadFile(path)
+	if err != nil {
+		_ = os.Remove(temporaryName)
+		return false, err
+	}
+	if string(current) != original {
+		_ = os.Remove(temporaryName)
+		return false, errors.New("Ticket changed before replacement; no content was overwritten. Retry.")
+	}
+	if err := os.Rename(temporaryName, path); err != nil {
+		_ = os.Remove(temporaryName)
+		return false, err
+	}
+	return true, nil
+}
+
+func moveTicketSafely(source, destination, original, updated string) error {
+	if err := os.Link(source, destination); err != nil {
+		return fmt.Errorf("Could not move ticket; destination may already exist: %w", err)
+	}
+	if _, err := replaceTicketMarkdown(destination, original, updated); err != nil {
+		_ = os.Remove(destination)
+		return err
+	}
+	current, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	if string(current) != original {
+		return errors.New("Ticket changed during move; both copies were retained for recovery")
+	}
+	if err := os.Remove(source); err != nil {
+		return fmt.Errorf("Could not remove original ticket; both copies were retained: %w", err)
+	}
+	return nil
+}
+
+func moveTicketUnchanged(source, destination, original string) error {
+	if err := os.Link(source, destination); err != nil {
+		return fmt.Errorf("Could not move ticket; destination may already exist: %w", err)
+	}
+	current, err := os.ReadFile(source)
+	if err != nil {
+		_ = os.Remove(destination)
+		return err
+	}
+	if string(current) != original {
+		_ = os.Remove(destination)
+		return errors.New("Ticket changed during move; original was retained for recovery")
+	}
+	if err := os.Remove(source); err != nil {
+		return fmt.Errorf("Could not move ticket; both copies were retained: %w", err)
+	}
+	return nil
+}
+
+func cancelTicket(directory, filename string, archived bool, checkIdle func(string) error) error {
+	var sourceDirectory string
+	if archived {
+		archive, err := ticketArchiveDirectory(directory, false)
+		if err != nil {
+			return err
+		}
+		sourceDirectory = archive
+	} else {
+		sourceDirectory = directory
+	}
+	source, err := canonicalTicket(sourceDirectory, filename)
+	if err != nil {
+		return err
+	}
+	originalBytes, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	original := string(originalBytes)
+	if status, found, err := frontmatterValue(original, "status"); err != nil {
+		return err
+	} else if found && status == "done" {
+		return errors.New("Done tickets cannot be cancelled.")
+	}
+	if _, _, err := frontmatterValue(original, "archived_at"); err != nil {
+		return err
+	}
+	ids, err := collectTicketSessionIDs(original)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := checkIdle(id); err != nil {
+			return err
+		}
+	}
+	archive, err := ticketArchiveDirectory(directory, true)
+	if err != nil {
+		return err
+	}
+	timestamp := nowUTCStringMilliseconds()
+	unbound, err := recordTicketSession(original, nil)
+	if err != nil {
+		return err
+	}
+	updated, err := replaceFrontmatterFields(unbound, []frontmatterField{
+		{Key: "status", Value: stringPointer("cancelled")},
+		{Key: "archived_at", Value: stringPointer(yamlString(timestamp))},
+		{Key: "opencode-status", Value: nil},
+	})
+	if err != nil {
+		return err
+	}
+	if archived {
+		_, err = replaceTicketMarkdown(source, original, updated)
+		return err
+	}
+	return moveTicketSafely(source, filepath.Join(archive, filename), original, updated)
+}
+
+func uncancelTicket(directory, filename string, archived bool, checkIdle func(string) error) error {
+	sourceDirectory := directory
+	if archived {
+		var err error
+		sourceDirectory, err = ticketArchiveDirectory(directory, false)
+		if err != nil {
+			return err
+		}
+	}
+	source, err := canonicalTicket(sourceDirectory, filename)
+	if err != nil {
+		return err
+	}
+	originalBytes, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	original := string(originalBytes)
+	if status, found, err := frontmatterValue(original, "status"); err != nil {
+		return err
+	} else if !found || status != "cancelled" {
+		return errors.New("Only cancelled tickets can be uncancelled.")
+	}
+	if _, _, err := frontmatterValue(original, "archived_at"); err != nil {
+		return err
+	}
+	ids, err := collectTicketSessionIDs(original)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := checkIdle(id); err != nil {
+			return err
+		}
+	}
+	unbound, err := recordTicketSession(original, nil)
+	if err != nil {
+		return err
+	}
+	updated, err := replaceFrontmatterFields(unbound, []frontmatterField{
+		{Key: "status", Value: stringPointer("draft")},
+		{Key: "archived_at", Value: nil},
+		{Key: "opencode-status", Value: nil},
+	})
+	if err != nil {
+		return err
+	}
+	if archived {
+		root, err := filepath.EvalSymlinks(directory)
+		if err != nil {
+			return err
+		}
+		root, err = filepath.Abs(root)
+		if err != nil {
+			return err
+		}
+		return moveTicketSafely(source, filepath.Join(root, filename), original, updated)
+	}
+	_, err = replaceTicketMarkdown(source, original, updated)
+	return err
+}
+
+type ticketWorktreePath struct {
+	Path   string
+	Branch string
+}
+
+// ticketWorktree reads the worktree metadata recorded in ticket front matter.
+// A branch without a path is invalid, matching the Tauri reader.
+func ticketWorktree(markdown string) (*ticketWorktreePath, error) {
+	path, pathFound, err := frontmatterValue(markdown, "worktree_path")
+	if err != nil {
+		return nil, err
+	}
+	branch, branchFound, err := frontmatterValue(markdown, "worktree_branch")
+	if err != nil {
+		return nil, err
+	}
+	if !pathFound {
+		if branchFound {
+			return nil, errors.New("worktree_branch is present without worktree_path")
+		}
+		return nil, nil
+	}
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return nil, errors.New("worktree_path in ticket front matter must not be empty")
+	}
+	if !filepath.IsAbs(path) {
+		return nil, errors.New("worktree_path in ticket front matter must be absolute")
+	}
+	return &ticketWorktreePath{Path: path, Branch: strings.TrimSpace(branch)}, nil
+}
+
+func gitText(directory string, args ...string) (string, error) {
+	command := exec.Command("git", args...)
+	command.Dir = directory
+	command.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	output, err := command.Output()
+	if err != nil {
+		return "", errors.New("Could not verify the recorded ticket worktree")
+	}
+	return strings.TrimSpace(string(output)), nil
+}
+
+func sameGitRepository(repository, candidate string) (bool, error) {
+	commonDirectory := func(directory string) (string, error) {
+		common, err := gitText(directory, "rev-parse", "--git-common-dir")
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(common) {
+			common = filepath.Join(directory, common)
+		}
+		resolved, err := filepath.EvalSymlinks(common)
+		if err != nil {
+			return "", errors.New("Could not resolve Git common directory")
+		}
+		return resolved, nil
+	}
+	repositoryCommon, err := commonDirectory(repository)
+	if err != nil {
+		return false, err
+	}
+	candidateCommon, err := commonDirectory(candidate)
+	if err != nil {
+		return false, err
+	}
+	if repositoryCommon == candidateCommon {
+		return true, nil
+	}
+	// OpenCode may create worktrees from another checkout of the same
+	// repository. Their common directories differ, but their origin identity
+	// still identifies the Workspace repository.
+	repositoryOrigin, repoErr := gitText(repository, "remote", "get-url", "origin")
+	candidateOrigin, candidateErr := gitText(candidate, "remote", "get-url", "origin")
+	return repoErr == nil && candidateErr == nil && repositoryOrigin == candidateOrigin, nil
+}
+
+// resolveTicketDirectory returns the repository root or the validated ticket
+// worktree. Tools, Docs, and new sessions use this directory; an existing
+// OpenCode session keeps its own recorded location directory.
+func resolveTicketDirectory(repository string, worktree *ticketWorktreePath) (string, error) {
+	canonicalRepository, err := filepath.EvalSymlinks(repository)
+	if err != nil {
+		return "", fmt.Errorf("Workspace repository unavailable: %v", err)
+	}
+	if worktree == nil {
+		return canonicalRepository, nil
+	}
+	path, err := filepath.EvalSymlinks(worktree.Path)
+	if err != nil {
+		return "", fmt.Errorf("Recorded ticket worktree is unavailable: %v", err)
+	}
+	if !isDir(path) {
+		return "", errors.New("Recorded ticket worktree is not a directory")
+	}
+	root, err := gitText(path, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", err
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("Could not resolve recorded worktree root: %v", err)
+	}
+	if root != path {
+		return "", errors.New("Recorded ticket worktree path is not the Git worktree root")
+	}
+	same, err := sameGitRepository(canonicalRepository, path)
+	if err != nil {
+		return "", err
+	}
+	if !same {
+		return "", errors.New("Recorded ticket worktree belongs to a different Git repository")
+	}
+	if worktree.Branch != "" {
+		actual, err := gitText(path, "branch", "--show-current")
+		if err != nil {
+			return "", err
+		}
+		if actual != "" && actual != worktree.Branch {
+			return "", errors.New("Recorded ticket worktree branch has changed")
+		}
+	}
+	return path, nil
+}
+
+func ticketSlug(title string) string {
+	var slug strings.Builder
+	separator := false
+	for _, character := range title {
+		if character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' {
+			if separator && slug.Len() > 0 {
+				slug.WriteByte('-')
+			}
+			if character >= 'A' && character <= 'Z' {
+				character += 'a' - 'A'
+			}
+			slug.WriteRune(character)
+			separator = false
+		} else {
+			separator = true
+		}
+		if slug.Len() >= 90 {
+			break
+		}
+	}
+	result := strings.TrimRight(slug.String(), "-")
+	if result == "" {
+		return "ticket"
+	}
+	return result
+}
+
+type draftSaveError struct {
+	message            string
+	incompleteFilename string
+}
+
+func (e *draftSaveError) Error() string { return e.message }
+
+func normalizeProjectLabel(label string) (string, error) {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return "", errors.New("Label cannot be blank.")
+	}
+	if utf8.RuneCountInString(label) > 80 {
+		return "", errors.New("Labels must be 80 characters or fewer.")
+	}
+	for _, character := range label {
+		if unicode.IsControl(character) {
+			return "", errors.New("Labels cannot contain control characters.")
+		}
+	}
+	return label, nil
+}
+
+func validateTicketProposal(title, body string) error {
+	title = strings.TrimSpace(title)
+	body = strings.TrimSpace(body)
+	if title == "" || len(title) > 240 {
+		return errors.New("Ticket title must be 1 to 240 bytes.")
+	}
+	if body == "" || len(body) > 100000 {
+		return errors.New("Ticket body must be 1 to 100,000 bytes.")
+	}
+	return nil
+}
+
+// createDraft creates a new Markdown draft exclusively. Existing files are
+// never overwritten; a failed write retains any partial file for inspection.
+func createDraft(directory, repository, title, body, label string) (ticket, error) {
+	title = strings.TrimSpace(title)
+	body = strings.TrimSpace(body)
+	if err := validateTicketProposal(title, body); err != nil {
+		return ticket{}, &draftSaveError{message: "Ticket: " + err.Error()}
+	}
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		return ticket{}, &draftSaveError{message: fmt.Sprintf("Could not create Workspace ticket directory: %v", err)}
+	}
+	canonicalDirectory, err := filepath.EvalSymlinks(directory)
+	if err != nil {
+		return ticket{}, &draftSaveError{message: fmt.Sprintf("Could not resolve Workspace ticket directory: %v", err)}
+	}
+	canonicalRepository, err := filepath.EvalSymlinks(repository)
+	if err != nil {
+		return ticket{}, &draftSaveError{message: fmt.Sprintf("Workspace repository unavailable: %v", err)}
+	}
+	canonicalDirectory, _ = filepath.Abs(canonicalDirectory)
+	canonicalRepository, _ = filepath.Abs(canonicalRepository)
+	if canonicalDirectory == canonicalRepository || strings.HasPrefix(canonicalDirectory, canonicalRepository+string(filepath.Separator)) {
+		return ticket{}, &draftSaveError{message: "Workspace ticket storage must be outside the repository."}
+	}
+	label, err = normalizeProjectLabel(label)
+	if err != nil {
+		return ticket{}, &draftSaveError{message: err.Error()}
+	}
+	labelField := "project_label: " + yamlString(label) + "\n"
+	content := fmt.Sprintf("---\ntitle: %s\nstatus: draft\n%s---\n\n%s\n", yamlString(title), labelField, body)
+	base := ticketSlug(title)
+	for suffix := 1; suffix < 100000; suffix++ {
+		stem := base
+		if suffix > 1 {
+			stem = base + "-" + strconv.Itoa(suffix)
+		}
+		filename := stem + ".md"
+		path := filepath.Join(canonicalDirectory, filename)
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			if os.IsExist(err) {
+				continue
+			}
+			return ticket{}, &draftSaveError{message: fmt.Sprintf("Could not create Workspace ticket: %v", err)}
+		}
+		if _, err := file.WriteString(content); err != nil {
+			_ = file.Close()
+			message := fmt.Sprintf("Could not write new Workspace ticket: %v. An incomplete file may remain or have been moved from: %s. Inspect and resolve it before retrying; do not create this ticket again until then.", err, filename)
+			return ticket{}, &draftSaveError{message: message, incompleteFilename: filename}
+		}
+		if err := file.Sync(); err != nil {
+			_ = file.Close()
+			message := fmt.Sprintf("Could not flush new Workspace ticket: %v. An incomplete file may remain or have been moved from: %s. Inspect and resolve it before retrying; do not create this ticket again until then.", err, filename)
+			return ticket{}, &draftSaveError{message: message, incompleteFilename: filename}
+		}
+		if err := file.Close(); err != nil {
+			message := fmt.Sprintf("Could not flush new Workspace ticket: %v. An incomplete file may remain or have been moved from: %s. Inspect and resolve it before retrying; do not create this ticket again until then.", err, filename)
+			return ticket{}, &draftSaveError{message: message, incompleteFilename: filename}
+		}
+		created := parseTicket(filename, content)
+		created.Label = label
+		created.Name = filename
+		return created, nil
+	}
+	return ticket{}, &draftSaveError{message: "Could not create Workspace ticket: filename suffixes exhausted"}
+}

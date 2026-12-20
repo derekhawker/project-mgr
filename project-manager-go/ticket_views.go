@@ -1,0 +1,338 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/go-gui-org/go-gui/gui"
+)
+
+func ticketStatusLabel(status string) string {
+	switch status {
+	case "blocked":
+		return "Blocked"
+	case "in_progress":
+		return "In progress"
+	case "draft":
+		return "Draft"
+	case "done":
+		return "Done"
+	case "cancelled":
+		return "Cancelled"
+	default:
+		return status
+	}
+}
+
+func ticketStatusBadge(status string) gui.View {
+	return gui.Badge(gui.BadgeCfg{
+		Label:     ticketStatusLabel(status),
+		TextStyle: gui.TextStyle{Size: 11},
+		Padding:   gui.NewPadding(1, 5, 1, 5),
+		A11YCfg:   gui.A11YCfg{A11YLabel: "Status: " + ticketStatusLabel(status)},
+	})
+}
+
+// ticketIndicator mirrors the Tauri TicketSessionIndicator: it surfaces a
+// missing session or OpenCode attention state without adding ticket status text.
+func ticketIndicator(t ticket) (string, string, gui.Color) {
+	defaultColor := mutedIconColor()
+	if t.Status == "in_progress" && !t.HasWorkSession {
+		return "caution", "Ticket has no work session", gui.CurrentTheme().ColorWarning
+	}
+	switch t.OpencodeStatus {
+	case "waiting_for_input":
+		return "questionBubble", "OpenCode is waiting for your input", defaultColor
+	case "idle", "ready_for_review":
+		return "pause", "OpenCode session is paused", defaultColor
+	case "failed", "reconnecting", "unknown":
+		return "caution", "OpenCode session needs attention: " + strings.ReplaceAll(t.OpencodeStatus, "_", " "), gui.CurrentTheme().ColorWarning
+	}
+	return "", "", defaultColor
+}
+
+func ticketIndicatorView(t ticket, size float32) gui.View {
+	name, _, color := ticketIndicator(t)
+	if name == "" {
+		return nil
+	}
+	icon := appIcon(name, size, color)
+	return icon
+}
+
+func ticketBlockedIndicator(t ticket, size float32) gui.View {
+	if t.Status != "blocked" {
+		return nil
+	}
+	return appIcon("circleX", size, mutedIconColor())
+}
+
+func ticketRowActiveSession(t ticket) bool {
+	if !t.HasWorkSession {
+		return false
+	}
+	switch t.OpencodeStatus {
+	case "starting", "running", "retrying", "waiting_for_input":
+		return true
+	}
+	return false
+}
+
+func ticketArchivedDateLabel(t ticket) string {
+	stamp := t.ArchivedAt
+	if stamp.IsZero() {
+		stamp = t.Modified
+	}
+	if stamp.IsZero() {
+		return ""
+	}
+	return stamp.Format("Jan 2, 2006")
+}
+
+const (
+	ticketListStatusColumnWidth = 74
+	ticketListIndicatorWidth    = 14
+)
+
+func ticketListStatusCell(status string) gui.View {
+	return gui.Row(gui.ContainerCfg{
+		Width: ticketListStatusColumnWidth, Sizing: gui.FixedFit, Padding: gui.NoPadding,
+		VAlign: gui.VAlignMiddle, Content: []gui.View{ticketStatusBadge(status)},
+	})
+}
+
+func ticketListIndicatorCell(t ticket) gui.View {
+	var content []gui.View
+	if indicator := ticketIndicatorView(t, 14); indicator != nil {
+		content = append(content, indicator)
+	}
+	return gui.Row(gui.ContainerCfg{
+		Width: ticketListIndicatorWidth, Sizing: gui.FixedFit, Padding: gui.NoPadding,
+		VAlign: gui.VAlignMiddle, Content: content,
+	})
+}
+
+func ticketRowActionButton(id, label, a11yLabel string, disabled bool, onClick func(gui.EventCtx)) gui.View {
+	return appLabeledIconButton(appLabeledIconButtonConfig{
+		ID: id, Label: label, A11YLabel: a11yLabel, Disabled: disabled, OnClick: onClick,
+	})
+}
+
+func ticketListRowView(w *gui.Window, state *appState, t ticket) gui.View {
+	selected := len(state.selected) > 0 && state.selected[0] == t.Name
+	columns := []gui.View{
+		ticketListStatusCell(t.Status),
+		ticketListIndicatorCell(t),
+		gui.Text(gui.TextCfg{Text: t.Title, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+	}
+	selectButton := gui.Button(gui.ButtonCfg{
+		ID:      stableWidgetID("ticket-select", t.Name),
+		A11YCfg: gui.A11YCfg{A11YLabel: "Select ticket: " + t.Title},
+		Content: []gui.View{gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: columns})},
+		Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
+		SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
+		A11YState: func() gui.AccessState {
+			if selected {
+				return gui.AccessStateSelected
+			}
+			return 0
+		}(),
+		OnClick: func(ctx gui.EventCtx) {
+			s := gui.State[appState](ctx.Window)
+			s.selected = []string{t.Name}
+			s.ticketActionError, s.ticketActionNotice = nil, ""
+			ctx.Consume()
+		},
+	})
+	var actions []gui.View
+	if !state.archived {
+		workLabel := "Work"
+		workA11Y := "Work ticket: " + t.Title
+		if t.HasWorkSession {
+			workLabel = "Resume"
+			workA11Y = "Resume ticket: " + t.Title
+		}
+		canWork := t.Status != "done" && t.Status != "cancelled"
+		workIcon := ""
+		if t.HasWorkSession {
+			workIcon = "terminal"
+		}
+		actions = append(actions, appLabeledIconButton(appLabeledIconButtonConfig{
+			ID: stableWidgetID("ticket-work", t.Name), Label: workLabel, Icon: workIcon,
+			A11YLabel: workA11Y, MinWidth: 88, Disabled: !canWork || state.work.Loading,
+			OnClick: func(ctx gui.EventCtx) {
+				s := gui.State[appState](ctx.Window)
+				if s.work.Loading {
+					return
+				}
+				ws, ok := findWorkspace(s.workspaces, s.selectedWorkspace)
+				if !ok {
+					s.ticketActionError = fmt.Errorf("Workspace not found")
+					ctx.Consume()
+					return
+				}
+				s.selected = []string{t.Name}
+				s.ticketActionError, s.ticketActionNotice = nil, ""
+				s.startWork(ctx.Window, ws, t.Name, false)
+				ctx.Consume()
+			},
+		}))
+		canCancel := t.Status != "done" && t.Status != "cancelled" && !ticketRowActiveSession(t) && !state.ticketActionPending
+		cancelLabel := "Cancel"
+		cancelA11Y := "Cancel ticket: " + t.Title
+		if ticketRowActiveSession(t) {
+			cancelLabel = "Session active"
+			cancelA11Y = "Cancel ticket: " + t.Title + " (session active)"
+		}
+		actions = append(actions, ticketRowActionButton(stableWidgetID("ticket-cancel", t.Name), cancelLabel, cancelA11Y, !canCancel, func(ctx gui.EventCtx) {
+			gui.State[appState](ctx.Window).cancelTicketAction(ctx.Window, t)
+			ctx.Consume()
+		}))
+	} else {
+		if date := ticketArchivedDateLabel(t); date != "" {
+			actions = append(actions, gui.Label(date, gui.CurrentTheme().TextStyleBodySmall))
+		}
+		if t.Status == "cancelled" {
+			actions = append(actions, ticketRowActionButton(stableWidgetID("ticket-restore", t.Name), "Restore", "Restore cancelled ticket: "+t.Title, state.ticketActionPending, func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).restoreTicketAction(ctx.Window, t)
+				ctx.Consume()
+			}))
+		}
+	}
+	rowContent := []gui.View{selectButton}
+	if len(actions) > 0 {
+		rowContent = append(rowContent, gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NewPadding(2, 4, 2, 4), Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: actions}))
+	}
+	rowColor := gui.Color{}
+	if selected {
+		rowColor = gui.CurrentTheme().ColorHover
+	}
+	return gui.Row(gui.ContainerCfg{
+		ID: stableWidgetID("ticket-row", t.Name), Sizing: gui.FillFit, Color: rowColor,
+		Radius: gui.RadiusPx(3), Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
+		VAlign: gui.VAlignMiddle, Content: rowContent,
+	})
+}
+
+type ticketMetadataPair struct {
+	Key   string
+	Value string
+}
+
+func ticketMetadataPairs(metadata []string) []ticketMetadataPair {
+	var pairs []ticketMetadataPair
+	for _, line := range metadata {
+		key, value, found := strings.Cut(line, ": ")
+		if !found {
+			key, value, _ = strings.Cut(line, ":")
+		}
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if key == "" {
+			continue
+		}
+		// Title, status and label are already shown in the ticket header.
+		switch key {
+		case "title", "status", "project_label":
+			continue
+		}
+		pairs = append(pairs, ticketMetadataPair{Key: key, Value: value})
+	}
+	return pairs
+}
+
+func ticketMetadataView(metadata []string) gui.View {
+	pairs := ticketMetadataPairs(metadata)
+	if len(pairs) == 0 {
+		return nil
+	}
+	small := gui.CurrentTheme().TextStyleBodySmall
+	keyStyle := small.Bold()
+	keyStyle.Color = mutedIconColor()
+	rows := []gui.View{gui.Text(gui.TextCfg{ID: "ticket-metadata-heading", Text: "Ticket metadata", TextStyle: keyStyle, Sizing: gui.FillFit, Mode: gui.TextModeWrap, Focusable: true, FocusSkip: true})}
+	for index, pair := range pairs {
+		value := pair.Value
+		if value == "" {
+			value = "—"
+		}
+		// Stack each key above its value so long session IDs and paths get
+		// the full reader width and wrap naturally without invisible break
+		// characters that would pollute copied text.
+		rows = append(rows, gui.Column(gui.ContainerCfg{
+			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
+			Content: []gui.View{
+				gui.Text(gui.TextCfg{ID: fmt.Sprintf("ticket-metadata-key-%d", index), Text: pair.Key, TextStyle: keyStyle, Sizing: gui.FillFit, Mode: gui.TextModeWrap, Focusable: true, FocusSkip: true}),
+				gui.Text(gui.TextCfg{ID: fmt.Sprintf("ticket-metadata-value-%d", index), Text: value, TextStyle: small, Sizing: gui.FillFit, Mode: gui.TextModeWrap, Focusable: true, FocusSkip: true}),
+			},
+		}))
+	}
+	return gui.Column(gui.ContainerCfg{
+		ID: "ticket-metadata", Sizing: gui.FillFit, Padding: gui.NewPadding(5, 8, 5, 8),
+		Spacing: gui.SpacingPx(4), Color: gui.CurrentTheme().ColorPanel, Radius: gui.RadiusPx(3),
+		Content: rows,
+	})
+}
+
+func ticketReaderHeader(t ticket) gui.View {
+	titleStyle := gui.CurrentTheme().TextStyleTitleSmall
+	var content []gui.View
+	content = append(content, ticketStatusBadge(t.Status))
+	if t.Label != "" {
+		content = append(content, gui.Label(t.Label, gui.CurrentTheme().TextStyleBodySmall))
+	}
+	content = append(content, gui.Label("-", gui.TextStyle{Color: mutedIconColor()}))
+	content = append(content, gui.Text(gui.TextCfg{ID: "ticket-reader-title", Text: t.Title, TextStyle: titleStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true}))
+	return gui.Row(gui.ContainerCfg{
+		ID: "ticket-reader-header", Sizing: gui.FillFit, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: content,
+	})
+}
+
+func ticketBodyMarkdown(t ticket) string {
+	lines := strings.Split(t.Body, "\n")
+	for index, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if heading, ok := strings.CutPrefix(trimmed, "# "); ok {
+			heading = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(heading), "#"))
+			if strings.EqualFold(heading, strings.TrimSpace(t.Title)) {
+				lines = append(lines[:index], lines[index+1:]...)
+			}
+		}
+		break
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+func ticketReaderItems(w *gui.Window, t ticket) []gui.View {
+	items := []gui.View{
+		ticketReaderHeader(t),
+		gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(4, 0, 4, 0)}),
+	}
+	if body := ticketBodyMarkdown(t); body != "" {
+		items = append(items, w.Markdown(gui.MarkdownCfg{
+			ID: "ticket-body-markdown", Source: body, Style: gui.DefaultMarkdownStyle(),
+			DisableExternalAPIs: true, Focusable: true,
+		}))
+	}
+	if metadata := ticketMetadataView(t.Metadata); metadata != nil {
+		items = append(items, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(4, 0, 4, 0)}), metadata)
+	}
+	return items
+}
+
+func ticketListRowsView(w *gui.Window, state *appState) gui.View {
+	var rows []gui.View
+	for _, t := range state.tickets {
+		rows = append(rows, ticketListRowView(w, state, t))
+	}
+	if len(rows) == 0 {
+		empty := "No active tickets."
+		if state.archived {
+			empty = "No archived tickets."
+		}
+		rows = append(rows, gui.Label(empty, gui.TextStyle{}))
+	}
+	return gui.Column(gui.ContainerCfg{ID: "tickets", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NewPadding(2, 10, 2, 2), Spacing: gui.SpacingPx(1), Content: rows})
+}

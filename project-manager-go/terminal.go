@@ -1,0 +1,474 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-term/term"
+)
+
+type opencodeTerminal struct {
+	SessionID string
+	Directory string
+	Term      *term.Term
+	Token     uint64
+	Loading   bool
+	Exited    bool
+	Err       error
+}
+
+type toolTermSpec struct {
+	Label      string
+	Executable string
+	Args       []string
+	Directory  string
+}
+
+type toolTerminal struct {
+	ID         string
+	Spec       toolTermSpec
+	InstallKey string
+	Term       *term.Term
+	// Token guards late exit callbacks from a replaced terminal.
+	Token  uint64
+	Exited bool
+	Err    error
+}
+
+// openCodeTerminalLaunch resolves the shared OpenCode service and builds the
+// exact TUI launch contract. Credentials stay in the process environment and
+// are never returned through UI state or error text.
+func openCodeTerminalLaunch(sessionID, directory string) (executable string, args []string, env []string, err error) {
+	if !validTicketSessionID(sessionID) {
+		return "", nil, nil, errors.New("invalid OpenCode session ID")
+	}
+	if !filepath.IsAbs(directory) {
+		return "", nil, nil, errors.New("OpenCode terminal directory must be absolute")
+	}
+	executable, err = resolveOpenCode()
+	if err != nil {
+		return "", nil, nil, err
+	}
+	if err := validateOpenCodeCLI(executable); err != nil {
+		return "", nil, nil, err
+	}
+	stateDir, err := opencodeStateDir(executable)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	registration, err := discoverOrStartService(executable, stateDir)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	baseURL, err := validateLocalServiceURL(registration.URL)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	args = []string{"--server", baseURL, "--session", sessionID, directory}
+	env = []string{"TERM=xterm-256color", "COLORTERM=truecolor"}
+	if registration.Password != "" {
+		env = append(env, "OPENCODE_SERVER_PASSWORD="+registration.Password)
+	}
+	return executable, args, env, nil
+}
+
+func terminalTextStyle() gui.TextStyle {
+	return gui.TextStyle{Family: "monospace", Size: 13}
+}
+
+// syncTerminalFocus keeps go-term's focused flag aligned with the window's real
+// focus. go-term re-asserts focus on every layout rebuild while focused, which
+// otherwise steals focus from menus and other controls layered above a terminal.
+func syncTerminalFocus(window *gui.Window, terminal *term.Term) {
+	if terminal == nil {
+		return
+	}
+	terminal.SetFocused(window.FocusID() == terminal.FocusID())
+}
+
+func terminalClickFocus(window *gui.Window, terminal **term.Term) func() {
+	return func() {
+		if *terminal == nil {
+			return
+		}
+		(*terminal).SetFocused(true)
+		window.SetFocus((*terminal).FocusID())
+	}
+}
+
+// launchOpenCodeTerminalAsync resolves the shared OpenCode service and CLI
+// launch contract off the GUI thread, then creates the terminal on the GUI
+// thread. It replaces any existing attached terminal for the exact session.
+// done runs on the GUI thread once attachment completes or fails.
+func (s *appState) launchOpenCodeTerminalAsync(window *gui.Window, sessionID, directory string, done func(*gui.Window, error)) {
+	if existing := s.terminals[sessionID]; existing != nil {
+		if existing.Term != nil {
+			_ = existing.Term.Close()
+		}
+		delete(s.terminals, sessionID)
+	}
+	s.termSeq++
+	token := s.termSeq
+	if s.terminals == nil {
+		s.terminals = map[string]*opencodeTerminal{}
+	}
+	s.terminals[sessionID] = &opencodeTerminal{SessionID: sessionID, Directory: directory, Token: token, Loading: true}
+	go func() {
+		executable, args, env, err := openCodeTerminalLaunch(sessionID, directory)
+		window.QueueCommand(func(win *gui.Window) {
+			current := gui.State[appState](win)
+			defer win.InvalidateLayout()
+			attached := current.terminals[sessionID]
+			if attached == nil || attached.Token != token {
+				return
+			}
+			attached.Loading = false
+			if err != nil {
+				attached.Err = err
+				if done != nil {
+					done(win, err)
+				}
+				return
+			}
+			created, termErr := current.newOpenCodeTerminal(win, sessionID, directory, executable, args, env, token)
+			if termErr != nil {
+				attached.Err = termErr
+				if done != nil {
+					done(win, termErr)
+				}
+				return
+			}
+			attached.Term = created
+			attached.Err = nil
+			if done != nil {
+				done(win, nil)
+			}
+		})
+	}()
+}
+
+// newOpenCodeTerminal must run on the GUI thread; it creates the go-term
+// widget bound to the already-resolved launch contract.
+func (s *appState) newOpenCodeTerminal(window *gui.Window, sessionID, directory, executable string, args, env []string, token uint64) (*term.Term, error) {
+	var terminal *term.Term
+	created, err := term.New(window, term.Cfg{
+		Command:         executable,
+		Args:            args,
+		Dir:             directory,
+		Env:             env,
+		TextStyle:       terminalTextStyle(),
+		NoWindowHandler: true,
+		DisableGraphics: true,
+		OnTitle:         func(string) {},
+		OnNotify:        func(string, string) {},
+		OnClickFocus:    terminalClickFocus(window, &terminal),
+		OnExit: func() {
+			window.QueueCommand(func(window *gui.Window) {
+				current := gui.State[appState](window)
+				attached := current.terminals[sessionID]
+				if attached == nil || attached.Token != token {
+					return
+				}
+				attached.Exited = true
+				window.InvalidateLayout()
+			})
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	terminal = created
+	return terminal, nil
+}
+
+func (s *appState) closeOpenCodeTerminal(sessionID string) {
+	if sessionID == "" || s.terminals == nil {
+		return
+	}
+	entry := s.terminals[sessionID]
+	if entry == nil {
+		return
+	}
+	delete(s.terminals, sessionID)
+	if entry.Term != nil {
+		_ = entry.Term.Close()
+	}
+}
+
+// restartOpenCodeTerminalAsync checks the current state immediately and
+// relaunches an exited or failed terminal asynchronously.
+func (s *appState) restartOpenCodeTerminalAsync(window *gui.Window, sessionID, directory string, done func(*gui.Window, error)) error {
+	if sessionID == "" {
+		return errors.New("No OpenCode session is attached.")
+	}
+	if entry := s.terminals[sessionID]; entry != nil {
+		if entry.Loading || (!entry.Exited && entry.Err == nil) {
+			return errors.New("The OpenCode terminal is still running.")
+		}
+	}
+	s.closeOpenCodeTerminal(sessionID)
+	s.launchOpenCodeTerminalAsync(window, sessionID, directory, done)
+	return nil
+}
+
+func (s *appState) launchToolTerminal(window *gui.Window, spec toolTermSpec) (*toolTerminal, error) {
+	if spec.Directory == "" || !filepath.IsAbs(spec.Directory) {
+		return nil, errors.New("tool directory is unavailable")
+	}
+	if spec.Executable == "" {
+		return nil, errors.New("tool executable is unavailable")
+	}
+	s.toolSeq++
+	seq := s.toolSeq
+	s.termSeq++
+	token := s.termSeq
+	id := fmt.Sprintf("tool-%d", seq)
+	entry := &toolTerminal{ID: id, Spec: spec, Token: token}
+	var terminal *term.Term
+	created, err := term.New(window, term.Cfg{
+		Command:         spec.Executable,
+		Args:            spec.Args,
+		Dir:             spec.Directory,
+		Env:             []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
+		TextStyle:       terminalTextStyle(),
+		NoWindowHandler: true,
+		DisableGraphics: true,
+		OnTitle:         func(string) {},
+		OnNotify:        func(string, string) {},
+		OnClickFocus:    terminalClickFocus(window, &terminal),
+		OnExit: func() {
+			window.QueueCommand(func(window *gui.Window) {
+				current := gui.State[appState](window)
+				for _, item := range current.toolTerminals {
+					if item.ID == id && item.Token == token {
+						item.Exited = true
+						if item.InstallKey != "" {
+							delete(current.repoInstallStarted, item.InstallKey)
+							item.InstallKey = ""
+						}
+						window.InvalidateLayout()
+						return
+					}
+				}
+			})
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	terminal = created
+	entry.Term = terminal
+	s.toolTerminals = append(s.toolTerminals, entry)
+	return entry, nil
+}
+
+func (s *appState) closeToolTerminal(id string) {
+	for index, item := range s.toolTerminals {
+		if item.ID != id {
+			continue
+		}
+		s.toolTerminals = append(s.toolTerminals[:index], s.toolTerminals[index+1:]...)
+		if item.InstallKey != "" {
+			delete(s.repoInstallStarted, item.InstallKey)
+		}
+		if item.Term != nil {
+			_ = item.Term.Close()
+		}
+		if s.work.ActiveToolID == id {
+			s.work.ActiveToolID = ""
+			if s.work.ActiveTab != "docs" && s.work.ActiveTab != "ticket" {
+				s.work.ActiveTab = "terminal"
+			}
+		}
+		return
+	}
+}
+
+func (s *appState) closeWorkToolTerminals() {
+	items := s.toolTerminals
+	s.toolTerminals = nil
+	s.work.ActiveToolID = ""
+	for _, item := range items {
+		if item.InstallKey != "" {
+			delete(s.repoInstallStarted, item.InstallKey)
+			item.InstallKey = ""
+		}
+		if item.Term != nil {
+			_ = item.Term.Close()
+		}
+	}
+}
+
+// handleTerminalWindowEvent routes window-level terminal events to the active
+// embedded terminal. go-term widgets use NoWindowHandler because multiple
+// terminals share one window and closing one must not detach another's handler.
+func (s *appState) handleTerminalWindowEvent(e *gui.Event) {
+	if e == nil {
+		return
+	}
+	if s.activeQuickRequestID != "" {
+		if entry := s.terminals[s.quickPage.SessionID]; entry != nil && entry.Term != nil {
+			entry.Term.HandleWindowEvent(e)
+		}
+		return
+	}
+	if s.work.Active && s.showWorkPage {
+		switch {
+		case s.work.ActiveTab == "docs" || s.work.ActiveTab == "ticket":
+			return
+		case s.work.ActiveToolID != "":
+			for _, item := range s.toolTerminals {
+				if item.ID == s.work.ActiveToolID && item.Term != nil {
+					item.Term.HandleWindowEvent(e)
+					return
+				}
+			}
+		default:
+			sessionID := s.work.ActiveSessionID
+			if sessionID == "" {
+				sessionID = s.work.SessionID
+			}
+			if entry := s.terminals[sessionID]; entry != nil && entry.Term != nil {
+				entry.Term.HandleWindowEvent(e)
+			}
+		}
+	}
+}
+
+// shutdownTerminals reaps app-owned PTY children on window close. The shared
+// OpenCode service is intentionally left running for other OpenCode clients.
+func (s *appState) shutdownTerminals() {
+	if s.terminals != nil {
+		for id, entry := range s.terminals {
+			if entry.Term != nil {
+				_ = entry.Term.Close()
+			}
+			delete(s.terminals, id)
+		}
+	}
+	s.closeWorkToolTerminals()
+}
+
+// defaultShell returns an absolute shell path for in-app tool terminals.
+func defaultShell() string {
+	if shell := os.Getenv("SHELL"); shell != "" && filepath.IsAbs(shell) {
+		if info, err := os.Stat(shell); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			return shell
+		}
+	}
+	if info, err := os.Stat("/bin/sh"); err == nil && info.Mode().IsRegular() {
+		return "/bin/sh"
+	}
+	return "sh"
+}
+
+// waitOpenCodeTerminalReady mirrors Tauri's terminal readiness contract: wait a
+// short startup grace period for the TUI to connect, then require the attached
+// PTY to still be alive. Callers run it off the GUI thread.
+func waitOpenCodeTerminalReady(alive func() bool) error {
+	if alive == nil {
+		return errors.New("An OpenCode terminal is not attached.")
+	}
+	time.Sleep(900 * time.Millisecond)
+	if !alive() {
+		return errors.New("OpenCode's TUI exited before opening.")
+	}
+	return nil
+}
+
+type terminalLaunchResult struct {
+	Executable string
+	Args       []string
+	Env        []string
+	Directory  string
+}
+
+func findExecutableOnPath(program string) (string, bool) {
+	for _, directory := range filepath.SplitList(os.Getenv("PATH")) {
+		if directory == "" {
+			continue
+		}
+		candidate := filepath.Join(directory, program)
+		info, err := os.Stat(candidate)
+		if err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			return candidate, true
+		}
+	}
+	return "", false
+}
+
+func resolveExecutable(program string) (string, error) {
+	if strings.ContainsRune(program, filepath.Separator) {
+		if info, err := os.Stat(program); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			return program, nil
+		}
+		return "", fmt.Errorf("executable %s was not found", program)
+	}
+	if path, ok := findExecutableOnPath(program); ok {
+		return path, nil
+	}
+	return "", fmt.Errorf("%s was not found on PATH", program)
+}
+
+// externalLaunch returns the platform OS handoff command without logging it.
+func externalLaunch(action, directory string) (executable string, args []string, err error) {
+	path := directory
+	switch action {
+	case "external_terminal":
+		if isDarwin() {
+			quoted := strings.ReplaceAll(path, "'", `'\''`)
+			command := fmt.Sprintf(`cd -- '%s' && exec "${SHELL:-/bin/sh}"`, quoted)
+			script := strings.ReplaceAll(strings.ReplaceAll(command, `\`, `\\`), `"`, `\"`)
+			return "osascript", []string{"-e", fmt.Sprintf(`tell application "Terminal" to do script "%s"`, script), "-e", `tell application "Terminal" to activate`}, nil
+		}
+		if found, ok := findExecutableOnPath("x-terminal-emulator"); ok {
+			return found, []string{"-e", "sh", "-lc", `cd -- "$1" && exec "${SHELL:-/bin/sh}"`, "project-manager", path}, nil
+		}
+		if found, ok := findExecutableOnPath("konsole"); ok {
+			return found, []string{"--workdir", path, "-e", "sh", "-lc", `exec "${SHELL:-/bin/sh}"`}, nil
+		}
+		return "", nil, errors.New("No supported external terminal was found (tried x-terminal-emulator and konsole).")
+	case "idea":
+		if isDarwin() {
+			return "open", []string{"-b", "com.jetbrains.intellij", path}, nil
+		}
+		return "idea", []string{path}, nil
+	case "folder":
+		if isDarwin() {
+			return "open", []string{path}, nil
+		}
+		return "xdg-open", []string{path}, nil
+	default:
+		return "", nil, errors.New("Unknown OS handoff action.")
+	}
+}
+
+func isDarwin() bool {
+	return runtime.GOOS == "darwin"
+}
+
+// spawnExternal starts an OS handoff and reports quick failures.
+func spawnExternal(executable string, args []string) error {
+	cmd := exec.Command(executable, args...)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("Could not launch %s: %v", filepath.Base(executable), err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("%s exited with an error", filepath.Base(executable))
+		}
+		return nil
+	case <-time.After(300 * time.Millisecond):
+		return nil
+	}
+}

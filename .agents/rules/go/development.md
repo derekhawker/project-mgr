@@ -1,0 +1,17 @@
+---
+paths:
+  - "project-manager-go/**"
+---
+
+# Go preview loop
+
+- During interactive UI iteration, build and show the preview promptly so the
+  user can assess usability. Run focused automated tests after the user validates
+  the task, before final verification and delivery.
+- Use the documented `make dev` loop for repeated edits. It restarts its own
+  preview after successful builds; it is not state-preserving hot reload. Keep
+  only one preview process and preserve the Tauri runtime.
+- Inspect UI with the F12 inspector or a headless `TestRender` layout tree
+  before reaching for screenshots; reserve screenshots for visual/native
+  appearance checks. See `docs/go-gui-testing-debugging.md` for headless,
+  clipboard-emulation, and AT-SPI limits.

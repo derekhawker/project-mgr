@@ -1,0 +1,31 @@
+# go-gui testing and debugging
+
+Use the [preview loop](../project-manager-go/README.md#development) to get UI
+changes in front of the user; run focused automated tests after their usability
+review. Headless tests do not replace native visual or interaction checks.
+
+- **Inspection over screenshots:** Prefer inspecting the live UI with the
+  non-production **F12 inspector** (available unless the preview was built with
+  `-tags prod`) or by querying the rendered layout tree in a headless test
+  (`gui.NewTestWindow` + `(*Window).TestRender`, returning `*gui.Layout` with
+  IDs, bounds, roles, and text). Take screenshots only when appearance or native
+  Wayland rendering is the question. The AT-SPI tree currently exposes only the
+  Tauri app, not the Go preview, so do not rely on it for Go UI inspection.
+- **Testing:** `gui.NewTestWindow`, `TestRender`, and ID-based actions such as
+  `TestClick`, `TestFocus`, `TestKey`, and `TestType` exercise interactions
+  without a desktop. Resolve effective IDs with `(*Window).ResolveID` and
+  `(*Layout).FindByID`; assert the resulting state and reacquire the rendered
+  tree after changes. Headless windows have no text measurer, so widths and
+  wrapping are approximate; use the tree for structure, IDs, and state, and
+  native checks for pixel layout. See the [Testing wiki](https://github.com/go-gui-org/go-gui/wiki/Testing).
+- **Clipboard tests:** set `GOGUI_EMULATE_CLIPBOARD=1` so a headless window
+  keeps its own clipboard/PRIMARY buffers (`SetClipboard`/`GetClipboard`) without
+  touching the system clipboard. Without it, headless copy appears empty. On
+  the live Wayland desktop, read the clipboard with
+  `qdbus6 org.kde.klipper /klipper org.kde.klipper.klipper.getClipboardContents`.
+- **Debugging:** set `GOGUI_DEBUG=1` on the preview to report issues such as
+  duplicate widget IDs. It adds per-frame work, so leave it off normally. See
+  the [Debugging wiki](https://github.com/go-gui-org/go-gui/wiki/Debugging).
+
+The wikis track upstream. Check the go-gui version pinned in
+`project-manager-go/go.mod` before relying on an API.
