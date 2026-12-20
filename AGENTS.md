@@ -31,20 +31,18 @@
   console` provides bounded in-memory command names and categories. It resets on
   reload and does not cover pre-startup failures; inspect other output carefully.
 
-## Terms
+## Product glossary
 
-- **Workspace:** project tied to one repository; existing repos stay put unless
-  the user chooses otherwise.
-- **Ticket:** Workspace-owned Markdown outside Git; selecting it establishes
-  context, and **Work** opens or resumes its session.
-- **Task:** retained legacy record; managed worktrees are under
-  `<task-home>/worktrees/`.
-- **Quick Request:** named, tracked work in the special workspace.
-- **Prompt:** text supplied to OpenCode, not a product record. Initial user text
-  is the *original prompt*; text prepared for a new session is the *starting
-  prompt*.
-- **Interactive terminal:** the user's live OpenCode or tool session, including
-  progress, approvals, and follow-ups.
+| Term | Definition |
+| --- | --- |
+| Workspace | Project tied to one repository; existing repos stay put unless the user chooses otherwise. |
+| Ticket | Workspace-owned Markdown outside Git; selecting it establishes context, and **Work** opens or resumes its session. |
+| Create and start work | Ticket-creation choice that starts an interactive implementation session after the user confirms the ticket. |
+| Task | Retained legacy record; managed worktrees are under `<task-home>/worktrees/`. |
+| Quick Request | Named, tracked work in the special workspace. |
+| Quick Requests page | Full-list destination for all retained Quick Requests, distinct from recent navigation. |
+| Prompt | Text supplied to OpenCode, not a product record. Initial user text is the *original prompt*; text prepared for a new session is the *starting prompt*. |
+| Interactive terminal | The user's live OpenCode or tool session, including progress, approvals, and follow-ups. |
 
 See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 
@@ -65,6 +63,8 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 ## Ticket work, review, and delivery
 
 - Follow the ticket-management skill for exploration, checkpoints, and closeout.
+- At ticket closeout, maintain the glossary above and add one concise, undated
+  bullet per new user-facing ability to the [feature log](docs/feature-log.md).
 - Commit the candidate in the ticket worktree and verify that exact commit with
   focused checks appropriate to the change. Use a real session or UI when it
   provides evidence tests cannot; preserve running processes and user data.
