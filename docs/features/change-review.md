@@ -16,11 +16,11 @@ create, consume, close, or restart the ticket's terminal sessions. See
 
 Change Review is a non-closable workbench tab. Opening it shows
 `Loading changes…`, then a compact summary with repository count, file count,
-the selected repository's comparison target and short merge base, **Refresh**,
-**Rules**, and **Split diff**. The ticket worktree applies only to the
-repository that owns it; other repositories review their recorded checkout
-paths. Each repository keeps its own comparison error if its base cannot be
-resolved.
+line-change totals when statistics are available, the selected repository's
+comparison target and short merge base, **Refresh**, **Rules**, and **Split
+diff**. The ticket worktree applies only to the repository that owns it; other
+repositories review their recorded checkout paths. Each repository keeps its own
+comparison error if its base cannot be resolved.
 
 ### Navigator and layers
 
@@ -38,7 +38,8 @@ Search matches file paths across every layer, ignoring the layer selection,
 and shows a scope line with the match count. Empty layers stay visible with a
 zero count and disabled selection; the navigator avoids repeating a
 "no matching files" message in every group. An **Unviewed only** filter hides
-viewed files.
+viewed files. Each navigator file row shows its changed-line counts (`+N −M`)
+and includes them in its accessible name.
 
 File rows and headers show Git statuses (`M`, `A`, `D`, `R`, `C`, `T`,
 untracked `U`, or conflict `!`) with a plain-language detail such as
@@ -98,6 +99,24 @@ writes `workspace-rules/<workspaceID>/change-review.json` after explicit
 acceptance. Discovery can be canceled from the popover or its footer using
 request context cancellation; cancellation leaves saved rules untouched.
 
+### Shared read-only Pull Request review
+
+Standalone Pull Request review reuses this Change Review panel in read-only
+mode instead of keeping a separate diff UI. The Pull Request page retains its
+own Back, title, Refresh changes, loading, refreshing, and error states, while
+the embedded panel provides the shared header summary and comparison line,
+navigator, layers, search, local Viewed toggle, split/continuous virtualized
+diff, file headers with line counts, full-context loading, and notices.
+Workspace-only **Refresh**, **Rules**, and file/folder context menus are hidden.
+Pull Request Viewed state is local to the open review: toggles live in
+memory without persistence and survives a same-PR refresh by path. The
+comparison line shows the base ref with short ID and short merge base. Full
+context expands the merge-base-to-head comparison using the hardened Pull
+Request Git inspection environment with the same 1 MiB/20,000-line, UTF-8, and
+binary guards as ticket review. Navigator and splitter geometry are
+panel-aware: workspace Change Review subtracts the sidebar width, while
+standalone Pull Request review uses full-page width minus page content padding.
+
 ### Continuous diff and verification state
 
 The diff pane renders all visible files as a continuous, vertically scrollable
@@ -113,7 +132,9 @@ header shows a status badge and detail, `+N −N` diff statistics, the repositor
 name when multiple repositories are present, **Viewed**, **Full file** or
 **Changes only**, and copy/open path actions. Copying places the
 repository-relative path on the clipboard; opening reveals its containing
-folder in the system file manager without modifying the file.
+folder in the system file manager without modifying the file. File headers and
+navigator rows include `+N −M` line counts, and the panel summary shows
+repository-wide totals when available.
 
 The diff renders in unified or split layout; **Split diff** is a persisted
 preference stored with the navigator width in the `presentation_preferences`
@@ -149,9 +170,9 @@ dismissible app notice.
 
 The ticket-work creation command still requires exactly one verified
 repository per Workspace, although Change Review loads and displays every
-verified Workspace repository. Pull Requests read-only review is not
-implemented yet; the review data shapes and layer/rule storage remain
-compatible with that future destination.
+verified Workspace repository. Pull Request review reuses the shared panel
+read-only; its Viewed marks are intentionally in-memory only, unlike persisted
+ticket-scoped Change Review Viewed state.
 
 Permanent focused tests in `project-manager-go/change_review_test.go` cover
 multi-repository comparison paths, branch and working-tree statuses and
@@ -166,7 +187,10 @@ Viewed hiding and restoring the diff body, changed-line large-change hiding and
 **Show diff**/**Full file** reveal, single-line/compact header layout and path
 or detail truncation, navigator indentation and filename sizing, stale-height
 handling after an empty pane, split-mode plan rebuilding, and bounded layout
-work for a 5,000-line virtualized diff. Existing preference, classification,
-diff parsing, rules, and override checks remain. Native visual review,
-interactive discovery against OpenCode, and user usability review in the
-preview remain pending.
+work for a 5,000-line virtualized diff. `pull_request_review_ui_test.go` covers
+the shared read-only Pull Request panel, hidden workspace-only controls, local
+in-memory Viewed behavior, navigation and summary line counts, top-level page
+navigator geometry, and merge-base-to-head Pull Request full-context expansion.
+Existing preference, classification, diff parsing, rules, and override checks
+remain. Native visual review, interactive discovery against OpenCode, and user
+usability review in the preview remain pending.

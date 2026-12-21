@@ -289,7 +289,7 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 					ID:      stableWidgetID("doc-file", node.File.Path),
 					A11YCfg: gui.A11YCfg{A11YLabel: "Open document " + node.File.Path},
 					Content: []gui.View{
-						appIcon("fileText", 13, mutedIconColor()),
+						appIcon("fileText", 13, appButtonIconColor(gui.ButtonGhost)),
 						gui.Text(gui.TextCfg{Text: label, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 					},
 					Variant: gui.ButtonGhost, Sizing: gui.FillFit,
@@ -323,8 +323,8 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 				ID:      stableWidgetID("doc-dir", node.Path),
 				A11YCfg: gui.A11YCfg{A11YLabel: "Folder " + node.Name},
 				Content: []gui.View{
-					appIcon(icon, 13, mutedIconColor()),
-					appIcon("folder", 13, mutedIconColor()),
+					appIcon(icon, 13, appButtonIconColor(gui.ButtonGhost)),
+					appIcon("folder", 13, appButtonIconColor(gui.ButtonGhost)),
 					gui.Text(gui.TextCfg{Text: node.Name, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 				},
 				Variant: gui.ButtonGhost, Sizing: gui.FillFit,

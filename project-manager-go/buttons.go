@@ -36,7 +36,7 @@ func appIconButton(cfg appIconButtonConfig) gui.View {
 	}
 	color := cfg.IconColor
 	if !color.IsSet() {
-		color = mutedIconColor()
+		color = appButtonIconColor(cfg.Variant)
 	}
 	return gui.Button(gui.ButtonCfg{
 		ID:        cfg.ID,
@@ -90,7 +90,7 @@ func appLabeledIconButton(cfg appLabeledIconButtonConfig) gui.View {
 		OnClick:  cfg.OnClick,
 	}
 	if cfg.Icon != "" {
-		button.Icon = appIconCfg(cfg.Icon, 13, mutedIconColor())
+		button.Icon = appIconCfg(cfg.Icon, 13, appButtonIconColor(cfg.Variant))
 	}
 	return gui.Button(button)
 }

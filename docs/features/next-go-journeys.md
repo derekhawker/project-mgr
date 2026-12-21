@@ -89,7 +89,7 @@ complete.
   every ticket link, Recent row, and **Work/Resume** action open a full work
   page in the main content area while the left navigation stays visible.
   Replace the ticket browser when work starts; the breadcrumb reads
-  `Workspace / <name> / Tickets / <ticket title>`, and selecting the Workspace
+  `Workspaces / <name> / Tickets / <ticket title>`, and selecting the Workspace
   name returns to its ticket browser without stopping the session. Show
   recoverable startup/loading/error states and keep the selected ticket context
   when returning. The Go preview now renders this dedicated page with a
@@ -247,10 +247,14 @@ before Docs, with a full description in
 repository's comparison base and merge base (using the ticket worktree for its
 owning repository), collects committed and working-tree changes with Git
 statuses and details, renders a virtualized continuous multi-file diff with
-navigation, single-line adaptive file headers, Viewed progress (viewed files
-hide their diff body), next-unviewed, default hiding for changes over 500
-changed lines with **Show diff**, and per-file on-demand full context, supports
-explicit refresh and copy/open path actions, and searches across all layers.
+navigation, single-line adaptive file headers, line-change counts in navigator
+rows, file headers, and summary totals, Viewed progress (viewed files hide
+their diff body), next-unviewed, default hiding for changes over 500 changed
+lines with **Show diff**, and per-file on-demand full context, supports explicit
+refresh and copy/open path actions, and searches across all layers. Standalone
+Pull Request review reuses the same read-only panel (navigator, layers,
+search, local in-memory Viewed, split/continuous virtualized diff, line counts,
+and merge-base-to-head full context with workspace-only controls hidden).
 All populated layers are selected and expanded by default with **All changes**
 restoring them, while category accordions and click/Shift-click selection stay
 available. Classification uses the ten layers, ordered Workspace rules, legacy
@@ -272,19 +276,13 @@ viewed state, full context, canceled discovery, and a headless workflow for
 default layers, search, rule editor save/undo, next-unviewed, and full-context
 toggle. Usability-focused tests cover Viewed hiding/restoring diff bodies,
 changed-line large-change hiding and reveal, single-line/compact headers,
-navigator indentation, and bounded layout work for a 5,000-line virtualized
-diff. Validation still pending: user usability review in the Go preview,
-native visual checks, and interactive discovery against OpenCode. The remaining
-limit is that ticket-work creation still requires one verified repository per
+navigator indentation, line counts, bounded layout work for a 5,000-line
+virtualized diff, and shared read-only Pull Request review rendering, local
+Viewed behavior, top-level geometry, and merge-base-to-head full context.
+Validation still pending: user usability review in the Go preview, native
+visual checks, and interactive discovery against OpenCode. The remaining limit
+is that ticket-work creation still requires one verified repository per
 Workspace.
-
-Keep the review surfaces aligned with the future separate pull-request feature
-by matching pull requests to locally fetched remote branches. Do not design or
-implement that pull-request feature now.
-
-Further known abilities already in the feature log but not in this batch:
-ticket label editing, Workspace rename/delete, repository soft-delete, Pull
-Requests, and Ports.
 
 ## Next ten feature batch (implemented 2026-12-21, pending validation)
 
@@ -292,7 +290,9 @@ The ten abilities below are implemented in the Go preview candidate with
 permanent focused backend/headless tests in `project-manager-go/`
 (`ticket_management_test.go`, `repositories_clone_test.go`, `ports_test.go`,
 `workflow_warning_test.go`, `pull_requests_test.go`, and
-`pending_inputs_test.go`). They remain unchecked pending user usability review,
+`pending_inputs_test.go`; the latest UI/UX corrections are covered by
+`pull_request_review_ui_test.go`, `repository_page_test.go`, `ports_ui_test.go`,
+`sidebar_semantics_test.go`, and `work_layout_test.go`). They remain unchecked pending user usability review,
 native visual checks, and live interactive validation where applicable.
 
 - [ ] **Edit a ticket's project label:** Right-click a ticket in Workspace
@@ -348,14 +348,13 @@ native visual checks, and live interactive validation where applicable.
   directories, and refresh repositories/Workspaces. Sources:
   `app/src/features/new-work/modal/workspaceCreationController.ts`,
   `app/src-tauri/src/lib.rs::clone_repository_into_library`.
-- [ ] **Ticket worktree warning and acknowledgement:** When a recorded ticket
-  worktree or retained session worktree cannot be verified, Work/Resume shows
-  **Ticket worktree could not be verified** with the message and Cancel /
-  Continue instead of only a hard error. Continue re-runs the work flow with
-  acknowledgement, retaining the session/fallback repository directory without
-  overwriting ticket worktree metadata. Sources:
-  `app/src/components/TicketWorkWarningModal.tsx`,
-  `workspace_tickets.rs::work_with_acknowledgement`.
+- [ ] **Silent ticket worktree resume:** When a recorded ticket worktree or
+  retained session worktree cannot be verified, Work/Resume resumes silently
+  using the recorded or fallback repository directory without an alert, blocking
+  the user, or rewriting ticket worktree metadata. A missing worktree on a new
+  session still reports the hard error. Per user feedback the Go preview does
+  not show Tauri's `TicketWorkWarningModal`; sources:
+  `project-manager-go/workflow.go` and `workflow_warning_test.go`.
 - [ ] **Pull Requests destination list:** Add pinned **Pull Requests** above
   Ports with a searchable Workspace/GitHub repository candidate split list,
   Recent/All scope (Recent requires an active draft/in-progress/blocked ticket
@@ -369,11 +368,16 @@ native visual checks, and live interactive validation where applicable.
 - [ ] **Standalone read-only Pull Request review:** Selecting a PR verifies its
   current base/head SHAs through `gh`, fetches the exact pinned commits into the
   repository, computes a merge-base-to-head diff without changing local
-  branches or the working tree, classifies files with Workspace Change Review
-  rules/overrides, and opens a standalone read-only diff presentation. Back
-  restores the PR list selection/place; changed heads are rejected until
-  refreshed. Sources: `app/src/views/pull-requests/PullRequestsDestination.tsx`,
-  `pull_request_worktree.rs`, `change_review.rs::review_pull_request`.
+  branches or the working tree, and classifies files with Workspace Change
+  Review rules/overrides. The Go preview reuses the shared Change Review panel
+  read-only (shared navigator, layers, search, local in-memory Viewed toggles,
+  split/continuous virtualized diff, line-change counts, and merge-base-to-head
+  full context with workspace-only Refresh/Rules/context menus hidden) behind
+  outer Back/title/Refresh/loading/refreshing/error controls. Back restores the
+  PR list selection/place; changed heads are rejected until refreshed. Sources:
+  `app/src/views/pull-requests/PullRequestsDestination.tsx`,
+  `pull_request_worktree.rs`, `change_review.rs::review_pull_request`, and
+  `project-manager-go/pull_request_review_ui_test.go`.
 - [ ] **Pending input attention:** Poll all tracked non-missing OpenCode
   sessions for pending permissions/forms, show an app notice/banner listing
   sessions requiring input, and show current session pending details on the
@@ -382,3 +386,83 @@ native visual checks, and live interactive validation where applicable.
   ticket item resumes it. Source: `app/src/views/workspace/sessions/
   PendingInputList.tsx`, `createWorkspaceSessions.ts`,
   `app/src-tauri/src/lib.rs::opencode_pending_inputs_all`.
+
+## Go UI/UX feedback batch (implemented 2026-12-21, pending validation)
+
+User review of the running Go preview requested these corrections. They are
+implemented with focused headless/backend tests and remain unchecked pending
+user usability review and native visual checks.
+
+- [ ] **Consistent modal sizes and label editor:** Shared named modal sizes
+  (small 480 auto, medium 600 auto/default, large 760×600, extra large 880×680)
+  with optional height override; create ticket and create multiple tickets use
+  extra large. Ticket label editing shows only the first current label as a
+  disabled input instead of duplicating current-label displays.
+- [ ] **Workspace ticket toolbar grouping:** Creation actions live in one
+  **Create…** menu, followed by danger-styled **Delete workspace…** with a
+  leading trash icon, then **Edit** with a pencil icon, with consistent 8px
+  action gaps.
+- [ ] **Compact ticket sidebar rows:** Remove extra contextual-menu wrapper
+  padding from ticket sidebar rows while retaining the 1px go-gui border.
+- [ ] **Repositories redesign:** Primary **Add directories** left, 260px search
+  and labeled **Refresh** right, a library form card with inline error, a page
+  failure banner separate from neutral status, bold repository names with muted
+  paths and trailing actions, and a delete-mode action bar with danger trash
+  controls preserving multi-select and IDs.
+- [ ] **Ports redesign and tooltip wrapping:** Labeled **Refresh** and owning
+  **All listening ports** checkbox left, Reset/help right, updated status below,
+  a **Ports** editor header with the mode toggle, disclosure summary left and
+  trailing danger stop icon right, expanded details replacing the summary
+  identity line, and a spaced/wrapping default-ports tooltip.
+- [ ] **Shared Pull Request review and line counts:** Standalone Pull Request
+  review reuses the shared read-only Change Review panel with local in-memory
+  Viewed state and merge-base-to-head full context; navigator rows, file
+  headers, and panel summaries show `+N −M` line counts; panel-aware geometry
+  fits both top-level and workspace layouts.
+- [ ] **Flush terminal pages:** Ticket work pages, standalone session pages, and
+  Quick Request pages keep the heading inset while terminal content reaches the
+  right and bottom window edges with no gap; ordinary pages retain their 8px
+  frame.
+- [ ] **Variant-tinted button icons:** Button SVG icons copy their variant's
+  label hue at a quieter opacity (0.75) through `appButtonIconColor`, fixing
+  mismatched red/magenta icons on Workspace Create/Delete and other actions.
+- [ ] **Ticket row hamburger menu:** Ticket rows keep Work/Resume inline and
+  move Change label and eligible Cancel or Restore actions into a hamburger
+  menu; active-session cancellation is unavailable with an explanatory menu
+  subtitle, and archived rows retain their archive date with Restore.
+
+## Go navigation and sidebar follow-up (implemented 2026-12-21, pending validation)
+
+Follow-up user review of the running Go preview requested these navigation and
+sidebar changes. They are implemented in focused commits with headless/backend
+tests and remain unchecked pending user usability review and native visual
+checks.
+
+- [ ] **Simplified ticket sidebar:** Remove the Recent/Workspaces tab bar.
+  Keep the Quick Requests recent rail at the top without the button linking to
+  the full Quick Requests page, add a 12px gap and a **Tickets** section heading,
+  and show recent tickets beneath it.
+- [ ] **Workspaces destination:** Move Workspaces to a top-level destination
+  alongside Ports and Repositories. The **Workspaces** page offers **New
+  workspace** and Refresh, shows active-ticket count badges, independent
+  session-ticket disclosures, and shared project-label groups, and opens a
+  Workspace's Tickets view when selected. The ticket browser title is
+  **Tickets** (with **Browse Workspaces** before selection); its breadcrumb is
+  `Workspaces / <name> / Tickets`, and the **Workspaces** crumb is clickable to
+  the Workspaces page. The work-page breadcrumb is `Workspaces / <name> /
+  Tickets / <ticket title>` with both leading crumbs clickable.
+- [ ] **Quick requests destination:** The full retained Quick Requests list is
+  its own top-level destination with search, pin/unpin, Open, and bulk delete.
+  The sidebar still shows recent Quick Requests without a link button; opening
+  one shows its terminal page, whose Quick Request breadcrumb returns to the
+  top-level list.
+- [ ] **Far-left collapsible navigation menu:** Replace the top destination tab
+  bar with a far-left `SidePanel` navigation rail. It defaults to a short-label
+  rail (**Tix**, **QRs**, **Wksp**, **PRs**, **Ports**, **Repo**), has an
+  expand/collapse button at the top that adds icons and full labels, and
+  persists the expanded state in presentation preferences. The **Create…** menu
+  moves to the bottom of the rail as a Popover, keeping a compact `+` trigger
+  when collapsed and a labeled **Create…** trigger when expanded; navigator
+  geometry accounts for the current rail width. Expanded rail icons stay on one
+  fixed left column, and collapsed destination labels plus the **Workspaces
+  toolbar** actions show tooltips (not the collapse/expand toggle).

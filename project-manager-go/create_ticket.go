@@ -41,7 +41,7 @@ func (s *appState) openCreateDialog(window *gui.Window, w workspace) {
 		open: true, steps: "idea", workspaceID: w.ID, workspace: w, generation: generation,
 	}
 	openAppModal(window, appModalOptions{
-		ID: "create-ticket-modal", Width: 720, Height: 520,
+		ID: "create-ticket-modal", Size: appModalSizeExtraLarge,
 		OnCancel: func(window *gui.Window) {
 			gui.State[appState](window).closeCreateDialog(window)
 		},
@@ -98,7 +98,7 @@ func (s *appState) openCreateDialogFromSession(window *gui.Window, sourceSession
 		})
 	}()
 	openAppModal(window, appModalOptions{
-		ID: "create-ticket-modal", Width: 720, Height: 520,
+		ID: "create-ticket-modal", Size: appModalSizeExtraLarge,
 		OnCancel: func(window *gui.Window) {
 			gui.State[appState](window).closeCreateDialog(window)
 		},

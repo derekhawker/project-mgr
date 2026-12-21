@@ -1229,8 +1229,31 @@ func loadChangeReview(dbPath, appData, workspaceID, ticketFilename string) ([]re
 
 // ---- Full-context diff ----------------------------------------------------
 
+const (
+	fullContextSizeLimit = 1024 * 1024
+	fullContextLineLimit = 20000
+)
+
+// validateFullContextDiffOutput applies the shared full-context guards used by
+// ticket Change Review and Pull Request review.
+func validateFullContextDiffOutput(output []byte) (string, error) {
+	if len(output) > fullContextSizeLimit || bytes.Count(output, []byte{'\n'}) > fullContextLineLimit {
+		return "", errors.New("Diff exceeds the full-context size limit.")
+	}
+	if !utf8.Valid(output) {
+		return "", errors.New("File is not UTF-8 text.")
+	}
+	text := string(output)
+	if text == "" {
+		return "", errors.New("No tracked text changes are available for this file.")
+	}
+	if isBinaryPatch(text) {
+		return "", errors.New("Binary file; text diff unavailable.")
+	}
+	return text, nil
+}
+
 func fullDiffForPath(root, file, oldPath, source string) (string, error) {
-	const limit = 1024 * 1024
 	if !validReviewRelativePath(file, 4096) || oldPath != "" && !validReviewRelativePath(oldPath, 4096) {
 		return "", errors.New("Invalid repository-relative file path.")
 	}
@@ -1259,7 +1282,7 @@ func fullDiffForPath(root, file, oldPath, source string) (string, error) {
 		if metadata.Mode()&os.ModeSymlink != 0 || !metadata.Mode().IsRegular() {
 			return "", errors.New("Full context is unavailable for this file type.")
 		}
-		if metadata.Size() > limit {
+		if metadata.Size() > fullContextSizeLimit {
 			return "", errors.New("File exceeds the 1 MiB full-context limit.")
 		}
 	}
@@ -1277,7 +1300,7 @@ func fullDiffForPath(root, file, oldPath, source string) (string, error) {
 		if _, scanErr := fmt.Sscan(strings.TrimSpace(string(sizeOut)), &size); scanErr != nil || size < 0 {
 			return "", errors.New("Could not determine base file size.")
 		}
-		if size > limit {
+		if size > fullContextSizeLimit {
 			return "", errors.New("Base file exceeds the 1 MiB full-context limit.")
 		}
 	}
@@ -1299,8 +1322,8 @@ func fullDiffForPath(root, file, oldPath, source string) (string, error) {
 	if err := command.Start(); err != nil {
 		return "", fmt.Errorf("Could not run Git: %v", err)
 	}
-	output, readErr := io.ReadAll(io.LimitReader(stdout, limit+1))
-	if readErr != nil || len(output) > limit {
+	output, readErr := io.ReadAll(io.LimitReader(stdout, fullContextSizeLimit+1))
+	if readErr != nil || len(output) > fullContextSizeLimit {
 		_ = command.Process.Kill()
 	}
 	waitErr := command.Wait()
@@ -1314,23 +1337,11 @@ func fullDiffForPath(root, file, oldPath, source string) (string, error) {
 			return "", fmt.Errorf("Could not wait for Git: %v", waitErr)
 		}
 	}
-	if len(output) > limit || bytes.Count(output, []byte{'\n'}) > 20000 {
-		return "", errors.New("Diff exceeds the full-context size limit.")
-	}
-	if waitErr != nil {
+	if waitErr != nil && len(output) <= fullContextSizeLimit &&
+		bytes.Count(output, []byte{'\n'}) <= fullContextLineLimit {
 		return "", errors.New("Could not generate full-context diff.")
 	}
-	if !utf8.Valid(output) {
-		return "", errors.New("File is not UTF-8 text.")
-	}
-	text := string(output)
-	if text == "" {
-		return "", errors.New("No tracked text changes are available for this file.")
-	}
-	if isBinaryPatch(text) {
-		return "", errors.New("Binary file; text diff unavailable.")
-	}
-	return text, nil
+	return validateFullContextDiffOutput(output)
 }
 
 func fullDiffForTicket(dbPath, appData, workspaceID, ticketFilename, repositoryID, file, oldPath, source string) (string, error) {

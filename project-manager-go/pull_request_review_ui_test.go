@@ -1,0 +1,230 @@
+package main
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/go-gui-org/go-gui/gui"
+)
+
+func pullRequestReviewTestState(files []reviewFile) *appState {
+	repo := reviewRepository{
+		RepositoryID: "r1", Name: "acme/repo",
+		ComparisonTarget: strPointer("base-ref"),
+		MergeBase:        strPointer("1234567890abcdef1234567890abcdef12345678"),
+		Files:            files,
+	}
+	state := &appState{
+		dataPath: "", showPullRequests: true,
+		pullRequests: pullRequestsState{
+			review: pullRequestReviewState{
+				open: true, generation: 7,
+				pr: pullRequestRow{
+					Number: 42, Title: "Shared review panel", BaseRefName: "main",
+					BaseRefOid: "1234567890abcdef1234567890abcdef12345678",
+					HeadRefOid: "abcdef1234567890abcdef1234567890abcdef12",
+				},
+			},
+		},
+	}
+	state.applyPullRequestReviewRepo(&state.pullRequests.review, repo, false)
+	return state
+}
+
+func pullRequestReviewTestWindow(t *testing.T, state *appState) *gui.Window {
+	t.Helper()
+	return gui.NewTestWindow(t, gui.WindowCfg{
+		State: state, Width: 1100, Height: 720,
+		OnInit: func(w *gui.Window) {
+			w.SetView(func(w *gui.Window) gui.View {
+				s := gui.State[appState](w)
+				return pullRequestReviewPage(w, s)
+			})
+		},
+	})
+}
+
+func TestPullRequestReviewUsesSharedReadOnlyChangeReviewPanel(t *testing.T) {
+	diffA := reviewUsabilityDiff("src/a.go", 3, 1, 1)
+	diffB := reviewUsabilityDiff("docs/b.md", 1, 2, 1)
+	files := []reviewFile{
+		{Path: "src/a.go", Status: "M", StatusDetail: "Changed", ChangeSource: "branch", Diff: &diffA, Layers: []reviewLayer{layerSourceCode}},
+		{Path: "docs/b.md", Status: "M", StatusDetail: "Changed", ChangeSource: "branch", Diff: &diffB, Layers: []reviewLayer{layerDocs}},
+	}
+	state := pullRequestReviewTestState(files)
+	w := pullRequestReviewTestWindow(t, state)
+	w.TestRender(nil)
+	w.TestRender(nil)
+
+	for _, id := range []string{
+		"pr-review-back", "pr-review-title", "pr-review-refresh",
+		"change-review-page", "change-review-summary", "change-review-comparison",
+		"change-review-navigator", "change-review-search", "change-review-unviewed-only",
+		"change-review-split-diff", "change-review-diff-scroll", "change-review-diff-pane",
+		stableWidgetID("change-review-layer-select", string(layerSourceCode)),
+		stableWidgetID("change-review-file", "r1\x00branch\x00src/a.go"),
+		stableWidgetID("change-review-file-stats", "r1\x00branch\x00src/a.go"),
+		stableWidgetID("change-review-file-viewed", "r1\x00branch\x00src/a.go"),
+	} {
+		if ids := w.ResolveID(id); len(ids) == 0 {
+			t.Fatalf("shared pull request review missing %s", id)
+		}
+	}
+	for _, hidden := range []string{"change-review-refresh", "change-review-rules-button"} {
+		if ids := w.ResolveID(hidden); len(ids) != 0 {
+			t.Fatalf("read-only pull request review rendered workspace-only control %s", hidden)
+		}
+	}
+
+	layout := w.TestRender(nil)
+	if summary := findChangeReviewTestLayout(layout, "change-review-summary"); summary == nil || summary.Shape.TC == nil ||
+		!strings.Contains(summary.Shape.TC.Text, "+4 −3") {
+		t.Fatalf("pull request summary should include repository line totals, got %+v", summary)
+	}
+	if comparison := findChangeReviewTestLayout(layout, "change-review-comparison"); comparison == nil || comparison.Shape.TC == nil ||
+		!strings.Contains(comparison.Shape.TC.Text, "Compare with: main (12345678)") ||
+		!strings.Contains(comparison.Shape.TC.Text, "merge base 12345678") {
+		t.Fatalf("pull request comparison label missing, got %+v", comparison)
+	}
+	keyA := reviewFileKey("r1", files[0])
+	if stats := findChangeReviewTestLayout(layout, stableWidgetID("change-review-file-stats", keyA)); stats == nil || stats.Shape.TC == nil || stats.Shape.TC.Text != "+3 −1" {
+		t.Fatalf("navigator row should show file line counts, got %+v", stats)
+	}
+
+	// Local Viewed toggles in the shared panel without attempting persistence.
+	state.toggleChangeReviewViewed(w, "r1", "src/a.go", true)
+	w.TestRender(nil)
+	if file := findChangeReviewTestFile(state.pullRequests.review.panel.repos, "r1", "branch", "src/a.go"); file == nil || !file.Viewed {
+		t.Fatalf("local Viewed did not apply: %+v", file)
+	}
+	if state.pullRequests.review.panel.viewedError != "" {
+		t.Fatalf("local Viewed reported persistence error: %q", state.pullRequests.review.panel.viewedError)
+	}
+	if state.pullRequests.review.panel.pinnedFileKey != keyA && state.pullRequests.review.panel.selected != keyA {
+		t.Fatalf("shared review selection not initialized: selected=%q pinned=%q", state.pullRequests.review.panel.selected, state.pullRequests.review.panel.pinnedFileKey)
+	}
+}
+
+func TestPullRequestReviewPanelUsesTopLevelPageNavigatorGeometry(t *testing.T) {
+	state := pullRequestReviewTestState(nil)
+	w := pullRequestReviewTestWindow(t, state)
+	state.navigatorWidth = defaultNavigatorWidth
+	prPanel := &state.pullRequests.review.panel
+	prRatio := state.reviewPanelSplitterRatio(w, prPanel)
+	regularRatio := state.navigatorSplitterRatio(w)
+	if math.Abs(float64(prRatio-float32(defaultNavigatorWidth)/navigatorAvailableWidthForPanel(w, prPanel))) > 0.001 {
+		t.Fatalf("pull request splitter ratio %v did not use full-page width %v", prRatio, navigatorAvailableWidthForPanel(w, prPanel))
+	}
+	if prRatio >= regularRatio {
+		t.Fatalf("pull request page has no sidebar, so ratio %v should be smaller than workspace ratio %v", prRatio, regularRatio)
+	}
+	available := navigatorAvailableWidthForPanel(w, prPanel)
+	wantPane := available - float32(defaultNavigatorWidth)
+	if got := state.reviewPanelDiffPaneWidth(w, prPanel); math.Abs(float64(got-wantPane)) > 0.1 {
+		t.Fatalf("pull request diff pane width = %v, want %v", got, wantPane)
+	}
+}
+
+func TestChangeReviewNavigatorAndSummaryShowLineCounts(t *testing.T) {
+	diffA := reviewUsabilityDiff("src/a.go", 5, 2, 1)
+	diffB := reviewUsabilityDiff("src/b.go", 1, 0, 1)
+	files := []reviewFile{
+		{Path: "src/a.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffA, Layers: []reviewLayer{layerSourceCode}},
+		{Path: "src/b.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffB, Layers: []reviewLayer{layerSourceCode}},
+	}
+	state := reviewUsabilityState(files)
+	w := reviewUsabilityPanelWindow(t, state, 1100, 720)
+	layout := w.TestRender(nil)
+	layout = w.TestRender(nil)
+	if summary := findChangeReviewTestLayout(layout, "change-review-summary"); summary == nil || summary.Shape.TC == nil ||
+		!strings.Contains(summary.Shape.TC.Text, "+6 −2") {
+		t.Fatalf("change review summary should include line totals, got %+v", summary)
+	}
+	for _, want := range []struct {
+		file reviewFile
+		text string
+	}{
+		{files[0], "+5 −2"},
+		{files[1], "+1 −0"},
+	} {
+		key := reviewFileKey("r1", want.file)
+		stats := findChangeReviewTestLayout(layout, stableWidgetID("change-review-file-stats", key))
+		if stats == nil || stats.Shape.TC == nil || stats.Shape.TC.Text != want.text {
+			t.Fatalf("navigator row line counts for %s = %+v, want %q", want.file.Path, stats, want.text)
+		}
+		header := findChangeReviewTestLayout(layout, stableWidgetID("file-header-stats", key))
+		if header == nil || header.Shape.TC == nil || header.Shape.TC.Text != want.text {
+			t.Fatalf("diff header line counts for %s = %+v, want %q", want.file.Path, header, want.text)
+		}
+	}
+}
+
+func TestFullDiffForPullRequestExpandsMergeBaseToHeadContext(t *testing.T) {
+	dir := t.TempDir()
+	initReviewTestRepo(t, dir)
+	writeChangeReviewTestFile(t, dir, "notes.txt", "one\ntwo\nthree\n")
+	reviewTestGit(t, dir, "add", "-A")
+	reviewTestGit(t, dir, "commit", "-m", "base")
+	baseBytes, err := runGitPR(dir, 0, 1024, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := strings.TrimSpace(string(baseBytes))
+	reviewTestGit(t, dir, "checkout", "-b", "feature")
+	writeChangeReviewTestFile(t, dir, "notes.txt", "one\nTWO\nthree\nfour\n")
+	reviewTestGit(t, dir, "add", "-A")
+	reviewTestGit(t, dir, "commit", "-m", "feature change")
+	headBytes, err := runGitPR(dir, 0, 1024, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := strings.TrimSpace(string(headBytes))
+
+	text, err := fullDiffForPullRequest(dir, base, head, "notes.txt")
+	if err != nil {
+		t.Fatalf("full pull request diff: %v", err)
+	}
+	for _, want := range []string{" one", "-two", "+TWO", " three", "+four"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("full pull request diff missing %q:\n%s", want, text)
+		}
+	}
+	if _, err := fullDiffForPullRequest(dir, base, head, "../escape.txt"); err == nil {
+		t.Fatal("expected invalid repository-relative path to be rejected")
+	}
+}
+
+func TestWorkspaceReviewActionsIgnoreHiddenPullRequestReview(t *testing.T) {
+	wsDiff := reviewUsabilityDiff("src/ws.go", 2, 1, 0)
+	wsFile := reviewFile{
+		Path: "src/ws.go", Status: "M", StatusDetail: "Unstaged modification",
+		ChangeSource: "workingTree", Diff: &wsDiff, Layers: []reviewLayer{layerSourceCode},
+	}
+	state := reviewUsabilityState([]reviewFile{wsFile})
+	prDiff := reviewUsabilityDiff("src/pr.go", 2, 0, 1)
+	prFile := reviewFile{
+		Path: "src/pr.go", Status: "M", StatusDetail: "Changed",
+		ChangeSource: "branch", Diff: &prDiff, Layers: []reviewLayer{layerSourceCode},
+	}
+	repo := reviewRepository{RepositoryID: "r1", Name: "acme/repo", Files: []reviewFile{prFile}}
+	state.pullRequests.review = pullRequestReviewState{open: true, generation: 7}
+	state.applyPullRequestReviewRepo(&state.pullRequests.review, repo, false)
+
+	wsKey := reviewFileKey("r1", wsFile)
+	prKey := reviewFileKey("r1", prFile)
+	state.showPullRequests = false
+	state.selectChangeReviewEntry(nil, wsKey)
+	if state.changeReview.selected != wsKey {
+		t.Fatalf("workspace review selection = %q, want %q", state.changeReview.selected, wsKey)
+	}
+	if state.pullRequests.review.panel.selected == wsKey {
+		t.Fatal("hidden pull request review received a workspace selection action")
+	}
+
+	state.showPullRequests = true
+	state.selectChangeReviewEntry(nil, prKey)
+	if state.pullRequests.review.panel.selected != prKey {
+		t.Fatalf("visible pull request review selection = %q, want %q", state.pullRequests.review.panel.selected, prKey)
+	}
+}

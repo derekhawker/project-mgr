@@ -26,10 +26,14 @@ func TestSidebarTabsPreserveWorkspaceAndTicketSelection(t *testing.T) {
 	}}
 	w := gui.NewTestWindow(t, gui.WindowCfg{State: state, Width: 1100, Height: 720, OnInit: func(w *gui.Window) { w.SetView(ticketView) }})
 	w.TestRender(nil)
-	clickTab := func(tab string) {
+	clickTab := func(destination string) {
 		t.Helper()
-		if err := w.TestClick(gui.ScopeID("ticket-sidebar", "ticket-tabs", "tab", tab)); err != nil {
-			t.Fatalf("click %s tab: %v; ids: %v", tab, err, w.EffectiveIDs())
+		ids := w.ResolveID("nav-" + destination)
+		if len(ids) == 0 {
+			t.Fatalf("navigation destination %s missing: %v", destination, w.EffectiveIDs())
+		}
+		if err := w.TestClick(ids[0]); err != nil {
+			t.Fatalf("click %s destination: %v; ids: %v", destination, err, w.EffectiveIDs())
 		}
 		w.TestRender(nil)
 	}
@@ -67,9 +71,9 @@ func TestSidebarTabsPreserveWorkspaceAndTicketSelection(t *testing.T) {
 	if len(state.selected) != 1 || state.selected[0] != "ticket.md" {
 		t.Fatalf("ticket not selected: %v", state.selected)
 	}
-	clickTab("recent")
+	clickTab("tickets")
 	if state.showWorkspaces || state.selectedWorkspace != "alpha-id" || len(state.selected) != 1 || state.selected[0] != "ticket.md" {
-		t.Fatalf("switching to Recent lost selection: workspace=%q tickets=%v", state.selectedWorkspace, state.selected)
+		t.Fatalf("switching to Tickets lost selection: workspace=%q tickets=%v", state.selectedWorkspace, state.selected)
 	}
 	clickTab("workspaces")
 	if !state.showWorkspaces || state.selectedWorkspace != "alpha-id" || len(state.selected) != 1 || state.selected[0] != "ticket.md" {
@@ -78,5 +82,43 @@ func TestSidebarTabsPreserveWorkspaceAndTicketSelection(t *testing.T) {
 	clickWorkspace("beta-id", "beta ticket")
 	if len(state.selected) != 0 {
 		t.Fatalf("changing workspace retained ticket selection: %v", state.selected)
+	}
+}
+
+func TestSidebarTicketRowContextMenuWrapperAddsNoPadding(t *testing.T) {
+	entry := recentTicketEntry{
+		Workspace: workspace{ID: "ws1", Name: "Alpha", Slug: "alpha"},
+		Ticket:    ticket{Name: "ticket.md", Title: "A ticket"},
+	}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		State: &appState{}, Width: 280, Height: 120,
+		OnInit: func(w *gui.Window) {
+			w.SetView(func(win *gui.Window) gui.View {
+				return sidebarTicketRow(win, entry, false, false, "recent-ticket")
+			})
+		},
+	})
+	layout := w.TestRender(nil)
+	ids := w.ResolveID(stableWidgetID("ticket-row-label-menu", "ws1\x00ticket.md"))
+	if len(ids) == 0 {
+		t.Fatal("ticket row context menu wrapper missing")
+	}
+	wrapper, ok := layout.FindByID(ids[0])
+	if !ok || wrapper.Shape == nil {
+		t.Fatal("ticket row context menu wrapper not found in layout")
+	}
+	padding := wrapper.Shape.Padding
+	if padding.Top != 0 || padding.Right != 0 || padding.Bottom != 0 || padding.Left != 0 {
+		t.Fatalf("sidebar ticket row wrapper padding should be zero, got %+v", padding)
+	}
+	if len(wrapper.Children) == 0 || wrapper.Children[0].Shape == nil {
+		t.Fatal("ticket row button missing inside wrapper")
+	}
+	button := wrapper.Children[0].Shape
+	// The ContextMenu wrapper still paints go-gui's default 1px container border;
+	// the row must not inherit any additional padding inside that border.
+	if button.X-wrapper.Shape.X > wrapper.Shape.SizeBorder || button.Y-wrapper.Shape.Y > wrapper.Shape.SizeBorder {
+		t.Fatalf("ticket row button offset inside wrapper: wrapper=(%.1f,%.1f) button=(%.1f,%.1f)",
+			wrapper.Shape.X, wrapper.Shape.Y, button.X, button.Y)
 	}
 }

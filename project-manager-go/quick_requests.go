@@ -806,7 +806,6 @@ type quickRequestState struct {
 	all             []quickRequestRecord
 	loading, loaded bool
 	err             error
-	historyOpen     bool
 	query           string
 	deleteMode      bool
 	selectedDelete  map[string]bool
@@ -914,7 +913,8 @@ func (s *appState) openQuickRequestPage(window *gui.Window, record quickRequestR
 	s.showRepositories = false
 	s.showPullRequests = false
 	s.showPorts = false
-	s.quickRequests.historyOpen = false
+	s.showWorkspaces = false
+	s.showQuickRequests = true
 	s.quickRequests.deleteMode = false
 	s.quickRequests.selectedDelete = nil
 	s.quickPage = quickRequestPageState{
@@ -1010,7 +1010,7 @@ func (s *appState) deleteQuickRequests(window *gui.Window, ids []string) {
 func (s *appState) openDeleteConfirmation(window *gui.Window, ids []string) {
 	s.quickRequests.confirmDelete = append([]string(nil), ids...)
 	openAppModal(window, appModalOptions{
-		ID: "delete-quick-requests-modal", Width: 480, Height: 260,
+		ID: "delete-quick-requests-modal", Size: appModalSizeSmall, Height: 260,
 		OnCancel: func(window *gui.Window) {
 			s := gui.State[appState](window)
 			s.quickRequests.confirmDelete = nil
@@ -1088,28 +1088,7 @@ func quickRequestDateLabel(createdAt int64) string {
 
 func (s *appState) quickRequestsRail() gui.View {
 	p := &s.quickRequests
-	heading := gui.Row(gui.ContainerCfg{
-		ID: "quick-requests-heading", Sizing: gui.FillFit, Padding: gui.NewPadding(2, 6, 2, 4),
-		Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle,
-		Content: []gui.View{
-			gui.Text(gui.TextCfg{Text: "Quick Requests", TextStyle: gui.CurrentTheme().TextStyleBodySmall.Bold(), Sizing: gui.FillFit}),
-			appIconButton(appIconButtonConfig{
-				ID: "quick-requests-history", Icon: "chevronRight", A11YLabel: "Open all Quick Requests",
-				Variant: gui.ButtonGhost, Size: 22, IconSize: 12,
-				OnClick: func(ctx gui.EventCtx) {
-					current := gui.State[appState](ctx.Window)
-					current.leaveChangeReview(ctx.Window)
-					current.leaveQuickRequestPage(ctx.Window)
-					current.quickRequests.historyOpen = true
-					current.quickRequests.deleteMode = false
-					current.quickRequests.selectedDelete = nil
-					current.quickRequests.actionError = nil
-					current.loadQuickRequests(ctx.Window)
-					ctx.Consume()
-				},
-			}),
-		},
-	})
+	heading := sidebarSectionHeading("quick-requests-heading", "Quick Requests")
 	var rows []gui.View
 	if p.err != nil {
 		rows = append(rows, gui.Label("Unable to load Quick Requests: "+p.err.Error(), gui.CurrentTheme().TextStyleBodySmall))
@@ -1390,12 +1369,16 @@ func (s *appState) quickRequestPage(w *gui.Window) gui.View {
 		{ID: "ancestor-0", Label: "Quick Request"},
 		{ID: "title", Label: q.Name},
 	}
-	return pageLayoutView(itemsBreadcrumb, "title", false, true, func(id string, ctx gui.EventCtx) {
+	return pageLayoutViewFlush(itemsBreadcrumb, "title", false, true, func(id string, ctx gui.EventCtx) {
 		if id == "ancestor-0" {
 			cur := gui.State[appState](ctx.Window)
 			cur.leaveChangeReview(ctx.Window)
 			cur.leaveQuickRequestPage(ctx.Window)
-			cur.quickRequests.historyOpen = true
+			cur.showRepositories = false
+			cur.showPullRequests = false
+			cur.showPorts = false
+			cur.showWorkspaces = false
+			cur.showQuickRequests = true
 			cur.loadQuickRequests(ctx.Window)
 		}
 	}, content)

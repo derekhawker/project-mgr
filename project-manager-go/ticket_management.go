@@ -184,7 +184,7 @@ func (s *appState) openTicketLabelEditor(window *gui.Window, w workspace, t tick
 		})
 	}()
 	openAppModal(window, appModalOptions{
-		ID: "ticket-label-modal", Width: 560, Height: 0,
+		ID: "ticket-label-modal", Size: appModalSizeMedium,
 		OnCancel: func(window *gui.Window) { gui.State[appState](window).closeTicketLabelEditor(window) },
 	}, ticketLabelModalConfig)
 }
@@ -255,15 +255,10 @@ func ticketLabelModalConfig(window *gui.Window) appModalConfig {
 	p := &s.labelEditor
 	cfg := appModalConfig{ID: "ticket-label-modal", Title: "Change ticket label", CloseDisabled: p.busy}
 	cfg.OnClose = func(ctx gui.EventCtx) { gui.State[appState](ctx.Window).closeTicketLabelEditor(ctx.Window) }
-	small := gui.CurrentTheme().TextStyleBodySmall
-	muted := small
-	muted.Color = mutedIconColor()
-	body := []gui.View{}
-	if p.current != "" {
-		body = append(body, gui.Label("Current label", small), gui.Text(gui.TextCfg{ID: "ticket-label-current", Text: p.current, Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true}))
-	} else {
-		body = append(body, gui.Text(gui.TextCfg{ID: "ticket-label-current-empty", Text: "Current label: (uses Workspace name)", TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
-	}
+	body := []gui.View{gui.Input(gui.InputCfg{
+		ID: "ticket-label-current", Label: "Current label", A11YCfg: gui.A11YCfg{A11YLabel: "Current label"},
+		Text: p.current, Sizing: gui.FillFit, Disabled: true,
+	})}
 	body = append(body, gui.Input(gui.InputCfg{
 		ID: "ticket-label-search", Label: "Search labels", A11YCfg: gui.A11YCfg{A11YLabel: "Search labels"},
 		Placeholder: "Search or type a new label…", Text: p.query, Sizing: gui.FillFit, Disabled: p.busy,
@@ -346,7 +341,6 @@ func ticketLabelModalConfig(window *gui.Window) appModalConfig {
 			}))
 		}
 	}
-	body = append(body, gui.Text(gui.TextCfg{ID: "ticket-label-pending", Text: "Selected label: " + labelPreview(p.pending), TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
 	cfg.Body = body
 	cfg.Footer = modalFooterLayout(
 		[]gui.View{gui.Button(gui.ButtonCfg{ID: "ticket-label-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
@@ -375,13 +369,6 @@ func plural(count int, singular, many string) string {
 	return many
 }
 
-func labelPreview(label string) string {
-	if strings.TrimSpace(label) == "" {
-		return "(choose or type a label)"
-	}
-	return strings.TrimSpace(label)
-}
-
 // ---- Workspace rename ------------------------------------------------------
 
 type workspaceRenameState struct {
@@ -402,7 +389,7 @@ func (s *appState) openWorkspaceRename(window *gui.Window) {
 	s.workspaceRename.generation++
 	s.workspaceRename = workspaceRenameState{open: true, workspace: w, name: w.Name, generation: s.workspaceRename.generation}
 	openAppModal(window, appModalOptions{
-		ID: "workspace-rename-modal", Width: 480, Height: 0,
+		ID: "workspace-rename-modal", Size: appModalSizeSmall,
 		OnCancel: func(window *gui.Window) { gui.State[appState](window).closeWorkspaceRename(window) },
 	}, workspaceRenameModalConfig)
 }
@@ -841,7 +828,7 @@ func (s *appState) openWorkspaceDelete(window *gui.Window) {
 		})
 	}()
 	openAppModal(window, appModalOptions{
-		ID: "workspace-delete-modal", Width: 680, Height: 0,
+		ID: "workspace-delete-modal", Size: appModalSizeLarge,
 		OnCancel: func(window *gui.Window) { gui.State[appState](window).closeWorkspaceDelete(window) },
 	}, workspaceDeleteModalConfig)
 }
@@ -1017,7 +1004,7 @@ func workspaceDeleteModalConfig(window *gui.Window) appModalConfig {
 	} else {
 		right = gui.Button(gui.ButtonCfg{
 			ID: "workspace-delete-confirm-button", Label: "Delete workspace",
-			Icon:    appIconCfg("trash", 13, gui.CurrentTheme().ColorTextOnAccent),
+			Icon:    appIconCfg("trash", 13, appButtonIconColor(gui.ButtonDanger)),
 			Variant: gui.ButtonDanger, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy || p.loading, Loading: p.busy,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).confirmWorkspaceDeletion(ctx.Window)

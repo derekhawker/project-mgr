@@ -114,56 +114,73 @@ func (s *appState) restoreTicketAction(window *gui.Window, t ticket) {
 	}()
 }
 
-func workspaceTicketToolbar(state *appState) gui.View {
+func workspaceTicketToolbar(window *gui.Window, state *appState) gui.View {
 	if state.selectedWorkspace == "" {
 		return nil
 	}
-	create := gui.Button(gui.ButtonCfg{
-		ID: "new-ticket", Label: "Create ticket…", Padding: gui.NewPadding(3, 6, 3, 6),
-		Disabled: state.create.open || state.create.saving || state.create.generating,
-		OnClick: func(ctx gui.EventCtx) {
-			s := gui.State[appState](ctx.Window)
-			ws, ok := findWorkspace(s.workspaces, s.selectedWorkspace)
-			if !ok {
-				s.ticketActionError = errors.New("Workspace not found")
-				return
-			}
-			s.openCreateDialog(ctx.Window, ws)
-			ctx.Consume()
-		},
+	createDisabled := state.create.open || state.create.saving || state.create.generating
+	multipleDisabled := state.batch.open || state.loading
+	var createItems []gui.MenuItemCfg
+	if !createDisabled {
+		createItems = append(createItems, gui.MenuItemCfg{
+			ID: "new-ticket", Text: "Create ticket…",
+			Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
+				s := gui.State[appState](ctx.Window)
+				ws, ok := findWorkspace(s.workspaces, s.selectedWorkspace)
+				if !ok {
+					s.ticketActionError = errors.New("Workspace not found")
+					return
+				}
+				s.openCreateDialog(ctx.Window, ws)
+			},
+		})
+	}
+	if !multipleDisabled {
+		createItems = append(createItems, gui.MenuItemCfg{
+			ID: "new-multiple-tickets", Text: "Create multiple tickets…",
+			Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
+				s := gui.State[appState](ctx.Window)
+				ws, ok := findWorkspace(s.workspaces, s.selectedWorkspace)
+				if !ok {
+					s.ticketActionError = errors.New("Workspace not found")
+					return
+				}
+				s.openBatchDialog(ctx.Window, ws)
+			},
+		})
+	}
+	create := gui.MenuButton(window, gui.MenuButtonCfg{
+		ID: "workspace-create-menu", Label: "Create…", A11YCfg: gui.A11YCfg{A11YLabel: "Create ticket or tickets in this Workspace"},
+		Icon:     appIconCfg("plus", 13, appButtonIconColor(gui.ButtonPrimary)),
+		Variant:  gui.ButtonPrimary,
+		Disabled: len(createItems) == 0,
+		Items:    createItems,
 	})
-	multiple := gui.Button(gui.ButtonCfg{
-		ID: "new-multiple-tickets", Label: "Create multiple tickets…", Padding: gui.NewPadding(3, 6, 3, 6),
-		Disabled: state.batch.open || state.loading,
-		OnClick: func(ctx gui.EventCtx) {
-			s := gui.State[appState](ctx.Window)
-			ws, ok := findWorkspace(s.workspaces, s.selectedWorkspace)
-			if !ok {
-				s.ticketActionError = errors.New("Workspace not found")
-				return
-			}
-			s.openBatchDialog(ctx.Window, ws)
-			ctx.Consume()
-		},
-	})
-	rename := appIconButton(appIconButtonConfig{
-		ID: "rename-workspace", Icon: "pencil", A11YLabel: "Edit workspace name", Disabled: state.workspaceRename.open,
-		OnClick: func(ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).openWorkspaceRename(ctx.Window)
-			ctx.Consume()
-		},
-	})
-	deleteButton := gui.Button(gui.ButtonCfg{
-		ID: "delete-workspace", Label: "Delete workspace…", Padding: gui.NewPadding(3, 6, 3, 6),
+	deleteButton := appLabeledIconButton(appLabeledIconButtonConfig{
+		ID: "delete-workspace", Icon: "trash", Label: "Delete workspace…",
+		A11YLabel: "Delete workspace", Variant: gui.ButtonDanger,
+		Padding:  gui.NewPadding(3, 8, 3, 8),
 		Disabled: state.workspaceDelete.open,
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).openWorkspaceDelete(ctx.Window)
 			ctx.Consume()
 		},
 	})
-	// The destructive Workspace action sits immediately right of Create ticket;
-	// the batch-creation and rename controls follow it.
-	return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: []gui.View{create, deleteButton, multiple, rename}})
+	rename := appLabeledIconButton(appLabeledIconButtonConfig{
+		ID: "rename-workspace", Icon: "pencil", Label: "Edit", A11YLabel: "Edit workspace name",
+		Padding: gui.NewPadding(3, 8, 3, 8), Disabled: state.workspaceRename.open,
+		OnClick: func(ctx gui.EventCtx) {
+			gui.State[appState](ctx.Window).openWorkspaceRename(ctx.Window)
+			ctx.Consume()
+		},
+	})
+	// Creation lives in one menu; destructive Workspace action follows it, then
+	// the Workspace editor. Spacing separates the action groups visually.
+	return gui.Row(gui.ContainerCfg{
+		Sizing: gui.FitFit, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
+		Content: []gui.View{create, deleteButton, rename},
+	})
 }
 
 func ticketWorkPage(w *gui.Window, state *appState) gui.View {
@@ -179,9 +196,12 @@ func ticketWorkPage(w *gui.Window, state *appState) gui.View {
 		}
 	}
 	if state.work.Standalone {
-		return pageLayout(title, nil, workbenchView(w, state))
+		return pageLayoutFlush(title, nil, workbenchView(w, state))
 	}
 	return workPageLayout(title, state.work.WorkspaceName, func(ctx gui.EventCtx) {
+		gui.State[appState](ctx.Window).selectDestination(destinationWorkspaces, ctx.Window)
+		ctx.Consume()
+	}, func(ctx gui.EventCtx) {
 		current := gui.State[appState](ctx.Window)
 		current.leaveChangeReview(ctx.Window)
 		current.showWorkPage = false

@@ -6,7 +6,10 @@ In the existing app, the persistent Ticket Sidebar has **Recent** and
 **Workspaces** tabs. Choose **Workspaces**, then select a Workspace name to open
 its Tickets view. Selecting a Workspace is distinct from clicking a ticket
 shortcut, which starts work. See `app/src/views/workspace/navigation/WorkspaceNavigation.tsx`
-and `app/src/main.ts` (`selectWorkspace`).
+and `app/src/main.ts` (`selectWorkspace`). The Go preview now follows the later
+UI feedback instead: Workspaces is a top-level destination reached from the
+far-left navigation menu, and the Ticket Sidebar shows recent tickets under a
+**Tickets** heading without a Recent/Workspaces tab bar.
 
 ## Journey
 
@@ -27,19 +30,25 @@ The Go screen now implements the following ticket-sidebar and ticket-view
 abilities in the preview candidate, pending user usability review and focused
 automated tests:
 
-- **Ticket Sidebar:** Workspaces show active draft, in-progress and blocked
-  counts as compact badges without changing selection. Recent lists
+- **Ticket Sidebar:** the Quick Requests recent rail shows generated short
+  titles with no button linking to the full Quick Requests page. A 12px gap and
+  **Tickets** section heading separate it from recent tickets, which list
   session-backed active tickets globally by modification time, grouped only by
-  consecutive display label, so a label can appear in several groups when
-  other tickets fall between its rows. The Workspaces tab keeps shared
-  project-label groups and each Workspace's disclosure with its session-backed
-  draft, in-progress and blocked tickets sorted by modification time; ticket
-  rows show selection arrows and blocked/session indicator icons instead of
-  ticket status text. Clicking a ticket enters Work/resume for its owning
-  Workspace.
+  consecutive display label, so a label can appear in several groups when other
+  tickets fall between its rows. There is no Recent/Workspaces tab bar.
+  Clicking a ticket enters Work/resume for its owning Workspace.
+- **Workspaces destination:** the top-level page titled **Workspaces** offers
+  **New workspace** and Refresh, keeps shared project-label groups, and shows
+  each active Workspace with its outstanding-ticket count badge and independent
+  disclosure of its session-backed draft, in-progress and blocked tickets
+  sorted by modification time; ticket rows show selection arrows and
+  blocked/session indicator icons instead of ticket status text. Clicking a
+  Workspace opens its Tickets view.
 - **Ticket view:** active and archived lists form a compact table with fixed
-  status-badge and session-indicator columns so titles align; each row has its
-  own Work/Resume, Cancel or Restore action on the same line. The split between
+  status-badge and session-indicator columns so titles align; each row keeps
+  Work/Resume inline and puts Change label and eligible Cancel or Restore
+  actions in a hamburger menu, with active-session cancellation explained in
+  the menu. The split between
   list and reader is resizable and retains its ratio. An app-wide OpenCode
   default model selector from the enabled catalog uses a filterable combobox
   when the list exceeds seven items. Work/Resume binds the exact session with
@@ -67,23 +76,32 @@ actions not yet implemented in Go. Archive tickets still
 display their archive date with file-modification fallback; Go reads without
 performing Tauri's metadata backfill.
 
-The Go screen uses a breadcrumb for its Workspace / name / Tickets heading and
-underline-style tabs for Recent and Workspaces. Ticket actions sit in each list
-row, matching the current application layout; the header row holds Create ticket
-and the default model control, while the list toolbar right-aligns the
-icon-only Refresh button and the sorted sort selection beside an Active/Archived
-button-style scope switch (Active first, Archived second).
-Shared icon-only buttons and compact labeled/icon actions live in
-`buttons.go`; fixed-size icon buttons center a glyph inside a stable square hit
-target, while labeled icon actions size to their content so icons never clip.
-At narrow widths (below 1000px) the browser stacks its list above the reader
-instead of clipping row actions, and its header wraps long model errors onto a
-separate line while keeping Tools right-aligned. Selecting a ticket in the
-browser shows its reader. Starting or resuming work replaces the ticket browser
-with a dedicated ticket work page; its breadcrumb reads `Workspace / <name> /
-Tickets / <ticket title>`, and selecting the Workspace name returns to that
-Workspace's ticket browser with the ticket still selected and the session
-preserved. The work page keeps its heading outside loading and error states,
+The Go screen uses a far-left **navigation rail** that defaults to short text
+labels and remembers its expansion to icons with full labels. Collapsed
+destination labels expose full-name tooltips, expanded icons stay on a fixed
+left column, and Create keeps a `+` icon when collapsed. The top-level destinations are Tickets,
+Quick requests, Workspaces, Pull requests, Ports, and Repositories, with the
+**Create…** menu at the bottom of the rail. The Tickets view title is
+**Tickets** (with a **Browse Workspaces** action before a Workspace is
+selected), and a selected Workspace's breadcrumb reads `Workspaces / <name> /
+Tickets` with **Workspaces** clickable back to the Workspaces page. Ticket
+actions sit in each list row; the header row holds Create ticket and the default
+model control, while the list toolbar right-aligns the icon-only Refresh button
+and the sorted sort selection beside an Active/Archived button-style scope
+switch (Active first, Archived second). Shared icon-only buttons and compact
+labeled/icon actions live in `buttons.go`; fixed-size icon buttons center a
+glyph inside a stable square hit target, while labeled icon actions size to
+their content so icons never clip, and SVG icons are tinted from their button
+variant's label hue at a quieter opacity. At narrow widths (below 1000px) the
+browser stacks its list above the reader instead of clipping row actions, and
+its header wraps long model errors onto a separate line while keeping Tools
+right-aligned. Selecting a ticket in the browser shows its reader. Starting or
+resuming work replaces the ticket browser with a dedicated ticket work page; its
+breadcrumb reads `Workspaces / <name> / Tickets / <ticket title>`, and selecting
+the Workspaces crumb opens the Workspaces page while the Workspace name returns
+to that Workspace's ticket browser with the ticket still selected and the
+session preserved. The work page keeps its heading outside loading and error
+states,
 combines an icon-only New session control and sidebar-like underline tabs
 (Ticket, OpenCode, tool terminals, Docs) with Tools in one toolbar row, shows a
 single large terminal-shaped skeleton while opening, offers Retry after a
@@ -102,5 +120,10 @@ under the pinned go-gui widgets.
 Isolated fixture checks cover frontmatter byte and CRLF preservation, legacy
 session-list cleanup, cancel/restore eligibility, session-idle rejection,
 destination collisions, exclusive draft naming, label validation, recent-ticket
-selection, proposal JSON validation, and idle-check classification. Native
-visual and interaction validation of the running preview remains pending.
+selection, proposal JSON validation, and idle-check classification. Focused
+headless tests also cover the short-label default and remembered expansion of
+the navigation rail, stable expanded icon alignment, rail destination and
+Workspaces toolbar tooltips, the 12px sidebar gap and **Tickets** heading,
+workspace breadcrumb navigation, Quick Request destination and sidebar entry
+behavior, and button icon tinting. Native visual and interaction validation of
+the running preview remains pending.

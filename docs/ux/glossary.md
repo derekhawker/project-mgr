@@ -50,14 +50,24 @@ discussions. For workflow behavior beyond the UX vocabulary, see
 
 ## Screens and controls
 
-- **Ticket Sidebar:** The persistent left-hand navigation for tickets. Its
-  **Recent** tab is a modification-sorted tree of session-backed tickets, one
-  compact group per ticket;
-  **Workspaces** preserves the
-  existing Workspace-group layout, including its shared-label headings. This is
-  distinct from the Workspace screen and its full ticket browser.
-- **Create menu:** The dropdown at the bottom of the left navigation offering Quick
-  Request, Ticket, Ticket from current session, Multiple Tickets, and Workspace creation.
+- **Navigation rail:** The far-left collapsible application menu. It defaults
+  to a 76px rail with short destination labels (**Tix**, **QRs**, **Wksp**,
+  **PRs**, **Ports**, **Repo**) and full-name destination tooltips; the top
+  toggle expands it to a 196px rail with icons and full destination labels.
+  The expanded state is remembered. **Create** stays a compact `+` trigger when
+  collapsed. The collapse/expand toggle has no tooltip.
+- **Ticket Sidebar:** The persistent left-hand pane beside the navigation rail.
+  It shows recent Quick Requests above a **Tickets** heading and recent
+  session-backed tickets, with no Recent/Workspaces tab bar. This is distinct
+  from the Workspaces page and its full ticket browser.
+- **Workspaces toolbar:** The horizontal action bar at the top of the
+  Workspaces page, containing **New workspace** and a refresh icon action that
+  reloads each Workspace's active-ticket count and recent tickets. Both actions
+  expose hover tooltips.
+- **Create menu:** The dropdown at the bottom of the navigation rail offering
+  Quick Request, Ticket, Ticket from current session, Multiple Tickets, and
+  Workspace creation. It opens as a compact popover when collapsed and shows a
+  labeled **Create…** control when expanded.
 - **New Work modal:** The dialog over the current destination used to capture
   and review a new Workspace or Quick Request. It is distinct from the New Work
   Create menu that opens it.

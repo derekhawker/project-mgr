@@ -4,11 +4,12 @@ Go replacement checklist: add abilities as they are discovered in the current
 application. A check means the Go ability is implemented and verified, not just
 that a related screen exists. Links provide entry points and workflow context.
 This inventory is incomplete and grows throughout development.
-The first ten identified follow-up tasks, Change Review, and the newest ten
-feature batch are recorded in [next Go feature tasks](features/next-go-journeys.md).
-All are implemented in the Go preview candidate with permanent focused
-headless/backend tests and remain unchecked pending user usability review and
-native visual checks.
+The first ten identified follow-up tasks, Change Review, the newest ten
+feature batch, the Go UI/UX feedback batch, and the navigation/sidebar follow-up
+are recorded in [next Go feature tasks](features/next-go-journeys.md). All are
+implemented in the Go preview candidate with permanent focused headless/backend
+tests and remain unchecked pending user usability review and native visual
+checks.
 
 ## Next ten feature batch (implemented, pending validation)
 
@@ -29,21 +30,28 @@ unchecked pending user usability review and native visual checks:
   single verified process.
 - [ ] Clone a GitHub repository from a URL into the repository library while
   creating a Workspace.
-- [ ] Warn and let the user acknowledge when a ticket worktree cannot be
-  verified before opening its work session.
+- [ ] Resume a ticket work session silently when a recorded worktree cannot be
+  verified, using the recorded or fallback repository directory without an
+  alert or metadata rewrite.
 - [ ] Browse GitHub Pull Requests with repository/scope selection, persisted
   filters, paging, and search-limit handling.
 - [ ] Open a standalone read-only Pull Request diff pinned to its verified
-  base/head commits.
+  base/head commits, reusing the shared Change Review panel with local
+  in-memory Viewed state and merge-base-to-head full context.
 - [ ] Surface pending OpenCode permissions and forms across tracked sessions and
   on the work page.
 
 ## Application shell and navigation
 
-- [ ] Navigate between Workspaces and the other application destinations.
-- [ ] Find session-backed tickets in Recent and open their work sessions.
-- [ ] See each Workspace's outstanding ticket count in navigation.
-- [ ] Start new work using the Create menu.
+- [ ] Navigate between Tickets, Quick requests, Workspaces, Pull requests,
+  Ports, and Repositories from a far-left short-label menu, expanded to icons
+  and full labels with a remembered toggle.
+- [ ] Open a Workspace from the Workspaces page and return to it from the
+  clickable Workspaces breadcrumb.
+- [ ] Find session-backed tickets under the sidebar Tickets heading and open
+  their work sessions.
+- [ ] See each Workspace's outstanding ticket count on the Workspaces page.
+- [ ] Start new work using the Create menu at the bottom of the navigation.
 - [ ] Select and copy static text cleanly; labels inside clickable controls
   remain non-selectable under the current toolkit.
 
@@ -72,11 +80,11 @@ unchecked pending user usability review and native visual checks:
 - [ ] Read virtualized continuous multi-file unified or split diffs with
   navigation, keyboard scrolling, one-line adaptive file headers, a
   scroll-tracked pinned header, Viewed progress and **Next unviewed** (viewed
-  files hide their diff body), default hiding for changes over 500 changed
-  lines with **Show diff**, per-file on-demand full context, copy/open path
-  actions, persistent Viewed state, a folder-aligned navigator, and a shared
-  resizable Docs/Change Review navigator width with diff mode remembered across
-  restarts.
+  files hide their diff body), line-change counts in navigator rows, headers,
+  and summary totals, default hiding for changes over 500 changed lines with
+  **Show diff**, per-file on-demand full context, copy/open path actions,
+  persistent Viewed state, a folder-aligned navigator, and a shared resizable
+  Docs/Change Review navigator width with diff mode remembered across restarts.
 - [ ] Add, edit, remove, and undo readable wildcard category rules from a file
   or folder category choice with live appearance/match preview, wildcard help,
   and repository scope; inspect quiet discovery progress, cancel discovery,
@@ -93,8 +101,10 @@ unchecked pending user usability review and native visual checks:
 ## Quick Requests
 
 - [ ] Create, open, and manage Quick Requests.
-- [ ] See Quick Requests under generated short titles in the sidebar.
-- [ ] Search Quick Request titles on the Quick Requests page.
+- [ ] See Quick Requests under generated short titles in the sidebar without a
+  separate all-Quick-Requests button.
+- [ ] Search Quick Request titles on the top-level Quick requests page and
+  return there from a Quick Request terminal breadcrumb.
 
 ## Other destinations
 
@@ -108,3 +118,49 @@ unchecked pending user usability review and native visual checks:
   Workspace associations.
 - [ ] Browse GitHub Pull Requests and review their changes.
 - [ ] Inspect listening ports and manage selected processes.
+
+## Go UI/UX feedback batch (implemented, pending validation)
+
+Recorded in [next Go feature tasks](features/next-go-journeys.md#go-uiux-feedback-batch-implemented-2026-12-21-pending-validation),
+implemented with focused headless/backend tests, and unchecked pending user
+usability review and native visual checks:
+
+- [ ] Use consistent named modal sizes, give create flows larger room, and keep
+  only the first current label as a disabled input in ticket label editing.
+- [ ] Group Workspace ticket creation actions in one menu, place danger-styled
+  Delete with a leading trash icon before Edit, and label Edit with a pencil
+  icon.
+- [ ] Remove extra padding from ticket sidebar rows while retaining the 1px
+  border.
+- [ ] Browse redesigned Repositories and Ports pages with consistent toolbar
+  placement, rows, delete-mode actions, Ports editor header and trailing stop
+  icon, and wrap-safe default-ports tooltip formatting.
+- [ ] Reuse the shared read-only Change Review panel for Pull Request review and
+  show line-change counts in navigator rows, file headers, and panel summaries.
+- [ ] Extend ticket, standalone session, and Quick Request terminal pages to the
+  right and bottom window edges without a gap.
+- [ ] Keep Work/Resume visible on ticket rows and move Change label and eligible
+  Cancel or Restore actions into a per-row hamburger menu.
+- [ ] Tint button SVG icons from each button variant's label hue at a quieter
+  opacity.
+
+## Go navigation and sidebar follow-up (implemented, pending validation)
+
+Recorded in
+[next Go feature tasks](features/next-go-journeys.md#go-navigation-and-sidebar-follow-up-implemented-2026-12-21-pending-validation),
+implemented with focused headless/backend tests, and unchecked pending user
+usability review and native visual checks:
+
+- [ ] Simplify the ticket sidebar: remove the Recent/Workspaces tab bar, add a
+  gap and **Tickets** heading after Quick Requests, and remove the sidebar
+  button linking to the full Quick Requests page.
+- [ ] Move Workspaces to a top-level destination page, open a Workspace's
+  Tickets view from it, and make the **Workspaces** breadcrumb clickable.
+- [ ] Move the Quick Requests full list to a top-level destination.
+- [ ] Replace the top destination bar with a far-left icon navigation menu that
+  expands to text labels and remembers its state; pin Create at its bottom.
+- [ ] See tooltips on the **Workspaces toolbar** actions and collapsed
+  navigation rail destination/Create controls (not the collapse/expand toggle),
+  with rail icons staying put when the rail expands.
+- [ ] Use short destination labels in the collapsed navigation rail while
+  keeping a `+` icon for Create.

@@ -102,8 +102,7 @@ type pullRequestReviewState struct {
 	loading      bool
 	refreshing   bool
 	err          error
-	repo         *reviewRepository
-	selectedFile string
+	panel        changeReviewState
 	generation   uint64
 }
 
@@ -1066,6 +1065,72 @@ func loadPullRequestReview(dbPath, appData, workspaceID, repositoryID string, nu
 	return computePullRequestReview(root, repositoryID, name, number, base, head, compiled, overrides, compiledPathRules)
 }
 
+// fullDiffForPullRequest expands a pull request file diff across the whole
+// merge-base..head comparison. It reads only Git objects through the hardened
+// PR inspection environment and applies the same size, line, UTF-8 and binary
+// limits as ticket Change Review full context.
+func fullDiffForPullRequest(root, mergeBase, head, file string) (string, error) {
+	if !validPullRequestCommitID(mergeBase) || !validPullRequestCommitID(head) {
+		return "", errors.New("Invalid pull request commit ID.")
+	}
+	if !validReviewRelativePath(file, 4096) {
+		return "", errors.New("Invalid repository-relative file path.")
+	}
+	if _, ok := reviewPathComponents(file); !ok {
+		return "", errors.New("Invalid repository-relative file path.")
+	}
+	canonical, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", errors.New("Could not open the repository for full context.")
+	}
+	canonical, err = filepath.Abs(canonical)
+	if err != nil {
+		return "", errors.New("Could not open the repository for full context.")
+	}
+	rootBytes, err := runGitPRInspect(canonical, 30*time.Second, 4096, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", errors.New("Could not open the repository for full context.")
+	}
+	top, err := filepath.EvalSymlinks(strings.TrimSpace(string(rootBytes)))
+	if err != nil {
+		return "", errors.New("Could not open the repository for full context.")
+	}
+	if filepath.Clean(top) != filepath.Clean(canonical) {
+		return "", errors.New("Recorded path is not the repository root.")
+	}
+	for _, ref := range []string{mergeBase, head} {
+		spec := ref + ":" + file
+		kind, kindErr := runGitPRInspect(canonical, 30*time.Second, 256, "cat-file", "-t", spec)
+		if kindErr != nil {
+			continue
+		}
+		if strings.TrimSpace(string(kind)) != "blob" {
+			return "", errors.New("Full context is only available for files.")
+		}
+		sizeOut, sizeErr := runGitPRInspect(canonical, 30*time.Second, 256, "cat-file", "-s", spec)
+		if sizeErr != nil {
+			return "", errors.New("Could not determine file size.")
+		}
+		var size int64
+		if _, scanErr := fmt.Sscan(strings.TrimSpace(string(sizeOut)), &size); scanErr != nil || size < 0 {
+			return "", errors.New("Could not determine file size.")
+		}
+		if size > fullContextSizeLimit {
+			return "", errors.New("File exceeds the 1 MiB full-context limit.")
+		}
+	}
+	output, err := runGitPRInspect(canonical, 30*time.Second, fullContextSizeLimit,
+		"--no-pager", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color",
+		"--unified=2147483647", mergeBase, head, "--", ":(literal)"+file)
+	if err != nil {
+		if strings.Contains(err.Error(), "too large") {
+			return "", errors.New("Diff exceeds the full-context size limit.")
+		}
+		return "", errors.New("Could not generate full-context diff.")
+	}
+	return validateFullContextDiffOutput(output)
+}
+
 // ---- List state transitions and async work --------------------------------
 
 func (s *appState) selectedPullRequestCandidate() *pullRequestCandidate {
@@ -1400,9 +1465,16 @@ func (s *appState) openPullRequestReview(window *gui.Window, row pullRequestRow)
 	// stand-alone review page so Back returns to the same reading position.
 	p.reviewScroll = capturePullRequestScroll(window)
 	p.pendingReviewScroll = nil
+	panel := changeReviewState{
+		visible: true, loading: true, readOnly: true, visit: generation, prGeneration: generation,
+		expandedLayers: map[reviewLayer]bool{}, collapsedFolders: map[string]bool{},
+		collapsedLocal: map[string]bool{}, viewedBusy: map[string]bool{},
+		fullContextOn: map[string]bool{}, fullDiff: map[string]*changeReviewFullDiff{},
+		largeRevealed: map[string]bool{}, diffCache: map[string]*reviewDiffCacheEntry{},
+	}
 	p.review = pullRequestReviewState{
 		open: true, pr: row, workspaceID: candidate.WorkspaceID, repositoryID: candidate.RepositoryID,
-		loading: true, generation: generation,
+		loading: true, generation: generation, panel: panel,
 	}
 	dbPath := s.dataPath
 	window.InvalidateLayout()
@@ -1422,10 +1494,7 @@ func (s *appState) openPullRequestReview(window *gui.Window, row pullRequestRow)
 				return
 			}
 			r.err = nil
-			r.repo = &repo
-			if len(repo.Files) > 0 && r.selectedFile == "" {
-				r.selectedFile = repo.Files[0].Path
-			}
+			current.applyPullRequestReviewRepo(r, repo, false)
 		})
 	}()
 }
@@ -1457,21 +1526,61 @@ func (s *appState) refreshPullRequestReview(window *gui.Window) {
 				return
 			}
 			r.err = nil
-			r.repo = &repo
-			if len(repo.Files) > 0 && (r.selectedFile == "" || !reviewRepoHasFile(repo, r.selectedFile)) {
-				r.selectedFile = repo.Files[0].Path
-			}
+			current.applyPullRequestReviewRepo(r, repo, true)
 		})
 	}()
 }
 
-func reviewRepoHasFile(repo reviewRepository, path string) bool {
-	for _, file := range repo.Files {
-		if file.Path == path {
-			return true
+// applyPullRequestReviewRepo installs verified pull request changes into the
+// shared read-only review panel. Refreshing the same pull request preserves
+// local Viewed marks that still match a changed file.
+func (s *appState) applyPullRequestReviewRepo(r *pullRequestReviewState, repo reviewRepository, preserveViewed bool) {
+	viewed := map[string]bool{}
+	if preserveViewed {
+		for repoIndex := range r.panel.repos {
+			old := &r.panel.repos[repoIndex]
+			if old.RepositoryID != repo.RepositoryID {
+				continue
+			}
+			for _, file := range old.Files {
+				if file.Viewed {
+					viewed[file.Path] = true
+				}
+			}
 		}
 	}
-	return false
+	for index := range repo.Files {
+		if viewed[repo.Files[index].Path] {
+			repo.Files[index].Viewed = true
+		}
+	}
+	r.panel.readOnly = true
+	r.panel.prGeneration = r.generation
+	r.panel.visit = r.generation
+	r.panel.loading = false
+	r.panel.loaded = true
+	r.panel.err = nil
+	r.panel.fullDiffRoot = repo.Path
+	base := r.pr.BaseRefOid
+	if repo.MergeBase != nil && *repo.MergeBase != "" {
+		base = *repo.MergeBase
+	}
+	r.panel.fullDiffBase = base
+	r.panel.fullDiffHead = r.pr.HeadRefOid
+	compare := "Compare with: unavailable"
+	if r.pr.BaseRefName != "" {
+		compare = "Compare with: " + r.pr.BaseRefName + " (" + shortCommitID(r.pr.BaseRefOid) + ")"
+	} else if r.pr.BaseRefOid != "" {
+		compare = "Compare with: " + shortCommitID(r.pr.BaseRefOid)
+	}
+	if repo.MergeBase != nil && *repo.MergeBase != "" {
+		compare += " · merge base " + shortCommitID(*repo.MergeBase)
+	}
+	r.panel.comparisonLabel = compare
+	s.applyReviewRepositoriesToPanel(&r.panel, []reviewRepository{repo})
+	if r.panel.selected == "" && len(r.panel.repos) > 0 && len(r.panel.repos[0].Files) > 0 {
+		r.panel.setSelectedFileKey(reviewFileKey(r.panel.repos[0].RepositoryID, r.panel.repos[0].Files[0]))
+	}
 }
 
 func (s *appState) backToPullRequests(window *gui.Window) {
@@ -1749,43 +1858,6 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 	}))
 }
 
-func pullRequestLayerSummary(file reviewFile) string {
-	if len(file.Layers) == 0 {
-		return reviewLayerLabel(layerOtherChanges)
-	}
-	labels := make([]string, 0, len(file.Layers))
-	for _, layer := range file.Layers {
-		labels = append(labels, reviewLayerLabel(layer))
-	}
-	return strings.Join(labels, " · ")
-}
-
-func pullRequestReviewFileView(state *appState, file reviewFile, selected bool) gui.View {
-	theme := gui.CurrentTheme()
-	accessState := gui.AccessState(0)
-	if selected {
-		accessState = gui.AccessStateSelected
-	}
-	return gui.Button(gui.ButtonCfg{
-		ID: stableWidgetID("pr-review-file", file.Path), A11YState: accessState,
-		A11YCfg: gui.A11YCfg{A11YLabel: "Open " + file.Path + " in pull request review"},
-		Content: []gui.View{gui.Column(gui.ContainerCfg{
-			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(1),
-			Content: []gui.View{
-				gui.Text(gui.TextCfg{Text: file.Path, TextStyle: theme.TextStyleBodySmall.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-				gui.Text(gui.TextCfg{Text: pullRequestLayerSummary(file), TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true}),
-			},
-		})},
-		Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
-		SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
-		OnClick: func(ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).pullRequests.review.selectedFile = file.Path
-			ctx.Window.InvalidateLayout()
-			ctx.Consume()
-		},
-	})
-}
-
 func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 	p := &state.pullRequests
 	r := &p.review
@@ -1825,52 +1897,16 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 	if r.err != nil {
 		notices = append(notices, gui.Text(gui.TextCfg{ID: "pr-review-error", Text: r.err.Error(), TextStyle: theme.TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
 	}
-	var body gui.View = gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding})
-	if r.repo != nil {
-		repo := r.repo
-		compare := "Compare with: " + r.pr.BaseRefOid
-		if r.pr.BaseRefName != "" {
-			compare = "Compare with: " + r.pr.BaseRefName + " (" + shortCommitID(r.pr.BaseRefOid) + ")"
-		}
-		if repo.MergeBase != nil && *repo.MergeBase != "" {
-			compare += " · merge base " + shortCommitID(*repo.MergeBase)
-		}
-		summary := fmt.Sprintf("%s · %d %s changed · %s", repo.Name, len(repo.Files), plural(len(repo.Files), "file", "files"), compare)
-		summaryView := gui.Text(gui.TextCfg{ID: "pr-review-summary", Text: summary, TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true})
-		if repo.ComparisonError != nil && *repo.ComparisonError != "" {
-			summaryView = gui.Column(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(2), Content: []gui.View{
-				summaryView,
-				gui.Text(gui.TextCfg{ID: "pr-review-comparison-warning", Text: *repo.ComparisonError, TextStyle: theme.TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-			}})
-		}
-		var fileButtons []gui.View
-		for _, file := range repo.Files {
-			fileButtons = append(fileButtons, pullRequestReviewFileView(state, file, file.Path == r.selectedFile))
-		}
-		if len(repo.Files) == 0 {
-			fileButtons = append(fileButtons, gui.Text(gui.TextCfg{ID: "pr-review-files-empty", Text: "No changed files.", TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
-		}
-		navigator := gui.Column(gui.ContainerCfg{
-			ID: "pr-review-navigator", Width: 320, Sizing: gui.FixedFill,
-			Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6),
-			Color: theme.ColorPanel, ColorBorder: theme.ColorBorder, SizeBorder: gui.BorderPx(1),
-			Content: []gui.View{
-				gui.Text(gui.TextCfg{Text: "Changed files", TextStyle: theme.TextStyleBody.Bold(), Sizing: gui.FitFit}),
-				gui.Column(gui.ContainerCfg{ID: "pr-review-file-list", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NoPadding, Spacing: gui.SpacingPx(1), Content: fileButtons}),
-			},
-		})
-		diffPane := pullRequestReviewDiffPane(repo, r.selectedFile)
-		body = gui.Column(gui.ContainerCfg{
-			ID: "pr-review-body", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6),
-			Content: []gui.View{
-				summaryView,
-				gui.Row(gui.ContainerCfg{ID: "pr-review-columns", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: []gui.View{navigator, diffPane}}),
-			},
-		})
+	// Pull request review reuses the same read-only Change Review panel:
+	// shared navigator, layers, search, local Viewed state, split diff,
+	// virtualized continuous diff and full-file context.
+	contentItems := append([]gui.View{header}, notices...)
+	if r.panel.loaded {
+		contentItems = append(contentItems, state.reviewPanelView(w, &r.panel))
 	}
 	content := gui.Column(gui.ContainerCfg{
-		ID: "pr-review-page", Sizing: gui.FillFill, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6),
-		Content: append([]gui.View{header}, append(notices, body)...),
+		ID: "pr-review-page", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6),
+		Content: contentItems,
 	})
 	return pageLayout("Pull request review", []string{"Pull requests"}, content)
 }
@@ -1880,60 +1916,4 @@ func shortCommitID(id string) string {
 		return id[:8]
 	}
 	return id
-}
-
-func pullRequestReviewDiffPane(repo *reviewRepository, selectedPath string) gui.View {
-	theme := gui.CurrentTheme()
-	var selected *reviewFile
-	for index := range repo.Files {
-		if repo.Files[index].Path == selectedPath {
-			selected = &repo.Files[index]
-			break
-		}
-	}
-	if selected == nil {
-		return gui.Column(gui.ContainerCfg{
-			ID: "pr-review-diff", Sizing: gui.FillFill, Scrollable: true, Padding: gui.NewPadding(8, 12, 8, 12),
-			Content: []gui.View{gui.Text(gui.TextCfg{ID: "pr-review-select-file", Text: "Select a changed file.", TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit})},
-		})
-	}
-	file := *selected
-	content := []gui.View{reviewStatusBadge(file.Status), gui.Text(gui.TextCfg{
-		ID: "pr-review-file-path", Text: file.Path, TextStyle: theme.TextStyleBody.Bold(),
-		Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true,
-	})}
-	header := gui.Column(gui.ContainerCfg{
-		Sizing: gui.FillFit, Padding: gui.NewPadding(4, 10, 6, 10), Spacing: gui.SpacingPx(2),
-		Content: []gui.View{
-			gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: content}),
-			gui.Text(gui.TextCfg{ID: "pr-review-file-detail", Text: "Read-only pull request diff · " + pullRequestLayerSummary(file), TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true}),
-		},
-	})
-	var diffViews []gui.View
-	if file.DiffError != nil && *file.DiffError != "" {
-		diffViews = append(diffViews, gui.Text(gui.TextCfg{ID: "pr-review-diff-error", Text: *file.DiffError, TextStyle: theme.TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
-	} else if file.Diff == nil {
-		diffViews = append(diffViews, gui.Text(gui.TextCfg{ID: "pr-review-no-diff", Text: "No text diff is available for this file.", TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
-	} else {
-		entry := parseReviewDiffEntry(*file.Diff)
-		if len(entry.hunks) == 0 {
-			diffViews = append(diffViews, gui.Text(gui.TextCfg{ID: "pr-review-empty-diff", Text: "No text changes in this file.", TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
-		}
-		stats := gui.Text(gui.TextCfg{
-			ID: "pr-review-diff-stats", TextStyle: theme.TextStyleBodySmall, Sizing: gui.FitFit,
-			Text: fmt.Sprintf("+%d −%d", entry.additions, entry.deletions),
-		})
-		diffViews = append(diffViews, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(2, 10, 4, 10), Content: []gui.View{stats}}))
-		for _, hunk := range entry.hunks {
-			diffViews = append(diffViews, renderReviewHunkRow(hunk.header))
-			for _, line := range hunk.lines {
-				diffViews = append(diffViews, renderUnifiedLineRow(line))
-			}
-		}
-	}
-	return gui.Column(gui.ContainerCfg{
-		ID: "pr-review-diff", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Color: gui.RGB(255, 255, 255),
-		Content: append([]gui.View{header, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding})}, diffViews...),
-	})
 }

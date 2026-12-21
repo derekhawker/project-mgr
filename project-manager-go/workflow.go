@@ -77,38 +77,16 @@ func renderStartWorkPrompt(title, filename, ticketPath, ticketDir, repo, session
 		title, filename, ticketPath, repo, sessionID, ticketDir)
 }
 
-type worktreeWarningError struct{ message string }
-
-func (e *worktreeWarningError) Error() string { return e.message }
-
-func newWorktreeWarning(reason string) error {
-	return &worktreeWarningError{message: reason}
-}
-
-type worktreeWarningState struct {
-	open       bool
-	workspace  workspace
-	filename   string
-	startWork  bool
-	message    string
-	busy       bool
-	generation uint64
-}
-
 // openWorkSession binds or resumes the ticket's exact OpenCode session.
 func openWorkSession(dbPath, ticketRoot string, w workspace, filename string, startWork, forceNew bool) (workResult, error) {
-	return openWorkSessionAcknowledged(dbPath, ticketRoot, w, filename, startWork, forceNew, false)
-}
-
-func openWorkSessionAcknowledged(dbPath, ticketRoot string, w workspace, filename string, startWork, forceNew, acknowledgeWorktree bool) (workResult, error) {
 	client, err := newOpenCodeClient()
 	if err != nil {
 		return workResult{WorkspaceID: w.ID, WorkspaceName: w.Name, TicketName: filename}, err
 	}
-	return openWorkSessionAcknowledgedWithClient(dbPath, ticketRoot, w, filename, startWork, forceNew, acknowledgeWorktree, client)
+	return openWorkSessionWithClient(dbPath, ticketRoot, w, filename, startWork, forceNew, client)
 }
 
-func openWorkSessionAcknowledgedWithClient(dbPath, ticketRoot string, w workspace, filename string, startWork, forceNew, acknowledgeWorktree bool, client *openCodeClient) (workResult, error) {
+func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename string, startWork, forceNew bool, client *openCodeClient) (workResult, error) {
 	result := workResult{WorkspaceID: w.ID, WorkspaceName: w.Name, TicketName: filename}
 	ws, repository, err := workspaceRepositoryBinding(dbPath, w.ID)
 	if err != nil {
@@ -165,28 +143,24 @@ func openWorkSessionAcknowledgedWithClient(dbPath, ticketRoot string, w workspac
 	if activeID != "" {
 		// A retained OpenCode session already has its own persisted working
 		// directory. Validate that location before attaching; an unavailable or
-		// unverifiable observed worktree warns unless the user acknowledges it.
+		// unverifiable observed worktree resumes at its own recorded directory
+		// without blocking the user or rewriting ticket worktree metadata.
 		directory, dirErr := client.sessionDirectory(activeID)
 		if dirErr != nil {
-			if !acknowledgeWorktree {
-				return result, newWorktreeWarning(dirErr.Error())
-			}
 			skipSessionWorktreeRecord = true
 		} else {
 			retainedSessionDirectory = directory
 			sessionDirectoryKnown = true
 			if validationErr := sessionWorktreeValidation(repository, directory); validationErr != nil {
-				if !acknowledgeWorktree {
-					return result, newWorktreeWarning(validationErr.Error())
-				}
 				skipSessionWorktreeRecord = true
 			}
 		}
 	}
 	// Resolve the ticket worktree only when the selected session needs its
 	// verified checkout. A retained session whose recorded worktree was
-	// removed can resume at the verified Workspace root, and an acknowledged
-	// warning skips worktree resolution without rewriting ticket metadata.
+	// removed can resume at the verified Workspace root, and an unverifiable
+	// observed directory skips worktree resolution without rewriting ticket
+	// metadata.
 	projectDirectory := repository
 	removedWorktree := activeID != "" && worktree != nil && pathMissing(worktree.Path)
 	if !removedWorktree && !skipSessionWorktreeRecord {
@@ -415,8 +389,8 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 	}
 	s.leaveChangeReview(window)
 	s.leaveQuickRequestPage(window)
-	s.quickRequests.historyOpen = false
 	s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
+	s.showWorkspaces, s.showQuickRequests = false, false
 	s.cancelWorkbenchPoll()
 	if s.work.Active {
 		s.closeWorkTerminals()
@@ -451,10 +425,6 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 }
 
 func (s *appState) startWork(window *gui.Window, w workspace, filename string, startWork bool) {
-	s.startWorkAcknowledged(window, w, filename, startWork, false)
-}
-
-func (s *appState) startWorkAcknowledged(window *gui.Window, w workspace, filename string, startWork, acknowledgeWorktree bool) {
 	if s.work.Loading {
 		return
 	}
@@ -508,7 +478,7 @@ func (s *appState) startWorkAcknowledged(window *gui.Window, w workspace, filena
 	s.resetChangeReviewState()
 	dbPath, ticketRoot := s.dataPath, s.ticketRoot
 	go func() {
-		result, err := openWorkSessionAcknowledged(dbPath, ticketRoot, w, filename, startWork, false, acknowledgeWorktree)
+		result, err := openWorkSession(dbPath, ticketRoot, w, filename, startWork, false)
 		window.QueueCommand(func(window *gui.Window) {
 			defer window.InvalidateLayout()
 			current := gui.State[appState](window)
@@ -524,17 +494,6 @@ func (s *appState) startWorkAcknowledged(window *gui.Window, w workspace, filena
 			}
 			if result.TicketTitle != "" {
 				current.work.TicketTitle = result.TicketTitle
-			}
-			if err != nil {
-				var warning *worktreeWarningError
-				if errors.As(err, &warning) {
-					current.work.Error = nil
-					current.work.Active = false
-					current.work.Loading = false
-					current.showWorkPage = false
-					current.openWorktreeWarning(window, w, filename, startWork, warning.message)
-					return
-				}
 			}
 			current.work.Error = err
 			if err != nil {
@@ -796,69 +755,4 @@ func (s *appState) closeWorkbench() {
 	s.showWorkPage = false
 	generation, pollToken := s.work.generation+1, s.work.pollToken
 	s.work = workbenchState{generation: generation, pollToken: pollToken}
-}
-
-func (s *appState) openWorktreeWarning(window *gui.Window, w workspace, filename string, startWork bool, message string) {
-	s.worktreeWarning.generation++
-	s.worktreeWarning = worktreeWarningState{
-		open: true, workspace: w, filename: filename, startWork: startWork,
-		message: message, generation: s.worktreeWarning.generation,
-	}
-	openAppModal(window, appModalOptions{
-		ID: "worktree-warning-modal", Width: 560, Height: 0,
-		OnCancel: func(window *gui.Window) { gui.State[appState](window).closeWorktreeWarning(window) },
-	}, worktreeWarningModalConfig)
-}
-
-func (s *appState) closeWorktreeWarning(window *gui.Window) {
-	if s.worktreeWarning.busy {
-		return
-	}
-	s.worktreeWarning.open = false
-	if window != nil {
-		window.DialogDismiss()
-		window.InvalidateLayout()
-	}
-}
-
-func (s *appState) continueWorktreeWarning(window *gui.Window) {
-	p := &s.worktreeWarning
-	if !p.open || p.busy {
-		return
-	}
-	w, filename, startWork := p.workspace, p.filename, p.startWork
-	p.busy = true
-	window.InvalidateLayout()
-	// Close the warning before the acknowledged retry opens its own work state.
-	s.worktreeWarning.open = false
-	window.DialogDismiss()
-	s.startWorkAcknowledged(window, w, filename, startWork, true)
-}
-
-func worktreeWarningModalConfig(window *gui.Window) appModalConfig {
-	s := gui.State[appState](window)
-	p := &s.worktreeWarning
-	cfg := appModalConfig{ID: "worktree-warning-modal", Title: "Ticket worktree could not be verified", CloseDisabled: p.busy}
-	cfg.OnClose = func(ctx gui.EventCtx) { gui.State[appState](ctx.Window).closeWorktreeWarning(ctx.Window) }
-	cfg.Body = []gui.View{
-		gui.Text(gui.TextCfg{
-			ID: "worktree-warning-message", Text: p.message, TextStyle: gui.CurrentTheme().TextStyleError,
-			Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true,
-		}),
-		gui.Text(gui.TextCfg{
-			ID: "worktree-warning-note", TextStyle: gui.CurrentTheme().TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-			Text: "Continue opens the session without rewriting the recorded worktree metadata. Cancel leaves the ticket unchanged.",
-		}),
-	}
-	cfg.Footer = modalFooterLayout(
-		[]gui.View{gui.Button(gui.ButtonCfg{ID: "worktree-warning-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).closeWorktreeWarning(ctx.Window)
-			ctx.Consume()
-		}})},
-		[]gui.View{gui.Button(gui.ButtonCfg{ID: "worktree-warning-continue", Label: "Continue", Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).continueWorktreeWarning(ctx.Window)
-			ctx.Consume()
-		}})},
-	)
-	return cfg
 }

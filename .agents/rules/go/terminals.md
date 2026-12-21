@@ -15,6 +15,6 @@ paths:
   a terminal view under any container with an explicit `gui.ContainerCfg.ID`:
   go-gui prefixes such descendants with the ancestor ID, so the terminal's
   `SetFocus(FocusID())` misses, focus repair jumps to the first window control
-  (the top navigation TabBar), and terminal keystrokes fail. Keep terminal
-  ancestor containers ID-less and focus terminal surfaces explicitly with
+  (the navigation rail), and terminal keystrokes fail. Keep terminal ancestor
+  containers ID-less and focus terminal surfaces explicitly with
   `focusTerminal` when starting, reopening, switching to, or clicking one.

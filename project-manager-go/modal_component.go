@@ -14,11 +14,39 @@ type appModalConfig struct {
 	OnClose       func(gui.EventCtx)
 }
 
+// appModalSize is the shared width/height scale for application dialogs.
+// Callers pick a named size instead of scattering arbitrary dimensions; a
+// fixed height is part of a size when its content needs a stable body.
+type appModalSize struct {
+	width  float32
+	height float32
+}
+
+var (
+	appModalSizeSmall      = appModalSize{width: 480}
+	appModalSizeMedium     = appModalSize{width: 600}
+	appModalSizeLarge      = appModalSize{width: 760, height: 600}
+	appModalSizeExtraLarge = appModalSize{width: 880, height: 680}
+)
+
 type appModalOptions struct {
-	ID       string
-	Width    float32
+	ID   string
+	Size appModalSize
+	// Height overrides the size's height when positive; 0 keeps the size's
+	// default (auto height for small/medium).
 	Height   float32
 	OnCancel func(*gui.Window)
+}
+
+func (options appModalOptions) dimensions() (width, height float32) {
+	width, height = options.Size.width, options.Size.height
+	if width <= 0 {
+		width = appModalSizeMedium.width
+	}
+	if options.Height > 0 {
+		height = options.Height
+	}
+	return width, height
 }
 
 func appModalView(cfg appModalConfig) gui.View {
@@ -66,9 +94,10 @@ func appModalView(cfg appModalConfig) gui.View {
 // Escape is disabled on the built-in dialog and handled centrally by
 // handleAppEscape so modal close guards cannot be bypassed.
 func openAppModal(window *gui.Window, options appModalOptions, build func(*gui.Window) appModalConfig) {
+	width, height := options.dimensions()
 	window.Dialog(gui.DialogCfg{
 		ID: options.ID, DialogType: gui.DialogCustom, Title: "", Padding: gui.NoPadding,
-		Width: options.Width, Height: options.Height, EscapeDisabled: true,
+		Width: width, Height: height, EscapeDisabled: true,
 		OnCancelNo: options.OnCancel,
 		CustomView: func(window *gui.Window) gui.View {
 			return appModalView(build(window))
@@ -91,8 +120,6 @@ func (s *appState) handleAppEscape(window *gui.Window) {
 		s.closeWorkspaceRename(window)
 	case s.workspaceDelete.open:
 		s.closeWorkspaceDelete(window)
-	case s.worktreeWarning.open:
-		s.closeWorktreeWarning(window)
 	case s.batch.open:
 		s.closeBatchDialog(window)
 	case s.newWork.open:

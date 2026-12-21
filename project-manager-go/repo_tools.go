@@ -387,7 +387,7 @@ func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
 				ID: "repo-tools-menu-button", A11YCfg: gui.A11YCfg{A11YLabel: "Repository tools"},
 				Content: []gui.View{
 					gui.Text(gui.TextCfg{Text: "Tools", Sizing: gui.FitFit}),
-					appIcon("chevron", 12, mutedIconColor()),
+					appIcon("chevron", 12, appButtonIconColor(gui.ButtonGhost)),
 				},
 				Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: disabled,
 				OnClick: func(ctx gui.EventCtx) {

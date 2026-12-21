@@ -29,21 +29,29 @@ their paths visible, wrapping when needed. Reserve
 C64-inspired lavender/cyan for selected and focus states. Native picker
 behavior is unchanged. Verify appearance on Wayland.
 
-Each repository row has an enable checkbox and delete icon. The delete icon
-enters multi-select mode with that repository selected; users can select more,
-cancel, or confirm **Delete selected (n)**. Deletion soft-deletes catalog
-entries only: repository files and existing workspace associations remain
-untouched, and scans must not rediscover a soft-deleted repository at that same
-canonical path. A different path is a distinct catalog entry.
+Repository rows show an enable checkbox before a bold repository name and a
+muted path separated by an em dash, wrapping as needed. In normal mode the
+delete trash icon trails the row; in delete mode the leading checkbox selects
+the repository and a trailing status label shows Enabled or Disabled. The
+delete icon enters multi-select mode with that repository selected. A delete-mode
+action bar above the list shows the selection summary, Cancel, and a danger
+**Delete selected (n)** button with a trash icon; confirmation shows a separate
+danger **Confirm delete** action. Deletion soft-deletes catalog entries only:
+repository files and existing workspace associations remain untouched, and
+scans must not rediscover a soft-deleted repository at that same canonical
+path. A different path is a distinct catalog entry.
 
 Page, form, and repository-group insets and gaps use the shared whole-CSS-pixel
 [spacing weights](../../app/packages/ui-lib/spacing.md).
 
-Show operation failures in one prominent error banner beneath the page heading.
-Keep errors tied to the Repository library location inline beside that form;
-loading, progress, and successful completion remain neutral status messages.
-Opening Repositories must still show the page if loading its contents fails, with
-the failure in the page banner so the user can recover or navigate away.
+The toolbar keeps **Add directories** as the primary action at the left with its
+folder icon before the label. On the right, a 260px search field is followed by
+a labeled **Refresh** action. The Repository library location stays in its own
+card with an inline save error. Operation failures appear in one error banner
+beneath the page heading; loading, progress, and completion notices stay
+neutral status text. Opening Repositories must still show the page if loading
+its contents fails, with the failure in the page banner so the user can recover
+or navigate away.
 
 ## Discovered repositories
 

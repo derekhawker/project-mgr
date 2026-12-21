@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -142,44 +141,25 @@ func TestSessionWorktreeValidationHelpers(t *testing.T) {
 	}
 }
 
-func TestOpenWorkSessionRetainedInvalidSessionDirectoryWarnsAndAcknowledges(t *testing.T) {
-	missingDirectory := "placeholder"
+func TestOpenWorkSessionRetainedInvalidSessionDirectoryResumesSilently(t *testing.T) {
 	f := setupWorktreeWarningFixture(t, "", "", false)
-	missingDirectory = filepath.Join(f.root, "session-outside-repo")
+	missingDirectory := filepath.Join(f.root, "session-outside-repo")
 	f.sessionCalls.directory = missingDirectory
 	content := f.ticketWithWorktree(f.worktree, "ticket/wt", "ses_existing")
 	featureWriteFile(t, f.ticketPath, content)
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	_, err := openWorkSessionAcknowledgedWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, false, client)
-	var warning *worktreeWarningError
-	if !errors.As(err, &warning) || !strings.Contains(warning.Error(), "Could not verify observed worktree "+missingDirectory) {
-		t.Fatalf("expected worktree warning, got %v", err)
-	}
-	if featureReadFile(t, f.ticketPath) != content {
-		t.Fatal("warning changed ticket content")
-	}
-	if got := featureQueryString(t, f.dbPath, `SELECT COUNT(*) FROM sessions`); got != "0" {
-		t.Fatalf("warning recorded a session: %q", got)
-	}
-	f.sessionCalls.mu.Lock()
-	if f.sessionCalls.patches != 0 || f.sessionCalls.instructions != 0 {
-		f.sessionCalls.mu.Unlock()
-		t.Fatal("warning prepared session")
-	}
-	f.sessionCalls.mu.Unlock()
-
-	result, err := openWorkSessionAcknowledgedWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, true, client)
+	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
 	if err != nil {
-		t.Fatalf("acknowledged warning should open: %v", err)
+		t.Fatalf("unverifiable retained session directory should resume without an alert: %v", err)
 	}
 	if result.SessionID != "ses_existing" || result.Directory != missingDirectory ||
 		result.ProjectDirectory != f.repo || result.Created {
-		t.Fatalf("acknowledged result: %+v", result)
+		t.Fatalf("resumed result: %+v", result)
 	}
 	if featureReadFile(t, f.ticketPath) != content {
-		t.Fatal("acknowledged warning rewrote ticket worktree metadata")
+		t.Fatal("resuming an unverifiable session rewrote ticket worktree metadata")
 	}
 	if got := featureQueryString(t, f.dbPath, `SELECT directory FROM sessions WHERE open_code_session_id = 'ses_existing'`); got != missingDirectory {
 		t.Fatalf("recorded session directory: %q", got)
@@ -187,39 +167,30 @@ func TestOpenWorkSessionRetainedInvalidSessionDirectoryWarnsAndAcknowledges(t *t
 	f.sessionCalls.mu.Lock()
 	if f.sessionCalls.patches != 1 || f.sessionCalls.instructions != 1 || len(f.sessionCalls.other) != 0 {
 		f.sessionCalls.mu.Unlock()
-		t.Fatalf("acknowledged preparation: %+v", f.sessionCalls)
+		t.Fatalf("session preparation: %+v", f.sessionCalls)
 	}
 	f.sessionCalls.mu.Unlock()
 }
 
-func TestOpenWorkSessionSessionDirectoryFailureWarnsAndAcknowledges(t *testing.T) {
+func TestOpenWorkSessionSessionDirectoryFailureResumesSilentlyAtRepositoryRoot(t *testing.T) {
 	f := setupWorktreeWarningFixture(t, "", "", true)
 	content := f.ticketWithWorktree(f.worktree, "ticket/wt", "ses_existing")
 	featureWriteFile(t, f.ticketPath, content)
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	_, err := openWorkSessionAcknowledgedWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, false, client)
-	var warning *worktreeWarningError
-	if !errors.As(err, &warning) || !strings.Contains(warning.Error(), "missing location directory") {
-		t.Fatalf("expected session directory warning, got %v", err)
-	}
-	if featureReadFile(t, f.ticketPath) != content ||
-		featureQueryString(t, f.dbPath, `SELECT COUNT(*) FROM sessions`) != "0" {
-		t.Fatal("session directory warning changed persisted state")
-	}
-	result, err := openWorkSessionAcknowledgedWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, true, client)
+	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
 	if err != nil {
-		t.Fatalf("acknowledged directory failure should open: %v", err)
+		t.Fatalf("session directory failure should resume at the repository root: %v", err)
 	}
-	if result.Directory != f.repo || result.ProjectDirectory != f.repo {
+	if result.SessionID != "ses_existing" || result.Directory != f.repo || result.ProjectDirectory != f.repo {
 		t.Fatalf("fallback result: %+v", result)
 	}
 	if got := featureQueryString(t, f.dbPath, `SELECT directory FROM sessions WHERE open_code_session_id = 'ses_existing'`); got != f.repo {
 		t.Fatalf("recorded fallback directory: %q", got)
 	}
 	if featureReadFile(t, f.ticketPath) != content {
-		t.Fatal("acknowledged directory failure rewrote ticket metadata")
+		t.Fatal("session directory fallback rewrote ticket metadata")
 	}
 }
 
@@ -232,7 +203,7 @@ func TestOpenWorkSessionRemovedRecordedWorktreeResumesAtRepositoryRoot(t *testin
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	result, err := openWorkSessionAcknowledgedWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, false, client)
+	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
 	if err != nil {
 		t.Fatalf("removed recorded worktree should resume at repository root: %v", err)
 	}
@@ -255,9 +226,8 @@ func TestOpenWorkSessionNewSessionRejectsMissingRecordedWorktree(t *testing.T) {
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	_, err := openWorkSessionAcknowledgedWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, false, client)
-	var warning *worktreeWarningError
-	if err == nil || errors.As(err, &warning) ||
+	_, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
+	if err == nil ||
 		!strings.Contains(err.Error(), "Recorded ticket worktree could not be verified: Recorded ticket worktree is unavailable") ||
 		!strings.Contains(err.Error(), "Check the worktree, then use Work to retry.") {
 		t.Fatalf("expected hard missing worktree error, got %v", err)
@@ -274,7 +244,7 @@ func TestOpenWorkSessionNewSessionRejectsMissingRecordedWorktree(t *testing.T) {
 	f.sessionCalls.mu.Unlock()
 }
 
-func TestOpenWorkSessionValidRetainedWorktreeNeedsNoWarning(t *testing.T) {
+func TestOpenWorkSessionValidRetainedWorktreeResumesDirectly(t *testing.T) {
 	f := setupWorktreeWarningFixture(t, "", "", false)
 	content := f.ticketWithWorktree(f.worktree, "ticket/wt", "ses_existing")
 	featureWriteFile(t, f.ticketPath, content)
@@ -282,7 +252,7 @@ func TestOpenWorkSessionValidRetainedWorktreeNeedsNoWarning(t *testing.T) {
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	result, err := openWorkSessionAcknowledgedWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, false, client)
+	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
 	if err != nil {
 		t.Fatal(err)
 	}

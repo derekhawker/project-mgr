@@ -722,9 +722,9 @@ func portsSelectionEditor(w *gui.Window, p *portsState) gui.View {
 	if p.plainText {
 		toggleLabel = "Use port tags"
 	}
-	body = append(body, gui.Button(gui.ButtonCfg{
+	toggle := gui.Button(gui.ButtonCfg{
 		ID: "ports-mode-toggle", Label: toggleLabel, Variant: gui.ButtonGhost,
-		Padding: gui.NewPadding(2, 2, 2, 2), Sizing: gui.FitFit, HAlign: gui.Some(gui.HAlignStart),
+		Padding: gui.NewPadding(2, 6, 2, 6), Sizing: gui.FitFit,
 		OnClick: func(ctx gui.EventCtx) {
 			current := gui.State[appState](ctx.Window)
 			cp := &current.ports
@@ -738,9 +738,21 @@ func portsSelectionEditor(w *gui.Window, p *portsState) gui.View {
 			}
 			ctx.Consume()
 		},
-	}))
+	})
+	theme := gui.CurrentTheme()
+	header := gui.Row(gui.ContainerCfg{
+		ID: "ports-editor-header", Sizing: gui.FillFit, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
+		Content: []gui.View{
+			gui.Text(gui.TextCfg{Text: "Ports", TextStyle: theme.TextStyleBodySmall.Bold(), Sizing: gui.FitFit}),
+			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
+			toggle,
+		},
+	})
+	content := []gui.View{header}
+	content = append(content, body...)
 	return gui.Column(gui.ContainerCfg{
 		ID: "ports-editor", Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6),
-		Content: body,
+		Content: content,
 	})
 }

@@ -36,6 +36,8 @@
 | Task | Retained legacy record; managed worktrees are under `<task-home>/worktrees/`. |
 | Quick Request | Named, tracked work in the special workspace. |
 | Quick Requests page | Full-list destination for all retained Quick Requests, distinct from recent navigation. |
+| Navigation rail | The far-left collapsible application menu: short destination labels by default, expanding to icons with full labels. |
+| Workspaces toolbar | The horizontal action bar at the top of the Workspaces page with **New workspace** and a refresh action that reloads Workspace ticket counts and recent tickets. |
 | Prompt | Text supplied to OpenCode, not a product record. Initial user text is the *original prompt*; text prepared for a new session is the *starting prompt*. |
 | Interactive terminal | The user's live OpenCode or tool session, including progress, approvals, and follow-ups. |
 

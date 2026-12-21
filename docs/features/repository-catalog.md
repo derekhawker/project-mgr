@@ -45,8 +45,11 @@ the saved scan directory after a successful walk, and retires missing catalog
 entries only for a completely scanned root with no failed candidate. Missing
 rows are soft-deleted, not removed from disk.
 
-Repository deletion, scanning saved roots automatically, and cloning or creating
-repositories are not implemented yet.
+Repository rows support soft-delete multi-select and deletion-mode actions,
+and the toolbar keeps **Add directories** primary at the left with search and
+labeled **Refresh** on the right. Soft-delete and URL-cloning flows are
+implemented in the Go preview candidate alongside the latest UI corrections;
+native visual and usability validation remains pending.
 
 ## Verification
 

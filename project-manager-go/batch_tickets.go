@@ -78,7 +78,7 @@ func (s *appState) openBatchDialog(window *gui.Window, w workspace) {
 		}
 	}
 	openAppModal(window, appModalOptions{
-		ID: "batch-tickets-modal", Width: 880, Height: 680,
+		ID: "batch-tickets-modal", Size: appModalSizeExtraLarge,
 		OnCancel: func(window *gui.Window) {
 			gui.State[appState](window).closeBatchDialog(window)
 		},

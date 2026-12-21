@@ -306,13 +306,14 @@ func (s *appState) openPendingInputSession(window *gui.Window, row pendingInputS
 	if row.Quick != nil {
 		s.leaveChangeReview(window)
 		s.leaveQuickRequestPage(window)
-		s.quickRequests.historyOpen = false
 		s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
+		s.showWorkspaces = false
 		s.openQuickRequestPage(window, *row.Quick)
 		return
 	}
 	if row.WorkspaceID != "" && row.Filename != "" {
 		s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
+		s.showWorkspaces, s.showQuickRequests = false, false
 		s.openTicketForWork(window, row.Workspace, row.Filename)
 		return
 	}

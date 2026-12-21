@@ -35,19 +35,39 @@ inspector, clipboard-emulation, and accessibility-tree notes.
 This is a developing partial replacement, not full application parity. The
 current preview implements:
 
-- **Ticket Sidebar:** Recent session-backed tickets ordered globally by
-  modification time and grouped by consecutive display label, so equal labels
-  can form separate groups when non-adjacent. Workspaces show active-ticket
-  counts as compact badges with expandable, modification-ordered ticket rows
-  and shared project-label groups. Selecting a ticket enters the real
-  Work/resume flow for its Workspace.
+- **Application navigation:** a far-left `SidePanel` navigation rail replaces
+  the top tab bar. It defaults to a 76px short-label rail (**Tix**, **QRs**,
+  **Wksp**, **PRs**, **Ports**, **Repo**) with full-name tooltips, and its top
+  toggle expands it to 196px with icons and full labels; the expanded state is
+  remembered in presentation preferences. It navigates between Tickets, Quick
+  requests, Workspaces, Pull requests, Ports, and Repositories, and pins the
+  **Create…** menu at the bottom (a compact `+` popover trigger when collapsed).
+  Expanded icons stay on a fixed left column with the toggle and Create.
+- **Workspaces destination:** a full page title **Workspaces** with a
+  **Workspaces toolbar** holding **New workspace** and a refresh action for
+  Workspace counts and recent tickets, both with tooltips, active-ticket count
+  badges, per-Workspace
+  session disclosures, and shared project-label groups. Selecting a Workspace
+  opens its Tickets view. Its breadcrumb reads `Workspaces / <name> / Tickets`
+  with **Workspaces** clickable back to the Workspaces page; the work page
+  breadcrumb reads `Workspaces / <name> / Tickets / <ticket title>` with both
+  **Workspaces** and the Workspace name clickable.
+- **Ticket Sidebar:** the **Quick Requests** recent rail sits above a 12px gap
+  and a **Tickets** section heading; there is no Recent/Workspaces tab bar and
+  no sidebar button linking to the full Quick Requests page. Recent
+  session-backed tickets are ordered globally by modification time and grouped
+  by consecutive display label, so equal labels can form separate groups when
+  non-adjacent. Rows use compact contextual-menu padding without a wasted
+  wrapper inset. Selecting a ticket enters the real Work/resume flow for its
+  Workspace.
 - **Workspace tickets:** active and archived lists selected by an
-  Active/Archived button-style switch in a compact aligned table with row-level
-  Work/Resume, Cancel and Restore actions; Create ticket actions remain visible
-  in archived scope; active-session rows keep Cancel disabled; a shared
-  icon-button
-  component for icon-only Refresh and disclosure actions plus content-sized
-  labeled icon actions; sorted dropdowns that
+  Active/Archived button-style switch in a compact aligned table with inline
+  Work/Resume actions and a per-row hamburger menu for Change label and eligible
+  Cancel or Restore actions; Create ticket actions remain visible in archived
+  scope; active-session rows keep Cancel unavailable and explain why in the
+  menu; a shared icon-button component for icon-only Refresh and disclosure
+  actions plus content-sized labeled icon actions, with SVG icons tinted from
+  each button variant's label hue at a quieter opacity; sorted dropdowns that
   become filterable comboboxes above seven items; a resizable list/reader
   split with a right-aligned list toolbar, stacking the list above the reader
   below 1000px with a wrapping header and wrapped model-error detail; a reader
@@ -59,12 +79,20 @@ current preview implements:
   fixed footer with quiet Cancel/Close left and Back + primary right,
   scrollable body, in-place error/activity slot) with an OpenCode proposal,
   review/edit step, exclusive draft save, and optional start-work switch in the
-  body.
+  body. The Workspace toolbar groups ticket creation in a **Create…** menu,
+  then danger-styled **Delete workspace…** with a leading trash icon, then
+  **Edit** with a pencil icon. Ticket editing uses shared named modal sizes
+  (small, medium, large, extra large), with create flows getting extra large
+  room and the label editor showing only the first current label as a disabled
+  input. Unverifiable ticket or retained-session worktrees resume silently via
+  the recorded or fallback directory without a warning alert or metadata
+  rewrite.
 - **Ticket work page:** a dedicated full work page opened from sidebar ticket
-  links, Recent rows, and Work/Resume. Its breadcrumb reads `Workspace /
-  <name> / Tickets / <ticket title>`, and the Workspace name returns to that
-  Workspace's ticket browser without stopping the session or losing the
-  selected ticket. A single compact toolbar row combines an icon-only New
+  links, Recent rows, and Work/Resume. Its breadcrumb reads `Workspaces /
+  <name> / Tickets / <ticket title>`; the Workspaces crumb opens the Workspaces
+  page and the Workspace name returns to that Workspace's ticket browser
+  without stopping the session or losing the selected ticket. A single compact
+  toolbar row combines an icon-only New
   session control left of sidebar-style underline tabs (Ticket first, then
   OpenCode, tool terminals, Change Review, and Docs) with refresh, Retry, and
   Tools at the right. The Ticket tab is its own page and is no longer listed in Docs. The
@@ -80,7 +108,8 @@ current preview implements:
   delivery failure keeps the session bound and recoverable in the terminal.
   Closing a tab clears the ticket binding without deleting the OpenCode
   conversation; New session binds its replacement before closing the old
-  terminal.
+  terminal. The terminal page uses the flush page frame so the terminal reaches
+  the right and bottom window edges without a gap.
 - **Tools and Docs:** the ticket browser and work page Tools menus are widened
   (~300px) custom popovers offering OS handoffs; the work page adds an in-app
   shell terminal and grouped discovered `package.json` scripts and `Makefile`
@@ -99,7 +128,8 @@ current preview implements:
   with ordered Workspace rules and path overrides, and renders virtualized
   unified or split diffs with one-line adaptive headers, default hiding for
   changes over 500 changed lines, full-context loading for tracked text files,
-  and persisted Viewed state (viewed files hide their diff body). The navigator
+  and persisted Viewed state (viewed files hide their diff body). Navigator
+  rows, file headers, and panel summaries show `+N −M` line-change counts. The navigator
   offers layer selection (click/Shift-click), alphabetical
   expandable layer trees, branch/local grouping, search, and right-click
   category overrides for files and folders. A Rules popover shows effective
@@ -107,10 +137,16 @@ current preview implements:
   validation and preview before explicitly replacing Workspace rules. Docs and
   Change Review share a persisted resizable navigator width, and the diff
   layout persists, with storage failures shown as a dismissible app notice.
-- **Create menu and New work modals:** a top-navigation **Create…** menu offers
-  Quick Request, Ticket, Ticket from current session, Multiple Tickets, and
-  Create Workspace. The interim top-navigation placement is a shell adaptation;
-  moving it to the bottom of the left sidebar remains a follow-up decision.
+  Standalone Pull Request review reuses this same panel read-only, hiding
+  workspace-only Refresh, Rules, and context menus while keeping shared
+  navigator, layers, search, local in-memory Viewed toggles, split/continuous
+  virtualized diff, merge-base-to-head full context, and line counts.
+- **Create menu and New work modals:** the bottom of the left navigation rail
+  holds a **Create…** menu offering Quick Request, Ticket, Ticket from current
+  session, Multiple Tickets, and Create Workspace; collapsed it keeps a `+`
+  icon trigger that opens the same actions from a compact popover, and the
+  expanded labeled trigger keeps the Create icon on the rail's shared icon
+  column.
   Workspace pickers focus their filter on open, rank up to 20 Workspaces with
   recent completed tickets first then sort the rest alphabetically, and support
   Arrow Up/Down, Home/End, Enter, and Escape. Wizard modals share a circular
@@ -132,9 +168,11 @@ current preview implements:
   startup acceptance. Startup retry reads history first and fails closed without
   resending an accepted prompt; recovery blocks cancellation until resolved. The
   sidebar rail shows recent Quick Requests under their generated short title
-  (not the original prompt), and a full retained-list page provides literal
-  title search, explicit Open, pin/unpin, and bulk delete with confirmation;
-  group headings and separators stay visible while filtering.
+  (not the original prompt); the top-level **Quick requests** destination
+  provides the full retained-list page with literal title search, explicit
+  Open, pin/unpin, and bulk delete with confirmation; group headings and
+  separators stay visible while filtering. The Quick Request terminal
+  breadcrumb returns to that page.
 - **Text selection:** static text in lists, readers, metadata, and Markdown is
   selectable and copyable with clean copied content (no invisible break
   characters). Labels inside clickable controls such as buttons, menus, and
@@ -143,17 +181,30 @@ current preview implements:
 - **Repositories:** a directory tree grouped from saved scan directories with
   independent disclosure, aligned folder icons and row checkboxes at each
   nested level, search that retains ancestor folders, per-row enabled/disabled
-  toggles with optimistic in-place saving, a repository
-  library location form with the default `~/OpenCode Projects/Repositories/`
-  and folder picker, and an **Add directories** native picker that scans for
-  Git repositories with exclusions, identity checks, and incomplete-scan
-  safety. **Refresh** rereads SQLite without scanning. Auto-sync and refresh
-  actions keep the loaded tree in place instead of showing loader rows.
+  toggles with optimistic in-place saving, a repository library location form
+  card with inline error, and an **Add directories** primary action left of a
+  260px search field and labeled **Refresh** action, plus a folder picker and
+  native multi-folder scan with exclusions, identity checks, and incomplete-scan
+  safety. Rows show bold names with muted paths and trailing trash/status
+  actions; delete mode shows an action bar with Cancel and danger **Delete
+  selected (n)** plus separate confirmation, preserving multi-select soft-delete.
+  **Refresh** rereads SQLite without scanning. Auto-sync and refresh actions
+  keep the loaded tree in place instead of showing loader rows.
+- **Ports:** a destination above Repositories with labeled **Refresh** and an
+  owning **All listening ports** checkbox left of Reset/help, last-updated
+  status below, a **Ports** editor header with tag/plain-text mode toggle,
+  removable editable tags with in-place range editing, and process rows with a
+  left disclosure summary and trailing danger stop icon. Expanded rows replace
+  the summary identity line with labeled details; the default-ports tooltip
+  uses spaced commas and ranges so it wraps inside its card.
+- **Terminal flush layout:** ticket work pages, standalone session pages, and
+  Quick Request pages keep the breadcrumb heading inset while the terminal
+  content reaches the right and bottom window edges without a gap.
 
-Change Review is implemented in the preview candidate but remains unchecked
-pending user usability review and focused automated tests. Repository
-deletion/cloning, Workspace rename/delete, ticket label editing, Pull Requests,
-ports, and the sidebar placement of the Create menu are not implemented yet. See
+All current preview features, including Change Review, Pull Requests, Ports,
+repository management, and the recent UI/UX corrections, are implemented in the
+preview candidate but remain unchecked pending user usability review and native
+visual checks. See
 [the next Go journeys](../docs/features/next-go-journeys.md) and the
 [feature log](../docs/feature-log.md). Platform backend requirements are
 documented by [go-gui](https://github.com/go-gui-org/go-gui/blob/main/llms.txt);

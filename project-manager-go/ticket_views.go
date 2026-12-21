@@ -112,9 +112,14 @@ func ticketListIndicatorCell(t ticket) gui.View {
 	})
 }
 
-func ticketRowActionButton(id, label, a11yLabel string, disabled bool, onClick func(gui.EventCtx)) gui.View {
-	return appLabeledIconButton(appLabeledIconButtonConfig{
-		ID: id, Label: label, A11YLabel: a11yLabel, Disabled: disabled, OnClick: onClick,
+func ticketRowActionsMenu(w *gui.Window, t ticket, disabled bool, items []gui.MenuItemCfg) gui.View {
+	return gui.MenuButton(w, gui.MenuButtonCfg{
+		ID:       stableWidgetID("ticket-actions-menu", t.Name),
+		A11YCfg:  gui.A11YCfg{A11YLabel: "Ticket actions for: " + t.Title},
+		Icon:     appIconCfg("menu", 14, appButtonIconColor(gui.ButtonGhost)),
+		Variant:  gui.ButtonGhost,
+		Disabled: disabled,
+		Items:    items,
 	})
 }
 
@@ -145,11 +150,16 @@ func ticketListRowView(w *gui.Window, state *appState, t ticket) gui.View {
 		},
 	})
 	var actions []gui.View
-	if ws, ok := findWorkspace(state.workspaces, state.selectedWorkspace); ok {
-		actions = append(actions, ticketRowActionButton(stableWidgetID("ticket-label", t.Name), "Label", "Change label for ticket: "+t.Title, state.ticketActionPending, func(ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).openTicketLabelEditor(ctx.Window, ws, t)
-			ctx.Consume()
-		}))
+	ws, hasWorkspace := findWorkspace(state.workspaces, state.selectedWorkspace)
+	var menuItems []gui.MenuItemCfg
+	if hasWorkspace {
+		menuItems = append(menuItems, gui.MenuItemCfg{
+			ID:   stableWidgetID("ticket-label", t.Name),
+			Text: "Change label…",
+			Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).openTicketLabelEditor(ctx.Window, ws, t)
+			},
+		})
 	}
 	if !state.archived {
 		workLabel := "Work"
@@ -183,25 +193,35 @@ func ticketListRowView(w *gui.Window, state *appState, t ticket) gui.View {
 				ctx.Consume()
 			},
 		}))
-		canCancel := t.Status != "done" && t.Status != "cancelled" && !ticketRowActiveSession(t) && !state.ticketActionPending
-		cancelA11Y := "Cancel ticket: " + t.Title
-		if ticketRowActiveSession(t) {
-			cancelA11Y = "Cancel ticket: " + t.Title + " (session active)"
+		eligible := t.Status != "done" && t.Status != "cancelled"
+		switch {
+		case eligible && !ticketRowActiveSession(t):
+			menuItems = append(menuItems, gui.MenuItemCfg{
+				ID:   stableWidgetID("ticket-cancel", t.Name),
+				Text: "Cancel ticket",
+				Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).cancelTicketAction(ctx.Window, t)
+				},
+			})
+		case eligible && ticketRowActiveSession(t):
+			menuItems = append(menuItems, gui.MenuSubtitle("Cancel ticket unavailable while the session is active."))
 		}
-		actions = append(actions, ticketRowActionButton(stableWidgetID("ticket-cancel", t.Name), "Cancel", cancelA11Y, !canCancel, func(ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).cancelTicketAction(ctx.Window, t)
-			ctx.Consume()
-		}))
 	} else {
 		if date := ticketArchivedDateLabel(t); date != "" {
 			actions = append(actions, gui.Label(date, gui.CurrentTheme().TextStyleBodySmall))
 		}
 		if t.Status == "cancelled" {
-			actions = append(actions, ticketRowActionButton(stableWidgetID("ticket-restore", t.Name), "Restore", "Restore cancelled ticket: "+t.Title, state.ticketActionPending, func(ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).restoreTicketAction(ctx.Window, t)
-				ctx.Consume()
-			}))
+			menuItems = append(menuItems, gui.MenuItemCfg{
+				ID:   stableWidgetID("ticket-restore", t.Name),
+				Text: "Restore ticket",
+				Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).restoreTicketAction(ctx.Window, t)
+				},
+			})
 		}
+	}
+	if len(menuItems) > 0 {
+		actions = append(actions, ticketRowActionsMenu(w, t, state.ticketActionPending, menuItems))
 	}
 	rowContent := []gui.View{selectButton}
 	if len(actions) > 0 {

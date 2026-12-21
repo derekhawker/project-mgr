@@ -77,6 +77,19 @@ func stringFieldDefault(object map[string]any, key, fallback string) (string, er
 	return value, nil
 }
 
+func boolFieldDefault(object map[string]any, key string, fallback bool) (bool, error) {
+	raw, ok := object[key]
+	if !ok {
+		object[key] = fallback
+		return fallback, nil
+	}
+	value, ok := raw.(bool)
+	if !ok {
+		return false, fmt.Errorf("%s must be a boolean", key)
+	}
+	return value, nil
+}
+
 func parsePresentationPreferences(raw string) (map[string]any, int, string, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, 0, "", errors.New("unexpected end of JSON input")
@@ -162,22 +175,34 @@ func parsePresentationPreferences(raw string) (map[string]any, int, string, erro
 			return nil, 0, "", err
 		}
 	}
+
+	navigation, err := objectField(root, "navigation")
+	if err != nil {
+		return nil, 0, "", err
+	}
+	if _, err := boolFieldDefault(navigation, "expanded", false); err != nil {
+		return nil, 0, "", err
+	}
 	return root, width, mode, nil
 }
 
-func loadPresentationPreferences(dbPath string) (int, string, error) {
+func loadPresentationPreferences(dbPath string) (int, string, bool, error) {
 	raw, found, err := readSetting(dbPath, "presentation_preferences")
 	if err != nil {
-		return 0, "", err
+		return 0, "", false, err
 	}
 	if !found {
-		return defaultNavigatorWidth, changeReviewModeUnified, nil
+		return defaultNavigatorWidth, changeReviewModeUnified, false, nil
 	}
-	_, width, mode, err := parsePresentationPreferences(raw)
+	root, width, mode, err := parsePresentationPreferences(raw)
 	if err != nil {
-		return 0, "", err
+		return 0, "", false, err
 	}
-	return width, mode, nil
+	expanded := false
+	if navigation, ok := root["navigation"].(map[string]any); ok {
+		expanded, _ = navigation["expanded"].(bool)
+	}
+	return width, mode, expanded, nil
 }
 
 func updatePresentationPreferences(dbPath string, mutate func(root map[string]any) error) error {
@@ -275,6 +300,17 @@ func saveChangeReviewModePreference(dbPath, mode string) error {
 	})
 }
 
+func saveNavigationExpandedPreference(dbPath string, expanded bool) error {
+	return updatePresentationPreferences(dbPath, func(root map[string]any) error {
+		navigation, err := objectField(root, "navigation")
+		if err != nil {
+			return err
+		}
+		navigation["expanded"] = expanded
+		return nil
+	})
+}
+
 func (s *appState) effectiveNavigatorWidth() int {
 	width := s.navigatorWidth
 	if width == 0 {
@@ -299,15 +335,16 @@ func (s *appState) effectiveChangeReviewMode() string {
 // ---- Preference load/save plumbing ---------------------------------------
 
 type preferenceSaveRequest struct {
-	kind  string // "width" | "mode"
-	width int
-	mode  string
+	kind     string // "width" | "mode" | "navExpanded"
+	width    int
+	mode     string
+	expanded bool
 }
 
 func (s *appState) loadDisplayPreferences(window *gui.Window) {
 	dbPath := s.dataPath
 	go func() {
-		width, mode, err := loadPresentationPreferences(dbPath)
+		width, mode, expanded, err := loadPresentationPreferences(dbPath)
 		window.QueueCommand(func(w *gui.Window) {
 			defer w.InvalidateLayout()
 			current := gui.State[appState](w)
@@ -318,9 +355,13 @@ func (s *appState) loadDisplayPreferences(window *gui.Window) {
 			if !current.navigatorWidthChanged {
 				current.navigatorWidth = width
 			}
+			if !current.navigationExpandedChanged {
+				current.navigationExpanded = expanded
+			}
 			if !current.changeReviewModeChanged {
 				current.changeReviewMode = mode
 				current.changeReview.invalidateDiffPlan()
+				current.pullRequests.review.panel.invalidateDiffPlan()
 			}
 		})
 	}()
@@ -349,6 +390,9 @@ func (s *appState) runPreferenceSaveWorker(window *gui.Window) {
 		case "mode":
 			err = saveChangeReviewModePreference(s.dataPath, request.mode)
 			notice = "Could not save diff layout."
+		case "navExpanded":
+			err = saveNavigationExpandedPreference(s.dataPath, request.expanded)
+			notice = "Could not save navigation menu state."
 		}
 		if err != nil {
 			message := notice
@@ -384,6 +428,7 @@ func (s *appState) selectChangeReviewMode(mode string) {
 	s.changeReviewMode = mode
 	s.changeReviewModeChanged = true
 	s.changeReview.invalidateDiffPlan()
+	s.pullRequests.review.panel.invalidateDiffPlan()
 	s.enqueuePreferenceSave(preferenceSaveRequest{kind: "mode", mode: mode})
 }
 
@@ -403,7 +448,9 @@ func navigatorContentWidth(window *gui.Window) float32 {
 	if windowWidth <= 0 {
 		windowWidth = 1100
 	}
-	content := float32(windowWidth) - workspaceSidebarWidth - workspaceContentPadding
+	// Ticket-work pages use the flush page frame, so the splitter fills the
+	// workspace pane right up to the sidebar border.
+	content := float32(windowWidth) - navigationRailWidthForWindow(window) - workspaceSidebarWidth
 	if content < 120 {
 		content = 120
 	}
@@ -412,6 +459,38 @@ func navigatorContentWidth(window *gui.Window) float32 {
 
 func navigatorAvailableWidth(window *gui.Window) float32 {
 	available := navigatorContentWidth(window) - navigatorHandleWidth
+	if available < 1 {
+		available = 1
+	}
+	return available
+}
+
+// navigatorPageContentWidth is the content width of a top-level destination
+// page (Pull Requests review), which has no workspace sidebar.
+func navigatorPageContentWidth(window *gui.Window) float32 {
+	windowWidth := 0
+	if window != nil {
+		windowWidth, _ = window.WindowSize()
+	}
+	if windowWidth <= 0 {
+		windowWidth = 1100
+	}
+	content := float32(windowWidth) - navigationRailWidthForWindow(window) - workspaceContentPadding
+	if content < 120 {
+		content = 120
+	}
+	return content
+}
+
+func navigatorContentWidthForPanel(window *gui.Window, cr *changeReviewState) float32 {
+	if cr != nil && cr.readOnly {
+		return navigatorPageContentWidth(window)
+	}
+	return navigatorContentWidth(window)
+}
+
+func navigatorAvailableWidthForPanel(window *gui.Window, cr *changeReviewState) float32 {
+	available := navigatorContentWidthForPanel(window, cr) - navigatorHandleWidth
 	if available < 1 {
 		available = 1
 	}
@@ -437,8 +516,32 @@ func (s *appState) navigatorSplitterRatio(window *gui.Window) float32 {
 	return ratio
 }
 
+func (s *appState) reviewPanelSplitterRatio(window *gui.Window, cr *changeReviewState) float32 {
+	content := navigatorContentWidthForPanel(window, cr)
+	available := navigatorAvailableWidthForPanel(window, cr)
+	target := float32(s.effectiveNavigatorWidth())
+	if target > content*0.6 {
+		target = content * 0.6
+	}
+	ratio := target / available
+	if ratio < 0 {
+		return 0
+	}
+	if ratio > 1 {
+		return 1
+	}
+	return ratio
+}
+
 func (s *appState) updateNavigatorWidthFromRatio(window *gui.Window, ratio float32) {
-	available := navigatorAvailableWidth(window)
+	s.updateNavigatorWidthFromAvailable(window, ratio, navigatorAvailableWidth(window))
+}
+
+func (s *appState) updateReviewNavigatorWidthFromRatio(window *gui.Window, cr *changeReviewState, ratio float32) {
+	s.updateNavigatorWidthFromAvailable(window, ratio, navigatorAvailableWidthForPanel(window, cr))
+}
+
+func (s *appState) updateNavigatorWidthFromAvailable(window *gui.Window, ratio float32, available float32) {
 	pixel := int(math.Round(float64(ratio * available)))
 	if pixel < minNavigatorWidth {
 		pixel = minNavigatorWidth

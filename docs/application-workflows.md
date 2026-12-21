@@ -59,7 +59,7 @@ the independent Quick Request proposal and session flow remains current.
 
 The pinned **Pull Requests** navigation button opens a standalone browser, not a ticket workbench. A compact searchable Workspace and GitHub repository list sits beside the selected Workspace's PR list, following the Workspace Tickets split-list pattern. Recent options have an active draft, in-progress, or blocked ticket, or a ticket created, archived, or completed in the last 30 days; All Workspaces includes older options. Completion requires a valid RFC 3339 `completed_at` on a done ticket; an unarchived historic done ticket without it does not qualify by completion, even if recently edited. Archived tickets use `archived_at`, falling back to file mtime when unavailable. The ticket-management workflow writes `completed_at` on completion; the app does not infer or backfill it.
 
-GitHub PR results load in bounded pages through `gh`. State, author, draft, and sort filters are global preferences; changing a filter starts a new query. Author options come from loaded PRs rather than a separate lookup. Selecting a PR opens its locally generated merge-base-to-head diff in a standalone Change Review presentation without local working-tree changes. Back restores the list and its place. The existing ticket Change Review remains independent.
+GitHub PR results load in bounded pages through `gh`. State, author, draft, and sort filters are global preferences; changing a filter starts a new query. Author options come from loaded PRs rather than a separate lookup. Selecting a PR opens its locally generated merge-base-to-head diff in a standalone read-only Change Review panel without local working-tree changes. The shared panel provides the navigator, layers, search, local in-memory Viewed toggles, split/continuous virtualized diff, line-change counts, and merge-base-to-head full-context loading while hiding workspace-only Refresh, Rules, and context menus; Back restores the list and its place. The existing ticket Change Review remains independent.
 
 ## Workspace ticket browser and ticket creation
 
@@ -93,10 +93,11 @@ same application ticket-content component as the Workspace ticket reader.
 Nested project commands run from and show the directory containing their `package.json`
 or Makefile.
 
-The Workspace Tickets toolbar places **Create ticket…** and neutral
-**Delete workspace…** actions together on the left, with deletion immediately
-to the right of ticket creation. The delete action always opens a
-warning flow. Its first step lists every ticket Markdown file in the active
+The Workspace Tickets toolbar groups ticket creation in one **Create…** menu
+offering **Create ticket…** and **Create multiple tickets…**. A danger-styled
+**Delete workspace…** button with a trash icon before its label follows the
+menu, then **Edit** with a pencil icon edits the Workspace name. The delete
+action always opens a warning flow. Its first step lists every ticket Markdown file in the active
 ticket directory by title and status. Confirming moves those files to
 `archived/`; non-done tickets are cancelled using the normal ticket lifecycle,
 while done ticket contents and status remain unchanged. Ticket files are never
@@ -1112,7 +1113,9 @@ deletions) hide their diff body by default with a changed-line count and
 virtualizes its rows and caches parsed diffs and statistics so large reviews
 scroll without building every diff line each frame. An explicit **Refresh**
 action reloads review data without discarding the displayed review if refresh
-fails. File headers show diff statistics (`+N −N`), concise status detail,
+fails. File headers and navigator rows show line-change counts (`+N −M`), and
+the panel summary shows repository-wide totals when available. File headers
+show concise status detail,
 repository context when multiple repositories exist, Viewed state, an
 on-demand full-context toggle, and copy/open path actions; the header keeps its
 text on one line, front-truncates long paths, and stacks metadata/actions onto

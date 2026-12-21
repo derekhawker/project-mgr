@@ -314,7 +314,7 @@ func TestTicketLabelEditorDiscoversCompletedAndArchivedWorkspaces(t *testing.T) 
 	}
 }
 
-func TestWorkspaceToolbarOrdersDeleteActionAndConfirmUsesTrashIcon(t *testing.T) {
+func TestWorkspaceToolbarGroupsCreateAndLabelsDangerDeleteAndEdit(t *testing.T) {
 	state := &appState{
 		selectedWorkspace: "ws1",
 		workspaces:        []workspace{{ID: "ws1", Name: "Alpha", Slug: "alpha"}},
@@ -323,20 +323,76 @@ func TestWorkspaceToolbarOrdersDeleteActionAndConfirmUsesTrashIcon(t *testing.T)
 		State: state, Width: 900, Height: 600,
 		OnInit: func(w *gui.Window) {
 			w.SetView(func(win *gui.Window) gui.View {
-				return workspaceTicketToolbar(gui.State[appState](win))
+				return workspaceTicketToolbar(win, gui.State[appState](win))
 			})
 		},
 	})
+	w.SetSvgParser(featureSVGParser{})
 	layout := w.TestRender(nil)
-	ids := layoutRowChildIDs(layout, "new-ticket")
-	want := []string{"new-ticket", "delete-workspace", "new-multiple-tickets", "rename-workspace"}
+	ids := layoutRowChildIDs(layout, "delete-workspace")
+	want := []string{"workspace-create-menu", "delete-workspace", "rename-workspace"}
 	if strings.Join(ids, ",") != strings.Join(want, ",") {
 		t.Fatalf("toolbar order: %v want %v", ids, want)
 	}
 
+	deleteIDs := w.ResolveID("delete-workspace")
+	if len(deleteIDs) == 0 {
+		t.Fatal("delete workspace button missing")
+	}
+	deleteButton, ok := layout.FindByID(deleteIDs[0])
+	if !ok || deleteButton.Shape == nil {
+		t.Fatal("delete workspace layout missing")
+	}
+	if deleteButton.Shape.Color != gui.CurrentTheme().ColorError {
+		t.Fatalf("delete workspace fill = %+v, want error color %+v", deleteButton.Shape.Color, gui.CurrentTheme().ColorError)
+	}
+	if !layoutHasResourceContaining(deleteButton, "M3 4h10") || !portsTestHasText(deleteButton, "Delete workspace…") {
+		t.Fatalf("delete workspace button missing trash icon or label: %+v", deleteButton.Shape)
+	}
+	assertIconTint(t, deleteButton, gui.CurrentTheme().ColorTextOnAccent, "delete workspace")
+
+	renameIDs := w.ResolveID("rename-workspace")
+	if len(renameIDs) == 0 {
+		t.Fatal("edit workspace button missing")
+	}
+	editButton, ok := layout.FindByID(renameIDs[0])
+	if !ok || editButton.Shape == nil {
+		t.Fatal("edit workspace layout missing")
+	}
+	if !layoutHasResourceContaining(editButton, "M10.8 2.2l3 3L6 13l-3.5.5L3 10l7.8-7.8Z") || !portsTestHasText(editButton, "Edit") {
+		t.Fatalf("edit workspace button missing pencil icon or label: %+v", editButton.Shape)
+	}
+	assertIconTint(t, editButton, gui.CurrentTheme().TextStyleDef.Color, "edit workspace")
+
+	// The two creation actions live together in the Create menu.
+	buttonIDs := w.ResolveID(gui.ScopeID("workspace-create-menu", "button"))
+	if len(buttonIDs) == 0 {
+		t.Fatalf("create menu button missing: %v", w.EffectiveIDs())
+	}
+	createButton, ok := layout.FindByID(buttonIDs[0])
+	if !ok || createButton.Shape == nil {
+		t.Fatal("create menu button layout missing")
+	}
+	assertIconTint(t, createButton, gui.CurrentTheme().ColorTextOnAccent, "create workspace menu")
+	if err := w.TestClick(buttonIDs[0]); err != nil {
+		t.Fatal(err)
+	}
+	layout = w.TestRender(nil)
+	if !portsTestHasText(layout, "Create ticket…") || !portsTestHasText(layout, "Create multiple tickets…") {
+		t.Fatal("create menu does not group both creation actions")
+	}
+	if ids := layoutRowChildIDs(layout, "delete-workspace"); strings.Join(ids, ",") != strings.Join(want, ",") {
+		t.Fatalf("toolbar order changed after opening menu: %v", ids)
+	}
+	if err := w.TestClick(w.ResolveID("new-ticket")[0]); err != nil {
+		t.Fatal(err)
+	}
+	if !gui.State[appState](w).create.open {
+		t.Fatal("choosing Create ticket from the menu did not open the create dialog")
+	}
+
 	// Confirm button carries the shared trash SVG alongside its label.
 	state.workspaceDelete = workspaceDeleteState{open: true, step: 2, workspace: workspace{ID: "ws1", Name: "Alpha", Slug: "alpha"}}
-	w.SetSvgParser(featureSVGParser{})
 	footerLayout := w.TestRender(func(win *gui.Window) gui.View {
 		return gui.Row(gui.ContainerCfg{Content: workspaceDeleteModalConfig(win).Footer})
 	})
@@ -354,6 +410,7 @@ func TestWorkspaceToolbarOrdersDeleteActionAndConfirmUsesTrashIcon(t *testing.T)
 	if !layoutHasResourceContaining(button, "M3 4h10") {
 		t.Fatalf("confirm button is missing the shared trash SVG icon: %+v", button.Shape)
 	}
+	assertIconTint(t, button, gui.CurrentTheme().ColorTextOnAccent, "delete workspace confirm")
 }
 
 func layoutRowChildIDs(layout *gui.Layout, targetID string) []string {
@@ -407,4 +464,64 @@ func (featureSVGParser) ParseSvgDimensions(string) (float32, float32, error) {
 }
 func (featureSVGParser) Tessellate(*gui.SvgParsed, float32) []gui.TessellatedPath {
 	return nil
+}
+
+func TestAppModalSizesAndLabelModalUsesDisabledCurrentInput(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		options      appModalOptions
+		wantW, wantH float32
+	}{
+		{"small default", appModalOptions{Size: appModalSizeSmall}, 480, 0},
+		{"small fixed height", appModalOptions{Size: appModalSizeSmall, Height: 260}, 480, 260},
+		{"medium", appModalOptions{Size: appModalSizeMedium}, 600, 0},
+		{"large", appModalOptions{Size: appModalSizeLarge}, 760, 600},
+		{"extra large", appModalOptions{Size: appModalSizeExtraLarge}, 880, 680},
+		{"unspecified fallback", appModalOptions{}, 600, 0},
+	} {
+		gotW, gotH := tc.options.dimensions()
+		if gotW != tc.wantW || gotH != tc.wantH {
+			t.Fatalf("%s: dimensions = %vx%v, want %vx%v", tc.name, gotW, gotH, tc.wantW, tc.wantH)
+		}
+	}
+	if appModalSizeExtraLarge.width <= appModalSizeLarge.width || appModalSizeExtraLarge.height <= appModalSizeLarge.height {
+		t.Fatal("extra-large modal should leave create workflows more room than large")
+	}
+
+	state := &appState{labelEditor: labelEditorState{open: true, current: "Initiative"}}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		State: state, Width: 900, Height: 600,
+		OnInit: func(w *gui.Window) {
+			w.SetView(func(win *gui.Window) gui.View {
+				return gui.Column(gui.ContainerCfg{Content: ticketLabelModalConfig(win).Body})
+			})
+		},
+	})
+	layout := w.TestRender(nil)
+	ids := w.ResolveID("ticket-label-current")
+	if len(ids) == 0 {
+		t.Fatal("current label input missing")
+	}
+	current, ok := layout.FindByID(ids[0])
+	if !ok || current.Shape == nil || !current.Shape.Disabled {
+		t.Fatalf("current label input should be present and disabled: ok=%v shape=%+v", ok, current)
+	}
+	var findLeaf func(*gui.Layout, string) bool
+	findLeaf = func(l *gui.Layout, id string) bool {
+		if l == nil {
+			return false
+		}
+		if l.Shape != nil && l.Shape.ID == id {
+			return true
+		}
+		for i := range l.Children {
+			if findLeaf(&l.Children[i], id) {
+				return true
+			}
+		}
+		return false
+	}
+	if findLeaf(layout, "ticket-label-pending") || findLeaf(layout, "ticket-label-current-empty") {
+		t.Fatal("label modal still renders redundant current/selected label text")
+	}
 }

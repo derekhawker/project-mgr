@@ -120,10 +120,21 @@ type changeReviewState struct {
 	visit    uint64
 	loading  bool
 	loaded   bool
+	readOnly bool
 	summary  string
 	err      error
 	repos    []reviewRepository
 	selected string // repoID\x00source\x00path
+
+	// comparisonLabel overrides the repository comparison line in the panel
+	// header. Pull request review uses its base ref name instead of a raw
+	// commit ID. fullDiffRoot/Base/Head configure read-only Pull Request full
+	// file context; ticket Change Review leaves them empty.
+	comparisonLabel string
+	fullDiffRoot    string
+	fullDiffBase    string
+	fullDiffHead    string
+	prGeneration    uint64
 
 	// pinnedFileKey is the file currently at the top of the continuous diff
 	// viewport. It follows manual scrolling independently of the navigator
@@ -553,6 +564,18 @@ func (cr *changeReviewState) invalidateDiffPlan() {
 	cr.diffPlan.staleHeights = true
 }
 
+// activeReviewPanel returns the review panel that currently receives actions.
+// Standalone Pull Request review embeds the same panel state as Change Review
+// and is only active while the Pull Requests destination is shown; leaving that
+// destination must never route workspace Change Review actions to the hidden PR
+// panel.
+func (s *appState) activeReviewPanel() *changeReviewState {
+	if s.showPullRequests && s.pullRequests.review.open {
+		return &s.pullRequests.review.panel
+	}
+	return &s.changeReview
+}
+
 func (s *appState) invalidateChangeReviewDiffPlan(window *gui.Window) {
 	s.changeReview.invalidateDiffPlan()
 	if window != nil {
@@ -680,7 +703,13 @@ func (s *appState) refreshChangeReview(window *gui.Window) {
 }
 
 func (s *appState) applyChangeReviewRepositories(repos []reviewRepository) {
-	cr := &s.changeReview
+	s.applyReviewRepositoriesToPanel(&s.changeReview, repos)
+}
+
+// applyReviewRepositoriesToPanel installs loaded repositories in either the
+// main Change Review panel or the read-only Pull Request panel, refreshing the
+// summary, line totals, caches, selection and layer defaults.
+func (s *appState) applyReviewRepositoriesToPanel(cr *changeReviewState, repos []reviewRepository) {
 	cr.repos = repos
 	cr.err = nil
 	total := 0
@@ -695,7 +724,6 @@ func (s *appState) applyChangeReviewRepositories(repos []reviewRepository) {
 	if total == 1 {
 		fileWord = "file"
 	}
-	cr.summary = fmt.Sprintf("%d %s · %d %s changed", len(repos), repoWord, total, fileWord)
 	cr.fullDiff = map[string]*changeReviewFullDiff{}
 	cr.fullContextOn = map[string]bool{}
 	if cr.largeRevealed == nil {
@@ -703,6 +731,11 @@ func (s *appState) applyChangeReviewRepositories(repos []reviewRepository) {
 	}
 	cr.diffCache = map[string]*reviewDiffCacheEntry{}
 	cr.diffPlan = reviewDiffPlan{staleHeights: true}
+	summary := fmt.Sprintf("%d %s · %d %s changed", len(repos), repoWord, total, fileWord)
+	if hasStats, additions, deletions := reviewPanelLineTotals(cr); hasStats {
+		summary += " · " + reviewLineCountsText(additions, deletions)
+	}
+	cr.summary = summary
 	if cr.selected != "" && !reviewKeyExists(repos, cr.selected) {
 		cr.setSelectedFileKey("")
 	}
@@ -710,11 +743,10 @@ func (s *appState) applyChangeReviewRepositories(repos []reviewRepository) {
 	cr.clearNavigationPin()
 	cr.viewedError = ""
 	cr.refreshError = ""
-	s.syncChangeReviewLayers()
+	cr.syncLayers()
 }
 
-func (s *appState) syncChangeReviewLayers() {
-	cr := &s.changeReview
+func (cr *changeReviewState) syncLayers() {
 	counts := reviewLayerCounts(cr.repos)
 	effective := changeReviewEffectiveLayers(cr.selectedLayers, counts)
 	key := reviewLayerListKey(effective)
@@ -818,7 +850,7 @@ func (s *appState) openChangeReviewRulesModal(window *gui.Window) {
 	}
 	cr.rulesModalOpen = true
 	openAppModal(window, appModalOptions{
-		ID: "change-review-rules-modal", Width: 680, Height: 560,
+		ID: "change-review-rules-modal", Size: appModalSizeLarge,
 		OnCancel: func(win *gui.Window) {
 			gui.State[appState](win).closeChangeReviewRulesModal(win)
 		},
@@ -984,7 +1016,30 @@ func (s *appState) applyChangeReviewOverrideRecorded(window *gui.Window, repoID,
 }
 
 func (s *appState) toggleChangeReviewViewed(window *gui.Window, repoID, path string, next bool) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
+	if cr.readOnly {
+		found := false
+		for repoIndex := range cr.repos {
+			if cr.repos[repoIndex].RepositoryID != repoID {
+				continue
+			}
+			for fileIndex := range cr.repos[repoIndex].Files {
+				if cr.repos[repoIndex].Files[fileIndex].Path == path {
+					cr.repos[repoIndex].Files[fileIndex].Viewed = next
+					found = true
+				}
+			}
+		}
+		if !found {
+			return
+		}
+		cr.viewedError = ""
+		cr.invalidateDiffPlan()
+		if window != nil {
+			window.InvalidateLayout()
+		}
+		return
+	}
 	if cr.viewedBusy == nil {
 		cr.viewedBusy = map[string]bool{}
 	}
@@ -1111,8 +1166,13 @@ func findReviewFileBySource(cr *changeReviewState, repoID, path, source string) 
 }
 
 func (s *appState) loadChangeReviewFullDiff(window *gui.Window, repoID, path, source string) {
-	cr := &s.changeReview
-	if !cr.visible || cr.loading || !cr.loaded || s.work.ActiveTab != "changeReview" {
+	cr := s.activeReviewPanel()
+	if cr.readOnly {
+		if !cr.visible || cr.loading || !cr.loaded || !s.pullRequests.review.open ||
+			cr.prGeneration != s.pullRequests.review.generation {
+			return
+		}
+	} else if !cr.visible || cr.loading || !cr.loaded || s.work.ActiveTab != "changeReview" {
 		return
 	}
 	repo, file, ok := findReviewFileBySource(cr, repoID, path, source)
@@ -1129,11 +1189,37 @@ func (s *appState) loadChangeReviewFullDiff(window *gui.Window, repoID, path, so
 	entry := &changeReviewFullDiff{loading: true}
 	cr.fullDiff[key] = entry
 	visit := cr.visit
+	oldPath := file.OldPath
+	if cr.readOnly {
+		generation := cr.prGeneration
+		root, base, head := cr.fullDiffRoot, cr.fullDiffBase, cr.fullDiffHead
+		prPath := path
+		go func() {
+			text, err := fullDiffForPullRequest(root, base, head, prPath)
+			window.QueueCommand(func(w *gui.Window) {
+				defer w.InvalidateLayout()
+				current := gui.State[appState](w)
+				r := &current.pullRequests.review
+				if !r.open || r.generation != generation {
+					return
+				}
+				c := &r.panel
+				if c.visit != visit || c.fullDiff[key] != entry {
+					return
+				}
+				entry.loading = false
+				entry.loaded = true
+				entry.text = text
+				entry.err = err
+				c.invalidateDiffPlan()
+			})
+		}()
+		return
+	}
 	workGen := s.work.generation
 	workspaceID, ticketFilename := s.work.WorkspaceID, s.work.TicketName
 	dbPath := s.dataPath
 	appData := filepath.Dir(dbPath)
-	oldPath := file.OldPath
 	go func() {
 		text, err := fullDiffForTicket(dbPath, appData, workspaceID, ticketFilename, repoID, path, oldPath, source)
 		window.QueueCommand(func(w *gui.Window) {
@@ -1156,14 +1242,17 @@ func (s *appState) loadChangeReviewFullDiff(window *gui.Window, repoID, path, so
 }
 
 func (s *appState) toggleChangeReviewFullContext(window *gui.Window, repoID, path, source string) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	key := repoID + "\x00" + source + "\x00" + path
 	if cr.fullContextOn == nil {
 		cr.fullContextOn = map[string]bool{}
 	}
 	if cr.fullContextOn[key] {
 		delete(cr.fullContextOn, key)
-		s.invalidateChangeReviewDiffPlan(window)
+		cr.invalidateDiffPlan()
+		if window != nil {
+			window.InvalidateLayout()
+		}
 		return
 	}
 	cr.fullContextOn[key] = true
@@ -1171,25 +1260,31 @@ func (s *appState) toggleChangeReviewFullContext(window *gui.Window, repoID, pat
 		cr.largeRevealed = map[string]bool{}
 	}
 	cr.largeRevealed[key] = true
-	s.invalidateChangeReviewDiffPlan(window)
+	cr.invalidateDiffPlan()
+	if window != nil {
+		window.InvalidateLayout()
+	}
 	s.loadChangeReviewFullDiff(window, repoID, path, source)
 }
 
 func (s *appState) revealChangeReviewLargeFile(window *gui.Window, key string) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	if cr.largeRevealed == nil {
 		cr.largeRevealed = map[string]bool{}
 	}
 	cr.largeRevealed[key] = true
-	s.invalidateChangeReviewDiffPlan(window)
+	cr.invalidateDiffPlan()
+	if window != nil {
+		window.InvalidateLayout()
+	}
 }
 
 func (s *appState) scrollChangeReviewToFile(window *gui.Window, key string) {
 	if window == nil || key == "" {
 		return
 	}
-	cr := &s.changeReview
-	s.ensureChangeReviewDiffPlan()
+	cr := s.activeReviewPanel()
+	s.ensureReviewDiffPlan(cr)
 	index, ok := cr.diffPlan.fileIndex[key]
 	if !ok {
 		return
@@ -1203,7 +1298,7 @@ func (s *appState) scrollChangeReviewToFile(window *gui.Window, key string) {
 }
 
 func (s *appState) selectChangeReviewFile(window *gui.Window, repoID string, file reviewFile) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	key := reviewFileKey(repoID, file)
 	cr.setSelectedFileKey(key)
 	cr.viewedError = ""
@@ -1212,7 +1307,7 @@ func (s *appState) selectChangeReviewFile(window *gui.Window, repoID string, fil
 }
 
 func (s *appState) selectChangeReviewEntry(window *gui.Window, key string) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	cr.setSelectedFileKey(key)
 	cr.viewedError = ""
 	cr.actionError = ""
@@ -1220,7 +1315,7 @@ func (s *appState) selectChangeReviewEntry(window *gui.Window, key string) {
 }
 
 func (s *appState) stepChangeReviewFile(window *gui.Window, delta int, unviewedOnly bool) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	entries := cr.visibleEntries()
 	if len(entries) == 0 {
 		return
@@ -1257,7 +1352,7 @@ func (s *appState) stepChangeReviewFile(window *gui.Window, delta int, unviewedO
 }
 
 func (s *appState) selectChangeReviewLayer(window *gui.Window, layer reviewLayer, shift bool) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	counts := reviewLayerCounts(cr.repos)
 	if counts[layer] <= 0 {
 		return
@@ -1295,7 +1390,7 @@ func (s *appState) selectChangeReviewLayer(window *gui.Window, layer reviewLayer
 }
 
 func (s *appState) selectChangeReviewAllLayers(window *gui.Window) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	counts := reviewLayerCounts(cr.repos)
 	next := changeReviewDefaultLayers(counts)
 	if len(next) == 0 {
@@ -1313,7 +1408,7 @@ func (s *appState) selectChangeReviewAllLayers(window *gui.Window) {
 }
 
 func (s *appState) toggleChangeReviewLayerExpanded(layer reviewLayer) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	if cr.expandedLayers == nil {
 		cr.expandedLayers = map[reviewLayer]bool{}
 	}
@@ -1368,7 +1463,7 @@ func (s *appState) openChangeReviewRuleEditor(window *gui.Window, repoID, path, 
 	}
 	cr.ruleEditor = editor
 	openAppModal(window, appModalOptions{
-		ID: "change-review-rule-modal", Width: 760, Height: 620,
+		ID: "change-review-rule-modal", Size: appModalSizeLarge,
 		OnCancel: func(win *gui.Window) {
 			gui.State[appState](win).closeChangeReviewRuleEditor(win)
 		},
@@ -1393,7 +1488,7 @@ func (s *appState) editChangeReviewPathRule(window *gui.Window, ruleID string) {
 		}
 		cr.ruleEditor = editor
 		openAppModal(window, appModalOptions{
-			ID: "change-review-rule-modal", Width: 760, Height: 620,
+			ID: "change-review-rule-modal", Size: appModalSizeLarge,
 			OnCancel: func(win *gui.Window) {
 				gui.State[appState](win).closeChangeReviewRuleEditor(win)
 			},
@@ -1669,13 +1764,13 @@ func (s *appState) copyChangeReviewPath(window *gui.Window, path string) {
 		return
 	}
 	window.SetClipboard(path)
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	cr.actionNotice = "Copied path: " + path
 	cr.actionError = ""
 }
 
 func (s *appState) openChangeReviewPath(window *gui.Window, repoID, path string) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	var root string
 	for _, repo := range cr.repos {
 		if repo.RepositoryID == repoID {
@@ -1710,12 +1805,22 @@ func (s *appState) openChangeReviewPath(window *gui.Window, repoID, path string)
 	}
 	cr.actionNotice = "Opening containing folder for " + path + "…"
 	cr.actionError = ""
+	readOnly := cr.readOnly
+	generation := s.pullRequests.review.generation
 	go func() {
 		launchErr := spawnExternal(executable, args)
 		window.QueueCommand(func(w *gui.Window) {
 			defer w.InvalidateLayout()
 			current := gui.State[appState](w)
-			c := &current.changeReview
+			var c *changeReviewState
+			if readOnly {
+				if !current.pullRequests.review.open || current.pullRequests.review.generation != generation {
+					return
+				}
+				c = &current.pullRequests.review.panel
+			} else {
+				c = &current.changeReview
+			}
 			if launchErr != nil {
 				c.actionError = "Could not open path: " + launchErr.Error()
 			}
@@ -1724,7 +1829,7 @@ func (s *appState) openChangeReviewPath(window *gui.Window, repoID, path string)
 }
 
 func (s *appState) dismissChangeReviewNotice(window *gui.Window) {
-	cr := &s.changeReview
+	cr := s.activeReviewPanel()
 	cr.actionNotice = ""
 	cr.actionError = ""
 	cr.ruleNotice = ""
@@ -1741,29 +1846,36 @@ func (s *appState) dismissChangeReviewNotice(window *gui.Window) {
 // ---- Rendering: panel and header ------------------------------------------
 
 func (s *appState) changeReviewPanel(window *gui.Window, state *appState) gui.View {
-	cr := &state.changeReview
-	header := state.changeReviewHeader(window, state)
+	return state.reviewPanelView(window, &state.changeReview)
+}
+
+// reviewPanelView renders the shared Change Review panel for either the
+// workspace review or a read-only Pull Request review. Read-only panels hide
+// workspace refresh/rules/context menus while keeping search, layers, local
+// Viewed state, split diff, full context and keyboard scrolling.
+func (s *appState) reviewPanelView(window *gui.Window, cr *changeReviewState) gui.View {
+	header := s.reviewPanelHeader(window, cr)
 	if cr.loading && !cr.loaded {
 		return gui.Column(gui.ContainerCfg{
 			ID: "change-review-page", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
 			Content: []gui.View{header, gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding})},
 		})
 	}
-	navigator := state.changeReviewNavigator(window, state)
-	diffPane := state.changeReviewDiffPane(window, state)
-	ratio := state.navigatorSplitterRatio(window)
+	navigator := s.reviewPanelNavigator(window, cr)
+	diffPane := s.reviewPanelDiffPane(window, cr)
+	ratio := s.reviewPanelSplitterRatio(window, cr)
 	splitter := gui.Splitter(gui.SplitterCfg{
 		ID: "change-review-splitter", Sizing: gui.FillFill, Ratio: gui.SomeF(ratio),
 		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: gui.CurrentTheme().ColorBorder,
 		First:  gui.SplitterPaneCfg{MinSize: minNavigatorWidth, MaxSize: maxNavigatorWidth, Content: []gui.View{navigator}},
 		Second: gui.SplitterPaneCfg{MinSize: 280, Content: []gui.View{diffPane}},
 		OnChange: func(ratio float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).updateNavigatorWidthFromRatio(ctx.Window, ratio)
+			gui.State[appState](ctx.Window).updateReviewNavigatorWidthFromRatio(ctx.Window, cr, ratio)
 		},
 		A11YCfg: gui.A11YCfg{A11YLabel: "Resize file navigator"}, Focusable: true,
 	})
 	headerItems := []gui.View{header, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(0, 4, 0, 4)})}
-	if notice := state.changeReviewNoticeView(window, state); notice != nil {
+	if notice := s.reviewPanelNoticeView(window, cr); notice != nil {
 		overlay := gui.Column(gui.ContainerCfg{
 			ID: "change-review-notice-overlay", Sizing: gui.FitFit,
 			Padding: gui.NewPadding(8, 12, 0, 12), Content: []gui.View{notice},
@@ -1782,8 +1894,7 @@ func (s *appState) changeReviewPanel(window *gui.Window, state *appState) gui.Vi
 	})
 }
 
-func (s *appState) changeReviewNoticeView(window *gui.Window, state *appState) gui.View {
-	cr := &state.changeReview
+func (s *appState) reviewPanelNoticeView(window *gui.Window, cr *changeReviewState) gui.View {
 	theme := gui.CurrentTheme()
 	type noticeRow struct {
 		id    string
@@ -1850,8 +1961,7 @@ func (s *appState) changeReviewNoticeView(window *gui.Window, state *appState) g
 	})
 }
 
-func (s *appState) changeReviewHeader(window *gui.Window, state *appState) gui.View {
-	cr := &state.changeReview
+func (s *appState) reviewPanelHeader(window *gui.Window, cr *changeReviewState) gui.View {
 	theme := gui.CurrentTheme()
 	var items []gui.View
 	if cr.summary != "" {
@@ -1866,16 +1976,19 @@ func (s *appState) changeReviewHeader(window *gui.Window, state *appState) gui.V
 				func() gui.View {
 					if repoIndex := cr.selectedRepositoryIndex(); repoIndex >= 0 {
 						repo := &cr.repos[repoIndex]
-						compare := "Compare with: unavailable"
-						if repo.ComparisonTarget != nil && *repo.ComparisonTarget != "" {
-							compare = "Compare with: " + *repo.ComparisonTarget
-						}
-						if repo.MergeBase != nil && *repo.MergeBase != "" {
-							base := *repo.MergeBase
-							if len(base) > 8 {
-								base = base[:8]
+						compare := cr.comparisonLabel
+						if compare == "" {
+							compare = "Compare with: unavailable"
+							if repo.ComparisonTarget != nil && *repo.ComparisonTarget != "" {
+								compare = "Compare with: " + *repo.ComparisonTarget
 							}
-							compare += " · merge base " + base
+							if repo.MergeBase != nil && *repo.MergeBase != "" {
+								base := *repo.MergeBase
+								if len(base) > 8 {
+									base = base[:8]
+								}
+								compare += " · merge base " + base
+							}
 						}
 						label := repo.Name + " · " + compare
 						return gui.Text(gui.TextCfg{
@@ -1891,19 +2004,21 @@ func (s *appState) changeReviewHeader(window *gui.Window, state *appState) gui.V
 	}
 	items = append(items, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}))
 	var actions []gui.View
-	actions = append(actions, appIconButton(appIconButtonConfig{
-		ID: "change-review-refresh", Icon: "refresh", A11YLabel: "Refresh review",
-		Variant: gui.ButtonGhost, Size: 26, IconSize: 13,
-		Disabled: cr.loading || cr.refreshing || cr.rulesBusy || cr.ruleBusy || cr.overrideBusy, Loading: cr.refreshing,
-		OnClick: func(ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).refreshChangeReview(ctx.Window)
-			ctx.Consume()
-		},
-	}))
-	if cr.rulesReady {
-		actions = append(actions, state.changeReviewRulesControl(window, state))
+	if !cr.readOnly {
+		actions = append(actions, appIconButton(appIconButtonConfig{
+			ID: "change-review-refresh", Icon: "refresh", A11YLabel: "Refresh review",
+			Variant: gui.ButtonGhost, Size: 26, IconSize: 13,
+			Disabled: cr.loading || cr.refreshing || cr.rulesBusy || cr.ruleBusy || cr.overrideBusy, Loading: cr.refreshing,
+			OnClick: func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).refreshChangeReview(ctx.Window)
+				ctx.Consume()
+			},
+		}))
+		if cr.rulesReady {
+			actions = append(actions, s.changeReviewRulesControl(window, s))
+		}
 	}
-	mode := state.effectiveChangeReviewMode()
+	mode := s.effectiveChangeReviewMode()
 	actions = append(actions, gui.Switch(gui.SwitchCfg{
 		ID: "change-review-split-diff", Label: "Split diff",
 		A11YCfg:  gui.A11YCfg{A11YLabel: "Split diff"},
@@ -1942,7 +2057,7 @@ func (s *appState) changeReviewRulesControl(window *gui.Window, state *appState)
 			} else if cr.discoveryWarning != "" {
 				content = append(content, appIcon("caution", 12, gui.CurrentTheme().ColorWarning))
 			}
-			content = append(content, appIcon("chevron", 12, mutedIconColor()))
+			content = append(content, appIcon("chevron", 12, appButtonIconColor(gui.ButtonGhost)))
 			return gui.Button(gui.ButtonCfg{
 				ID:      "change-review-rules-button",
 				A11YCfg: gui.A11YCfg{A11YLabel: "Rules"},
@@ -2818,17 +2933,18 @@ func changeReviewCandidateYAML(proposal discoveryResult) string {
 
 // ---- Rendering: navigator --------------------------------------------------
 
-func (s *appState) changeReviewNavigator(window *gui.Window, state *appState) gui.View {
-	cr := &state.changeReview
+func (s *appState) reviewPanelNavigator(window *gui.Window, cr *changeReviewState) gui.View {
 	theme := gui.CurrentTheme()
 	search := gui.Input(gui.InputCfg{
 		ID: "change-review-search", Placeholder: "Search changed files (all layers)",
 		A11YCfg: gui.A11YCfg{A11YLabel: "Search changed files across all layers"},
 		Text:    cr.search, Sizing: gui.FillFit,
 		OnTextChanged: func(value string, ctx gui.EventCtx) {
-			current := gui.State[appState](ctx.Window)
-			current.changeReview.search = value
-			current.invalidateChangeReviewDiffPlan(ctx.Window)
+			cr.search = value
+			cr.invalidateDiffPlan()
+			if ctx.Window != nil {
+				ctx.Window.InvalidateLayout()
+			}
 		},
 	})
 	unviewed := gui.Checkbox(gui.CheckboxCfg{
@@ -2836,9 +2952,11 @@ func (s *appState) changeReviewNavigator(window *gui.Window, state *appState) gu
 		A11YCfg:  gui.A11YCfg{A11YLabel: "Show unviewed files only"},
 		Selected: cr.showUnviewedOnly,
 		OnClick: func(ctx gui.EventCtx) {
-			current := gui.State[appState](ctx.Window)
-			current.changeReview.showUnviewedOnly = !current.changeReview.showUnviewedOnly
-			current.invalidateChangeReviewDiffPlan(ctx.Window)
+			cr.showUnviewedOnly = !cr.showUnviewedOnly
+			cr.invalidateDiffPlan()
+			if ctx.Window != nil {
+				ctx.Window.InvalidateLayout()
+			}
 			ctx.Consume()
 		},
 	})
@@ -2865,7 +2983,9 @@ func (s *appState) changeReviewNavigator(window *gui.Window, state *appState) gu
 	} else {
 		if cr.allRepositoriesEmpty() {
 			message := "No changed files against the selected comparison branch or in the working tree."
-			if cr.anyComparisonError() {
+			if cr.readOnly {
+				message = "No changed files in this pull request."
+			} else if cr.anyComparisonError() {
 				message = "No working-tree changes to list. Comparison diff is unavailable."
 			}
 			body = append(body, gui.Text(gui.TextCfg{
@@ -2873,7 +2993,7 @@ func (s *appState) changeReviewNavigator(window *gui.Window, state *appState) gu
 				Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 			}))
 		}
-		body = append(body, state.changeReviewLayersView(window, state))
+		body = append(body, s.reviewPanelLayersView(window, cr))
 		if cr.hasFiles() && cr.visibleFileCount() == 0 && cr.searchQuery() == "" {
 			message := "No changes match the selected layers."
 			if cr.showUnviewedOnly {
@@ -2916,7 +3036,7 @@ func changeReviewLayerVisibleFileCount(cr *changeReviewState, layer reviewLayer,
 	return count
 }
 
-func changeReviewLayerHeadingButton(window *gui.Window, state *appState, layer reviewLayer, count int, selected bool, isAll bool) gui.View {
+func changeReviewLayerHeadingButton(window *gui.Window, layer reviewLayer, count int, selected bool, isAll bool) gui.View {
 	theme := gui.CurrentTheme()
 	label := reviewLayerLabel(layer)
 	a11yLabel := fmt.Sprintf("Select %s layer (%d files)", label, count)
@@ -2973,8 +3093,8 @@ func changeReviewLayerHeadingButton(window *gui.Window, state *appState, layer r
 	return button
 }
 
-func (s *appState) changeReviewLayerGroupView(window *gui.Window, state *appState, layer reviewLayer, count int, selected, expanded, showDisclosure bool, query string) gui.View {
-	headingParts := []gui.View{changeReviewLayerHeadingButton(window, state, layer, count, selected, false)}
+func (s *appState) reviewPanelLayerGroupView(window *gui.Window, cr *changeReviewState, layer reviewLayer, count int, selected, expanded, showDisclosure bool, query string) gui.View {
+	headingParts := []gui.View{changeReviewLayerHeadingButton(window, layer, count, selected, false)}
 	if showDisclosure {
 		disclosureIcon := "chevronRight"
 		if expanded {
@@ -3004,7 +3124,7 @@ func (s *appState) changeReviewLayerGroupView(window *gui.Window, state *appStat
 	})
 	content := []gui.View{heading}
 	if expanded && count > 0 {
-		content = append(content, state.changeReviewLayerFilesView(window, state, layer))
+		content = append(content, s.reviewPanelLayerFilesView(window, cr, layer))
 	}
 	return gui.Column(gui.ContainerCfg{
 		ID: stableWidgetID("change-review-layer-group", string(layer)), Sizing: gui.FillFit,
@@ -3012,8 +3132,7 @@ func (s *appState) changeReviewLayerGroupView(window *gui.Window, state *appStat
 	})
 }
 
-func (s *appState) changeReviewLayersView(window *gui.Window, state *appState) gui.View {
-	cr := &state.changeReview
+func (s *appState) reviewPanelLayersView(window *gui.Window, cr *changeReviewState) gui.View {
 	theme := gui.CurrentTheme()
 	counts := reviewLayerCounts(cr.repos)
 	query := cr.searchQuery()
@@ -3028,7 +3147,7 @@ func (s *appState) changeReviewLayersView(window *gui.Window, state *appState) g
 			}
 			matchingLayers++
 			totalMatches += visible
-			groups = append(groups, s.changeReviewLayerGroupView(window, state, layer, visible,
+			groups = append(groups, s.reviewPanelLayerGroupView(window, cr, layer, visible,
 				reviewLayerSelected(cr.selectedLayers, layer), true, false, query))
 		}
 		if matchingLayers == 0 {
@@ -3060,14 +3179,14 @@ func (s *appState) changeReviewLayersView(window *gui.Window, state *appState) g
 		total += counts[layer]
 	}
 	allSelected := changeReviewAllLayersSelected(selectedSet, counts)
-	groups = append(groups, changeReviewLayerHeadingButton(window, state, "", total, allSelected, true))
+	groups = append(groups, changeReviewLayerHeadingButton(window, "", total, allSelected, true))
 	for _, layer := range reviewDisplayLayers {
 		count := counts[layer]
 		selected := reviewLayerSelected(cr.selectedLayers, layer)
 		expanded := cr.expandedLayers[layer]
 		visible := changeReviewLayerVisibleFileCount(cr, layer, "")
 		showFiles := expanded && visible > 0
-		groups = append(groups, s.changeReviewLayerGroupView(window, state, layer, count, selected, showFiles, true, ""))
+		groups = append(groups, s.reviewPanelLayerGroupView(window, cr, layer, count, selected, showFiles, true, ""))
 	}
 	return gui.Column(gui.ContainerCfg{
 		ID: "change-review-layers", Sizing: gui.FillFit, Padding: gui.NewPadding(0, 0, 0, 0),
@@ -3213,8 +3332,7 @@ func reviewFolderRuleHint(cr *changeReviewState, repo *reviewRepository, path st
 	return ""
 }
 
-func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appState, layer reviewLayer) gui.View {
-	cr := &state.changeReview
+func (s *appState) reviewPanelLayerFilesView(window *gui.Window, cr *changeReviewState, layer reviewLayer) gui.View {
 	theme := gui.CurrentTheme()
 	query := cr.searchQuery()
 	var items []gui.View
@@ -3278,6 +3396,16 @@ func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appStat
 								TextStyle: fileLabelStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 							}),
 						}
+						selectLabel := "Select file " + file.Path
+						if hasStats, additions, deletions := reviewFileLineCounts(cr, repo.RepositoryID, file); hasStats {
+							countsText := reviewLineCountsText(additions, deletions)
+							selectLabel += " (" + countsText + ")"
+							content = append(content, gui.Text(gui.TextCfg{
+								ID: stableWidgetID("change-review-file-stats", key), Text: countsText,
+								TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeSingleLine,
+								Sizing: gui.FitFit, Focusable: true, FocusSkip: true,
+							}))
+						}
 						if hint := reviewFileRuleHint(cr, repo, file.Path); hint != "" {
 							content = append(content, gui.Text(gui.TextCfg{
 								Text: hint, TextStyle: theme.TextStyleBodySmall, Sizing: gui.FitFit,
@@ -3285,7 +3413,7 @@ func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appStat
 						}
 						btn := gui.Button(gui.ButtonCfg{
 							ID:      stableWidgetID("change-review-file", key),
-							A11YCfg: gui.A11YCfg{A11YLabel: "Select file " + file.Path},
+							A11YCfg: gui.A11YCfg{A11YLabel: selectLabel},
 							A11YState: func() gui.AccessState {
 								if selected {
 									return gui.AccessStateSelected
@@ -3321,7 +3449,7 @@ func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appStat
 							VAlign: gui.VAlignMiddle, Color: rowColor, Radius: gui.RadiusPx(2),
 							Content: []gui.View{btn, viewedCheck},
 						})
-						row = state.withReviewContextMenu(window, state, row, repo.RepositoryID, file.Path, "file", groupKey+"|"+key)
+						row = s.withReviewContextMenu(window, cr, row, repo.RepositoryID, file.Path, "file", groupKey+"|"+key)
 						rows = append(rows, row)
 						continue
 					}
@@ -3334,8 +3462,8 @@ func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appStat
 						folderIcon = "folderOpen"
 					}
 					folderContent := []gui.View{
-						appIcon(icon, 12, mutedIconColor()),
-						appIcon(folderIcon, 12, mutedIconColor()),
+						appIcon(icon, 12, appButtonIconColor(gui.ButtonGhost)),
+						appIcon(folderIcon, 12, appButtonIconColor(gui.ButtonGhost)),
 						gui.Text(gui.TextCfg{Text: node.Name, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 					}
 					if !expanded {
@@ -3362,15 +3490,14 @@ func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appStat
 						Padding:    gui.NewPadding(2, 6, 2, 4+float32(level)*14),
 						SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
 						OnClick: func(ctx gui.EventCtx) {
-							p := &gui.State[appState](ctx.Window).changeReview
-							if p.collapsedFolders == nil {
-								p.collapsedFolders = map[string]bool{}
+							if cr.collapsedFolders == nil {
+								cr.collapsedFolders = map[string]bool{}
 							}
-							p.collapsedFolders[folderKey] = !p.collapsedFolders[folderKey]
+							cr.collapsedFolders[folderKey] = !cr.collapsedFolders[folderKey]
 							ctx.Consume()
 						},
 					})
-					folderRow := state.withReviewContextMenu(window, state, folderButton, repo.RepositoryID, node.Path, "directory", groupKey+"|"+folderKey)
+					folderRow := s.withReviewContextMenu(window, cr, folderButton, repo.RepositoryID, node.Path, "directory", groupKey+"|"+folderKey)
 					rows = append(rows, folderRow)
 					if expanded {
 						renderNodes(node.Children, level+1)
@@ -3400,18 +3527,17 @@ func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appStat
 				A11YCfg:   gui.A11YCfg{A11YLabel: fmt.Sprintf("Local changes (%d)", len(localFiles))},
 				A11YState: stateFlags,
 				Content: []gui.View{
-					appIcon(icon, 12, mutedIconColor()),
+					appIcon(icon, 12, appButtonIconColor(gui.ButtonGhost)),
 					gui.Text(gui.TextCfg{Text: fmt.Sprintf("Local changes (%d)", len(localFiles)), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 				},
 				Variant: gui.ButtonGhost, Sizing: gui.FitFit,
 				Padding: gui.NewPadding(2, 6, 2, 4), SizeBorder: gui.NoBorder,
 				Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
 				OnClick: func(ctx gui.EventCtx) {
-					p := &gui.State[appState](ctx.Window).changeReview
-					if p.collapsedLocal == nil {
-						p.collapsedLocal = map[string]bool{}
+					if cr.collapsedLocal == nil {
+						cr.collapsedLocal = map[string]bool{}
 					}
-					p.collapsedLocal[collapsedKey] = !p.collapsedLocal[collapsedKey]
+					cr.collapsedLocal[collapsedKey] = !cr.collapsedLocal[collapsedKey]
 					ctx.Consume()
 				},
 			})
@@ -3466,8 +3592,10 @@ func reviewDirectOverride(repo *reviewRepository, path, scope string) bool {
 	return false
 }
 
-func (s *appState) withReviewContextMenu(window *gui.Window, state *appState, child gui.View, repoID, path, scope, instanceKey string) gui.View {
-	cr := &state.changeReview
+func (s *appState) withReviewContextMenu(window *gui.Window, cr *changeReviewState, child gui.View, repoID, path, scope, instanceKey string) gui.View {
+	if cr == nil || cr.readOnly {
+		return child
+	}
 	var repo *reviewRepository
 	for index := range cr.repos {
 		if cr.repos[index].RepositoryID == repoID {
@@ -3911,7 +4039,10 @@ func reviewHeaderEndTruncatedDisplay(window *gui.Window, text string, style gui.
 }
 
 func (s *appState) reviewFileHeaderView(window *gui.Window, state *appState, repo *reviewRepository, file reviewFile, pinned bool, hasStats bool, statsAdd, statsDel int, availableWidth float32) gui.View {
-	cr := &state.changeReview
+	return s.reviewFileHeaderViewForPanel(window, &state.changeReview, repo, file, pinned, hasStats, statsAdd, statsDel, availableWidth)
+}
+
+func (s *appState) reviewFileHeaderViewForPanel(window *gui.Window, cr *changeReviewState, repo *reviewRepository, file reviewFile, pinned bool, hasStats bool, statsAdd, statsDel int, availableWidth float32) gui.View {
 	theme := gui.CurrentTheme()
 	small := theme.TextStyleBodySmall
 	pathStyle := theme.TextStyleBody.Bold()
@@ -3925,7 +4056,7 @@ func (s *appState) reviewFileHeaderView(window *gui.Window, state *appState, rep
 	}
 	headerID := stableWidgetID(prefix, key)
 	detailText := reviewStatusDetailDisplay(file)
-	statsText := fmt.Sprintf("+%d −%d", statsAdd, statsDel)
+	statsText := reviewLineCountsText(statsAdd, statsDel)
 	canFull := reviewFileCanShowFullContext(file)
 	fullLabel := "Full file"
 	if cr.fullContextOn[fullKey] {
@@ -4172,12 +4303,9 @@ func (s *appState) reviewFileHeaderView(window *gui.Window, state *appState, rep
 	})
 }
 
-// changeReviewDiffPaneWidth mirrors the splitter's allocation for the second
-// pane so split diff cells can use deterministic equal widths instead of
-// content-sized Fill widths.
-func (s *appState) changeReviewDiffPaneWidth(window *gui.Window) float32 {
-	content := navigatorContentWidth(window)
-	available := navigatorAvailableWidth(window)
+func (s *appState) reviewPanelDiffPaneWidth(window *gui.Window, cr *changeReviewState) float32 {
+	content := navigatorContentWidthForPanel(window, cr)
+	available := navigatorAvailableWidthForPanel(window, cr)
 	first := float32(s.effectiveNavigatorWidth())
 	if first > content*0.6 {
 		first = content * 0.6
@@ -4230,8 +4358,11 @@ func renderSplitRow(row splitDiffRow, half float32) gui.View {
 	})
 }
 
-func (s *appState) changeReviewDiffEntry(variant, key, text string) *reviewDiffCacheEntry {
-	cr := &s.changeReview
+func reviewLineCountsText(additions, deletions int) string {
+	return fmt.Sprintf("+%d −%d", additions, deletions)
+}
+
+func reviewDiffEntryFor(cr *changeReviewState, variant, key, text string) *reviewDiffCacheEntry {
 	cacheKey := variant + "\x00" + key
 	if cr.diffCache == nil {
 		cr.diffCache = map[string]*reviewDiffCacheEntry{}
@@ -4244,8 +4375,33 @@ func (s *appState) changeReviewDiffEntry(variant, key, text string) *reviewDiffC
 	return entry
 }
 
+func reviewFileLineCounts(cr *changeReviewState, repoID string, file reviewFile) (bool, int, int) {
+	if cr == nil || file.Diff == nil || file.DiffError != nil {
+		return false, 0, 0
+	}
+	entry := reviewDiffEntryFor(cr, "compact", reviewFileKey(repoID, file), *file.Diff)
+	return true, entry.additions, entry.deletions
+}
+
+func reviewPanelLineTotals(cr *changeReviewState) (hasStats bool, additions, deletions int) {
+	for repoIndex := range cr.repos {
+		repo := &cr.repos[repoIndex]
+		for _, file := range repo.Files {
+			if ok, add, del := reviewFileLineCounts(cr, repo.RepositoryID, file); ok {
+				hasStats = true
+				additions += add
+				deletions += del
+			}
+		}
+	}
+	return hasStats, additions, deletions
+}
+
 func (s *appState) ensureChangeReviewDiffPlan() {
-	cr := &s.changeReview
+	s.ensureReviewDiffPlan(s.activeReviewPanel())
+}
+
+func (s *appState) ensureReviewDiffPlan(cr *changeReviewState) {
 	plan := &cr.diffPlan
 	if plan.valid {
 		return
@@ -4276,7 +4432,7 @@ func (s *appState) ensureChangeReviewDiffPlan() {
 		hasStats := file.Diff != nil && file.DiffError == nil
 		statsAdd, statsDel := 0, 0
 		if hasStats {
-			compact = s.changeReviewDiffEntry("compact", key, *file.Diff)
+			compact = reviewDiffEntryFor(cr, "compact", key, *file.Diff)
 			statsAdd, statsDel = compact.additions, compact.deletions
 		}
 		appendItem(reviewDiffListItem{
@@ -4325,7 +4481,7 @@ func (s *appState) ensureChangeReviewDiffPlan() {
 						notice: reviewDiffNoticeFullError, repoIndex: visible.RepoIndex, fileIndex: visible.FileIndex,
 					})
 				} else if fullEntry.loaded && fullEntry.err == nil && fullEntry.text != "" {
-					bodyEntry = s.changeReviewDiffEntry("full", key, fullEntry.text)
+					bodyEntry = reviewDiffEntryFor(cr, "full", key, fullEntry.text)
 					variant = "full"
 				}
 			}
@@ -4367,8 +4523,7 @@ func (s *appState) ensureChangeReviewDiffPlan() {
 	}
 }
 
-func (s *appState) reviewDiffNoticeView(item *reviewDiffListItem) gui.View {
-	cr := &s.changeReview
+func (s *appState) reviewDiffNoticeViewFor(cr *changeReviewState, item *reviewDiffListItem) gui.View {
 	theme := gui.CurrentTheme()
 	switch item.notice {
 	case reviewDiffNoticeUnavailable:
@@ -4433,7 +4588,7 @@ func (s *appState) reviewDiffNoticeView(item *reviewDiffListItem) gui.View {
 					Content: []gui.View{
 						gui.Text(gui.TextCfg{
 							ID:        stableWidgetID("change-review-large-hidden-meta", item.fileKey),
-							Text:      fmt.Sprintf("+%d −%d changed lines (default limit %d).", item.statsAdd, item.statsDel, changeReviewLargeChangeLines),
+							Text:      fmt.Sprintf("%s changed lines (default limit %d).", reviewLineCountsText(item.statsAdd, item.statsDel), changeReviewLargeChangeLines),
 							TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 							Focusable: true, FocusSkip: true,
 						}),
@@ -4493,7 +4648,7 @@ func (s *appState) scrollChangeReviewDiffByKey(e *gui.Event, window *gui.Window)
 	default:
 		return false
 	}
-	s.changeReview.clearNavigationPin()
+	s.activeReviewPanel().clearNavigationPin()
 	window.InvalidateLayout()
 	return true
 }
@@ -4503,7 +4658,7 @@ func (s *appState) scrollChangeReviewDiffByKey(e *gui.Event, window *gui.Window)
 // focused widget does not consume those keys itself.
 func (s *appState) handleChangeReviewWindowEvent(e *gui.Event, window *gui.Window) {
 	if e == nil || window == nil || e.Type != gui.EventKeyDown || e.IsHandled ||
-		!s.changeReview.visible {
+		!s.activeReviewPanel().visible {
 		return
 	}
 	if !strings.Contains(window.FocusID(), "change-review-diff-pane:") {
@@ -4514,8 +4669,7 @@ func (s *appState) handleChangeReviewWindowEvent(e *gui.Event, window *gui.Windo
 	}
 }
 
-func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui.View {
-	cr := &state.changeReview
+func (s *appState) reviewPanelDiffPane(window *gui.Window, cr *changeReviewState) gui.View {
 	theme := gui.CurrentTheme()
 	entries := cr.visibleEntries()
 	if len(entries) == 0 {
@@ -4581,7 +4735,7 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 			}),
 		},
 	})
-	paneWidth := state.changeReviewDiffPaneWidth(window)
+	paneWidth := s.reviewPanelDiffPaneWidth(window, cr)
 	var pinnedHeader gui.View = gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
 	if repoIndex, fileIndex, ok := cr.pinnedSelection(); ok {
 		repo := &cr.repos[repoIndex]
@@ -4589,12 +4743,12 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 		hasStats := file.Diff != nil && file.DiffError == nil
 		statsAdd, statsDel := 0, 0
 		if hasStats {
-			entry := state.changeReviewDiffEntry("compact", reviewFileKey(repo.RepositoryID, file), *file.Diff)
+			entry := reviewDiffEntryFor(cr, "compact", reviewFileKey(repo.RepositoryID, file), *file.Diff)
 			statsAdd, statsDel = entry.additions, entry.deletions
 		}
-		pinnedHeader = state.reviewFileHeaderView(window, state, repo, file, true, hasStats, statsAdd, statsDel, paneWidth)
+		pinnedHeader = s.reviewFileHeaderViewForPanel(window, cr, repo, file, true, hasStats, statsAdd, statsDel, paneWidth)
 	}
-	state.ensureChangeReviewDiffPlan()
+	s.ensureReviewDiffPlan(cr)
 	items := cr.diffPlan.items
 	cr.diffFrameRows = cr.diffFrameRows[:0]
 	if cr.diffPlan.staleHeights {
@@ -4610,10 +4764,7 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 	// stream rewalks the tree; the diff has no enclosing scroll container today,
 	// which keeps that cost small enough to accept for the immediate pin clear.
 	clearNavigationPin := func(ctx gui.EventCtx) {
-		if ctx.Window == nil {
-			return
-		}
-		gui.State[appState](ctx.Window).changeReview.clearNavigationPin()
+		cr.clearNavigationPin()
 	}
 	itemView := func(index int, width float32) gui.View {
 		content := gui.View(gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding}))
@@ -4627,7 +4778,7 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 				if headerWidth <= 0 {
 					headerWidth = paneWidth
 				}
-				header := state.reviewFileHeaderView(window, state, repo, file, false, item.hasStats, item.statsAdd, item.statsDel, headerWidth)
+				header := s.reviewFileHeaderViewForPanel(window, cr, repo, file, false, item.hasStats, item.statsAdd, item.statsDel, headerWidth)
 				content = gui.Column(gui.ContainerCfg{
 					ID: stableWidgetID("change-review-file-section", item.fileKey), Sizing: gui.FillFit,
 					Padding: gui.NoPadding, Spacing: gui.NoSpacing,
@@ -4660,7 +4811,7 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 					}
 				}
 			case reviewDiffItemNotice:
-				content = state.reviewDiffNoticeView(item)
+				content = s.reviewDiffNoticeViewFor(cr, item)
 			case reviewDiffItemSectionEnd:
 				content = gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(0, 8, 0, 8)})
 			}
@@ -4705,8 +4856,7 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 		if ctx.Window == nil || ctx.Layout == nil || ctx.Layout.Shape == nil {
 			return
 		}
-		current := gui.State[appState](ctx.Window)
-		c := &current.changeReview
+		c := cr
 		rows := c.diffFrameRows
 		c.diffFrameRows = c.diffFrameRows[:0]
 		if len(rows) == 0 {

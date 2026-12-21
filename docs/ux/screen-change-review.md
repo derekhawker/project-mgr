@@ -92,6 +92,21 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
 - Make each repository's comparison target visible and allow a conventional
   unified/split presentation. Remember the selected presentation across tab
   switches and application restarts; use unified by default.
+- Show line-change counts (`+N −M`) in each navigator file row, in each file
+  header's metadata, and as totals in the panel summary when file statistics
+  are available.
+- Standalone Pull Request review reuses this shared panel read-only rather than
+  duplicating the navigator, layers, search, Viewed state, split/continuous
+  virtualized diff, full-context loading, or notices. It hides workspace-only
+  Refresh, Rules, and file/folder context menus. The outer Pull Request page
+  retains Back, title, Refresh changes, loading, refreshing, and error states.
+  Pull Request Viewed marks are local to the review in memory, toggle without
+  persistence, and survive a same-PR refresh by path. Its comparison line shows
+  the base ref with short ID and the short merge base. Full file context expands
+  merge-base-to-head using the hardened PR inspection environment with the same
+  size, line, UTF-8, and binary guards. Navigator geometry is panel-aware: the
+  PR page uses full-page width minus content padding, while workspace Change
+  Review and Docs subtract the sidebar width.
 - Show category accordion groups in alphabetical order, each containing its
   normal file tree. Show branch files directly, without a redundant Branch
   changes group; retain the Local changes group when present. Keep empty

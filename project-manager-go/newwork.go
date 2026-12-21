@@ -172,7 +172,7 @@ func (s *appState) openNewWorkQuickRequest(window *gui.Window) {
 		})
 	}()
 	openAppModal(window, appModalOptions{
-		ID: "new-work-modal", Width: 720, Height: 0,
+		ID: "new-work-modal", Size: appModalSizeLarge,
 		OnCancel: func(window *gui.Window) {
 			gui.State[appState](window).closeNewWorkDialog(window)
 		},
@@ -211,7 +211,7 @@ func (s *appState) openNewWorkWorkspace(window *gui.Window) {
 		})
 	}()
 	openAppModal(window, appModalOptions{
-		ID: "new-work-modal", Width: 560, Height: 0,
+		ID: "new-work-modal", Size: appModalSizeLarge,
 		OnCancel: func(window *gui.Window) {
 			s := gui.State[appState](window)
 			s.closeNewWorkDialog(window)
@@ -595,6 +595,8 @@ func (s *appState) runQuickRequestStartupBody(window *gui.Window, record quickRe
 			st.showRepositories = false
 			st.showPullRequests = false
 			st.showPorts = false
+			st.showWorkspaces = false
+			st.showQuickRequests = true
 			st.showWorkPage = false
 			st.quickPage = quickRequestPageState{
 				TaskID: rec.TaskID, Name: quickRequestTitle(rec), SessionID: rec.SessionID,
@@ -698,6 +700,8 @@ func (s *appState) submitWorkspaceCreation(window *gui.Window) {
 			st.showRepositories = false
 			st.showPullRequests = false
 			st.showPorts = false
+			st.showWorkspaces = false
+			st.showQuickRequests = false
 			st.leaveQuickRequestPage(window)
 			st.loadWorkspace(window, target)
 			st.loadRecentTickets(window)
@@ -1078,41 +1082,96 @@ func (s *appState) activeOpenCodeSessionID() string {
 	return ""
 }
 
-func (s *appState) createMenuView(w *gui.Window, state *appState) gui.View {
-	items := []gui.MenuItemCfg{
-		gui.MenuItemCfg{ID: "create-quick-request", Text: "Create Quick Request", Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).openNewWorkQuickRequest(ctx.Window)
-		}},
-		gui.MenuSeparator(),
-		gui.MenuItemCfg{ID: "create-ticket", Text: "Create Ticket", Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).openWorkspacePicker(ctx.Window, "ticket")
-		}},
-	}
-	fromSession := gui.MenuItemCfg{ID: "create-from-session", Text: "Create from current session", Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
-		cur := gui.State[appState](ctx.Window)
-		sessionID := cur.activeOpenCodeSessionID()
-		if sessionID == "" {
-			return
-		}
-		cur.openCreateDialogFromSession(ctx.Window, sessionID)
+type createMenuEntry struct {
+	ID             string
+	Text           string
+	SeparatorAfter bool
+	Run            func(*gui.Window)
+}
+
+func createMenuEntries(state *appState) []createMenuEntry {
+	entries := []createMenuEntry{{
+		ID: "create-quick-request", Text: "Create Quick Request", SeparatorAfter: true,
+		Run: func(window *gui.Window) { gui.State[appState](window).openNewWorkQuickRequest(window) },
+	}, {
+		ID: "create-ticket", Text: "Create Ticket",
+		Run: func(window *gui.Window) { gui.State[appState](window).openWorkspacePicker(window, "ticket") },
 	}}
-	if state.activeOpenCodeSessionID() == "" {
-		// Menu items have no public disabled field; omit the unavailable action.
-	} else {
-		items = append(items, fromSession)
+	if state.activeOpenCodeSessionID() != "" {
+		entries = append(entries, createMenuEntry{
+			ID: "create-from-session", Text: "Create from current session",
+			Run: func(window *gui.Window) {
+				cur := gui.State[appState](window)
+				sessionID := cur.activeOpenCodeSessionID()
+				if sessionID != "" {
+					cur.openCreateDialogFromSession(window, sessionID)
+				}
+			},
+		})
 	}
-	items = append(items,
-		gui.MenuItemCfg{ID: "create-multiple-tickets", Text: "Create Multiple Tickets", Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).openWorkspacePicker(ctx.Window, "multiple_tickets")
-		}},
-		gui.MenuSeparator(),
-		gui.MenuItemCfg{ID: "create-workspace", Text: "Create Workspace", Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).openNewWorkWorkspace(ctx.Window)
-		}},
-	)
-	return gui.MenuButton(w, gui.MenuButtonCfg{
-		ID: "global-create-menu", Label: "Create…", A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
-		Variant: gui.ButtonGhost, Items: items,
+	return append(entries, createMenuEntry{
+		ID: "create-multiple-tickets", Text: "Create Multiple Tickets", SeparatorAfter: true,
+		Run: func(window *gui.Window) { gui.State[appState](window).openWorkspacePicker(window, "multiple_tickets") },
+	}, createMenuEntry{
+		ID: "create-workspace", Text: "Create Workspace",
+		Run: func(window *gui.Window) { gui.State[appState](window).openNewWorkWorkspace(window) },
+	})
+}
+
+func (s *appState) createMenuView(w *gui.Window, state *appState) gui.View {
+	entries := createMenuEntries(state)
+	// The rail uses the same Popover menu in both states. In the collapsed
+	// short-label rail, MenuButton's disclosure arrow and default padding
+	// overflow the 76px width; using one trigger structure also keeps the
+	// expanded Create icon on the rail's shared icon column.
+	var content []gui.View
+	for _, entry := range entries {
+		item := entry
+		content = append(content, gui.Button(gui.ButtonCfg{
+			ID: item.ID, Label: item.Text, A11YCfg: gui.A11YCfg{A11YLabel: item.Text},
+			Variant: gui.ButtonGhost, Sizing: gui.FillFit,
+			Padding: gui.NewPadding(4, 8, 4, 8), HAlign: gui.Some(gui.HAlignStart),
+			OnClick: func(ctx gui.EventCtx) {
+				if ids := ctx.Window.ResolveID("global-create-menu"); len(ids) > 0 {
+					gui.PopoverDismiss(ids[0], ctx.Window)
+				}
+				item.Run(ctx.Window)
+				ctx.Consume()
+			},
+		}))
+		if item.SeparatorAfter {
+			content = append(content, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}))
+		}
+	}
+	return gui.Popover(w, gui.PopoverCfg{
+		ID: "global-create-menu", OverlayCfg: gui.OverlayCfg{Placement: gui.PlacementTopStart},
+		A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
+		Trigger: func(toggle func(gui.EventCtx)) gui.View {
+			onClick := func(ctx gui.EventCtx) {
+				toggle(ctx)
+				ctx.Consume()
+			}
+			if state.navigationExpanded {
+				// 6px start padding offsets the labeled button's icon to the
+				// shared rail icon column at the row's 8px inset.
+				return wrappedWithTooltip(w, "global-create-menu-tooltip", "Create new work", gui.Button(gui.ButtonCfg{
+					ID: "global-create-menu-toggle", Label: "Create…",
+					A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
+					Variant: gui.ButtonGhost, Sizing: gui.FitFit,
+					Icon:    appIconCfg("plus", 14, appButtonIconColor(gui.ButtonGhost)),
+					Padding: gui.NewPadding(4, 8, 4, 6), HAlign: gui.Some(gui.HAlignStart),
+					OnClick: onClick,
+				}))
+			}
+			return wrappedWithTooltip(w, "global-create-menu-tooltip", "Create new work", appIconButton(appIconButtonConfig{
+				ID: "global-create-menu-toggle", Icon: "plus",
+				A11YLabel: "Create new work", Variant: gui.ButtonGhost, OnClick: onClick,
+			}))
+		},
+		Content: []gui.View{gui.Column(gui.ContainerCfg{
+			Sizing: gui.FillFit, MinWidth: 210, Padding: gui.NewPadding(4, 4, 4, 4),
+			Spacing: gui.SpacingPx(2), Content: content,
+		})},
 	})
 }
 
@@ -1201,7 +1260,7 @@ func (s *appState) openWorkspacePicker(window *gui.Window, mode string) {
 		})
 	}()
 	openAppModal(window, appModalOptions{
-		ID: "workspace-picker-modal", Width: 560, Height: 500,
+		ID: "workspace-picker-modal", Size: appModalSizeMedium, Height: 500,
 		OnCancel: func(window *gui.Window) {
 			cur := gui.State[appState](window)
 			cur.picker.open = false

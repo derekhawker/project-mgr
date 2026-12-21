@@ -10,6 +10,13 @@ paths:
   `DialogCfg.Padding` to `gui.NoPadding` and `Title` to empty so the frame owns
   compact padding, the title row with close control, the scrollable body, and
   the fixed footer.
+- Pick a shared `appModalSize` instead of raw dimensions: small (480, confirm
+  and short rename dialogs), medium (600, focused editors and pickers; the
+  default for ticket label editing), large (760×600, multi-step forms such as
+  Workspace creation and deletion), and extra large (880×680, proposal and
+  review workflows such as Create ticket and Create multiple tickets). Use the
+  explicit `Height` override only when a size needs a different fixed height;
+  do not reintroduce ad-hoc pixel widths.
 - Keep header and footer outside the scrollable body. Workflow errors and
   progress belong in the body's reserved status slot, never in place of the
   footer or title, so the dialog stays readable and closable after failure.

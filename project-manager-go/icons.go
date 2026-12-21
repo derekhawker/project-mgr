@@ -34,6 +34,9 @@ var appIconPaths = map[string]string{
 	"pin":            "M9.5 1.5 14.5 6.5M8 3l-2 4-3 1 4 4 1-3 4-2M3 13l3-3",
 	"trash":          "M3 4h10M6 4V2.5h4V4m-6 0 .8 9.5h6.4L12 4",
 	"pencil":         "M10.8 2.2l3 3L6 13l-3.5.5L3 10l7.8-7.8ZM9.5 3.5l3 3",
+	"menu":           "M2.5 4.5h11M2.5 8h11M2.5 11.5h11",
+	"list":           "M2.5 3.5h11m-11 4h6m-6 4h6m2 0h2.5m-2-2 2 2-2 2",
+	"ports":          "M2 4h12v8H2zM5 4v3h6V4M5 10h.1M8 10h.1M11 10h.1",
 }
 
 func appIconSvg(name string) string {
@@ -60,6 +63,26 @@ func appIcon(name string, size float32, color gui.Color) gui.View {
 
 func mutedIconColor() gui.Color {
 	return gui.CurrentTheme().TextStyleBodySmall.Color
+}
+
+// appButtonIconOpacity makes an icon slightly quieter than its button label
+// while keeping the label's hue across variants.
+const appButtonIconOpacity float32 = 0.75
+
+// appButtonIconColor returns a set icon tint for a button variant. go-gui SVG
+// icons keep their own colors unless IconCfg.Color is set; app SVGs use
+// currentColor, which otherwise renders as the parser's magenta sentinel.
+func appButtonIconColor(variant gui.ButtonVariant) gui.Color {
+	theme := gui.CurrentTheme()
+	color := theme.TextStyleDef.Color
+	switch variant {
+	case gui.ButtonPrimary, gui.ButtonDanger:
+		color = theme.ColorTextOnAccent
+	}
+	if !color.IsSet() {
+		color = theme.TextStyleBodySmall.Color
+	}
+	return color.WithOpacity(appButtonIconOpacity)
 }
 
 func stableWidgetID(prefix, key string) string {

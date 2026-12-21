@@ -75,7 +75,11 @@ func TestWorkspaceNavigationOpensTicketList(t *testing.T) {
 	state := &appState{ticketRoot: root, workspaces: []workspace{{ID: "alpha-id", Name: "Alpha", Slug: "alpha"}}}
 	w := gui.NewTestWindow(t, gui.WindowCfg{State: state, Width: 1100, Height: 720, OnInit: func(w *gui.Window) { w.SetView(ticketView) }})
 	w.TestRender(nil)
-	if err := w.TestClick(gui.ScopeID("ticket-sidebar", "ticket-tabs", "tab", "workspaces")); err != nil {
+	navIDs := w.ResolveID("nav-workspaces")
+	if len(navIDs) == 0 {
+		t.Fatalf("Workspaces destination missing: %v", w.EffectiveIDs())
+	}
+	if err := w.TestClick(navIDs[0]); err != nil {
 		t.Fatalf("%v; ids: %v", err, w.EffectiveIDs())
 	}
 	w.TestRender(nil)

@@ -522,6 +522,19 @@ func fallbackText(value, fallback string) string {
 	return value
 }
 
+// formatPortSelectionForDisplay presents the saved port list with visible
+// separators and spaced ranges. Persisted values stay comma-only; tooltip and
+// help text need spaces so go-gui's word-boundary wrapping can break long lists
+// into readable lines inside its 300px card.
+func formatPortSelectionForDisplay(value string) string {
+	tokens := portTokens(value)
+	display := make([]string, len(tokens))
+	for index, token := range tokens {
+		display[index] = displayPortToken(token)
+	}
+	return strings.Join(display, ", ")
+}
+
 func portsPage(w *gui.Window, state *appState) gui.View {
 	p := &state.ports
 	if p.expanded == nil {
@@ -529,22 +542,28 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 	}
 	ensurePortEditorState(p)
 	theme := gui.CurrentTheme()
-	allPortsID := "ports-all-listening"
-	allPorts := gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
-		gui.Checkbox(gui.CheckboxCfg{
-			ID: allPortsID, A11YCfg: gui.A11YCfg{A11YLabel: "All listening ports"}, Selected: p.allPorts,
-			Disabled: p.busy,
-			OnClick: func(ctx gui.EventCtx) {
-				p := &gui.State[appState](ctx.Window).ports
-				p.allPorts = !p.allPorts
-				ctx.Window.InvalidateLayout()
-				ctx.Consume()
-			},
-		}),
-		gui.Label("All listening ports", theme.TextStyleBodySmall),
-	}})
+	buttonPadding := gui.NewPadding(3, 8, 3, 8)
+	allPorts := gui.Checkbox(gui.CheckboxCfg{
+		ID: "ports-all-listening", Label: "All listening ports",
+		A11YCfg:  gui.A11YCfg{A11YLabel: "All listening ports"},
+		Selected: p.allPorts, Disabled: p.busy,
+		OnClick: func(ctx gui.EventCtx) {
+			p := &gui.State[appState](ctx.Window).ports
+			p.allPorts = !p.allPorts
+			ctx.Window.InvalidateLayout()
+			ctx.Consume()
+		},
+	})
+	refreshButton := appLabeledIconButton(appLabeledIconButtonConfig{
+		ID: "ports-refresh", Label: "Refresh", A11YLabel: "Refresh listening ports",
+		Icon: "refresh", Padding: buttonPadding, Disabled: p.busy, Loading: p.busy,
+		OnClick: func(ctx gui.EventCtx) {
+			gui.State[appState](ctx.Window).refreshPorts(ctx.Window)
+			ctx.Consume()
+		},
+	})
 	resetButton := gui.Button(gui.ButtonCfg{
-		ID: "ports-reset-defaults", Label: "Reset to default ports list", Padding: gui.NewPadding(3, 8, 3, 8),
+		ID: "ports-reset-defaults", Label: "Reset to default ports list", Padding: buttonPadding,
 		Disabled: p.busy,
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).resetPortSelection(ctx.Window)
@@ -561,21 +580,15 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 		Content: []gui.View{resetButton, resetHelp},
 	})
 	toolbar := gui.Row(gui.ContainerCfg{
-		ID: "ports-toolbar", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 0, 4, 0),
-		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
+		ID: "ports-toolbar", Sizing: gui.FillFit, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(12), VAlign: gui.VAlignMiddle,
 		Content: []gui.View{
-			gui.Button(gui.ButtonCfg{
-				ID: "ports-refresh", Label: "Refresh", Padding: gui.NewPadding(3, 8, 3, 8),
-				Disabled: p.busy, Loading: p.busy,
-				OnClick: func(ctx gui.EventCtx) {
-					gui.State[appState](ctx.Window).refreshPorts(ctx.Window)
-					ctx.Consume()
-				},
-			}),
+			refreshButton,
 			allPorts,
+			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
 			gui.WithTooltip(w, gui.WithTooltipCfg{
-				ID: "ports-reset-tooltip", Text: defaultPortsSelection, Delay: 600 * time.Millisecond,
-				Content: []gui.View{resetAction},
+				ID: "ports-reset-tooltip", Text: "Default ports: " + formatPortSelectionForDisplay(defaultPortsSelection) + ".",
+				Delay: 600 * time.Millisecond, Content: []gui.View{resetAction},
 			}),
 		},
 	})
@@ -584,13 +597,13 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 		updated = "Last updated " + p.updated + "."
 	}
 	meta := gui.Text(gui.TextCfg{ID: "ports-updated", Text: updated, TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit})
+	toolbarSection := gui.Column(gui.ContainerCfg{
+		ID: "ports-toolbar-section", Sizing: gui.FillFit, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(2), Content: []gui.View{toolbar, meta},
+	})
 	selection := gui.Column(gui.ContainerCfg{
-		ID: "ports-selection", Sizing: gui.FillFit, Padding: gui.NewPadding(10, 0, 6, 0),
-		Spacing: gui.SpacingPx(4),
-		Content: []gui.View{
-			gui.Label("Ports", theme.TextStyleBodySmall),
-			portsSelectionEditor(w, p),
-		},
+		ID: "ports-selection", Sizing: gui.FillFit, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(4), Content: []gui.View{portsSelectionEditor(w, p)},
 	})
 	var messages []gui.View
 	if p.selectedError != nil {
@@ -635,11 +648,11 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 		ID: "ports-list", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
 		Padding: gui.NewPadding(4, 8, 8, 8), Spacing: gui.SpacingPx(6), Content: rows,
 	})
-	controls := []gui.View{toolbar, meta, selection}
+	controls := []gui.View{toolbarSection, selection}
 	controls = append(controls, messages...)
 	content := gui.Column(gui.ContainerCfg{
 		ID: "ports-page-content", Sizing: gui.FillFill, Padding: gui.NewPadding(4, 8, 4, 8),
-		Spacing: gui.SpacingPx(6), Content: append(controls, list),
+		Spacing: gui.SpacingPx(8), Content: append(controls, list),
 	})
 	return pageLayout("Listening ports", []string{"Ports"}, content)
 }
@@ -653,10 +666,10 @@ func portRowView(w *gui.Window, p *portsState, row portListener) gui.View {
 	if p.stoppingPID == row.PID {
 		stopLabel = "Stopping process"
 	}
-	stop := appLabeledIconButton(appLabeledIconButtonConfig{
-		ID: stableWidgetID("port-stop", key), Icon: "close", Label: "",
-		A11YLabel: stopLabel, Variant: gui.ButtonDanger, Disabled: stopDisabled,
-		Loading: p.stoppingPID == row.PID,
+	stop := appIconButton(appIconButtonConfig{
+		ID: stableWidgetID("port-stop", key), Icon: "close", A11YLabel: stopLabel,
+		Variant: gui.ButtonDanger, Size: 26, IconSize: 12,
+		Disabled: stopDisabled, Loading: p.stoppingPID == row.PID,
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).stopPortProcess(ctx.Window, row)
 			ctx.Consume()
@@ -670,39 +683,79 @@ func portRowView(w *gui.Window, p *portsState, row portListener) gui.View {
 	if strings.TrimSpace(command) == "" {
 		command = "Command unavailable (possibly permission-restricted)"
 	}
+	muted := theme.TextStyleBodySmall
+	muted.Color = mutedIconColor()
+	summaryContent := []gui.View{
+		gui.Wrap(gui.ContainerCfg{
+			ID: stableWidgetID("port-summary", key), Sizing: gui.FillFit, Padding: gui.NoPadding,
+			Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
+			Content: []gui.View{
+				gui.Text(gui.TextCfg{
+					Text: strings.Join(portTexts, ", "), TextStyle: theme.TextStyleBody.Bold(),
+					Mode: gui.TextModeWrap, Sizing: gui.FitFit, Focusable: true, FocusSkip: true,
+				}),
+				gui.Text(gui.TextCfg{
+					Text: command, TextStyle: theme.TextStyleBody,
+					Mode: gui.TextModeWrap, Sizing: gui.FitFit, Focusable: true, FocusSkip: true,
+				}),
+			},
+		}),
+	}
+	if !expanded {
+		summaryContent = append(summaryContent, gui.Text(gui.TextCfg{
+			ID:        stableWidgetID("port-identity", key),
+			Text:      fallbackText(row.Name, "Unknown process") + " · PID " + strconv.Itoa(row.PID),
+			TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+			Focusable: true, FocusSkip: true,
+		}))
+	}
 	summary := gui.Column(gui.ContainerCfg{
-		Sizing: gui.FillFit, Padding: gui.NewPadding(2, 0, 2, 0), Spacing: gui.SpacingPx(2),
-		Content: []gui.View{
-			gui.Text(gui.TextCfg{Text: strings.Join(portTexts, ", ") + "  " + command, TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true}),
-			gui.Text(gui.TextCfg{Text: fallbackText(row.Name, "Unknown process") + " · PID " + strconv.Itoa(row.PID), TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+		Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(2),
+		Content: summaryContent,
+	})
+	chevron := "chevronRight"
+	if expanded {
+		chevron = "chevron"
+	}
+	detailToggle := gui.Button(gui.ButtonCfg{
+		ID:      stableWidgetID("port-details-toggle", key),
+		A11YCfg: gui.A11YCfg{A11YLabel: "Toggle details for " + fallbackText(row.Name, "process")},
+		Content: []gui.View{gui.Row(gui.ContainerCfg{
+			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignTop,
+			Content: []gui.View{
+				gui.Row(gui.ContainerCfg{
+					Sizing: gui.FitFit, Padding: gui.NewPadding(1, 0, 0, 0),
+					Content: []gui.View{appIcon(chevron, 13, appButtonIconColor(gui.ButtonGhost))},
+				}),
+				summary,
+			},
+		})},
+		Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NoPadding,
+		SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
+		OnClick: func(ctx gui.EventCtx) {
+			p := &gui.State[appState](ctx.Window).ports
+			if p.expanded == nil {
+				p.expanded = map[string]bool{}
+			}
+			p.expanded[portRowKey(row)] = !p.expanded[portRowKey(row)]
+			ctx.Window.InvalidateLayout()
+			ctx.Consume()
 		},
+	})
+	headerRow := gui.Row(gui.ContainerCfg{
+		Sizing: gui.FillFit, Padding: gui.NewPadding(4, 6, 4, 8),
+		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignTop,
+		Content: []gui.View{detailToggle, stop},
 	})
 	detail := func(label, value string) gui.View {
 		if strings.TrimSpace(value) == "" {
 			value = "Unavailable"
 		}
-		return gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), Content: []gui.View{
+		return gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignTop, Content: []gui.View{
 			gui.Text(gui.TextCfg{Text: label, TextStyle: theme.TextStyleBodySmall.Bold(), Sizing: gui.FitFit}),
 			gui.Text(gui.TextCfg{Text: value, TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true}),
 		}})
 	}
-	headerRow := gui.Row(gui.ContainerCfg{
-		Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignTop,
-		Content: []gui.View{stop, gui.Button(gui.ButtonCfg{
-			ID: stableWidgetID("port-details-toggle", key), A11YCfg: gui.A11YCfg{A11YLabel: "Toggle details for " + fallbackText(row.Name, "process")},
-			Content: []gui.View{summary}, Variant: gui.ButtonGhost, Sizing: gui.FillFit,
-			Padding: gui.NoPadding, SizeBorder: gui.NoBorder, HAlign: gui.Some(gui.HAlignStart),
-			OnClick: func(ctx gui.EventCtx) {
-				p := &gui.State[appState](ctx.Window).ports
-				if p.expanded == nil {
-					p.expanded = map[string]bool{}
-				}
-				p.expanded[portRowKey(row)] = !p.expanded[portRowKey(row)]
-				ctx.Window.InvalidateLayout()
-				ctx.Consume()
-			},
-		})},
-	})
 	body := []gui.View{headerRow}
 	if expanded {
 		addresses := strings.Join(row.Addresses, ", ")
@@ -728,7 +781,7 @@ func portRowView(w *gui.Window, p *portsState, row portListener) gui.View {
 			}
 		}
 		details := gui.Column(gui.ContainerCfg{
-			ID: stableWidgetID("port-details", key), Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 6, 8),
+			ID: stableWidgetID("port-details", key), Sizing: gui.FillFit, Padding: gui.NewPadding(6, 10, 8, 31),
 			Spacing: gui.SpacingPx(4), Color: theme.ColorPanel,
 			Content: append([]gui.View{
 				detail("Process", fallbackText(row.Name, "Unknown process")),

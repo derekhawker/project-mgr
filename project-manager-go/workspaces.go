@@ -49,13 +49,14 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	// Leaving a Quick Request destination hides its terminal without stopping it.
 	s.activeQuickRequestID = ""
 	s.quickPage = quickRequestPageState{}
-	s.quickRequests.historyOpen = false
+	s.showQuickRequests = false
 	s.quickRequests.deleteMode = false
 	s.quickRequests.selectedDelete = nil
 	s.leaveChangeReview(window)
 	s.showWorkPage = false
 	s.showRepositories = false
 	s.showPullRequests = false
+	s.showWorkspaces = false
 	s.showPorts = false
 	s.generation++
 	generation := s.generation
