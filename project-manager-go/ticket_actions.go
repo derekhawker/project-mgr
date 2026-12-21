@@ -149,13 +149,13 @@ func workspaceTicketToolbar(window *gui.Window, state *appState) gui.View {
 			},
 		})
 	}
-	create := gui.MenuButton(window, gui.MenuButtonCfg{
+	create := appRaisedMenuFrame(gui.MenuButton(window, gui.MenuButtonCfg{
 		ID: "workspace-create-menu", Label: "Create…", A11YCfg: gui.A11YCfg{A11YLabel: "Create ticket or tickets in this Workspace"},
 		Icon:     appIconCfg("plus", 13, appButtonIconColor(gui.ButtonPrimary)),
 		Variant:  gui.ButtonPrimary,
 		Disabled: len(createItems) == 0,
 		Items:    createItems,
-	})
+	}))
 	deleteButton := appLabeledIconButton(appLabeledIconButtonConfig{
 		ID: "delete-workspace", Icon: "trash", Label: "Delete workspace…",
 		A11YLabel: "Delete workspace", Variant: gui.ButtonDanger,
@@ -183,7 +183,30 @@ func workspaceTicketToolbar(window *gui.Window, state *appState) gui.View {
 	})
 }
 
+// appRaisedMenuFrame wraps a go-gui MenuButton in the shared raised action
+// chrome so its trigger matches neighboring appButton actions while the
+// MenuButton keeps its menu role, arrow-key navigation, and focus handling.
+// The wrapper is ID-less on purpose: the MenuButton's own IDs remain intact.
+func appRaisedMenuFrame(menu gui.View) gui.View {
+	return gui.Column(gui.ContainerCfg{
+		Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+		SizeBorder:  gui.BorderPx(appButtonEdgeWidth),
+		Radius:      gui.RadiusPx(appButtonCornerRadius),
+		ColorBorder: gui.ColorTransparent,
+		Shadow:      appButtonShadow,
+		Content:     []gui.View{menu},
+	})
+}
+
 func ticketWorkPage(w *gui.Window, state *appState) gui.View {
+	spec, content, flush := ticketWorkPageParts(w, state)
+	return spec.layout(content, flush)
+}
+
+// ticketWorkPageParts returns the masthead and full-bleed terminal body for a
+// ticket work page so the workspace shell can place the heading above the
+// sidebar and workbench together.
+func ticketWorkPageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.View, bool) {
 	title := state.work.TicketTitle
 	if title == "" {
 		title = state.work.TicketName
@@ -196,9 +219,9 @@ func ticketWorkPage(w *gui.Window, state *appState) gui.View {
 		}
 	}
 	if state.work.Standalone {
-		return pageLayoutFlush(title, nil, workbenchView(w, state))
+		return simplePageHeading(destinationTickets, title, nil), workbenchView(w, state), true
 	}
-	return workPageLayout(title, state.work.WorkspaceName, func(ctx gui.EventCtx) {
+	spec := workPageHeadingSpec(destinationTickets, title, state.work.WorkspaceName, func(ctx gui.EventCtx) {
 		gui.State[appState](ctx.Window).selectDestination(destinationWorkspaces, ctx.Window)
 		ctx.Consume()
 	}, func(ctx gui.EventCtx) {
@@ -206,7 +229,8 @@ func ticketWorkPage(w *gui.Window, state *appState) gui.View {
 		current.leaveChangeReview(ctx.Window)
 		current.showWorkPage = false
 		ctx.Consume()
-	}, workbenchView(w, state))
+	})
+	return spec, workbenchView(w, state), true
 }
 
 // workbenchTab renders one inline tab in the sidebar-like underline style:
@@ -216,7 +240,7 @@ func workbenchTab(id, label string, selected, closable bool, onClick func(gui.Ev
 	if selected {
 		labelStyle = labelStyle.Bold()
 	}
-	btn := gui.Button(gui.ButtonCfg{
+	btn := appButton(gui.ButtonCfg{
 		ID:      id,
 		A11YCfg: gui.A11YCfg{A11YLabel: "Open " + label},
 		Content: []gui.View{gui.Text(gui.TextCfg{Text: label, TextStyle: labelStyle, Sizing: gui.FitFit})},
@@ -357,7 +381,7 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 		if selected.Exited {
 			items = append(items, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
 				gui.Label("Terminal exited.", gui.TextStyle{}),
-				gui.Button(gui.ButtonCfg{ID: "restart-tool-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
+				appButton(gui.ButtonCfg{ID: "restart-tool-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
 					s := gui.State[appState](ctx.Window)
 					spec := selected.Spec
 					id := selected.ID
@@ -395,7 +419,7 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 		}
 		return gui.Column(gui.ContainerCfg{ID: "work-opencode-terminal", Sizing: gui.FillFill, Padding: gui.NewPadding(12, 12, 12, 12), Spacing: gui.SpacingPx(8), Content: []gui.View{
 			gui.Label(message, gui.TextStyle{}),
-			gui.Button(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
+			appButton(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).restartWorkTerminal(ctx.Window, sessionID, directory)
 				ctx.Consume()
 			}}),
@@ -405,7 +429,7 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 	if entry.Exited {
 		items = append(items, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
 			gui.Label("Terminal exited. Restart reuses the same OpenCode session.", gui.TextStyle{}),
-			gui.Button(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
+			appButton(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).restartWorkTerminal(ctx.Window, sessionID, directory)
 				ctx.Consume()
 			}}),

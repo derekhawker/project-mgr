@@ -15,19 +15,40 @@ const (
 )
 
 type navigationDestination struct {
-	ID    string
-	Short string
-	Label string
-	Icon  string
+	ID     string
+	Accent appAccent
+	Short  string
+	Label  string
+	Icon   string
 }
 
+// appNavigationDestinations is the single source of truth for destination
+// labels, shortcuts, icons, and C64 accents. Page headings and the active
+// navigation item both derive their accent from the destination id, never
+// from user-written titles.
 var appNavigationDestinations = []navigationDestination{
-	{ID: destinationTickets, Short: "Tix", Label: "Tickets", Icon: "ticket"},
-	{ID: destinationQuickRequests, Short: "QRs", Label: "Quick requests", Icon: "list"},
-	{ID: destinationWorkspaces, Short: "Wksp", Label: "Workspaces", Icon: "folder"},
-	{ID: destinationPullRequests, Short: "PRs", Label: "Pull requests", Icon: "branch"},
-	{ID: destinationPorts, Short: "Ports", Label: "Ports", Icon: "ports"},
-	{ID: destinationRepositories, Short: "Repo", Label: "Repositories", Icon: "folderOpen"},
+	{ID: destinationTickets, Accent: appAccentBlue, Short: "Tix", Label: "Tickets", Icon: "ticket"},
+	{ID: destinationQuickRequests, Accent: appAccentOchre, Short: "QRs", Label: "Quick requests", Icon: "list"},
+	{ID: destinationWorkspaces, Accent: appAccentGreen, Short: "Wksp", Label: "Workspaces", Icon: "folder"},
+	{ID: destinationPullRequests, Accent: appAccentLavender, Short: "PRs", Label: "Pull requests", Icon: "branch"},
+	{ID: destinationPorts, Accent: appAccentCyan, Short: "Ports", Label: "Ports", Icon: "ports"},
+	{ID: destinationRepositories, Accent: appAccentPurple, Short: "Repo", Label: "Repositories", Icon: "folderOpen"},
+}
+
+func findNavigationDestination(id string) (navigationDestination, bool) {
+	for _, destination := range appNavigationDestinations {
+		if destination.ID == id {
+			return destination, true
+		}
+	}
+	return navigationDestination{}, false
+}
+
+func appAccentForDestination(id string) appAccent {
+	if destination, ok := findNavigationDestination(id); ok {
+		return destination.Accent
+	}
+	return appAccentBlue
 }
 
 func (s *appState) currentDestination() string {
@@ -105,7 +126,6 @@ func (s *appState) toggleNavigationExpanded(window *gui.Window) {
 }
 
 func appNavigationRail(w *gui.Window, state *appState) gui.View {
-	theme := gui.CurrentTheme()
 	expanded := state.navigationExpanded
 	toggleIcon, toggleLabel := "chevronRight", "Expand navigation menu"
 	var toggleState gui.AccessState
@@ -128,13 +148,15 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 			}),
 		},
 	})
-	var items []gui.View
-	for _, destination := range appNavigationDestinations {
-		items = append(items, appNavigationItem(w, state, destination, expanded))
-	}
-	itemsColumn := gui.Column(gui.ContainerCfg{
-		ID: "navigation-rail-items", Sizing: gui.FillFit,
-		Padding: gui.NewPadding(0, 4, 0, 4), Spacing: gui.SpacingPx(2), Content: items,
+	itemsColumn := gui.Themed(appNavigationTheme, func(w *gui.Window) gui.View {
+		items := make([]gui.View, 0, len(appNavigationDestinations))
+		for _, destination := range appNavigationDestinations {
+			items = append(items, appNavigationItem(w, state, destination, expanded))
+		}
+		return gui.Column(gui.ContainerCfg{
+			ID: "navigation-rail-items", Sizing: gui.FillFit,
+			Padding: gui.NewPadding(0, 4, 0, 4), Spacing: gui.SpacingPx(2), Content: items,
+		})
 	})
 	bottomRow := gui.Row(gui.ContainerCfg{
 		ID: "navigation-rail-bottom", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 6, 8),
@@ -152,7 +174,7 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 	})
 	return gui.SidePanel(gui.SidePanelCfg{
 		ID: "app-navigation-rail", Open: true, Width: state.navigationRailWidth(),
-		Sizing: gui.FixedFill, Padding: gui.NoPadding, Color: theme.ColorPanel,
+		Sizing: gui.FixedFill, Padding: gui.NoPadding, Color: c64GrayBridgeChrome,
 		Side:    gui.PanelSideStart,
 		A11YCfg: gui.A11YCfg{A11YLabel: "Application navigation"},
 		Content: []gui.View{content},
@@ -161,37 +183,48 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 
 func appNavigationItem(w *gui.Window, state *appState, destination navigationDestination, expanded bool) gui.View {
 	selected := state.currentDestination() == destination.ID
-	variant := gui.ButtonGhost
-	if selected {
-		variant = gui.ButtonPrimary
-	}
+	accent := destination.Accent
+	ink := c64GrayBridgeText
 	cfg := gui.ButtonCfg{
 		ID: "nav-" + destination.ID, A11YCfg: gui.A11YCfg{A11YLabel: destination.Label},
-		Variant: variant, Sizing: gui.FillFit, Radius: gui.RadiusPx(4),
-		HAlign: gui.Some(gui.HAlignStart),
+		Variant: gui.ButtonGhost, Sizing: gui.FillFit, Radius: gui.RadiusPx(2),
+		SizeBorder: gui.BorderThin,
+		HAlign:     gui.Some(gui.HAlignStart),
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).selectDestination(destination.ID, ctx.Window)
 			ctx.Consume()
 		},
 	}
+	labelText := destination.Short
+	if expanded {
+		labelText = destination.Label
+	}
+	if selected {
+		// Keep the active item a flat ghost button: the destination accent
+		// paint comes from Colors, and the absence of an elevation shadow
+		// lets go-gui draw the outside focus glow on keyboard focus.
+		cfg.A11YState = gui.AccessStateSelected
+		cfg.Colors = gui.ColorSet{
+			Base: accent.Fill, Hover: accent.Hover, Click: accent.Pressed, Focus: accent.Fill,
+			Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+		}
+		ink = accent.Ink
+	}
+	labelStyle := gui.CurrentTheme().TextStyleBody
+	labelStyle.Color = ink
+	if selected {
+		labelStyle = labelStyle.Bold()
+	}
+	cfg.Content = []gui.View{gui.Text(gui.TextCfg{Text: labelText, TextStyle: labelStyle, Sizing: gui.FitFit})}
 	if expanded {
 		// The 10px start padding places the icon on the rail's fixed icon
 		// column alongside the top toggle and bottom Create trigger.
-		cfg.Icon = appIconCfg(destination.Icon, 16, appButtonIconColor(variant))
-		cfg.Label = destination.Label
+		cfg.Icon = appIconCfg(destination.Icon, 16, ink)
 		cfg.Padding = gui.NewPadding(4, 10, 4, 10)
 	} else {
-		cfg.Label = destination.Short
 		cfg.Padding = gui.NewPadding(4, 8, 4, 8)
 	}
-	if selected {
-		cfg.A11YState = gui.AccessStateSelected
-	}
-	item := gui.Button(cfg)
-	if !expanded {
-		return wrappedWithTooltip(w, "nav-"+destination.ID+"-tooltip", destination.Label, item)
-	}
-	return item
+	return appButton(cfg)
 }
 
 // wrappedWithTooltip gives a compact control a hover description without

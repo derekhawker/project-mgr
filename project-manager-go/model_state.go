@@ -120,7 +120,7 @@ func defaultModelControls(w *gui.Window, state *appState) gui.View {
 	items := []gui.View{gui.Label("Default model", gui.TextStyle{})}
 	if p.err != nil {
 		items = append(items, gui.Label("Models unavailable", gui.TextStyle{}))
-		items = append(items, gui.Button(gui.ButtonCfg{ID: "retry-models", Label: "Retry", Padding: gui.NewPadding(3, 6, 3, 6), OnClick: func(ctx gui.EventCtx) {
+		items = append(items, appButton(gui.ButtonCfg{ID: "retry-models", Label: "Retry", Padding: gui.NewPadding(3, 6, 3, 6), OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).loadDefaultModel(ctx.Window)
 			ctx.Consume()
 		}}))

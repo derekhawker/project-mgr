@@ -5,19 +5,41 @@ paths:
 
 # Page layout
 
-- Compose each Go page with `pageLayout`, supplying its title and breadcrumb
+- Compose each Go page with a `pageHeadingSpec` (`masthead`, `layout`) or the
+  `pageLayout` wrappers, supplying its destination id, title, and breadcrumb
   context. Keep the heading outside the page's loading, error, and content
   branches so changes to those states do not remove or move it. The top-level
   Workspaces page uses title **Workspaces**; the Tickets destination uses title
   **Tickets**.
-- Use `workspaceTicketsPageLayout` for a Workspace's ticket browser and
-  `workPageLayout` for its ticket work page so the **Workspaces** crumb (and the
-  Workspace name on the work page) stays clickable. `pageLayout` keeps all
-  ancestor crumbs disabled.
-- `pageLayout` keeps an 8px frame around ordinary pages. Terminal-bearing work
-  pages use `pageLayoutFlush`, `pageLayoutViewFlush`, or `workPageLayout`: keep
-  the breadcrumb inset, but let the terminal surface reach the right and bottom
-  window edges with no gap.
+- For workspace-shell pages (`workspacePageParts` feeding
+  `workspaceShellPageLayout`), place the heading across the full workspace width
+  above both the 280px ticket sidebar and the right-side content. Do not put the
+  Tickets/work page heading inside the right content column. Non-flush shell
+  content keeps its 8px right/bottom/left inset; flush terminal content reaches
+  the right and bottom window edges below the heading and right of the sidebar.
+- The heading marker and active rail item use the destination accent's `Fill`
+  (`appAccentForDestination`), while the selected title stays standard dark
+  theme text (no destination-colored title text); the masthead stays flat on
+  the page grey with no background band, tint, border, or shadow. Keep the
+  masthead row's top padding at zero with compact horizontal padding. All pages
+  share `pageHeadingFrame`/`pageBodyInset`/`pageFrame` from `page_layout.go`;
+  do not hand-roll a shell heading wrapper. The shared frame gives every
+  destination heading the same 8px top and side inset (zero bottom inset),
+  including workspace-shell pages whose heading spans the sidebar and content.
+  Marker colors come from the supplied destination id, never from user-written
+  title or breadcrumb text. Destination accents are Tickets blue, Quick
+  requests ochre, Workspaces green, Pull requests lavender, Ports cyan, and
+  Repositories purple.
+- Use `workspaceTicketsHeadingSpec` for a Workspace's ticket browser and
+  `workPageHeadingSpec` for its ticket work page so the **Workspaces** crumb (and
+  the Workspace name on the work page) stays clickable. Simple page headings
+  disable ancestor crumbs but keep the selected title crumb enabled; Breadcrumb's
+  disabled style wins over the selected style, so leaving the whole trail
+  disabled would hide the selected title styling.
+- `pageLayout` keeps an 8px body frame around ordinary pages. Terminal-bearing
+  pages use a flush `pageHeadingSpec.layout(content, true)` (or
+  `workspaceShellPageLayout(..., true)`): keep the shared heading inset, but let
+  the terminal surface reach the right and bottom window edges with no gap.
 - Keep navigator geometry panel-aware: subtract the current navigation rail
   width in every helper; workspace Change Review and Docs also subtract the
   ticket sidebar width, while standalone pages (including Pull Request review)

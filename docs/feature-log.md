@@ -43,13 +43,28 @@ unchecked pending user usability review and native visual checks:
 
 ## Application shell and navigation
 
+- [ ] Use the stacked grey C64 gray-bridge theme (dark chrome rail, page-grey
+  ticket sidebar without a dark frame, page grey backgrounds, raised grey
+  interiors), C64 destination accent colors, raised
+  3D-style action buttons with offset box shadows instead of outlines, 2px
+  maximum radius, stacked-grey panel separation without dark section borders,
+  active nav items without a white selection border, and flat ghost navigation
+  and row controls; destination page headings stay flat on page grey with a
+  small accent vertical bar and standard dark title text (no colored title
+  text), zero top heading padding, and sit above the ticket sidebar plus
+  right-side content on workspace-shell pages using the shared page-heading
+  frame; navigation rail
+  items and Create show no hover tooltips; pending native visual review.
 - [ ] Navigate between Tickets, Quick requests, Workspaces, Pull requests,
   Ports, and Repositories from a far-left short-label menu, expanded to icons
-  and full labels with a remembered toggle.
+  and full labels with a remembered toggle, with the active item and page
+  heading carrying each destination's C64 accent.
 - [ ] Open a Workspace from the Workspaces page and return to it from the
   clickable Workspaces breadcrumb.
-- [ ] Find session-backed tickets under the sidebar Tickets heading and open
-  their work sessions.
+- [ ] Find session-backed tickets in the separate sidebar Tickets panel (with a
+  screen-reader-only heading) using low-opacity partial-width bottom separators
+  between rows, with non-clickable group labels spaced apart from ticket text,
+  and open their work sessions.
 - [ ] See each Workspace's outstanding ticket count on the Workspaces page.
 - [ ] Start new work using the Create menu at the bottom of the navigation.
 - [ ] Select and copy static text cleanly; labels inside clickable controls
@@ -132,8 +147,9 @@ usability review and native visual checks:
 - [ ] Group Workspace ticket creation actions in one menu, place danger-styled
   Delete with a leading trash icon before Edit, and label Edit with a pencil
   icon.
-- [ ] Remove extra padding from ticket sidebar rows while retaining the 1px
-  border.
+- [ ] Give ticket sidebar rows extra internal left padding while keeping
+  seamless zero-spacing rows with partial-width bottom separators within a
+  group.
 - [ ] Browse redesigned Repositories and Ports pages with consistent toolbar
   placement, rows, delete-mode actions, Ports editor header and trailing stop
   icon, and wrap-safe default-ports tooltip formatting.
@@ -153,16 +169,18 @@ Recorded in
 implemented with focused headless/backend tests, and unchecked pending user
 usability review and native visual checks:
 
-- [ ] Simplify the ticket sidebar: remove the Recent/Workspaces tab bar, add a
-  gap and **Tickets** heading after Quick Requests, and remove the sidebar
-  button linking to the full Quick Requests page.
+- [ ] Simplify the ticket sidebar: remove the Recent/Workspaces tab bar, stack
+  a separate Quick Requests panel above a Tickets panel with screen-reader-only
+  section headings, use low-opacity partial-width bottom separators and spaced
+  non-clickable group labels instead of per-ticket arrows or tree connectors,
+  and remove the sidebar button linking to the full Quick Requests page.
 - [ ] Move Workspaces to a top-level destination page, open a Workspace's
   Tickets view from it, and make the **Workspaces** breadcrumb clickable.
 - [ ] Move the Quick Requests full list to a top-level destination.
 - [ ] Replace the top destination bar with a far-left icon navigation menu that
   expands to text labels and remembers its state; pin Create at its bottom.
-- [ ] See tooltips on the **Workspaces toolbar** actions and collapsed
-  navigation rail destination/Create controls (not the collapse/expand toggle),
-  with rail icons staying put when the rail expands.
+- [ ] See tooltips on the **Workspaces toolbar** actions (not on navigation
+  rail destinations, Create, or the collapse/expand toggle), with rail icons
+  staying put when the rail expands.
 - [ ] Use short destination labels in the collapsed navigation rail while
   keeping a `+` icon for Create.

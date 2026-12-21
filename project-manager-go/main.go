@@ -91,6 +91,7 @@ func main() {
 	appData := flag.String("app-data", filepath.Join(data, "dev.opencode.projectmgr"), "Project Manager application-data directory")
 	flag.Parse()
 
+	gui.SetTheme(appTheme())
 	workspaces, err := readWorkspaces(filepath.Join(*appData, "management.sqlite3"))
 	state := &appState{workspaces: workspaces, dataPath: filepath.Join(*appData, "management.sqlite3"), ticketRoot: filepath.Join(*appData, "workspace-tickets"), err: err}
 	window := gui.NewWindow(gui.WindowCfg{
@@ -176,7 +177,7 @@ func appNoticeBanner(message string) gui.View {
 	return gui.Row(gui.ContainerCfg{
 		ID: "app-notice", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
 		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
-		Color: theme.ColorPanel, ColorBorder: theme.ColorBorder, SizeBorder: gui.BorderPx(1),
+		Color:   theme.ColorPanel,
 		A11YCfg: gui.A11YCfg{A11YLabel: message},
 		Content: []gui.View{
 			gui.Text(gui.TextCfg{ID: "app-notice-text", Text: message, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
@@ -195,33 +196,41 @@ func appNoticeBanner(message string) gui.View {
 func workspaceShell(w *gui.Window, state *appState) gui.View {
 	tickets := gui.Column(gui.ContainerCfg{
 		ID: "ticket-sidebar-tickets", Sizing: gui.FillFill,
-		Padding: gui.NewPadding(12, 0, 0, 0), Spacing: gui.SpacingPx(3),
+		Padding: gui.NewPadding(4, 4, 4, 4), Spacing: gui.SpacingPx(0),
+		Color: c64GrayBridgePanel, Radius: gui.RadiusPx(2),
 		Content: []gui.View{
 			sidebarSectionHeading("ticket-sidebar-heading", "Tickets"),
 			recentTicketsPanel(w, state),
 		},
 	})
-	content := workspaceView(w, state)
-	return gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: []gui.View{
-		gui.Column(gui.ContainerCfg{ID: "ticket-sidebar", Width: 280, Sizing: gui.FixedFill, Padding: gui.NewPadding(4, 4, 4, 4), Spacing: gui.SpacingPx(0), Content: []gui.View{state.quickRequestsRail(), tickets}}),
-		content,
-	}})
+	sidebar := gui.Column(gui.ContainerCfg{
+		ID: "ticket-sidebar", Width: 280, Sizing: gui.FixedFill,
+		Padding: gui.NoPadding, Spacing: gui.SpacingPx(6),
+		Color:   c64GrayBridgePage,
+		Content: []gui.View{state.quickRequestsRail(), tickets},
+	})
+	spec, content, flush := workspacePageParts(w, state)
+	return workspaceShellPageLayout(spec, sidebar, content, flush)
 }
 
-func workspaceView(w *gui.Window, state *appState) gui.View {
+// workspacePageParts returns the destination masthead and body for pages that
+// live inside the workspace shell. The shell places the masthead above both the
+// ticket sidebar and the body so the Tickets heading spans the full workspace.
+func workspacePageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.View, bool) {
 	if state.activeQuickRequestID != "" {
-		return state.quickRequestPage(w)
+		return state.quickRequestPageParts(w)
 	}
 	if state.work.Active && state.showWorkPage {
-		return ticketWorkPage(w, state)
+		return ticketWorkPageParts(w, state)
 	}
 	if state.selectedWorkspace == "" {
-		return pageLayout("Tickets", nil, workspaceContent(w, state))
+		return simplePageHeading(destinationTickets, "Tickets", nil), workspaceContent(w, state), false
 	}
-	return workspaceTicketsPageLayout("Tickets", state.workspace, func(ctx gui.EventCtx) {
+	spec := workspaceTicketsHeadingSpec(destinationTickets, "Tickets", state.workspace, func(ctx gui.EventCtx) {
 		gui.State[appState](ctx.Window).selectDestination(destinationWorkspaces, ctx.Window)
 		ctx.Consume()
-	}, workspaceContent(w, state))
+	})
+	return spec, workspaceContent(w, state), false
 }
 
 func workspaceContent(w *gui.Window, state *appState) gui.View {
@@ -231,10 +240,11 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 	if state.selectedWorkspace == "" {
 		return gui.Column(gui.ContainerCfg{
 			ID: "ticket-workspace-empty", Sizing: gui.FillFit,
-			Padding: gui.NoPadding, Spacing: gui.SpacingPx(8),
+			Padding: gui.NewPadding(8, 8, 8, 8), Spacing: gui.SpacingPx(8),
+			Color: c64GrayBridgePanel, Radius: gui.RadiusPx(2),
 			Content: []gui.View{
 				gui.Label("Select a Workspace to view its tickets.", gui.TextStyle{}),
-				gui.Button(gui.ButtonCfg{
+				appButton(gui.ButtonCfg{
 					ID: "browse-workspaces", Label: "Browse Workspaces",
 					Padding: gui.NewPadding(3, 8, 3, 8),
 					OnClick: func(ctx gui.EventCtx) {

@@ -562,7 +562,7 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 			ctx.Consume()
 		},
 	})
-	resetButton := gui.Button(gui.ButtonCfg{
+	resetButton := appButton(gui.ButtonCfg{
 		ID: "ports-reset-defaults", Label: "Reset to default ports list", Padding: buttonPadding,
 		Disabled: p.busy,
 		OnClick: func(ctx gui.EventCtx) {
@@ -654,7 +654,7 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 		ID: "ports-page-content", Sizing: gui.FillFill, Padding: gui.NewPadding(4, 8, 4, 8),
 		Spacing: gui.SpacingPx(8), Content: append(controls, list),
 	})
-	return pageLayout("Listening ports", []string{"Ports"}, content)
+	return pageLayout(destinationPorts, "Listening ports", []string{"Ports"}, content)
 }
 
 func portRowView(w *gui.Window, p *portsState, row portListener) gui.View {
@@ -717,7 +717,7 @@ func portRowView(w *gui.Window, p *portsState, row portListener) gui.View {
 	if expanded {
 		chevron = "chevron"
 	}
-	detailToggle := gui.Button(gui.ButtonCfg{
+	detailToggle := appButton(gui.ButtonCfg{
 		ID:      stableWidgetID("port-details-toggle", key),
 		A11YCfg: gui.A11YCfg{A11YLabel: "Toggle details for " + fallbackText(row.Name, "process")},
 		Content: []gui.View{gui.Row(gui.ContainerCfg{
@@ -796,7 +796,7 @@ func portRowView(w *gui.Window, p *portsState, row portListener) gui.View {
 	}
 	return gui.Column(gui.ContainerCfg{
 		ID: stableWidgetID("port-row", key), Sizing: gui.FillFit, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(0), Color: theme.ColorBackground, ColorBorder: theme.ColorBorder,
-		SizeBorder: gui.BorderPx(1), Radius: gui.RadiusPx(3), Content: body,
+		Spacing: gui.SpacingPx(0), Color: theme.ColorInterior,
+		Radius: gui.RadiusPx(2), Content: body,
 	})
 }

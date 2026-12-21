@@ -107,7 +107,7 @@ func repositoryFolderRow(id string, label string, a11yLabel string, expanded boo
 	if expanded {
 		chevron, folder = "chevron", "folderOpen"
 	}
-	return gui.Button(gui.ButtonCfg{
+	return appButton(gui.ButtonCfg{
 		ID:      id,
 		A11YCfg: gui.A11YCfg{A11YLabel: a11yLabel + ", " + map[bool]string{true: "expanded", false: "collapsed"}[expanded]},
 		Content: []gui.View{gui.Row(gui.ContainerCfg{
@@ -195,7 +195,7 @@ func repositoryMessageLine(state *repositoryPageState) gui.View {
 		}
 		content = append(content, gui.Column(gui.ContainerCfg{
 			ID: "repository-page-messages", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 6, 8),
-			Spacing: gui.SpacingPx(2), Color: theme.ColorErrorSubtle, Radius: gui.RadiusPx(3),
+			Spacing: gui.SpacingPx(2), Color: theme.ColorErrorSubtle, Radius: gui.RadiusPx(2),
 			Content: lines,
 		}))
 	}
@@ -301,8 +301,7 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 	}
 	libraryForm := gui.Column(gui.ContainerCfg{
 		ID: "repository-library-form", Sizing: gui.FillFit, Padding: gui.NewPadding(8, 10, 8, 10),
-		Spacing: gui.SpacingPx(4), Color: theme.ColorPanel, ColorBorder: theme.ColorBorder,
-		SizeBorder: gui.BorderPx(1), Radius: gui.RadiusPx(3), Content: libraryContents,
+		Spacing: gui.SpacingPx(4), Color: theme.ColorPanel, Radius: gui.RadiusPx(2), Content: libraryContents,
 	})
 	var bulkActions []gui.View
 	if state.deleteMode {
@@ -335,15 +334,14 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 		bulkActions = append(bulkActions, gui.Row(gui.ContainerCfg{
 			ID: "repository-delete-actions", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 6, 8),
 			Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
-			Color: theme.ColorPanel, ColorBorder: theme.ColorBorder,
-			SizeBorder: gui.BorderPx(1), Radius: gui.RadiusPx(3),
+			Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
 			Content: []gui.View{
 				gui.Text(gui.TextCfg{
 					ID: "repository-delete-selection", Text: selectionText,
 					TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFill,
 					Focusable: true, FocusSkip: true,
 				}),
-				gui.Button(gui.ButtonCfg{ID: "repository-delete-cancel", Label: "Cancel", Padding: buttonPadding, Disabled: state.deleting, OnClick: func(ctx gui.EventCtx) {
+				appButton(gui.ButtonCfg{ID: "repository-delete-cancel", Label: "Cancel", Padding: buttonPadding, Disabled: state.deleting, OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).cancelRepositoryDeleteMode()
 					ctx.Consume()
 				}}),
@@ -353,7 +351,7 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 		if state.deleteConfirm {
 			bulkActions = append(bulkActions, gui.Column(gui.ContainerCfg{
 				ID: "repository-delete-confirm-panel", Sizing: gui.FillFit, Padding: gui.NewPadding(8, 10, 8, 10),
-				Spacing: gui.SpacingPx(6), Color: theme.ColorErrorSubtle, Radius: gui.RadiusPx(3),
+				Spacing: gui.SpacingPx(6), Color: theme.ColorErrorSubtle, Radius: gui.RadiusPx(2),
 				Content: []gui.View{
 					gui.Text(gui.TextCfg{
 						ID: "repository-delete-confirm", Mode: gui.TextModeWrap, Sizing: gui.FillFit,
@@ -362,7 +360,7 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 					}),
 					gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, Content: []gui.View{
 						gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
-						gui.Button(gui.ButtonCfg{ID: "repository-delete-confirm-cancel", Label: "Cancel", Padding: buttonPadding, Disabled: state.deleting, OnClick: func(ctx gui.EventCtx) {
+						appButton(gui.ButtonCfg{ID: "repository-delete-confirm-cancel", Label: "Cancel", Padding: buttonPadding, Disabled: state.deleting, OnClick: func(ctx gui.EventCtx) {
 							p := &gui.State[appState](ctx.Window).repositoryState
 							p.deleteConfirm = false
 							ctx.Window.InvalidateLayout()
@@ -427,5 +425,5 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 		results = loadingRows("Loading repositories…", 8)
 	}
 	content = append(content, results)
-	return pageLayout("Repositories", []string{"Settings"}, gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), Content: content}))
+	return pageLayout(destinationRepositories, "Repositories", []string{"Settings"}, gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), Content: content}))
 }

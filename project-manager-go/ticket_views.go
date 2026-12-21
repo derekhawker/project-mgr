@@ -38,7 +38,7 @@ func ticketStatusBadge(status string) gui.View {
 func ticketIndicator(t ticket) (string, string, gui.Color) {
 	defaultColor := mutedIconColor()
 	if t.Status == "in_progress" && !t.HasWorkSession {
-		return "caution", "Ticket has no work session", gui.CurrentTheme().ColorWarning
+		return "caution", "Ticket has no work session", gui.CurrentTheme().TextStyleWarning.Color
 	}
 	switch t.OpencodeStatus {
 	case "waiting_for_input":
@@ -46,7 +46,7 @@ func ticketIndicator(t ticket) (string, string, gui.Color) {
 	case "idle", "ready_for_review":
 		return "pause", "OpenCode session is paused", defaultColor
 	case "failed", "reconnecting", "unknown":
-		return "caution", "OpenCode session needs attention: " + strings.ReplaceAll(t.OpencodeStatus, "_", " "), gui.CurrentTheme().ColorWarning
+		return "caution", "OpenCode session needs attention: " + strings.ReplaceAll(t.OpencodeStatus, "_", " "), gui.CurrentTheme().TextStyleWarning.Color
 	}
 	return "", "", defaultColor
 }
@@ -130,7 +130,7 @@ func ticketListRowView(w *gui.Window, state *appState, t ticket) gui.View {
 		ticketListIndicatorCell(t),
 		gui.Text(gui.TextCfg{Text: t.Title, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 	}
-	selectButton := gui.Button(gui.ButtonCfg{
+	selectButton := appButton(gui.ButtonCfg{
 		ID:      stableWidgetID("ticket-select", t.Name),
 		A11YCfg: gui.A11YCfg{A11YLabel: "Select ticket: " + t.Title},
 		Content: []gui.View{gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: columns})},
@@ -233,7 +233,7 @@ func ticketListRowView(w *gui.Window, state *appState, t ticket) gui.View {
 	}
 	return gui.Row(gui.ContainerCfg{
 		ID: stableWidgetID("ticket-row", t.Name), Sizing: gui.FillFit, Color: rowColor,
-		Radius: gui.RadiusPx(3), Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
+		Radius: gui.RadiusPx(2), Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
 		VAlign: gui.VAlignMiddle, Content: rowContent,
 	})
 }
@@ -291,7 +291,7 @@ func ticketMetadataView(metadata []string) gui.View {
 	}
 	return gui.Column(gui.ContainerCfg{
 		ID: "ticket-metadata", Sizing: gui.FillFit, Padding: gui.NewPadding(5, 8, 5, 8),
-		Spacing: gui.SpacingPx(4), Color: gui.CurrentTheme().ColorPanel, Radius: gui.RadiusPx(3),
+		Spacing: gui.SpacingPx(4), Color: gui.CurrentTheme().ColorPanel, Radius: gui.RadiusPx(2),
 		Content: rows,
 	})
 }

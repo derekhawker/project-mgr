@@ -333,9 +333,10 @@ type repoToolsMenuEntry struct {
 }
 
 // repoToolsPopover renders the Tools menu as a wider (~1.5× the default
-// menu pane width) popover with a stable 300px list. The trigger remains a
-// quiet ghost button and the panel keeps Popover's Escape/outside-focus
-// dismissal and keyboard focus handling.
+// menu pane width) popover with a stable 300px list. The trigger uses the
+// shared raised action-button treatment while menu entries stay flat rows; the
+// panel keeps Popover's Escape/outside-focus dismissal and keyboard focus
+// handling.
 func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
 	theme := gui.CurrentTheme()
 	muted := theme.TextStyleBodySmall
@@ -353,7 +354,7 @@ func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
 				},
 			}))
 		default:
-			rows = append(rows, gui.Button(gui.ButtonCfg{
+			rows = append(rows, appButton(gui.ButtonCfg{
 				ID: entry.ID, A11YCfg: gui.A11YCfg{A11YLabel: entry.Text},
 				Label: entry.Text, Variant: gui.ButtonGhost, Sizing: gui.FillFit,
 				Padding: gui.NewPadding(3, 8, 3, 8), HAlign: gui.Some(gui.HAlignStart),
@@ -383,13 +384,13 @@ func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
 		ID:      "repo-tools-menu",
 		Padding: gui.NoPadding,
 		Trigger: func(toggle func(gui.EventCtx)) gui.View {
-			return gui.Button(gui.ButtonCfg{
+			return appButton(gui.ButtonCfg{
 				ID: "repo-tools-menu-button", A11YCfg: gui.A11YCfg{A11YLabel: "Repository tools"},
 				Content: []gui.View{
 					gui.Text(gui.TextCfg{Text: "Tools", Sizing: gui.FitFit}),
-					appIcon("chevron", 12, appButtonIconColor(gui.ButtonGhost)),
+					appIcon("chevron", 12, appButtonIconColor(gui.ButtonSecondary)),
 				},
-				Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: disabled,
+				Padding: gui.NewPadding(3, 8, 3, 8), Disabled: disabled,
 				OnClick: func(ctx gui.EventCtx) {
 					if disabled {
 						return

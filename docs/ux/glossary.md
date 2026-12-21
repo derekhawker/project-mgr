@@ -52,13 +52,29 @@ discussions. For workflow behavior beyond the UX vocabulary, see
 
 - **Navigation rail:** The far-left collapsible application menu. It defaults
   to a 76px rail with short destination labels (**Tix**, **QRs**, **Wksp**,
-  **PRs**, **Ports**, **Repo**) and full-name destination tooltips; the top
-  toggle expands it to a 196px rail with icons and full destination labels.
-  The expanded state is remembered. **Create** stays a compact `+` trigger when
-  collapsed. The collapse/expand toggle has no tooltip.
+  **PRs**, **Ports**, **Repo**) and no hover tooltips; the top toggle expands
+  it to a 196px rail with icons and full destination labels.
+  The expanded state is remembered. The active destination uses its C64 accent
+  (Tickets blue, Quick requests ochre, Workspaces green, Pull requests
+  lavender, Ports cyan, Repositories purple), shared with the page-heading
+  marker; the page heading stays flat on the page grey with a small accent
+  vertical bar and standard dark title text (no colored title text), with no
+  top heading padding. All destinations share the same page-heading frame inset.
+  Active items stay flat, shadowless accent fills with the outside focus glow
+  instead of a white or light inset focus border; shadowed action buttons keep
+  the inset focus outline. **Create** stays a compact `+` trigger when
+  collapsed. Rail destinations, Create, and the collapse/expand toggle show no
+  hover tooltips.
 - **Ticket Sidebar:** The persistent left-hand pane beside the navigation rail.
-  It shows recent Quick Requests above a **Tickets** heading and recent
-  session-backed tickets, with no Recent/Workspaces tab bar. This is distinct
+  It shows recent Quick Requests above recent session-backed tickets as two
+  lighter-grey panels on the page-grey background with no dark frame, no
+  Recent/Workspaces tab bar and no visible section headings; **Quick Requests**
+  and **Tickets** remain screen-reader-only headings. Group labels sit apart
+  from ticket rows, ticket rows have extra internal left padding, and adjacent
+  ticket rows are separated by a low-opacity partial-width bottom rule instead
+  of chevron arrows or tree connectors. The Tickets page title spans above the
+  sidebar and right-side content using the same shared page-heading frame as
+  other destinations. This is distinct
   from the Workspaces page and its full ticket browser.
 - **Workspaces toolbar:** The horizontal action bar at the top of the
   Workspaces page, containing **New workspace** and a refresh icon action that
@@ -67,7 +83,7 @@ discussions. For workflow behavior beyond the UX vocabulary, see
 - **Create menu:** The dropdown at the bottom of the navigation rail offering
   Quick Request, Ticket, Ticket from current session, Multiple Tickets, and
   Workspace creation. It opens as a compact popover when collapsed and shows a
-  labeled **Create…** control when expanded.
+  labeled raised C64 blue **Create…** control when expanded.
 - **New Work modal:** The dialog over the current destination used to capture
   and review a new Workspace or Quick Request. It is distinct from the New Work
   Create menu that opens it.

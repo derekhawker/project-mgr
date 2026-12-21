@@ -222,12 +222,71 @@ func navigationTestHoverShowsTooltip(t *testing.T, w *gui.Window, leaf, want str
 	}
 }
 
-func TestNavigationRailAndWorkspacesToolbarTooltips(t *testing.T) {
+func navigationTestTextCount(layout *gui.Layout, text string) int {
+	if layout == nil {
+		return 0
+	}
+	count := 0
+	if layout.Shape != nil && layout.Shape.TC != nil && strings.Contains(layout.Shape.TC.Text, text) {
+		count++
+	}
+	for i := range layout.Children {
+		count += navigationTestTextCount(&layout.Children[i], text)
+	}
+	return count
+}
+
+func navigationTestHoverHasNoTooltip(t *testing.T, w *gui.Window, leaf string, forbidden ...string) {
+	t.Helper()
+	layout := w.TestRender(nil)
+	ids := w.ResolveID(leaf)
+	if len(ids) == 0 {
+		t.Fatalf("missing widget %q; ids: %v", leaf, w.EffectiveIDs())
+	}
+	node, ok := layout.FindByID(ids[0])
+	if !ok || node == nil || node.Shape == nil {
+		t.Fatalf("layout missing for %q", leaf)
+	}
+	before := make(map[string]int, len(forbidden))
+	for _, text := range forbidden {
+		before[text] = navigationTestTextCount(layout, text)
+	}
+	cx := node.Shape.X + node.Shape.Width/2
+	cy := node.Shape.Y + node.Shape.Height/2
+	w.EventFn(&gui.Event{Type: gui.EventMouseMove, MouseX: cx, MouseY: cy})
+	w.TestRender(nil)
+	for i := 0; i < 12; i++ {
+		w.TestStep(100 * time.Millisecond)
+		w.TestRender(nil)
+	}
+	layout = w.TestRender(nil)
+	for _, text := range forbidden {
+		if got := navigationTestTextCount(layout, text); got > before[text] {
+			t.Fatalf("hovering %q should not show tooltip %q (text count %d -> %d)", leaf, text, before[text], got)
+		}
+	}
+	w.EventFn(&gui.Event{Type: gui.EventMouseMove, MouseX: 1, MouseY: 1})
+	w.TestRender(nil)
+	for i := 0; i < 12; i++ {
+		w.TestStep(100 * time.Millisecond)
+		w.TestRender(nil)
+	}
+}
+
+func TestNavigationRailHasNoTooltipsWhileWorkspacesToolbarShowsThem(t *testing.T) {
 	state := navigationTestState(t)
 	w := navigationTestWindow(t, state)
 
-	navigationTestHoverShowsTooltip(t, w, "nav-quickRequests", "Quick requests")
-	navigationTestHoverShowsTooltip(t, w, "global-create-menu-toggle", "Create new work")
+	for _, destination := range appNavigationDestinations {
+		navigationTestHoverHasNoTooltip(t, w, "nav-"+destination.ID, destination.Label)
+		if ids := w.ResolveID("nav-" + destination.ID + "-tooltip"); len(ids) != 0 {
+			t.Fatalf("navigation destination %q should not register a tooltip", destination.ID)
+		}
+	}
+	navigationTestHoverHasNoTooltip(t, w, "global-create-menu-toggle", "Create new work")
+	if ids := w.ResolveID("global-create-menu-tooltip"); len(ids) != 0 {
+		t.Fatal("Create trigger should not register a tooltip")
+	}
 
 	navigationTestClick(t, w, "navigation-toggle")
 	navigationTestClick(t, w, "nav-workspaces")
@@ -243,29 +302,7 @@ func TestNavigationToggleHasNoTooltip(t *testing.T) {
 		if state.navigationExpanded != expanded {
 			navigationTestClick(t, w, "navigation-toggle")
 		}
-		layout := w.TestRender(nil)
-		ids := w.ResolveID("navigation-toggle")
-		if len(ids) == 0 {
-			t.Fatal("navigation toggle missing")
-		}
-		node, ok := layout.FindByID(ids[0])
-		if !ok || node == nil || node.Shape == nil {
-			t.Fatal("navigation toggle layout missing")
-		}
-		cx := node.Shape.X + node.Shape.Width/2
-		cy := node.Shape.Y + node.Shape.Height/2
-		w.EventFn(&gui.Event{Type: gui.EventMouseMove, MouseX: cx, MouseY: cy})
-		w.TestRender(nil)
-		for i := 0; i < 12; i++ {
-			w.TestStep(100 * time.Millisecond)
-			w.TestRender(nil)
-		}
-		layout = w.TestRender(nil)
-		if portsTestHasText(layout, "Expand navigation menu") || portsTestHasText(layout, "Collapse navigation menu") {
-			t.Fatalf("navigation toggle should not show a tooltip (expanded=%v)", expanded)
-		}
-		w.EventFn(&gui.Event{Type: gui.EventMouseMove, MouseX: 1, MouseY: 1})
-		w.TestRender(nil)
+		navigationTestHoverHasNoTooltip(t, w, "navigation-toggle", "Expand navigation menu", "Collapse navigation menu")
 	}
 }
 
@@ -294,13 +331,22 @@ func TestWorkspacesDestinationAndBreadcrumbNavigation(t *testing.T) {
 	if len(w.ResolveID("ticket-tabs")) != 0 {
 		t.Fatal("ticket sidebar tab bar should be removed")
 	}
-	if len(w.ResolveID("ticket-sidebar-heading-text")) == 0 {
+	layout := w.TestRender(nil)
+	headingIDs := w.ResolveID("ticket-sidebar-heading")
+	if len(headingIDs) == 0 {
 		t.Fatalf("Tickets sidebar heading missing: %v", w.EffectiveIDs())
 	}
-	if heading := portsTestLayoutText(w, w.TestRender(nil), w.ResolveID("ticket-sidebar-heading-text")[0]); heading != "Tickets" {
-		t.Fatalf("ticket sidebar heading = %q", heading)
+	sidebarHeading, ok := layout.FindByID(headingIDs[0])
+	if !ok || sidebarHeading == nil || sidebarHeading.Shape == nil {
+		t.Fatal("ticket sidebar heading layout missing")
 	}
-	layout := w.TestRender(nil)
+	if sidebarHeading.Shape.A11YRole != gui.AccessRoleHeading {
+		t.Fatalf("ticket sidebar heading role = %v, want heading", sidebarHeading.Shape.A11YRole)
+	}
+	if sidebarHeading.Shape.Width != 0 || sidebarHeading.Shape.Height != 0 || sidebarHeading.Shape.TC != nil {
+		t.Fatalf("ticket sidebar heading should be screen-reader only: width=%g height=%g text=%+v",
+			sidebarHeading.Shape.Width, sidebarHeading.Shape.Height, sidebarHeading.Shape.TC)
+	}
 	railID := w.ResolveID("quick-requests-rail")
 	ticketsID := w.ResolveID("ticket-sidebar-tickets")
 	if len(railID) == 0 || len(ticketsID) == 0 {
@@ -314,9 +360,9 @@ func TestWorkspacesDestinationAndBreadcrumbNavigation(t *testing.T) {
 	if !ok || tickets.Shape == nil {
 		t.Fatal("Tickets sidebar section layout missing")
 	}
-	if rail.Shape.Y+rail.Shape.Height > tickets.Shape.Y || tickets.Shape.Padding.Top < 8 {
-		t.Fatalf("Tickets section should have a gap after Quick Requests: railBottom=%.1f ticketsY=%.1f paddingTop=%.1f",
-			rail.Shape.Y+rail.Shape.Height, tickets.Shape.Y, tickets.Shape.Padding.Top)
+	if gap := tickets.Shape.Y - (rail.Shape.Y + rail.Shape.Height); gap < 4 {
+		t.Fatalf("Tickets panel should have a gap after Quick Requests: railBottom=%.1f ticketsY=%.1f gap=%.1f",
+			rail.Shape.Y+rail.Shape.Height, tickets.Shape.Y, gap)
 	}
 
 	navigationTestClick(t, w, "nav-workspaces")
@@ -366,6 +412,19 @@ func TestQuickRequestsDestinationAndSidebarEntries(t *testing.T) {
 	}
 	w := navigationTestWindow(t, state)
 
+	layout := w.TestRender(nil)
+	quickHeadingIDs := w.ResolveID("quick-requests-heading")
+	if len(quickHeadingIDs) == 0 {
+		t.Fatalf("Quick Requests sidebar heading missing: %v", w.EffectiveIDs())
+	}
+	quickHeading, ok := layout.FindByID(quickHeadingIDs[0])
+	if !ok || quickHeading == nil || quickHeading.Shape == nil {
+		t.Fatal("Quick Requests sidebar heading layout missing")
+	}
+	if quickHeading.Shape.A11YRole != gui.AccessRoleHeading || quickHeading.Shape.Width != 0 || quickHeading.Shape.Height != 0 || quickHeading.Shape.TC != nil {
+		t.Fatalf("Quick Requests sidebar heading should be screen-reader only: role=%v width=%g height=%g text=%+v",
+			quickHeading.Shape.A11YRole, quickHeading.Shape.Width, quickHeading.Shape.Height, quickHeading.Shape.TC)
+	}
 	if len(w.ResolveID("quick-requests-history")) != 0 {
 		t.Fatal("sidebar should not link to the Quick Requests page")
 	}
@@ -388,6 +447,14 @@ func TestQuickRequestsDestinationAndSidebarEntries(t *testing.T) {
 	navigationTestClick(t, w, stableWidgetID("quick-request-recent", "qr1"))
 	if state.activeQuickRequestID != "qr1" || !state.showQuickRequests {
 		t.Fatalf("quick request page not active: id=%q show=%v", state.activeQuickRequestID, state.showQuickRequests)
+	}
+	layout = w.TestRender(nil)
+	sidebarIDs := w.ResolveID("ticket-sidebar")
+	if len(sidebarIDs) == 0 {
+		t.Fatalf("active Quick Request dropped the persistent ticket sidebar: %v", w.EffectiveIDs())
+	}
+	if sidebar, ok := layout.FindByID(sidebarIDs[0]); !ok || sidebar.Shape == nil || sidebar.Shape.Width != 280 {
+		t.Fatalf("active Quick Request sidebar missing or resized: %+v", sidebar)
 	}
 	navigationTestClick(t, w, gui.ScopeID("page-heading", "crumb", "ancestor-0"))
 	if state.activeQuickRequestID != "" || !state.showQuickRequests || len(w.ResolveID("new-quick-request")) == 0 {

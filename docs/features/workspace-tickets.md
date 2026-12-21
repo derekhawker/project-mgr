@@ -8,8 +8,9 @@ its Tickets view. Selecting a Workspace is distinct from clicking a ticket
 shortcut, which starts work. See `app/src/views/workspace/navigation/WorkspaceNavigation.tsx`
 and `app/src/main.ts` (`selectWorkspace`). The Go preview now follows the later
 UI feedback instead: Workspaces is a top-level destination reached from the
-far-left navigation menu, and the Ticket Sidebar shows recent tickets under a
-**Tickets** heading without a Recent/Workspaces tab bar.
+far-left navigation menu, and the Ticket Sidebar shows recent tickets in a
+separate Tickets panel (with a screen-reader-only **Tickets** heading) without
+a Recent/Workspaces tab bar.
 
 ## Journey
 
@@ -31,17 +32,22 @@ abilities in the preview candidate, pending user usability review and focused
 automated tests:
 
 - **Ticket Sidebar:** the Quick Requests recent rail shows generated short
-  titles with no button linking to the full Quick Requests page. A 12px gap and
-  **Tickets** section heading separate it from recent tickets, which list
+  titles with no button linking to the full Quick Requests page. A small gap
+  and a separate Tickets panel separate it from recent tickets, which list
   session-backed active tickets globally by modification time, grouped only by
   consecutive display label, so a label can appear in several groups when other
-  tickets fall between its rows. There is no Recent/Workspaces tab bar.
-  Clicking a ticket enters Work/resume for its owning Workspace.
+  tickets fall between its rows. The **Quick Requests** and **Tickets** section
+  headings are visually hidden screen-reader headings. Group labels are
+  non-clickable bold muted headings with space before their tickets; rows have
+  no per-ticket chevron arrows or tree connectors, have extra internal left
+  padding, and instead use a low-opacity partial-width bottom rule between
+  adjacent tickets. There is no Recent/Workspaces tab bar. Clicking a ticket
+  enters Work/resume for its owning Workspace.
 - **Workspaces destination:** the top-level page titled **Workspaces** offers
   **New workspace** and Refresh, keeps shared project-label groups, and shows
   each active Workspace with its outstanding-ticket count badge and independent
   disclosure of its session-backed draft, in-progress and blocked tickets
-  sorted by modification time; ticket rows show selection arrows and
+  sorted by modification time; ticket rows use partial bottom separators and
   blocked/session indicator icons instead of ticket status text. Clicking a
   Workspace opens its Tickets view.
 - **Ticket view:** active and archived lists form a compact table with fixed
@@ -61,7 +67,7 @@ automated tests:
   OpenCode proposal, reviews/edits title and Markdown with a read-only status
   badge, saves an exclusive draft, and can optionally start work with
   recoverable session binding. It uses the shared application modal frame:
-  compact padding, a shared circular step indicator, a progress panel directly
+  compact padding, a shared numbered step indicator, a progress panel directly
   below the heading with short summaries, a segmented prompt choice when
   applicable, a scrollable body with the start-work switch, and a fixed footer
   that stays visible on errors with quiet Cancel/Close on the left and wizard
@@ -87,14 +93,18 @@ display their archive date with file-modification fallback; Go reads without
 performing Tauri's metadata backfill.
 
 The Go screen uses a far-left **navigation rail** that defaults to short text
-labels and remembers its expansion to icons with full labels. Collapsed
-destination labels expose full-name tooltips, expanded icons stay on a fixed
+labels and remembers its expansion to icons with full labels. Rail
+destinations and Create show no hover tooltips, expanded icons stay on a fixed
 left column, and Create keeps a `+` icon when collapsed. The top-level destinations are Tickets,
 Quick requests, Workspaces, Pull requests, Ports, and Repositories, with the
 **Create…** menu at the bottom of the rail. The Tickets view title is
-**Tickets** (with a **Browse Workspaces** action before a Workspace is
-selected), and a selected Workspace's breadcrumb reads `Workspaces / <name> /
-Tickets` with **Workspaces** clickable back to the Workspaces page. Ticket
+**Tickets** with a small destination-accent vertical bar and standard dark
+title text on the flat page grey, placed above both the
+ticket sidebar and right-side content using the same shared page-heading frame
+as other destinations (with a **Browse Workspaces** action before a
+Workspace is selected), and a selected Workspace's breadcrumb reads
+`Workspaces / <name> / Tickets` with **Workspaces** clickable back to the
+Workspaces page. Ticket
 actions sit in each list row; the header row holds Create ticket and the default
 model control, while the list toolbar right-aligns the icon-only Refresh button
 and the sorted sort selection beside an Active/Archived button-style scope
@@ -132,10 +142,15 @@ session-list cleanup, cancel/restore eligibility, session-idle rejection,
 destination collisions, exclusive draft naming, label validation, recent-ticket
 selection, proposal JSON validation, and idle-check classification. Focused
 headless tests also cover the short-label default and remembered expansion of
-the navigation rail, stable expanded icon alignment, rail destination and
-Workspaces toolbar tooltips, the 12px sidebar gap and **Tickets** heading,
-workspace breadcrumb navigation, Quick Request destination and sidebar entry
-behavior, and button icon tinting. Ticket-watcher tests exercise external
-archive/restore moves, sessionless draft creation, archived-scope edits, and
-Workspace-count/sidebar refreshes against real temporary directories. Native
-visual and interaction validation of the running preview remains pending.
+the navigation rail, stable expanded icon alignment, Workspaces toolbar
+tooltips and no navigation-rail tooltips, the sidebar gap between the Quick
+Requests and Tickets panels, screen-reader-only sidebar headings, ticket-sidebar
+partial bottom separators, extra row left padding, and group spacing, a flat
+page-grey destination heading with an accent vertical bar and standard dark
+title text on the shared page-heading frame with zero masthead top padding
+spanning above the sidebar and content, workspace breadcrumb navigation, Quick
+Request destination and sidebar entry behavior, and button icon tinting.
+Ticket-watcher tests exercise external archive/restore moves, sessionless draft
+creation, archived-scope edits, and Workspace-count/sidebar refreshes against
+real temporary directories. Native visual and interaction validation of the
+running preview remains pending.

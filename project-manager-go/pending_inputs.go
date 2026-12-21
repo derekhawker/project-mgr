@@ -357,7 +357,7 @@ func pendingInputsBannerView(_ *gui.Window, state *appState) gui.View {
 		for _, row := range p.rows {
 			row := row
 			label := row.Label + " · Input required · " + pendingInputRequestsText(row)
-			items = append(items, gui.Button(gui.ButtonCfg{
+			items = append(items, appButton(gui.ButtonCfg{
 				ID:      stableWidgetID("pending-input-session", row.SessionID),
 				A11YCfg: gui.A11YCfg{A11YLabel: "Open session waiting for input: " + row.Label},
 				Label:   label, Variant: gui.ButtonGhost, Sizing: gui.FillFit,
@@ -371,8 +371,7 @@ func pendingInputsBannerView(_ *gui.Window, state *appState) gui.View {
 	}
 	return gui.Column(gui.ContainerCfg{
 		ID: "pending-inputs-banner", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
-		Spacing: gui.SpacingPx(2), Color: theme.ColorPanel, ColorBorder: theme.ColorBorder,
-		SizeBorder: gui.BorderPx(1), Content: items,
+		Spacing: gui.SpacingPx(2), Color: theme.ColorPanel, Content: items,
 	})
 }
 

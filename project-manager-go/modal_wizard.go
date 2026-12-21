@@ -8,7 +8,8 @@ import (
 
 // wizardStepIndicator renders the shared numbered stepper used by modal
 // wizards. Active numbers fill with the accent color inside a 36px (2.25rem)
-// circle; a 1px connector links the circles and labels sit beneath them.
+// square capped at the 2px radius; a 1px connector links the steps and labels
+// sit beneath them.
 func wizardStepIndicator(id string, active int, labels ...string) gui.View {
 	theme := gui.CurrentTheme()
 	var parts []gui.View
@@ -29,7 +30,7 @@ func wizardStepIndicator(id string, active int, labels ...string) gui.View {
 			labelStyle.Color = mutedIconColor()
 		}
 		circle := gui.Row(gui.ContainerCfg{
-			Sizing: gui.FixedFixed, Width: 36, Height: 36, Radius: gui.RadiusPx(18),
+			Sizing: gui.FixedFixed, Width: 36, Height: 36, Radius: gui.RadiusPx(2),
 			Color: circleColor, ColorBorder: borderColor, SizeBorder: gui.BorderPx(1),
 			Padding: gui.NoPadding, HAlign: gui.HAlignCenter, VAlign: gui.VAlignMiddle,
 			A11YCfg: gui.A11YCfg{A11YLabel: "Step " + string(rune('0'+number)) + ": " + label},
@@ -73,6 +74,7 @@ func progressStatusText(status string) string {
 	}
 }
 
+// progressStatusColor returns the strong C64 fill used for the progress dot.
 func progressStatusColor(status string) gui.Color {
 	theme := gui.CurrentTheme()
 	switch status {
@@ -84,6 +86,22 @@ func progressStatusColor(status string) gui.Color {
 		return mutedIconColor()
 	default:
 		return theme.ColorWarning
+	}
+}
+
+// progressStatusTextColor returns a readable status role for the text beside
+// the fill dot; raw status fills are tuned for shapes, not small text on grey.
+func progressStatusTextColor(status string) gui.Color {
+	theme := gui.CurrentTheme()
+	switch status {
+	case "completed":
+		return theme.TextStyleSuccess.Color
+	case "failed":
+		return theme.TextStyleError.Color
+	case "waiting":
+		return mutedIconColor()
+	default:
+		return theme.TextStyleWarning.Color
 	}
 }
 
@@ -101,12 +119,12 @@ func wizardProgressPanel(id, title string, rows []wizardProgressRow) gui.View {
 	var content []gui.View
 	content = append(content, gui.Text(gui.TextCfg{ID: id + "-title", Text: title, TextStyle: titleStyle, Sizing: gui.FillFit}))
 	for index, row := range rows {
-		statusColor := progressStatusColor(row.Status)
+		dotColor := progressStatusColor(row.Status)
 		statusStyle := baseStatusStyle
-		statusStyle.Color = statusColor
+		statusStyle.Color = progressStatusTextColor(row.Status)
 		dot := gui.Column(gui.ContainerCfg{
-			Sizing: gui.FixedFixed, Width: 7, Height: 7, Radius: gui.RadiusPx(4),
-			Color: statusColor, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
+			Sizing: gui.FixedFixed, Width: 7, Height: 7, Radius: gui.RadiusPx(2),
+			Color: dotColor, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
 		})
 		content = append(content, gui.Row(gui.ContainerCfg{
 			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
@@ -119,8 +137,8 @@ func wizardProgressPanel(id, title string, rows []wizardProgressRow) gui.View {
 	}
 	return gui.Column(gui.ContainerCfg{
 		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(6, 10, 6, 10), Spacing: gui.SpacingPx(4),
-		Color: theme.ColorPanel, ColorBorder: theme.ColorBorder, SizeBorder: gui.BorderPx(1),
-		Radius: gui.RadiusPx(4), A11YCfg: gui.A11YCfg{A11YLabel: title}, Content: content,
+		Color:  theme.ColorInterior,
+		Radius: gui.RadiusPx(2), A11YCfg: gui.A11YCfg{A11YLabel: title}, Content: content,
 	})
 }
 

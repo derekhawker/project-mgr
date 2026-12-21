@@ -1686,7 +1686,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			if selected {
 				accessState = gui.AccessStateSelected
 			}
-			candidateRows = append(candidateRows, gui.Button(gui.ButtonCfg{
+			candidateRows = append(candidateRows, appButton(gui.ButtonCfg{
 				ID:      stableWidgetID("pr-candidate", pullRequestCandidateKey(candidate)),
 				A11YCfg: gui.A11YCfg{A11YLabel: "Browse " + label}, A11YState: accessState,
 				Content: []gui.View{gui.Column(gui.ContainerCfg{
@@ -1719,7 +1719,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 	leftPane := gui.Column(gui.ContainerCfg{
 		ID: "pr-workspace-pane", Width: 300, Sizing: gui.FixedFill,
 		Padding: gui.NewPadding(6, 8, 6, 8), Spacing: gui.SpacingPx(6),
-		Color: theme.ColorPanel, ColorBorder: theme.ColorBorder, SizeBorder: gui.BorderPx(1),
+		Color: theme.ColorPanel,
 		Content: []gui.View{
 			scopeControl,
 			search,
@@ -1763,7 +1763,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			pullRequestFilterSelect("pr-filter-sort", "Sort", sortOptions, p.filters.Sort, filtersDisabled, func(value string, ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).changePullRequestFilter(ctx.Window, "sort", value)
 			}),
-			gui.Button(gui.ButtonCfg{
+			appButton(gui.ButtonCfg{
 				ID: "pr-refresh", Label: "Refresh pull requests", Padding: gui.NewPadding(3, 8, 3, 8),
 				Disabled: p.candidatesLoading || p.loading || selectedCandidate == nil, Loading: p.loading && selectedCandidate != nil,
 				OnClick: func(ctx gui.EventCtx) {
@@ -1809,7 +1809,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			metaParts = append(metaParts, "Draft")
 		}
 		meta := strings.Join(metaParts, " · ")
-		rowViews = append(rowViews, gui.Button(gui.ButtonCfg{
+		rowViews = append(rowViews, appButton(gui.ButtonCfg{
 			ID:      stableWidgetID("pr-row", fmt.Sprintf("%d", row.Number)),
 			A11YCfg: gui.A11YCfg{A11YLabel: fmt.Sprintf("Review pull request #%d %s", row.Number, row.Title)},
 			Content: []gui.View{gui.Column(gui.ContainerCfg{
@@ -1829,7 +1829,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 		}))
 	}
 	if p.hasMore {
-		rowViews = append(rowViews, gui.Button(gui.ButtonCfg{
+		rowViews = append(rowViews, appButton(gui.ButtonCfg{
 			ID: "pr-load-more", Label: "Load more", Padding: gui.NewPadding(3, 8, 3, 8),
 			Disabled: p.loading || p.stale, Loading: p.loading && len(p.rows) > 0,
 			OnClick: func(ctx gui.EventCtx) {
@@ -1852,7 +1852,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			}),
 		},
 	})
-	return pageLayout("Browse", []string{"Pull requests"}, gui.Row(gui.ContainerCfg{
+	return pageLayout(destinationPullRequests, "Browse", []string{"Pull requests"}, gui.Row(gui.ContainerCfg{
 		ID: "pr-browser", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
 		Content: []gui.View{leftPane, rightPane},
 	}))
@@ -1868,7 +1868,7 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 		ID: "pr-review-heading", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 0, 4, 0),
 		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
 		Content: []gui.View{
-			gui.Button(gui.ButtonCfg{
+			appButton(gui.ButtonCfg{
 				ID: "pr-review-back", Label: "Back to pull requests", Padding: gui.NewPadding(3, 8, 3, 8),
 				OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).backToPullRequests(ctx.Window)
@@ -1877,7 +1877,7 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 			}),
 			gui.Text(gui.TextCfg{ID: "pr-review-title", Text: title, TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true}),
 			gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
-			gui.Button(gui.ButtonCfg{
+			appButton(gui.ButtonCfg{
 				ID: "pr-review-refresh", Label: "Refresh changes", Padding: gui.NewPadding(3, 8, 3, 8),
 				Disabled: r.loading || r.refreshing, Loading: r.refreshing,
 				OnClick: func(ctx gui.EventCtx) {
@@ -1908,7 +1908,7 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 		ID: "pr-review-page", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6),
 		Content: contentItems,
 	})
-	return pageLayout("Pull request review", []string{"Pull requests"}, content)
+	return pageLayout(destinationPullRequests, "Pull request review", []string{"Pull requests"}, content)
 }
 
 func shortCommitID(id string) string {

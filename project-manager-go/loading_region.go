@@ -20,7 +20,7 @@ func terminalLoadingSkeleton(label string) gui.View {
 		Content: []gui.View{
 			gui.Text(gui.TextCfg{ID: "ticket-terminal-loading-label", Text: label, TextStyle: labelStyle, Sizing: gui.FitFit}),
 			gui.Row(gui.ContainerCfg{
-				Sizing: gui.FillFill, Color: bar, Radius: gui.RadiusPx(4),
+				Sizing: gui.FillFill, Color: bar, Radius: gui.RadiusPx(2),
 				Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
 			}),
 		},
@@ -35,7 +35,7 @@ func loadingInline(label string) gui.View {
 	for i := 0; i < 2; i++ {
 		rows = append(rows, gui.Row(gui.ContainerCfg{
 			Sizing: gui.FixedFixed, Width: 150, Height: 8,
-			Color: theme.ColorBorder, Radius: gui.RadiusPx(3),
+			Color: theme.ColorBorder, Radius: gui.RadiusPx(2),
 			SizeBorder: gui.NoBorder, Padding: gui.NoPadding,
 		}))
 	}
@@ -52,7 +52,7 @@ func loadingRows(label string, count int) gui.View {
 	for i := 0; i < count; i++ {
 		rows = append(rows, gui.Row(gui.ContainerCfg{
 			Sizing: gui.FillFixed, Height: 18, MaxWidth: 360,
-			Color: gui.CurrentTheme().ColorBorder, Radius: gui.RadiusPx(3),
+			Color: gui.CurrentTheme().ColorBorder, Radius: gui.RadiusPx(2),
 			SizeBorder: gui.NoBorder, Padding: gui.NoPadding,
 		}))
 	}

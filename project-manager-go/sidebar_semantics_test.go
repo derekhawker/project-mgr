@@ -94,7 +94,7 @@ func TestSidebarTicketRowContextMenuWrapperAddsNoPadding(t *testing.T) {
 		State: &appState{}, Width: 280, Height: 120,
 		OnInit: func(w *gui.Window) {
 			w.SetView(func(win *gui.Window) gui.View {
-				return sidebarTicketRow(win, entry, false, false, "recent-ticket")
+				return sidebarTicketRow(win, entry, false, true, "recent-ticket")
 			})
 		},
 	})

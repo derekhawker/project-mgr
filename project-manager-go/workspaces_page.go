@@ -33,12 +33,13 @@ func workspacesPage(w *gui.Window, state *appState) gui.View {
 		},
 	})
 	content := gui.Column(gui.ContainerCfg{
-		ID: "workspaces-page", Sizing: gui.FillFill, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(6), Content: []gui.View{
+		ID: "workspaces-page", Sizing: gui.FillFill, Padding: gui.NewPadding(8, 8, 8, 8),
+		Spacing: gui.SpacingPx(6), Color: c64GrayBridgePanel, Radius: gui.RadiusPx(2),
+		Content: []gui.View{
 			header,
 			gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(0, 4, 0, 4)}),
 			workspaceSidebarPanel(w, state),
 		},
 	})
-	return pageLayout("Workspaces", nil, content)
+	return pageLayout(destinationWorkspaces, "Workspaces", nil, content)
 }

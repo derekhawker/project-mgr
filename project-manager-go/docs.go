@@ -263,7 +263,7 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 	if d.err != nil && len(d.files) == 0 {
 		items := []gui.View{
 			gui.Label("Could not load documents: "+d.err.Error(), gui.TextStyle{}),
-			gui.Button(gui.ButtonCfg{ID: "retry-docs", Label: "Retry", Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
+			appButton(gui.ButtonCfg{ID: "retry-docs", Label: "Retry", Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
 				ws, ok := findWorkspace(s.workspaces, s.work.WorkspaceID)
 				if !ok {
@@ -285,7 +285,7 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 			if node.File != nil {
 				selected := d.selectedPath == node.File.Path
 				label := node.Name
-				btn := gui.Button(gui.ButtonCfg{
+				btn := appButton(gui.ButtonCfg{
 					ID:      stableWidgetID("doc-file", node.File.Path),
 					A11YCfg: gui.A11YCfg{A11YLabel: "Open document " + node.File.Path},
 					Content: []gui.View{
@@ -319,7 +319,7 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 			if expanded {
 				icon = "chevron"
 			}
-			treeRows = append(treeRows, gui.Button(gui.ButtonCfg{
+			treeRows = append(treeRows, appButton(gui.ButtonCfg{
 				ID:      stableWidgetID("doc-dir", node.Path),
 				A11YCfg: gui.A11YCfg{A11YLabel: "Folder " + node.Name},
 				Content: []gui.View{

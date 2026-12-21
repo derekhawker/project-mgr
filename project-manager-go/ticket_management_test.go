@@ -373,6 +373,20 @@ func TestWorkspaceToolbarGroupsCreateAndLabelsDangerDeleteAndEdit(t *testing.T) 
 	if !ok || createButton.Shape == nil {
 		t.Fatal("create menu button layout missing")
 	}
+	frame := createButton.Parent
+	for frame != nil && (frame.Shape == nil || frame.Shape.SizeBorder != appButtonEdgeWidth) {
+		frame = frame.Parent
+	}
+	if frame == nil || frame.Shape == nil {
+		t.Fatal("create menu button raised frame missing")
+	}
+	if frame.Shape.SizeBorder != appButtonEdgeWidth || frame.Shape.Radius != appButtonCornerRadius {
+		t.Fatalf("create menu button chrome = edge %g radius %g, want raised %g/%g",
+			frame.Shape.SizeBorder, frame.Shape.Radius, appButtonEdgeWidth, appButtonCornerRadius)
+	}
+	if frame.Shape.ColorBorder.A != 0 {
+		t.Fatalf("create menu button frame border = %+v, want transparent shadow-driven chrome", frame.Shape.ColorBorder)
+	}
 	assertIconTint(t, createButton, gui.CurrentTheme().ColorTextOnAccent, "create workspace menu")
 	if err := w.TestClick(buttonIDs[0]); err != nil {
 		t.Fatal(err)
@@ -421,9 +435,7 @@ func layoutRowChildIDs(layout *gui.Layout, targetID string) []string {
 		if layout.Children[index].Shape != nil && layout.Children[index].Shape.ID == targetID {
 			ids := make([]string, 0, len(layout.Children))
 			for childIndex := range layout.Children {
-				if layout.Children[childIndex].Shape != nil {
-					ids = append(ids, layout.Children[childIndex].Shape.ID)
-				}
+				ids = append(ids, layoutBranchWidgetIDs(&layout.Children[childIndex])...)
 			}
 			return ids
 		}
@@ -434,6 +446,66 @@ func layoutRowChildIDs(layout *gui.Layout, targetID string) []string {
 		}
 	}
 	return nil
+}
+
+// layoutBranchWidgetIDs returns the first ID-bearing shape in a branch,
+// looking through an ID-less layout wrapper such as the raised frame
+// around the Create menu button.
+func layoutBranchWidgetIDs(layout *gui.Layout) []string {
+	if layout == nil {
+		return nil
+	}
+	if layout.Shape != nil && layout.Shape.ID != "" {
+		return []string{layout.Shape.ID}
+	}
+	var ids []string
+	for index := range layout.Children {
+		ids = append(ids, layoutBranchWidgetIDs(&layout.Children[index])...)
+	}
+	return ids
+}
+
+func TestWorkspaceCreateMenuKeepsKeyboardMenuNavigation(t *testing.T) {
+	state := &appState{
+		selectedWorkspace: "ws1",
+		workspaces:        []workspace{{ID: "ws1", Name: "Alpha", Slug: "alpha"}},
+	}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		State: state, Width: 900, Height: 600,
+		OnInit: func(w *gui.Window) {
+			w.SetView(func(win *gui.Window) gui.View {
+				return workspaceTicketToolbar(win, gui.State[appState](win))
+			})
+		},
+	})
+	w.SetSvgParser(featureSVGParser{})
+	layout := w.TestRender(nil)
+	buttonIDs := w.ResolveID(gui.ScopeID("workspace-create-menu", "button"))
+	if len(buttonIDs) == 0 {
+		t.Fatal("create menu button missing")
+	}
+	if err := w.TestKey(buttonIDs[0], gui.KeyDown, gui.ModNone); err != nil {
+		t.Fatal(err)
+	}
+	layout = w.TestRender(nil)
+	popupID := gui.ScopeID("workspace-create-menu", "popup")
+	popup, ok := layout.FindByID(popupID)
+	if !ok || popup.Shape == nil {
+		t.Fatalf("create menu popup missing after Down key: %v", w.EffectiveIDs())
+	}
+	if popup.Shape.A11YRole != gui.AccessRoleMenu {
+		t.Fatalf("create menu role = %v, want menu", popup.Shape.A11YRole)
+	}
+	if !strings.HasPrefix(w.FocusID(), popupID) {
+		t.Fatalf("focus after opening create menu = %q, want inside %q", w.FocusID(), popupID)
+	}
+	if err := w.TestKey(w.FocusID(), gui.KeyEscape, gui.ModNone); err != nil {
+		t.Fatal(err)
+	}
+	layout = w.TestRender(nil)
+	if _, ok := layout.FindByID(popupID); ok {
+		t.Fatal("create menu stayed open after Escape")
+	}
 }
 
 func layoutHasResourceContaining(layout *gui.Layout, text string) bool {

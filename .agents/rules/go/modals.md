@@ -27,8 +27,9 @@ paths:
   removes its old row and appends it at the end; terminal updates for an evicted
   call are ignored. Group suppressed preparation reads under the general
   preparation row instead of showing their inputs or outputs.
-- Wizard modals use the shared `wizardStepIndicator` (circular numbered steps
-  with a filled active circle), `wizardProgressPanel` directly under the heading
+- Wizard modals use the shared `wizardStepIndicator` (compact numbered square
+  steps capped at the 2px radius with a filled active step),
+  `wizardProgressPanel` directly under the heading
   (above all inputs) with short human summaries, and `modalFooterLayout` with
   quiet Cancel/Close on the left and Back + primary Continue/Create on the
   right; never place Back adjacent to Cancel. Prefer segmented controls for

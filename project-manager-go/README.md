@@ -35,14 +35,26 @@ inspector, clipboard-emulation, and accessibility-tree notes.
 This is a developing partial replacement, not full application parity. The
 current preview implements:
 
-- **Application navigation:** a far-left `SidePanel` navigation rail replaces
-  the top tab bar. It defaults to a 76px short-label rail (**Tix**, **QRs**,
-  **Wksp**, **PRs**, **Ports**, **Repo**) with full-name tooltips, and its top
-  toggle expands it to 196px with icons and full labels; the expanded state is
-  remembered in presentation preferences. It navigates between Tickets, Quick
-  requests, Workspaces, Pull requests, Ports, and Repositories, and pins the
-  **Create…** menu at the bottom (a compact `+` popover trigger when collapsed).
-  Expanded icons stay on a fixed left column with the toggle and Create.
+- **Application shell and navigation:** a stacked C64 gray-bridge theme with
+  dark chrome for the rail, a page-grey ticket sidebar without a dark frame,
+  page grey behind ordinary pages, raised grey interior controls, C64
+  destination accents, and a 2px maximum corner radius. Panels and sections step through the stacked greys instead of
+  dark outline borders, and raised action buttons use an offset box shadow for
+  depth rather than a heavy outline. A far-left `SidePanel` navigation rail sits beside the
+  persistent ticket sidebar. The rail defaults to 76px with short labels
+  (**Tix**, **QRs**, **Wksp**, **PRs**, **Ports**, **Repo**) and no hover
+  tooltips; its top toggle expands it to 196px with icons and full labels, and
+  the expanded state is remembered in presentation preferences. It navigates
+  between Tickets, Quick requests, Workspaces, Pull requests, Ports, and
+  Repositories, with the active item and page-heading marker sharing that
+  destination's C64 accent, the page heading kept flat on the page grey with a
+  small accent vertical bar and standard dark title text (no colored title
+  text), and no top heading padding. All destinations share the same heading
+  frame inset. Selected nav items stay flat, shadowless accent fills with the
+  outside focus glow instead of a white inset selection border; shadowed action
+  buttons keep the theme's inset focus outline. **Create…** is a raised C64 blue
+  action pinned at the bottom (a compact `+` trigger when collapsed), with
+  expanded icons on a fixed left column with the toggle and Create.
 - **Workspaces destination:** a full page title **Workspaces** with a
   **Workspaces toolbar** holding **New workspace** and a refresh action for
   Workspace counts and recent tickets, both with tooltips, active-ticket count
@@ -52,14 +64,21 @@ current preview implements:
   with **Workspaces** clickable back to the Workspaces page; the work page
   breadcrumb reads `Workspaces / <name> / Tickets / <ticket title>` with both
   **Workspaces** and the Workspace name clickable.
-- **Ticket Sidebar:** the **Quick Requests** recent rail sits above a 12px gap
-  and a **Tickets** section heading; there is no Recent/Workspaces tab bar and
-  no sidebar button linking to the full Quick Requests page. Recent
+- **Ticket Sidebar:** the Quick Requests recent panel sits above a small gap
+  and a separate Tickets panel on the page-grey background without a dark frame;
+  the **Quick Requests** and **Tickets** section
+  headings are screen-reader-only semantics, with no Recent/Workspaces tab bar
+  and no sidebar button linking to the full Quick Requests page. Recent
   session-backed tickets are ordered globally by modification time and grouped
   by consecutive display label, so equal labels can form separate groups when
-  non-adjacent. Rows use compact contextual-menu padding without a wasted
-  wrapper inset. Selecting a ticket enters the real Work/resume flow for its
-  Workspace.
+  non-adjacent. Group labels are non-clickable bold muted headings with
+  breathing room; ticket rows use no per-ticket chevron arrows, have extra
+  internal left padding, and adjacent rows are separated by a low-opacity
+  partial-width bottom rule rather than tree connectors. The Tickets page
+  heading uses the same shared page heading frame as other destinations and
+  spans above both the ticket sidebar and right-side content. Rows use compact
+  contextual-menu padding without a wasted wrapper inset. Selecting a ticket
+  enters the real Work/resume flow for its Workspace.
 - **Workspace tickets:** active and archived lists selected by an
   Active/Archived button-style switch in a compact aligned table with inline
   Work/Resume actions and a per-row hamburger menu for Change label and eligible
@@ -75,7 +94,7 @@ current preview implements:
   selectable and copies cleanly; an app-wide OpenCode default model selector;
   cancel and restore lifecycle actions that preserve ticket files; and a Create
   ticket wizard built on the shared application modal frame (compact padding,
-  shared circular step indicator, progress panel directly under the heading,
+  shared numbered step indicator, progress panel directly under the heading,
   fixed footer with quiet Cancel/Close left and Back + primary right,
   scrollable body, in-place error/activity slot) with an OpenCode proposal,
   review/edit step, exclusive draft save, and optional start-work switch in the
@@ -146,14 +165,14 @@ current preview implements:
   navigator, layers, search, local in-memory Viewed toggles, split/continuous
   virtualized diff, merge-base-to-head full context, and line counts.
 - **Create menu and New work modals:** the bottom of the left navigation rail
-  holds a **Create…** menu offering Quick Request, Ticket, Ticket from current
-  session, Multiple Tickets, and Create Workspace; collapsed it keeps a `+`
-  icon trigger that opens the same actions from a compact popover, and the
-  expanded labeled trigger keeps the Create icon on the rail's shared icon
-  column.
+  holds a raised C64 blue **Create…** menu offering Quick Request, Ticket,
+  Ticket from current session, Multiple Tickets, and Create Workspace;
+  collapsed it keeps a `+` icon trigger that opens the same actions from a
+  compact popover, and the expanded labeled trigger keeps the Create icon on
+  the rail's shared icon column.
   Workspace pickers focus their filter on open, rank up to 20 Workspaces with
   recent completed tickets first then sort the rest alphabetically, and support
-  Arrow Up/Down, Home/End, Enter, and Escape. Wizard modals share a circular
+  Arrow Up/Down, Home/End, Enter, and Escape. Wizard modals share a numbered
   step indicator, progress panel directly under the heading with short
   summaries, a segmented `Prompt to send` control, and the shared footer
   layout. The Quick Request working directory defaults to OpenCode's live

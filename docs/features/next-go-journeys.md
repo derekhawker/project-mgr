@@ -153,7 +153,7 @@ complete.
   Workspace picker ranks up to 20 Workspaces with recent completed tickets
   first, then orders the rest alphabetically; its filter receives focus on
   open and supports Arrow Up/Down, Home/End, Enter, and Escape. Wizard modals
-  share a circular step indicator with a filled active step, a distinct
+  share a numbered step indicator with a filled active step, a distinct
   progress panel directly beneath the heading (above all inputs) using short
   summaries, a segmented `Prompt to send` control, and a shared footer layout
   placing quiet Cancel/Close on the left and Back + primary Continue/Create on
@@ -223,7 +223,7 @@ complete.
   incomplete filenames, keep edits for retry, and start work only after all
   drafts save. An incomplete file blocks ordinary retry or close until explicit
   discard confirmation; reopening restores preserved recovery state. Its
-  wizard uses the shared circular stepper, top progress panel, and footer
+  wizard uses the shared numbered stepper, top progress panel, and footer
   layout. Sources:
   `app/src/views/workspace/tickets/CreateTicketsModal.tsx`,
   `docs/application-workflows.md` (Workspace ticket creation), and existing
@@ -403,7 +403,9 @@ user usability review and native visual checks.
   leading trash icon, then **Edit** with a pencil icon, with consistent 8px
   action gaps.
 - [ ] **Compact ticket sidebar rows:** Remove extra contextual-menu wrapper
-  padding from ticket sidebar rows while retaining the 1px go-gui border.
+  padding from ticket sidebar rows while keeping seamless zero-spacing rows
+  with partial-width bottom separators within a group and extra internal left
+  padding on ticket rows.
 - [ ] **Repositories redesign:** Primary **Add directories** left, 260px search
   and labeled **Refresh** right, a library form card with inline error, a page
   failure banner separate from neutral status, bold repository names with muted
@@ -440,8 +442,17 @@ checks.
 
 - [ ] **Simplified ticket sidebar:** Remove the Recent/Workspaces tab bar.
   Keep the Quick Requests recent rail at the top without the button linking to
-  the full Quick Requests page, add a 12px gap and a **Tickets** section heading,
-  and show recent tickets beneath it.
+  the full Quick Requests page, add a separate Tickets panel below a small gap,
+  and show recent tickets beneath it. Keep the **Quick Requests** and
+  **Tickets** section headings screen-reader-only, remove per-ticket chevron
+  arrows and tree connectors, give non-clickable group labels bold muted
+  spacing before their ticket rows, give ticket rows extra internal left
+  padding, and separate adjacent tickets with a low-opacity partial-width bottom
+  rule. Seat the sidebar panels on the page-grey background without a dark
+  frame. On workspace-shell pages, place the flat page-grey destination heading
+  (small accent vertical bar plus standard dark title text, zero
+  masthead top padding) on the same shared page-heading frame as other
+  destinations above both the ticket sidebar and right-side content.
 - [ ] **Workspaces destination:** Move Workspaces to a top-level destination
   alongside Ports and Repositories. The **Workspaces** page offers **New
   workspace** and Refresh, shows active-ticket count badges, independent
@@ -464,5 +475,5 @@ checks.
   moves to the bottom of the rail as a Popover, keeping a compact `+` trigger
   when collapsed and a labeled **Create…** trigger when expanded; navigator
   geometry accounts for the current rail width. Expanded rail icons stay on one
-  fixed left column, and collapsed destination labels plus the **Workspaces
-  toolbar** actions show tooltips (not the collapse/expand toggle).
+  fixed left column; the **Workspaces toolbar** actions show tooltips, while
+  rail destinations, Create, and the collapse/expand toggle show none.

@@ -350,7 +350,7 @@ func portsEditorEntryView(spec struct {
 		MinHeight:        24,
 		Padding:          padding,
 		SizeBorder:       gui.BorderPx(1),
-		Radius:           gui.RadiusPx(3),
+		Radius:           gui.RadiusPx(2),
 		Color:            theme.ColorBackground,
 		ColorBorder:      theme.ColorBorder,
 		VAlign:           gui.VAlignMiddle,
@@ -638,7 +638,7 @@ func portsEditorTagsView(w *gui.Window, p *portsState) gui.View {
 		if p.editing == i {
 			children = append(children, gui.Row(gui.ContainerCfg{
 				Sizing: gui.FitFit, Padding: gui.NewPadding(2, 6, 2, 6), Spacing: gui.SpacingPx(5),
-				VAlign: gui.VAlignMiddle, Color: theme.ColorPanel, Radius: gui.RadiusPx(3),
+				VAlign: gui.VAlignMiddle, Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
 				Content: []gui.View{func() gui.View {
 					if p.rangeMode {
 						return portsEditorRangeView(w, p, i)
@@ -654,9 +654,9 @@ func portsEditorTagsView(w *gui.Window, p *portsState) gui.View {
 		display := displayPortToken(value)
 		children = append(children, gui.Row(gui.ContainerCfg{
 			Sizing: gui.FitFit, Padding: gui.NewPadding(2, 6, 2, 6), Spacing: gui.SpacingPx(5),
-			VAlign: gui.VAlignMiddle, Color: theme.ColorPanel, Radius: gui.RadiusPx(3),
+			VAlign: gui.VAlignMiddle, Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
 			Content: []gui.View{
-				gui.Button(gui.ButtonCfg{
+				appButton(gui.ButtonCfg{
 					ID:      stableWidgetID("ports-tag-edit", strconv.Itoa(i)+":"+token),
 					A11YCfg: gui.A11YCfg{A11YLabel: "Edit " + token},
 					Label:   display, Variant: gui.ButtonGhost, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
@@ -685,8 +685,8 @@ func portsEditorTagsView(w *gui.Window, p *portsState) gui.View {
 	}
 	row := gui.Wrap(gui.ContainerCfg{
 		Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6),
-		VAlign: gui.VAlignMiddle, MinHeight: 36, Color: theme.ColorBackground, ColorBorder: theme.ColorBorder,
-		SizeBorder: gui.BorderPx(1), Radius: gui.RadiusPx(4), Content: children,
+		VAlign: gui.VAlignMiddle, MinHeight: 36, Color: theme.ColorInterior,
+		Radius: gui.RadiusPx(2), Content: children,
 	})
 	return row
 }
@@ -722,7 +722,7 @@ func portsSelectionEditor(w *gui.Window, p *portsState) gui.View {
 	if p.plainText {
 		toggleLabel = "Use port tags"
 	}
-	toggle := gui.Button(gui.ButtonCfg{
+	toggle := appButton(gui.ButtonCfg{
 		ID: "ports-mode-toggle", Label: toggleLabel, Variant: gui.ButtonGhost,
 		Padding: gui.NewPadding(2, 6, 2, 6), Sizing: gui.FitFit,
 		OnClick: func(ctx gui.EventCtx) {

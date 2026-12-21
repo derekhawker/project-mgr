@@ -8,9 +8,10 @@ paths:
 - The far-left application navigation is a go-gui `SidePanel`
   (`appNavigationRail`) holding the destination menu. It defaults to collapsed
   at 76px with short text labels (from each destination's `Short` field: Tix,
-  QRs, Wksp, PRs, Ports, Repo) and full-name tooltips; the top toggle expands
-  it to 196px with icons and full labels. Persist the expanded state in the
-  `navigation.expanded` presentation preference and subtract the current rail
+  QRs, Wksp, PRs, Ports, Repo); the top toggle expands it to 196px with icons
+  and full labels. No navigation-rail controls show hover tooltips. Persist
+  the expanded state in the `navigation.expanded` presentation preference and
+  subtract the current rail
   width from navigator geometry. Keep `Open` true and switch `Width` because a
   closed `SidePanel` drops its content and the collapsed rail must stay visible.
 - Keep the expanded rail icons on one fixed left column alongside the top
@@ -19,18 +20,39 @@ paths:
   centering so expansion does not shift controls.
 - Put **Create…** at the bottom of the navigation rail. Both rail states use the
   same `Popover` menu so the trigger ID and icon column stay stable; the
-  collapsed trigger stays a compact `+` icon button with a tooltip, and the
-  expanded trigger is a labeled **Create…** button. Do not replace the
-  collapsed `+` with a short text label, and do not use `MenuButton` here: its
-  disclosure arrow and default padding overflow the collapsed rail. Give
-  collapsed destination buttons and Create hover tooltips; keep the rail
-  collapse/expand toggle free of a tooltip.
+  collapsed trigger stays a compact `+` icon button, and the expanded trigger
+  is a labeled raised C64 blue **Create…** button. Do not replace the collapsed
+  `+` with a short text label, and do not use `MenuButton` here: its disclosure
+  arrow and default padding overflow the collapsed rail. Keep rail destination
+  items, the Create trigger, and the collapse/expand toggle free of hover
+  tooltips.
+- Keep each destination's label, shortcut, icon, and C64 accent in
+  `appNavigationDestinations`. The active rail item and the page-heading
+  marker share that destination accent, derived from the destination id.
+  Never hash project ids or names into per-project colors; every Workspace row
+  stays visually uniform. The rail uses the darker chrome grey stack surface,
+  while the ticket sidebar sits on the page-grey background with no dark chrome
+  frame.
 - Do not place an explicit `ID` on shell containers that wrap terminal pages;
   go-term's focus IDs are unscoped and inherit ID-bearing ancestors.
 - Keep the ticket sidebar's 280px width stable. Its top region is the Quick
-  Requests recent rail with no button linking to the full page; after a 12px gap
-  and a **Tickets** section heading it shows recent tickets. There is no
+  Requests recent panel with no button linking to the full page; after a gap a
+  separate **Tickets** panel shows recent tickets. Both sit as lighter grey
+  panel surfaces on a page-grey sidebar with zero outer padding, separated by
+  tone and spacing rather than dark borders or a dark frame. There is no
   Recent/Workspaces tab bar in the sidebar.
+- Keep the Quick Requests and Tickets panel section headings screen-reader
+  only: use zero-size `AccessRoleHeading` containers with accessible labels
+  (`quick-requests-heading`, `ticket-sidebar-heading`) and do not render visible
+  section titles. Assistive tech keeps the hierarchy while the panels separate
+  visually by stacked grey tone and spacing.
+- Ticket sidebar rows have no per-ticket chevron arrows and no tree-connector
+  gutter. Group labels are non-clickable, compact bold muted headings with
+  padding before their ticket rows. Ticket rows use extra internal left padding
+  (`16px` left vs `8px` right) to indent them from the sidebar edge. Separate
+  adjacent tickets with a low-opacity partial-width bottom rule
+  (`c64GrayBridgeRowLine`, inset horizontally) under non-final rows only; keep
+  row spacing zero within a group and separate groups with block spacing.
 - Recent ticket groups follow the global modification-time order: group only
   consecutive equal display labels and allow the same label to appear in more
   than one group when tickets are not adjacent. Do not regroup by label first.

@@ -76,7 +76,7 @@ func (s *appState) workTicketPanel(window *gui.Window, state *appState) gui.View
 			gui.Label("Could not load ticket: "+t.err.Error(), gui.CurrentTheme().TextStyleError),
 		}
 		if ok {
-			items = append(items, gui.Button(gui.ButtonCfg{
+			items = append(items, appButton(gui.ButtonCfg{
 				ID: "retry-work-ticket", Label: "Retry", Padding: gui.NewPadding(3, 8, 3, 8),
 				OnClick: func(ctx gui.EventCtx) {
 					cur := gui.State[appState](ctx.Window)
