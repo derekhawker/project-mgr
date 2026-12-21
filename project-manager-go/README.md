@@ -43,9 +43,9 @@ current preview implements:
   Work/resume flow for its Workspace.
 - **Workspace tickets:** active and archived lists selected by an
   Active/Archived button-style switch in a compact aligned table with row-level
-  Work/Resume, Cancel and Restore actions; active-session rows stack a matching
-  **Session active** badge under the status badge while Cancel stays disabled; a
-  shared icon-button
+  Work/Resume, Cancel and Restore actions; Create ticket actions remain visible
+  in archived scope; active-session rows keep Cancel disabled; a shared
+  icon-button
   component for icon-only Refresh and disclosure actions plus content-sized
   labeled icon actions; sorted dropdowns that
   become filterable comboboxes above seven items; a resizable list/reader
@@ -66,8 +66,8 @@ current preview implements:
   Workspace's ticket browser without stopping the session or losing the
   selected ticket. A single compact toolbar row combines an icon-only New
   session control left of sidebar-style underline tabs (Ticket first, then
-  OpenCode, tool terminals, and Docs) with refresh, Retry, and Tools at the
-  right. The Ticket tab is its own page and is no longer listed in Docs. The
+  OpenCode, tool terminals, Change Review, and Docs) with refresh, Retry, and
+  Tools at the right. The Ticket tab is its own page and is no longer listed in Docs. The
   page embeds the ticket's exact OpenCode session in an interactive PTY
   terminal (go-term v0.18.0) that receives keyboard focus for typing, with
   closeable OpenCode and tool terminal tabs, Restart for exited terminals, and
@@ -92,6 +92,19 @@ current preview implements:
   Docs tab discovers repository Markdown/text files in a collapsible
   source-relative tree beside a resizable rendered reader, with loading, empty,
   error, and disabled states; the ticket itself lives in its own tab.
+- **Change Review:** a non-closable workbench tab before Docs that loads the
+  ticket's repository comparison against `origin/main`, `origin/master`, local
+  `main`, or local `master`, lists committed branch changes and staged,
+  unstaged, and untracked files, classifies them into the ten review layers
+  with ordered Workspace rules and path overrides, and renders unified or split
+  diffs with full-context loading for tracked text files and persisted Viewed
+  state. The navigator offers layer selection (click/Shift-click), alphabetical
+  expandable layer trees, branch/local grouping, search, and right-click
+  category overrides for files and folders. A Rules popover shows effective
+  YAML and runs asynchronous default-model OpenCode discovery with strict
+  validation and preview before explicitly replacing Workspace rules. Docs and
+  Change Review share a persisted resizable navigator width, and the diff
+  layout persists, with storage failures shown as a dismissible app notice.
 - **Create menu and New work modals:** a top-navigation **Create…** menu offers
   Quick Request, Ticket, Ticket from current session, Multiple Tickets, and
   Create Workspace. The interim top-navigation placement is a shell adaptation;
@@ -135,9 +148,10 @@ current preview implements:
   safety. **Refresh** rereads SQLite without scanning. Auto-sync and refresh
   actions keep the loaded tree in place instead of showing loader rows.
 
-Change Review is a separate next-round task. Repository deletion/cloning,
-Workspace rename/delete, ticket label editing, Pull Requests, ports, and the
-sidebar placement of the Create menu are not implemented yet. See
+Change Review is implemented in the preview candidate but remains unchecked
+pending user usability review and focused automated tests. Repository
+deletion/cloning, Workspace rename/delete, ticket label editing, Pull Requests,
+ports, and the sidebar placement of the Create menu are not implemented yet. See
 [the next Go journeys](../docs/features/next-go-journeys.md) and the
 [feature log](../docs/feature-log.md). Platform backend requirements are
 documented by [go-gui](https://github.com/go-gui-org/go-gui/blob/main/llms.txt);

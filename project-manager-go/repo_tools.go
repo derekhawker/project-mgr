@@ -247,6 +247,7 @@ func (s *appState) startTool(window *gui.Window, spec toolTermSpec) {
 		return
 	}
 	if s.work.Active && s.showWorkPage {
+		s.leaveChangeReview(window)
 		s.work.ActiveTab = "terminal"
 		s.work.ActiveToolID = entry.ID
 	} else {

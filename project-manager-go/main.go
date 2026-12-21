@@ -10,54 +10,61 @@ import (
 )
 
 type appState struct {
-	tickets              []ticket
-	options              []gui.ListBoxOption
-	selected             []string
-	err                  error
-	workspace            string
-	workspaces           []workspace
-	selectedWorkspace    string
-	ticketRoot           string
-	showWorkspaces       bool
-	sidebarCollapsed     map[string]bool
-	loading              bool
-	generation           uint64
-	archived             bool
-	activeSort           string
-	archiveSort          string
-	refreshing           bool
-	listError            error
-	dataPath             string
-	showRepositories     bool
-	repositoryState      repositoryPageState
-	workspaceCounts      map[string]workspaceCount
-	countGeneration      uint64
-	pendingWorkName      string
-	ticketActionPending  bool
-	ticketActionError    error
-	ticketActionNotice   string
-	ticketSplitRatio     float32
-	showWorkPage         bool
-	work                 workbenchState
-	model                modelState
-	recent               recentState
-	create               createTicketState
-	terminals            map[string]*opencodeTerminal
-	toolTerminals        []*toolTerminal
-	termSeq              uint64
-	toolSeq              uint64
-	repoInstallStarted   map[string]bool
-	repoToolsCache       map[string]repoDiscoveryEntry
-	navigatorRatio       float32
-	docs                 docsState
-	workTicket           workTicketState
-	quickRequests        quickRequestState
-	quickPage            quickRequestPageState
-	activeQuickRequestID string
-	workspaceCheckout    string
-	newWork              newWorkState
-	picker               workspacePickerState
-	batch                batchTicketState
+	tickets                 []ticket
+	options                 []gui.ListBoxOption
+	selected                []string
+	err                     error
+	workspace               string
+	workspaces              []workspace
+	selectedWorkspace       string
+	ticketRoot              string
+	showWorkspaces          bool
+	sidebarCollapsed        map[string]bool
+	loading                 bool
+	generation              uint64
+	archived                bool
+	activeSort              string
+	archiveSort             string
+	refreshing              bool
+	listError               error
+	dataPath                string
+	showRepositories        bool
+	repositoryState         repositoryPageState
+	workspaceCounts         map[string]workspaceCount
+	countGeneration         uint64
+	pendingWorkName         string
+	ticketActionPending     bool
+	ticketActionError       error
+	ticketActionNotice      string
+	ticketSplitRatio        float32
+	showWorkPage            bool
+	work                    workbenchState
+	model                   modelState
+	recent                  recentState
+	create                  createTicketState
+	terminals               map[string]*opencodeTerminal
+	toolTerminals           []*toolTerminal
+	termSeq                 uint64
+	toolSeq                 uint64
+	repoInstallStarted      map[string]bool
+	repoToolsCache          map[string]repoDiscoveryEntry
+	navigatorWidth          int
+	navigatorWidthChanged   bool
+	navigatorSaveToken      uint64
+	changeReviewMode        string
+	changeReviewModeChanged bool
+	displayPreferenceNotice string
+	preferenceSaves         chan preferenceSaveRequest
+	changeReview            changeReviewState
+	docs                    docsState
+	workTicket              workTicketState
+	quickRequests           quickRequestState
+	quickPage               quickRequestPageState
+	activeQuickRequestID    string
+	workspaceCheckout       string
+	newWork                 newWorkState
+	picker                  workspacePickerState
+	batch                   batchTicketState
 }
 
 func main() {
@@ -77,6 +84,9 @@ func main() {
 			window.SetView(ticketView)
 			current := gui.State[appState](window)
 			current.terminals = map[string]*opencodeTerminal{}
+			current.preferenceSaves = make(chan preferenceSaveRequest, 64)
+			go current.runPreferenceSaveWorker(window)
+			current.loadDisplayPreferences(window)
 			current.loadWorkspaceCounts(window)
 			current.loadRecentTickets(window)
 			current.loadQuickRequests(window)
@@ -124,6 +134,9 @@ func ticketView(w *gui.Window) gui.View {
 			s.quickRequests.deleteMode = false
 			s.quickRequests.selectedDelete = nil
 			s.leaveQuickRequestPage(ctx.Window)
+			if s.showRepositories {
+				s.leaveChangeReview(ctx.Window)
+			}
 			if s.showRepositories && !s.repositoryState.loaded && !s.repositoryState.loading {
 				s.loadRepositories(ctx.Window)
 			}
@@ -135,7 +148,33 @@ func ticketView(w *gui.Window) gui.View {
 		Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
 		Content: []gui.View{navigationTabs, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}), state.createMenuView(w, state)},
 	})
-	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: []gui.View{navigation, page}})
+	items := []gui.View{}
+	if state.displayPreferenceNotice != "" {
+		items = append(items, appNoticeBanner(state.displayPreferenceNotice))
+	}
+	items = append(items, navigation, page)
+	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+}
+
+func appNoticeBanner(message string) gui.View {
+	theme := gui.CurrentTheme()
+	return gui.Row(gui.ContainerCfg{
+		ID: "app-notice", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
+		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
+		Color: theme.ColorPanel, ColorBorder: theme.ColorBorder, SizeBorder: gui.BorderPx(1),
+		A11YCfg: gui.A11YCfg{A11YLabel: message},
+		Content: []gui.View{
+			gui.Text(gui.TextCfg{ID: "app-notice-text", Text: message, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+			appIconButton(appIconButtonConfig{
+				ID: "dismiss-app-notice", Icon: "close", A11YLabel: "Dismiss notice",
+				Variant: gui.ButtonGhost, Size: 22, IconSize: 12,
+				OnClick: func(ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).displayPreferenceNotice = ""
+					ctx.Consume()
+				},
+			}),
+		},
+	})
 }
 
 func workspaceShell(w *gui.Window, state *appState) gui.View {
@@ -290,8 +329,8 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 	}
 	listPaneCfg := gui.ContainerCfg{ID: "ticket-list-pane", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: listContent}
 	readerPaneCfg := gui.ContainerCfg{
-		ID: "ticket-reader", Sizing: gui.FillFill, Scrollable: true, Spacing: gui.SpacingPx(8),
-		Padding: gui.NewPadding(4, 8, 4, 8), Content: reader,
+		ID: "ticket-reader", Sizing: gui.FillFill, Scrollable: true, Spacing: gui.SpacingPx(0),
+		Padding: gui.NewPadding(4, 8, 4, 8), Content: []gui.View{ticketReaderColumn(reader)},
 	}
 	// Narrow windows stack the list above the reader rather than squeezing
 	// row actions and metadata into unreadable columns (matching the

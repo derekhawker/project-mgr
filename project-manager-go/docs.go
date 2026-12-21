@@ -375,18 +375,15 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 		ID: "docs-content", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
 		Padding: gui.NewPadding(6, 12, 6, 12), Spacing: gui.SpacingPx(8), Content: contentItems,
 	})
-	ratio := state.navigatorRatio
-	if ratio <= 0 {
-		ratio = 0.28
-	}
+	ratio := state.navigatorSplitterRatio(window)
 	return gui.Splitter(gui.SplitterCfg{
 		ID: "docs-navigator-splitter", Sizing: gui.FillFill, Ratio: gui.SomeF(ratio),
-		HandleSize: gui.SomeF(1), ColorHandle: gui.CurrentTheme().ColorBorder,
-		First:  gui.SplitterPaneCfg{MinSize: 180, MaxSize: 520, Content: []gui.View{gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Content: []gui.View{tree}})}},
+		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: gui.CurrentTheme().ColorBorder,
+		First:  gui.SplitterPaneCfg{MinSize: minNavigatorWidth, MaxSize: maxNavigatorWidth, Content: []gui.View{gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Content: []gui.View{tree}})}},
 		Second: gui.SplitterPaneCfg{MinSize: 280, Content: []gui.View{content}},
 		OnChange: func(ratio float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).navigatorRatio = ratio
+			gui.State[appState](ctx.Window).updateNavigatorWidthFromRatio(ctx.Window, ratio)
 		},
-		A11YCfg: gui.A11YCfg{A11YLabel: "Resize document navigator and content"}, Focusable: true,
+		A11YCfg: gui.A11YCfg{A11YLabel: "Resize file navigator"}, Focusable: true,
 	})
 }

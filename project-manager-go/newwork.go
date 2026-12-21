@@ -589,6 +589,7 @@ func (s *appState) runQuickRequestStartupBody(window *gui.Window, record quickRe
 			}
 			rec := record
 			// Reveal the dedicated destination only after startup acceptance.
+			st.leaveChangeReview(window)
 			st.activeQuickRequestID = rec.TaskID
 			st.showRepositories = false
 			st.showWorkPage = false

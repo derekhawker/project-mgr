@@ -339,6 +339,7 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 	s.work.OpenSessions = nil
 	s.resetWorkDocs()
 	s.resetWorkTicket()
+	s.resetChangeReviewState()
 	dbPath, ticketRoot := s.dataPath, s.ticketRoot
 	go func() {
 		result, err := openWorkSession(dbPath, ticketRoot, w, filename, startWork, false)
@@ -390,6 +391,9 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 			current.loadWorkTicket(window, generation, filename, w)
 			current.loadWorkDocs(window, generation, result.ProjectDirectory, w)
 			current.refreshWorkbench(window, generation)
+			if current.work.ActiveTab == "changeReview" {
+				current.startChangeReviewVisit(window)
+			}
 		})
 	}()
 }
@@ -518,6 +522,7 @@ func (s *appState) newTicketSession(window *gui.Window) {
 			// Cancel any history poll for the previous session before binding
 			// the replacement, then start a fresh poll for the new session.
 			current.cancelWorkbenchPoll()
+			current.leaveChangeReview(window)
 			current.work.SessionID = result.SessionID
 			tab := workSessionTab{SessionID: result.SessionID, Directory: result.Directory, Label: "OpenCode"}
 			current.work.OpenSessions = append(current.work.OpenSessions, tab)
@@ -603,6 +608,7 @@ func (s *appState) refreshWorkbench(window *gui.Window, generation uint64) {
 func (s *appState) closeWorkbench() {
 	s.cancelWorkbenchPoll()
 	s.closeWorkTerminals()
+	s.resetChangeReviewState()
 	s.showWorkPage = false
 	generation, pollToken := s.work.generation+1, s.work.pollToken
 	s.work = workbenchState{generation: generation, pollToken: pollToken}

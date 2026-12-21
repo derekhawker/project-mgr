@@ -91,10 +91,10 @@ startup failure, keeps recoverable errors visible without routine status text
 above the OpenCode terminal, and resumes sessions from OpenCode's session
 location while new sessions, Tools, and Docs target the ticket worktree. The
 Ticket tab holds the ticket document and is no longer duplicated in Docs.
-Active-session rows show a second **Session active** badge under the status
-badge (same font size and badge shape, one per line) while the row action
-remains **Cancel** and stays disabled. Static text in readers, lists, and
-metadata is selectable; labels inside clickable controls remain non-selectable
+Active-session rows keep their row action labeled **Cancel** and disabled.
+The Create ticket actions stay visible in active and archived scope. Ticket
+reader content is capped at 900px wide for a readable measure. Static text in
+readers, lists, and metadata is selectable; labels inside clickable controls remain non-selectable
 under the pinned go-gui widgets.
 
 ## Verification

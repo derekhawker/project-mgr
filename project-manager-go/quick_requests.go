@@ -907,6 +907,7 @@ func (s *appState) toggleQuickRequestPinned(window *gui.Window, record quickRequ
 }
 
 func (s *appState) openQuickRequestPage(window *gui.Window, record quickRequestRecord) {
+	s.leaveChangeReview(window)
 	s.quickPage.generation++
 	generation := s.quickPage.generation
 	s.activeQuickRequestID = record.TaskID
@@ -1095,6 +1096,7 @@ func (s *appState) quickRequestsRail() gui.View {
 				Variant: gui.ButtonGhost, Size: 22, IconSize: 12,
 				OnClick: func(ctx gui.EventCtx) {
 					current := gui.State[appState](ctx.Window)
+					current.leaveChangeReview(ctx.Window)
 					current.leaveQuickRequestPage(ctx.Window)
 					current.quickRequests.historyOpen = true
 					current.quickRequests.deleteMode = false
@@ -1389,6 +1391,7 @@ func (s *appState) quickRequestPage(w *gui.Window) gui.View {
 	return pageLayoutView(itemsBreadcrumb, "title", false, true, func(id string, ctx gui.EventCtx) {
 		if id == "ancestor-0" {
 			cur := gui.State[appState](ctx.Window)
+			cur.leaveChangeReview(ctx.Window)
 			cur.leaveQuickRequestPage(ctx.Window)
 			cur.quickRequests.historyOpen = true
 			cur.loadQuickRequests(ctx.Window)

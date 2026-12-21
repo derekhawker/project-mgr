@@ -3,10 +3,10 @@
 The first ten tasks and the upcoming batch tasks below are implemented in the
 Go preview candidate. They remain unchecked in the
 [feature log](feature-log.md) until user usability review and focused automated
-verification are complete. Change Review is kept as a standalone next-round
-task because of its scope and classification/rules complexity. Confirm the
-current application behavior before changing any task; preserve the running app
-and use isolated data for any write or process tests.
+verification are complete. Change Review is implemented as the standalone
+next-round task and remains pending validation. Confirm the current application
+behavior before changing any task; preserve the running app and use isolated
+data for any write or process tests.
 
 ## Ticket Sidebar → Workspace
 
@@ -239,27 +239,31 @@ complete.
   `app/src/views/workspace/tickets/WorkspaceTicketContent.tsx`,
   `WorkspaceTicketViewer.module.css`, and `gui/view_text.go`.
 
-## Separate next-round task: Change Review
+## Change Review (implemented, pending validation)
 
-Change Review is complicated enough to plan and deliver on its own rather than
-inside a mixed batch. Deliver it only after the current batch of tasks above is
-complete. The user confirmed that the standalone round includes all of its
-path-based classification and Workspace rules-discovery behavior immediately,
-not split after the core file tree and diff view. Its requirements include
-per-repository base resolution, committed and working-tree changes, path-based
-classification with ordered Workspace rules and asynchronous rediscovery and
-preview, full-context diff loading with size limits, shared resizable navigator
-with Docs, persisted unified/split preference, and explicit loading, empty,
-comparison-error, and unavailable-text states while remaining independent of
-the ticket terminal.
-
-Keep this work aligned with a future separate feature for viewing pull requests
-by matching them to locally fetched remote branches. Do not design or implement
-that pull-request feature now; preserve comparable review surfaces where
-practical. Sources: `docs/ux/screen-change-review.md`,
+Change Review is implemented in the ticket workbench as a non-closable tab
+before Docs, with a full description in
+[Change Review](change-review.md). It resolves each repository's comparison
+base and merge base, collects committed and working-tree changes, classifies
+paths with the ten layers and ordered Workspace rules, runs asynchronous
+OpenCode rule discovery with strict validation and explicit preview/accept,
+stores file/directory overrides, loads full-context tracked diffs within the
+size limits, persists Viewed state per ticket/head, shares a resizable
+persisted navigator width with Docs, and persists unified/split mode. Its
+source contracts remain `docs/ux/screen-change-review.md`,
 `docs/application-workflows.md` § 12.6,
 `app/src/views/workspace/change-review/ChangeReviewPanel.tsx`, and
 `docs/ux/frontend-ui-inventory.md` § 3.
+
+Validation still pending: user usability review in the Go preview, native
+visual checks, interactive discovery against OpenCode, and permanent focused
+tests. Current limits are one verified repository per ticket-work Workspace and
+a single selected file diff pane rather than a virtualized multi-file scroll
+list.
+
+Keep the review surfaces aligned with the future separate pull-request feature
+by matching pull requests to locally fetched remote branches. Do not design or
+implement that pull-request feature now.
 
 Further known abilities already in the feature log but not in this batch:
 ticket label editing, Workspace rename/delete, repository soft-delete, Pull

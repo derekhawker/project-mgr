@@ -7,8 +7,9 @@ This inventory is incomplete and grows throughout development.
 The first ten identified follow-up tasks and the current upcoming batch's entry
 points are recorded in [next Go feature tasks](features/next-go-journeys.md).
 They are implemented in the Go preview candidate but remain unchecked here
-pending user usability review and focused automated tests. Change Review is kept
-as a standalone next-round task in the same document.
+pending user usability review and focused automated tests. Change Review is
+also implemented in the same candidate and remains unchecked pending that
+review and focused tests.
 
 ## Application shell and navigation
 
@@ -36,6 +37,14 @@ as a standalone next-round task in the same document.
 - [ ] Open a dedicated ticket work page from a ticket link or Work/Resume and
   return to the ticket browser without stopping its session.
 - [ ] Use interactive sessions, terminals, Tools, Docs, and Change Review.
+- [ ] [Review committed and working-tree changes in Change Review](features/change-review.md):
+  comparison target and merge base, branch/local grouping, search, and
+  alphabetical layer trees with click/Shift-click selection.
+- [ ] Inspect, rediscover, preview, and explicitly accept Workspace Change
+  Review rules, or set and clear file/folder category overrides.
+- [ ] Read unified or split diffs with full-context loading and persistent
+  Viewed state, and resize the shared Docs/Change Review navigator width
+  with the diff mode remembered across restarts.
 - [ ] Read a ticket in its own work-page tab beside Docs, with a single-block
   terminal loading skeleton while its session opens.
 - [ ] Open external tools and run discovered repository commands from the

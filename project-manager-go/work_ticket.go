@@ -90,8 +90,8 @@ func (s *appState) workTicketPanel(window *gui.Window, state *appState) gui.View
 	parsed := parseTicket(state.work.TicketName, t.content)
 	content := gui.Column(gui.ContainerCfg{
 		ID: "work-ticket-content", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NewPadding(6, 12, 6, 12), Spacing: gui.SpacingPx(8),
-		Content: ticketReaderItems(window, parsed),
+		Padding: gui.NewPadding(6, 12, 6, 12), Spacing: gui.SpacingPx(0),
+		Content: []gui.View{ticketReaderColumn(ticketReaderItems(window, parsed))},
 	})
 	return content
 }

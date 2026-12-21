@@ -115,7 +115,7 @@ func (s *appState) restoreTicketAction(window *gui.Window, t ticket) {
 }
 
 func workspaceTicketToolbar(state *appState) gui.View {
-	if state.archived || state.selectedWorkspace == "" {
+	if state.selectedWorkspace == "" {
 		return nil
 	}
 	create := gui.Button(gui.ButtonCfg{
@@ -158,7 +158,9 @@ func ticketWorkPage(w *gui.Window, state *appState) gui.View {
 		title = "Ticket"
 	}
 	return workPageLayout(title, state.work.WorkspaceName, func(ctx gui.EventCtx) {
-		gui.State[appState](ctx.Window).showWorkPage = false
+		current := gui.State[appState](ctx.Window)
+		current.leaveChangeReview(ctx.Window)
+		current.showWorkPage = false
 		ctx.Consume()
 	}, workbenchView(w, state))
 }
@@ -213,11 +215,25 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 	work := &state.work
 	var tabs []gui.View
 	openTicketTab := func(ctx gui.EventCtx) {
-		gui.State[appState](ctx.Window).work.ActiveTab = "ticket"
+		s := gui.State[appState](ctx.Window)
+		s.leaveChangeReview(ctx.Window)
+		s.work.ActiveTab = "ticket"
+		ctx.Consume()
+	}
+	openChangeReviewTab := func(ctx gui.EventCtx) {
+		s := gui.State[appState](ctx.Window)
+		if s.work.Loading || s.changeReview.loading {
+			ctx.Consume()
+			return
+		}
+		s.work.ActiveTab = "changeReview"
+		s.startChangeReviewVisit(ctx.Window)
 		ctx.Consume()
 	}
 	openDocsTab := func(ctx gui.EventCtx) {
-		gui.State[appState](ctx.Window).work.ActiveTab = "docs"
+		s := gui.State[appState](ctx.Window)
+		s.leaveChangeReview(ctx.Window)
+		s.work.ActiveTab = "docs"
 		ctx.Consume()
 	}
 	tabs = append(tabs, workbenchTab("work-tab-ticket", "Ticket", work.ActiveTab == "ticket", false, openTicketTab, nil))
@@ -232,6 +248,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 			stableWidgetID("work-tab-opencode", sessionTab.SessionID), label, selected, true,
 			func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
+				s.leaveChangeReview(ctx.Window)
 				s.work.ActiveTab = "terminal"
 				s.work.ActiveToolID = ""
 				s.work.ActiveSessionID = sessionTab.SessionID
@@ -251,6 +268,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 			stableWidgetID("work-tab-tool", tool.ID), tool.Spec.Label, selected, true,
 			func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
+				s.leaveChangeReview(ctx.Window)
 				s.work.ActiveTab = "terminal"
 				s.work.ActiveToolID = tool.ID
 				s.focusActiveWorkTerminal(ctx.Window)
@@ -264,6 +282,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 			},
 		))
 	}
+	tabs = append(tabs, workbenchTab("work-tab-change-review", "Change Review", work.ActiveTab == "changeReview", false, openChangeReviewTab, nil))
 	docsDisabled := !state.docs.loading && state.docs.loaded && len(state.docs.files) == 0 && state.docs.err == nil
 	if docsDisabled {
 		tabs = append(tabs, gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NewPadding(4, 8, 4, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: "Docs", TextStyle: gui.CurrentTheme().TextStyleDisabled, Sizing: gui.FitFit})}}))
@@ -435,6 +454,8 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 		surface = gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NewPadding(12, 12, 12, 12), Content: []gui.View{gui.Label("Work could not start. Retry above to try this ticket again.", gui.TextStyle{})}})
 	} else if work.ActiveTab == "ticket" {
 		surface = state.workTicketPanel(w, state)
+	} else if work.ActiveTab == "changeReview" {
+		surface = state.changeReviewPanel(w, state)
 	} else if work.ActiveTab == "docs" {
 		surface = state.docsPanel(w, state)
 	} else {

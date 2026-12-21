@@ -543,6 +543,14 @@ func (c *openCodeClient) createSession(title, directory string, model modelRefer
 	return id, nil
 }
 
+func (c *openCodeClient) deleteSession(id string) error {
+	if err := validateSessionID(id); err != nil {
+		return err
+	}
+	_, err := c.do(http.MethodDelete, "/api/session/"+url.PathEscape(id), nil, nil)
+	return err
+}
+
 func (c *openCodeClient) sessionExists(id string) (bool, error) {
 	if err := validateSessionID(id); err != nil {
 		return false, err
@@ -1305,6 +1313,14 @@ func observeProposalTools(messages []any, observed map[string]string, progress f
 }
 
 func (c *openCodeClient) promptForText(id, prompt string, progress func(callID, tool, status string)) (string, error) {
+	return c.promptForTextOptions(id, prompt, true, progress, false)
+}
+
+// promptForTextOptions submits one prompt and waits for its completed answer.
+// With allowTools=false no tool or permission polling runs; when boundary is
+// true the assistant reply must appear before the submitted user message so a
+// reused session can never surface an earlier turn's text.
+func (c *openCodeClient) promptForTextOptions(id, prompt string, allowTools bool, progress func(callID, tool, status string), boundary bool) (string, error) {
 	if err := validateSessionID(id); err != nil {
 		return "", err
 	}
@@ -1322,28 +1338,51 @@ func (c *openCodeClient) promptForText(id, prompt string, progress func(callID, 
 	deadline := time.Now().Add(120 * time.Second)
 	observed := map[string]string{}
 	for {
-		permissions, err := c.permissions(id)
-		if err != nil {
-			return "", err
-		}
-		forms, err := c.forms(id)
-		if err != nil {
-			return "", err
-		}
-		if len(permissions) > 0 || len(forms) > 0 {
-			return "", errors.New("OpenCode requested human input or permission during ticket proposal generation.")
+		if allowTools {
+			permissions, err := c.permissions(id)
+			if err != nil {
+				return "", err
+			}
+			forms, err := c.forms(id)
+			if err != nil {
+				return "", err
+			}
+			if len(permissions) > 0 || len(forms) > 0 {
+				return "", errors.New("OpenCode requested human input or permission during ticket proposal generation.")
+			}
 		}
 		history, err := c.history(id, "desc", 20)
 		if err != nil {
 			return "", err
 		}
-		observeProposalTools(history.Data, observed, progress)
-		// The proposal session is fresh and research tools are allowed. History
-		// is newest-first, so completedAssistantText checks the latest assistant
-		// message for a final stop response.
-		text, err := completedAssistantText(history.Data, true)
-		if err != nil {
-			return "", err
+		if allowTools {
+			observeProposalTools(history.Data, observed, progress)
+		}
+		var text string
+		if allowTools {
+			text, err = completedAssistantText(history.Data, true)
+			if err != nil {
+				return "", err
+			}
+		} else if boundary {
+			for index, raw := range history.Data {
+				message, ok := raw.(map[string]any)
+				if !ok || message["type"] != "user" {
+					continue
+				}
+				if messageID, _ := message["id"].(string); messageID == promptID {
+					text, err = completedAssistantText(history.Data[:index], false)
+					if err != nil {
+						return "", err
+					}
+					break
+				}
+			}
+		} else {
+			text, err = completedAssistantText(history.Data, false)
+			if err != nil {
+				return "", err
+			}
 		}
 		if text != "" {
 			return text, nil

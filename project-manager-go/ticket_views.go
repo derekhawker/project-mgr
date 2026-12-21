@@ -24,17 +24,13 @@ func ticketStatusLabel(status string) string {
 	}
 }
 
-func ticketBadge(label, a11yLabel string) gui.View {
+func ticketStatusBadge(status string) gui.View {
 	return gui.Badge(gui.BadgeCfg{
-		Label:     label,
+		Label:     ticketStatusLabel(status),
 		TextStyle: gui.TextStyle{Size: 11},
 		Padding:   gui.NewPadding(1, 5, 1, 5),
-		A11YCfg:   gui.A11YCfg{A11YLabel: a11yLabel},
+		A11YCfg:   gui.A11YCfg{A11YLabel: "Status: " + ticketStatusLabel(status)},
 	})
-}
-
-func ticketStatusBadge(status string) gui.View {
-	return ticketBadge(ticketStatusLabel(status), "Status: "+ticketStatusLabel(status))
 }
 
 // ticketIndicator mirrors the Tauri TicketSessionIndicator: it surfaces a
@@ -94,19 +90,14 @@ func ticketArchivedDateLabel(t ticket) string {
 }
 
 const (
-	ticketListStatusColumnWidth = 104
+	ticketListStatusColumnWidth = 90
 	ticketListIndicatorWidth    = 14
 )
 
-func ticketListStatusCell(t ticket) gui.View {
-	content := []gui.View{ticketStatusBadge(t.Status)}
-	if ticketRowActiveSession(t) {
-		content = append(content, ticketBadge("Session active", "Session active"))
-	}
-	return gui.Column(gui.ContainerCfg{
+func ticketListStatusCell(status string) gui.View {
+	return gui.Row(gui.ContainerCfg{
 		Width: ticketListStatusColumnWidth, Sizing: gui.FixedFit, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(2), VAlign: gui.VAlignMiddle, HAlign: gui.HAlignStart,
-		Content: content,
+		VAlign: gui.VAlignMiddle, Content: []gui.View{ticketStatusBadge(status)},
 	})
 }
 
@@ -130,7 +121,7 @@ func ticketRowActionButton(id, label, a11yLabel string, disabled bool, onClick f
 func ticketListRowView(w *gui.Window, state *appState, t ticket) gui.View {
 	selected := len(state.selected) > 0 && state.selected[0] == t.Name
 	columns := []gui.View{
-		ticketListStatusCell(t),
+		ticketListStatusCell(t.Status),
 		ticketListIndicatorCell(t),
 		gui.Text(gui.TextCfg{Text: t.Title, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 	}
@@ -310,6 +301,17 @@ func ticketBodyMarkdown(t ticket) string {
 		break
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+const ticketReaderMaxWidth float32 = 900
+
+// ticketReaderColumn keeps ticket prose and metadata at a comfortable reading
+// measure on wide windows while filling narrower reader panes.
+func ticketReaderColumn(items []gui.View) gui.View {
+	return gui.Column(gui.ContainerCfg{
+		ID: "ticket-reader-content", Sizing: gui.FillFit, MaxWidth: ticketReaderMaxWidth,
+		Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), Content: items,
+	})
 }
 
 func ticketReaderItems(w *gui.Window, t ticket) []gui.View {

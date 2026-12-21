@@ -361,7 +361,7 @@ func (s *appState) closeToolTerminal(id string) {
 		}
 		if s.work.ActiveToolID == id {
 			s.work.ActiveToolID = ""
-			if s.work.ActiveTab != "docs" && s.work.ActiveTab != "ticket" {
+			if s.work.ActiveTab != "docs" && s.work.ActiveTab != "ticket" && s.work.ActiveTab != "changeReview" {
 				s.work.ActiveTab = "terminal"
 			}
 		}
