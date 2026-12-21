@@ -58,6 +58,8 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	s.showPullRequests = false
 	s.showWorkspaces = false
 	s.showPorts = false
+	s.pendingTicketRefresh = false
+	s.workspaceLoading = true
 	s.generation++
 	generation := s.generation
 	s.selectedWorkspace, s.workspace = w.ID, w.Name
@@ -90,6 +92,12 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 			} else if err != nil {
 				current.pendingWorkName = ""
 			}
+			if current.generation == generation && current.pendingTicketRefresh {
+				current.pendingTicketRefresh = false
+				if err == nil {
+					current.refreshTickets(window)
+				}
+			}
 		})
 	}()
 }
@@ -99,7 +107,7 @@ func (s *appState) applyWorkspaceLoad(generation uint64, result *appState, err e
 		return
 	}
 	s.tickets, s.options = result.tickets, result.options
-	s.err, s.loading = err, false
+	s.err, s.loading, s.workspaceLoading = err, false, false
 	if err == nil {
 		s.rebuildTicketOptions()
 	}
@@ -137,6 +145,10 @@ func (s *appState) rebuildTicketOptions() {
 // refreshTickets preserves the visible list while loading. Earlier reads are
 // discarded when the selected Workspace or scope changes.
 func (s *appState) refreshTickets(window *gui.Window) {
+	if s.workspaceLoading {
+		s.pendingTicketRefresh = true
+		return
+	}
 	var selected workspace
 	for _, w := range s.workspaces {
 		if w.ID == s.selectedWorkspace {

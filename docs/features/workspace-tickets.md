@@ -70,6 +70,16 @@ automated tests:
   **Preparing ticket**, and a failure replaces the stack in the same slot so
   the dialog remains closable.
 
+The Go app recursively watches the `workspace-tickets` directory for Markdown
+file changes (create, write, remove, rename) and adds watches for newly created
+subdirectories. After coalescing bursts like Tauri's watcher, it refreshes the
+selected Workspace's active or archived browser list while preserving selection
+when the ticket remains in scope, clears selection when a ticket is archived,
+restored, or removed, and reloads Workspace outstanding-ticket counts and
+session-backed sidebar/Workspaces content. The Tickets browser lists every
+active Markdown ticket, including sessionless drafts; the sidebar and Workspaces
+disclosures intentionally remain session-backed.
+
 The full Tauri Tickets view still has broader Workspace management, Tools,
 Docs, Change Review, interactive terminal, batch ticket creation, and other
 actions not yet implemented in Go. Archive tickets still
@@ -125,5 +135,7 @@ headless tests also cover the short-label default and remembered expansion of
 the navigation rail, stable expanded icon alignment, rail destination and
 Workspaces toolbar tooltips, the 12px sidebar gap and **Tickets** heading,
 workspace breadcrumb navigation, Quick Request destination and sidebar entry
-behavior, and button icon tinting. Native visual and interaction validation of
-the running preview remains pending.
+behavior, and button icon tinting. Ticket-watcher tests exercise external
+archive/restore moves, sessionless draft creation, archived-scope edits, and
+Workspace-count/sidebar refreshes against real temporary directories. Native
+visual and interaction validation of the running preview remains pending.

@@ -1,0 +1,31 @@
+---
+paths:
+  - "project-manager-go/**/*.go"
+---
+
+# Go ticket files and watching
+
+- Treat `workspace-tickets/` as externally editable: the Go app must watch it
+  recursively with `fsnotify`, add watches for newly created subdirectories,
+  and treat `.md` create/write/remove/rename events as refresh triggers. Coalesce
+  bursts with a short minimum delay (250ms) and a maximum interval since the
+  last refresh (1s), then refresh on the UI thread.
+- A filesystem refresh updates the selected Workspace's active or archived
+  ticket list, Workspace outstanding-ticket counts, and the session-backed
+  sidebar/Workspaces panels. `refreshTickets` must keep the selected ticket when
+  it is still present in the current scope and clear selection when it was
+  archived, restored, moved, or removed.
+- Never let a ticket refresh supersede an in-progress initial Workspace load:
+  that load owns `workspaceCheckout` and `pendingWorkName`. Defer
+  `refreshTickets` into `pendingTicketRefresh` and consume it after
+  `applyWorkspaceLoad`; keep Workspace counts and recent-ticket refreshes
+  independent. An Active/Archived scope switch is not an initial Workspace load.
+- Track directory watches and retry failed subtree watches; reconcile with a
+  refresh after a retry attaches watches because edits may have occurred while
+  the subtree was unwatched.
+- The Tickets browser lists every active `.md` ticket, including sessionless
+  drafts. The sidebar Recent list and Workspaces ticket disclosures are
+  intentionally session-backed (`HasWorkSession`, excluding done/cancelled), so
+  do not apply that filter to the ticket browser.
+- Stop the watcher in `OnCloseRequest` and do not let queued refresh callbacks
+  mutate state after the watcher has stopped.

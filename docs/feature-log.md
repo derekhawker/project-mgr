@@ -60,6 +60,8 @@ unchecked pending user usability review and native visual checks:
 - [ ] [Select a Workspace and read one of its tickets](features/workspace-tickets.md).
 - [ ] Use the ticket browser and work page at narrow window widths.
 - [ ] Refresh the selected Workspace's ticket list while retaining context.
+- [ ] Reflect external ticket Markdown changes automatically and show
+  sessionless draft tickets in the Tickets browser list.
 - [ ] Choose an active-ticket sort order: Status, Recently modified, or Title.
 - [ ] Browse and read archived tickets in the selected Workspace.
 - [ ] Choose and retain a separate sort order for archived tickets.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -76,6 +77,9 @@ type appState struct {
 	pendingInputs             pendingInputsState
 	showPullRequests          bool
 	showPorts                 bool
+	ticketWatch               ticketWatchState
+	workspaceLoading          bool
+	pendingTicketRefresh      bool
 }
 
 func main() {
@@ -98,6 +102,9 @@ func main() {
 			current.preferenceSaves = make(chan preferenceSaveRequest, 64)
 			go current.runPreferenceSaveWorker(window)
 			current.loadDisplayPreferences(window)
+			if err := current.startTicketWatcher(window); err != nil {
+				fmt.Fprintf(os.Stderr, "Workspace ticket watcher could not start: %v\n", err)
+			}
 			current.loadWorkspaceCounts(window)
 			current.loadRecentTickets(window)
 			current.loadQuickRequests(window)
@@ -114,6 +121,7 @@ func main() {
 		},
 		OnCloseRequest: func(window *gui.Window) {
 			current := gui.State[appState](window)
+			current.stopTicketWatcher()
 			current.stopPendingInputPolling()
 			current.shutdownTerminals()
 			window.Close()

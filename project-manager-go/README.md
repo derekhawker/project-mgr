@@ -86,7 +86,11 @@ current preview implements:
   room and the label editor showing only the first current label as a disabled
   input. Unverifiable ticket or retained-session worktrees resume silently via
   the recorded or fallback directory without a warning alert or metadata
-  rewrite.
+  rewrite. The app watches `workspace-tickets/` recursively for Markdown file
+  changes and, after coalescing bursts, refreshes the selected Workspace's
+  active or archived list, Workspace counts, and session-backed navigation
+  panels. Sessionless draft tickets appear in the Tickets browser list even
+  though the sidebar and Workspaces disclosures remain session-backed.
 - **Ticket work page:** a dedicated full work page opened from sidebar ticket
   links, Recent rows, and Work/Resume. Its breadcrumb reads `Workspaces /
   <name> / Tickets / <ticket title>`; the Workspaces crumb opens the Workspaces

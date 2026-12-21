@@ -930,6 +930,7 @@ func (s *appState) confirmWorkspaceDeletion(window *gui.Window) {
 				current.selectedWorkspace, current.workspace = "", ""
 				current.tickets, current.options, current.selected = nil, nil, nil
 				current.archived, current.loading, current.refreshing = false, false, false
+				current.workspaceLoading, current.pendingTicketRefresh = false, false
 				current.err, current.listError, current.ticketActionError, current.ticketActionNotice = nil, nil, nil, ""
 				current.workspaceCheckout = ""
 				current.generation++
