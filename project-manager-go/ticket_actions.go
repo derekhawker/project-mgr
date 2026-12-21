@@ -146,7 +146,24 @@ func workspaceTicketToolbar(state *appState) gui.View {
 			ctx.Consume()
 		},
 	})
-	return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: []gui.View{create, multiple}})
+	rename := appIconButton(appIconButtonConfig{
+		ID: "rename-workspace", Icon: "pencil", A11YLabel: "Edit workspace name", Disabled: state.workspaceRename.open,
+		OnClick: func(ctx gui.EventCtx) {
+			gui.State[appState](ctx.Window).openWorkspaceRename(ctx.Window)
+			ctx.Consume()
+		},
+	})
+	deleteButton := gui.Button(gui.ButtonCfg{
+		ID: "delete-workspace", Label: "Delete workspace…", Padding: gui.NewPadding(3, 6, 3, 6),
+		Disabled: state.workspaceDelete.open,
+		OnClick: func(ctx gui.EventCtx) {
+			gui.State[appState](ctx.Window).openWorkspaceDelete(ctx.Window)
+			ctx.Consume()
+		},
+	})
+	// The destructive Workspace action sits immediately right of Create ticket;
+	// the batch-creation and rename controls follow it.
+	return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: []gui.View{create, deleteButton, multiple, rename}})
 }
 
 func ticketWorkPage(w *gui.Window, state *appState) gui.View {
@@ -155,7 +172,14 @@ func ticketWorkPage(w *gui.Window, state *appState) gui.View {
 		title = state.work.TicketName
 	}
 	if title == "" {
-		title = "Ticket"
+		if state.work.Standalone {
+			title = "OpenCode session"
+		} else {
+			title = "Ticket"
+		}
+	}
+	if state.work.Standalone {
+		return pageLayout(title, nil, workbenchView(w, state))
 	}
 	return workPageLayout(title, state.work.WorkspaceName, func(ctx gui.EventCtx) {
 		current := gui.State[appState](ctx.Window)
@@ -236,7 +260,9 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 		s.work.ActiveTab = "docs"
 		ctx.Consume()
 	}
-	tabs = append(tabs, workbenchTab("work-tab-ticket", "Ticket", work.ActiveTab == "ticket", false, openTicketTab, nil))
+	if !work.Standalone {
+		tabs = append(tabs, workbenchTab("work-tab-ticket", "Ticket", work.ActiveTab == "ticket", false, openTicketTab, nil))
+	}
 	for index, tab := range work.OpenSessions {
 		label := "OpenCode"
 		if len(work.OpenSessions) > 1 && index > 0 {
@@ -282,12 +308,14 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 			},
 		))
 	}
-	tabs = append(tabs, workbenchTab("work-tab-change-review", "Change Review", work.ActiveTab == "changeReview", false, openChangeReviewTab, nil))
-	docsDisabled := !state.docs.loading && state.docs.loaded && len(state.docs.files) == 0 && state.docs.err == nil
-	if docsDisabled {
-		tabs = append(tabs, gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NewPadding(4, 8, 4, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: "Docs", TextStyle: gui.CurrentTheme().TextStyleDisabled, Sizing: gui.FitFit})}}))
-	} else {
-		tabs = append(tabs, workbenchTab("work-tab-docs", "Docs", work.ActiveTab == "docs", false, openDocsTab, nil))
+	if !work.Standalone {
+		tabs = append(tabs, workbenchTab("work-tab-change-review", "Change Review", work.ActiveTab == "changeReview", false, openChangeReviewTab, nil))
+		docsDisabled := !state.docs.loading && state.docs.loaded && len(state.docs.files) == 0 && state.docs.err == nil
+		if docsDisabled {
+			tabs = append(tabs, gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NewPadding(4, 8, 4, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: "Docs", TextStyle: gui.CurrentTheme().TextStyleDisabled, Sizing: gui.FitFit})}}))
+		} else {
+			tabs = append(tabs, workbenchTab("work-tab-docs", "Docs", work.ActiveTab == "docs", false, openDocsTab, nil))
+		}
 	}
 	return tabs
 }
@@ -371,29 +399,33 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 
 func workbenchView(w *gui.Window, state *appState) gui.View {
 	work := &state.work
-	newSession := appIconButton(appIconButtonConfig{
-		ID: "new-ticket-session", Icon: "plus", A11YLabel: "Start a new ticket session",
-		Disabled: work.Loading || work.NewSessionBusy, Loading: work.NewSessionBusy,
-		OnClick: func(ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).newTicketSession(ctx.Window)
-			ctx.Consume()
-		},
-	})
+	var newSession gui.View
+	if !work.Standalone {
+		newSession = appIconButton(appIconButtonConfig{
+			ID: "new-ticket-session", Icon: "plus", A11YLabel: "Start a new ticket session",
+			Disabled: work.Loading || work.NewSessionBusy, Loading: work.NewSessionBusy,
+			OnClick: func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).newTicketSession(ctx.Window)
+				ctx.Consume()
+			},
+		})
+	}
 	tabList := gui.Wrap(gui.ContainerCfg{
 		ID: "work-session-tab-list", Sizing: gui.FitFit, Padding: gui.NoPadding,
 		Spacing: gui.SpacingPx(2), VAlign: gui.VAlignBottom, HAlign: gui.HAlignStart,
 		Content: workbenchTabs(w, state),
 	})
-	refreshDisabled := work.Loading || work.Polling
-	refreshLoading := work.Polling
-	refreshLabel := "Refresh session"
-	if work.ActiveTab == "changeReview" {
-		refreshDisabled = state.refreshChangeReviewBlocked()
-		refreshLoading = state.changeReview.refreshing
-		refreshLabel = "Refresh review"
-	}
-	rightActions := []gui.View{
-		appIconButton(appIconButtonConfig{ID: "refresh-workbench", Icon: "refresh", A11YLabel: refreshLabel, Disabled: refreshDisabled, Loading: refreshLoading, OnClick: func(ctx gui.EventCtx) {
+	var rightActions []gui.View
+	if !work.Standalone {
+		refreshDisabled := work.Loading || work.Polling
+		refreshLoading := work.Polling
+		refreshLabel := "Refresh session"
+		if work.ActiveTab == "changeReview" {
+			refreshDisabled = state.refreshChangeReviewBlocked()
+			refreshLoading = state.changeReview.refreshing
+			refreshLabel = "Refresh review"
+		}
+		rightActions = append(rightActions, appIconButton(appIconButtonConfig{ID: "refresh-workbench", Icon: "refresh", A11YLabel: refreshLabel, Disabled: refreshDisabled, Loading: refreshLoading, OnClick: func(ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)
 			if s.work.ActiveTab == "changeReview" {
 				s.refreshChangeReview(ctx.Window)
@@ -401,31 +433,31 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 				s.refreshWorkbench(ctx.Window, s.work.generation)
 			}
 			ctx.Consume()
-		}}),
-	}
-	if work.Error != nil && !work.Loading {
-		rightActions = append(rightActions, appLabeledIconButton(appLabeledIconButtonConfig{
-			ID: "retry-workbench", Label: "Retry", A11YLabel: "Retry opening ticket session", OnClick: func(ctx gui.EventCtx) {
-				s := gui.State[appState](ctx.Window)
-				ws, ok := findWorkspace(s.workspaces, s.work.WorkspaceID)
-				if !ok || s.work.TicketName == "" {
+		}}))
+		if work.Error != nil && !work.Loading {
+			rightActions = append(rightActions, appLabeledIconButton(appLabeledIconButtonConfig{
+				ID: "retry-workbench", Label: "Retry", A11YLabel: "Retry opening ticket session", OnClick: func(ctx gui.EventCtx) {
+					s := gui.State[appState](ctx.Window)
+					ws, ok := findWorkspace(s.workspaces, s.work.WorkspaceID)
+					if !ok || s.work.TicketName == "" {
+						return
+					}
+					s.startWork(ctx.Window, ws, s.work.TicketName, false)
+					ctx.Consume()
+				},
+			}))
+		}
+		if work.ProjectDirectory != "" {
+			rightActions = append(rightActions, repositoryToolsMenu(w, state, work.ProjectDirectory, work.WorkspaceName, work.WorkspaceID, true, func(win *gui.Window) {
+				s := gui.State[appState](win)
+				spec, err := repoLaunchSpec(s.work.ProjectDirectory, "", "shell", "")
+				if err != nil {
+					s.work.ToolError = err
 					return
 				}
-				s.startWork(ctx.Window, ws, s.work.TicketName, false)
-				ctx.Consume()
-			},
-		}))
-	}
-	if work.ProjectDirectory != "" {
-		rightActions = append(rightActions, repositoryToolsMenu(w, state, work.ProjectDirectory, work.WorkspaceName, work.WorkspaceID, true, func(win *gui.Window) {
-			s := gui.State[appState](win)
-			spec, err := repoLaunchSpec(s.work.ProjectDirectory, "", "shell", "")
-			if err != nil {
-				s.work.ToolError = err
-				return
-			}
-			s.startTool(win, spec)
-		}, work.Loading))
+				s.startTool(win, spec)
+			}, work.Loading))
+		}
 	}
 	// Keep recoverable errors visible, but do not show routine session status
 	// text above the OpenCode terminal.
@@ -442,15 +474,19 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 			statusLine = work.ToolError.Error()
 		}
 	}
+	toolbarContent := []gui.View{tabList}
+	if newSession != nil {
+		toolbarContent = append([]gui.View{newSession}, toolbarContent...)
+	}
+	toolbarContent = append(toolbarContent, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}))
+	if len(rightActions) > 0 {
+		toolbarContent = append(toolbarContent, gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: rightActions}))
+	}
 	items := []gui.View{
 		gui.Row(gui.ContainerCfg{
 			ID: "ticket-work-toolbar", Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4),
 			Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
-			Content: []gui.View{
-				newSession, tabList,
-				gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
-				gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: rightActions}),
-			},
+			Content: toolbarContent,
 		}),
 		gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(2, 0, 2, 0)}),
 	}
@@ -458,11 +494,20 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 		items = append(items, gui.Column(gui.ContainerCfg{ID: "work-status-line", Sizing: gui.FillFit, Padding: gui.NewPadding(0, 8, 0, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: statusLine, TextStyle: gui.CurrentTheme().TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit})}}))
 	}
 	if work.Loading {
-		items = append(items, terminalLoadingSkeleton("Opening ticket session…"))
+		loadingText := "Opening ticket session…"
+		if work.Standalone {
+			loadingText = "Opening OpenCode terminal…"
+		}
+		items = append(items, terminalLoadingSkeleton(loadingText))
 		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
 	}
+	if pendingView := workPagePendingInputsView(state); pendingView != nil {
+		items = append(items, pendingView)
+	}
 	var surface gui.View
-	if work.Error != nil && len(work.OpenSessions) == 0 {
+	if work.Standalone {
+		surface = workbenchTerminalSurface(w, state)
+	} else if work.Error != nil && len(work.OpenSessions) == 0 {
 		surface = gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NewPadding(12, 12, 12, 12), Content: []gui.View{gui.Label("Work could not start. Retry above to try this ticket again.", gui.TextStyle{})}})
 	} else if work.ActiveTab == "ticket" {
 		surface = state.workTicketPanel(w, state)

@@ -29,9 +29,11 @@ var appIconPaths = map[string]string{
 	"ticket":         "M2 3h12v3a2 2 0 0 0 0 4v3H2v-3a2 2 0 0 0 0-4V3Zm4 2v1m0 2v1m0 2v1",
 	"refresh":        "M13 5.5A5.5 5.5 0 1 0 13.5 9M13 2.5v3h-3",
 	"questionBubble": "M1.5 2.5h13v9H8l-3.5 3v-3h-3zM5.5 5.2a2 2 0 1 1 3.5 1.4C8 7.3 7.5 7.7 7.5 8.7m0 1.2v.1",
+	"questionMark":   "M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.1 6.1a1.9 1.9 0 1 1 3.1 1.4c-.7.5-1.2.9-1.2 1.8m0 1.1v.1",
 	"fileText":       "M3 1.5h6l4 4v9H3zM9 1.5v4h4M5 8h6M5 10.5h6",
 	"pin":            "M9.5 1.5 14.5 6.5M8 3l-2 4-3 1 4 4 1-3 4-2M3 13l3-3",
 	"trash":          "M3 4h10M6 4V2.5h4V4m-6 0 .8 9.5h6.4L12 4",
+	"pencil":         "M10.8 2.2l3 3L6 13l-3.5.5L3 10l7.8-7.8ZM9.5 3.5l3 3",
 }
 
 func appIconSvg(name string) string {

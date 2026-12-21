@@ -377,68 +377,59 @@ func mergeBaseFor(path, gitRef, label string) (string, error) {
 	return mergeBase, nil
 }
 
+const prInspectionError = "Could not inspect pull request objects. Ensure the repository has complete objects (fetch missing objects in the partial clone) and Git supports --no-lazy-fetch, then try again."
+
 func generatedAttributePaths(root string, files []string) (map[string]bool, error) {
+	return generatedAttributePathsAt(root, "HEAD", files)
+}
+
+func generatedAttributePathsAt(root, source string, files []string) (map[string]bool, error) {
+	return generatedAttributePathsAtWithOptions(root, source, files, false)
+}
+
+func generatedAttributePathsAtWithOptions(root, source string, files []string, noReplaceObjects bool) (map[string]bool, error) {
 	result := map[string]bool{}
 	if len(files) == 0 {
 		return result, nil
 	}
-	command := exec.Command("git", "-C", root, "check-attr", "--source", "HEAD", "-z", "linguist-generated", "--stdin")
-	stdin, err := command.StdinPipe()
-	if err != nil {
-		return nil, errors.New("Could not provide repository paths for generated-attribute inspection.")
-	}
-	stdout, err := command.StdoutPipe()
-	if err != nil {
-		_ = command.Process.Kill()
-		_ = command.Wait()
-		return nil, errors.New("Could not read generated-attribute inspection results.")
-	}
-	command.Stderr = nil
-	if err := command.Start(); err != nil {
-		return nil, errors.New("Could not inspect generated attributes at the analyzed ref.")
-	}
-	type readResult struct {
-		output []byte
-		err    error
-	}
-	reader := make(chan readResult, 1)
-	go func() {
-		data, readErr := io.ReadAll(stdout)
-		reader <- readResult{data, readErr}
-	}()
-	writeErr := error(nil)
+	var input bytes.Buffer
 	for _, file := range files {
-		if _, err := stdin.Write(append([]byte(file), 0)); err != nil {
-			writeErr = err
-			break
-		}
+		input.WriteString(file)
+		input.WriteByte(0)
 	}
-	_ = stdin.Close()
-	if writeErr != nil {
-		_ = command.Process.Kill()
+	// Match Tauri: pull request inspection must never lazy-fetch missing
+	// partial-clone objects while reading attributes at the pinned head. Use
+	// the same hardened Git command line and environment as other PR
+	// inspection, and bound the child with a timeout and process group.
+	args := gitInspectionArgs(root, noReplaceObjects, "check-attr", "--source", source, "-z", "linguist-generated", "--stdin")
+	command := exec.Command("git", args...)
+	command.Env = gitInspectionEnvFor(noReplaceObjects, noReplaceObjects)
+	output, err := runBoundedCommandWithInput(command, 30*time.Second, 8*1024*1024, input.Bytes(),
+		"Could not inspect generated attributes at the analyzed ref.",
+		generatedAttributeFailure(noReplaceObjects, prInspectionError, "Could not inspect generated attributes at the analyzed ref."),
+		generatedAttributeFailure(noReplaceObjects, prInspectionError, "Could not inspect generated attributes at the analyzed ref."),
+		"Could not read generated-attribute inspection results.",
+		"Could not read generated-attribute inspection results.")
+	if err != nil {
+		return nil, err
 	}
-	waitErr := command.Wait()
-	if writeErr != nil {
-		_ = command.Process.Kill()
-		_ = command.Wait()
-	}
-	read := <-reader
-	if writeErr != nil {
-		return nil, errors.New("Could not provide repository paths for generated-attribute inspection.")
-	}
-	if read.err != nil {
-		return nil, errors.New("Could not read generated-attribute inspection results.")
-	}
-	if waitErr != nil {
-		return nil, errors.New("Could not inspect generated attributes at the analyzed ref.")
-	}
-	parts := bytes.Split(read.output, []byte{0})
+	parts := bytes.Split(output, []byte{0})
 	for index := 0; index+2 < len(parts); index += 3 {
 		if string(parts[index+1]) == "linguist-generated" && string(parts[index+2]) == "set" {
-			result[strings.ToValidUTF8(string(parts[index]), "\uFFFD")] = true
+			result[strings.ToValidUTF8(string(parts[index]), "�")] = true
 		}
 	}
 	return result, nil
+}
+
+// generatedAttributeFailure maps command failures to the PR inspection
+// contract when replacement objects are disabled, while keeping the regular
+// Change Review wording otherwise.
+func generatedAttributeFailure(noReplaceObjects bool, inspectionMessage, regularMessage string) string {
+	if noReplaceObjects {
+		return inspectionMessage
+	}
+	return regularMessage
 }
 
 func isBinaryPatch(text string) bool {

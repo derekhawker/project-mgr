@@ -55,6 +55,8 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	s.leaveChangeReview(window)
 	s.showWorkPage = false
 	s.showRepositories = false
+	s.showPullRequests = false
+	s.showPorts = false
 	s.generation++
 	generation := s.generation
 	s.selectedWorkspace, s.workspace = w.ID, w.Name

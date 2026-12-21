@@ -85,6 +85,14 @@ func (s *appState) handleAppEscape(window *gui.Window) {
 		s.closeWorkspacePicker(window)
 	case s.create.open:
 		s.closeCreateDialog(window)
+	case s.labelEditor.open:
+		s.closeTicketLabelEditor(window)
+	case s.workspaceRename.open:
+		s.closeWorkspaceRename(window)
+	case s.workspaceDelete.open:
+		s.closeWorkspaceDelete(window)
+	case s.worktreeWarning.open:
+		s.closeWorktreeWarning(window)
 	case s.batch.open:
 		s.closeBatchDialog(window)
 	case s.newWork.open:

@@ -120,7 +120,7 @@ func (s *appState) activeWorkSessionID() string {
 // workPageVisible reports whether the ticket work page is the rendered
 // destination, rather than being overridden by Repositories or Quick Requests.
 func (s *appState) workPageVisible() bool {
-	return s.work.Active && s.showWorkPage && !s.showRepositories &&
+	return s.work.Active && s.showWorkPage && !s.showRepositories && !s.showPullRequests && !s.showPorts &&
 		s.activeQuickRequestID == "" && !s.quickRequests.historyOpen
 }
 
@@ -136,7 +136,7 @@ func (s *appState) terminalVisible(sessionID string) bool {
 	if sessionID == "" {
 		return false
 	}
-	if !s.showRepositories && s.activeQuickRequestID != "" && s.quickPage.SessionID == sessionID {
+	if !s.showRepositories && !s.showPullRequests && !s.showPorts && s.activeQuickRequestID != "" && s.quickPage.SessionID == sessionID {
 		return true
 	}
 	return s.workTerminalSurfaceVisible() && s.work.ActiveToolID == "" && s.activeWorkSessionID() == sessionID
@@ -391,7 +391,7 @@ func (s *appState) handleTerminalWindowEvent(e *gui.Event) {
 	if e == nil {
 		return
 	}
-	if !s.showRepositories && s.activeQuickRequestID != "" {
+	if !s.showRepositories && !s.showPullRequests && !s.showPorts && s.activeQuickRequestID != "" {
 		if entry := s.terminals[s.quickPage.SessionID]; entry != nil && entry.Term != nil {
 			entry.Term.HandleWindowEvent(e)
 		}

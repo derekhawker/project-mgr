@@ -65,6 +65,15 @@ type appState struct {
 	newWork                 newWorkState
 	picker                  workspacePickerState
 	batch                   batchTicketState
+	labelEditor             labelEditorState
+	workspaceRename         workspaceRenameState
+	workspaceDelete         workspaceDeleteState
+	worktreeWarning         worktreeWarningState
+	ports                   portsState
+	pullRequests            pullRequestsState
+	pendingInputs           pendingInputsState
+	showPullRequests        bool
+	showPorts               bool
 }
 
 func main() {
@@ -91,6 +100,7 @@ func main() {
 			current.loadRecentTickets(window)
 			current.loadQuickRequests(window)
 			current.loadDefaultModel(window)
+			current.startPendingInputPolling(window)
 		},
 		OnEvent: func(e *gui.Event, window *gui.Window) {
 			state := gui.State[appState](window)
@@ -101,7 +111,9 @@ func main() {
 			state.handleTerminalWindowEvent(e)
 		},
 		OnCloseRequest: func(window *gui.Window) {
-			gui.State[appState](window).shutdownTerminals()
+			current := gui.State[appState](window)
+			current.stopPendingInputPolling()
+			current.shutdownTerminals()
 			window.Close()
 		},
 	})
@@ -117,29 +129,57 @@ func ticketView(w *gui.Window) gui.View {
 	page := gui.View(workspaceShell(w, state))
 	if state.showRepositories {
 		page = repositoryPage(w, &state.repositoryState)
+	} else if state.showPullRequests {
+		page = pullRequestsPage(w, state)
+	} else if state.showPorts {
+		page = portsPage(w, state)
+	}
+	selectedDestination := "tickets"
+	if state.showRepositories {
+		selectedDestination = "repositories"
+	} else if state.showPullRequests {
+		selectedDestination = "pullRequests"
+	} else if state.showPorts {
+		selectedDestination = "ports"
 	}
 	navigationTabs := gui.TabBar(gui.TabBarCfg{
 		ID: "main-navigation", A11YCfg: gui.A11YCfg{A11YLabel: "Application destinations"}, Variant: gui.TabUnderline,
-		Selected: func() string {
-			if state.showRepositories {
-				return "repositories"
-			}
-			return "tickets"
-		}(),
-		Padding: gui.NoPadding, PaddingTab: gui.NewPadding(4, 8, 4, 8),
-		Items: []gui.TabBarItem{{ID: "tickets", Label: "Tickets"}, {ID: "repositories", Label: "Repositories"}},
+		Selected: selectedDestination,
+		Padding:  gui.NoPadding, PaddingTab: gui.NewPadding(4, 8, 4, 8),
+		Items: []gui.TabBarItem{
+			{ID: "tickets", Label: "Tickets"},
+			{ID: "pullRequests", Label: "Pull requests"},
+			{ID: "ports", Label: "Ports"},
+			{ID: "repositories", Label: "Repositories"},
+		},
 		OnSelect: func(id string, ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)
+			previous := ""
+			if s.showRepositories {
+				previous = "repositories"
+			} else if s.showPullRequests {
+				previous = "pullRequests"
+			} else if s.showPorts {
+				previous = "ports"
+			}
 			s.showRepositories = id == "repositories"
+			s.showPullRequests = id == "pullRequests"
+			s.showPorts = id == "ports"
 			s.quickRequests.historyOpen = false
 			s.quickRequests.deleteMode = false
 			s.quickRequests.selectedDelete = nil
 			s.leaveQuickRequestPage(ctx.Window)
-			if s.showRepositories {
+			if s.showRepositories || s.showPullRequests || s.showPorts {
 				s.leaveChangeReview(ctx.Window)
 			}
 			if s.showRepositories && !s.repositoryState.loaded && !s.repositoryState.loading {
 				s.loadRepositories(ctx.Window)
+			}
+			if s.showPullRequests && previous != "pullRequests" {
+				s.openPullRequests(ctx.Window)
+			}
+			if s.showPorts && previous != "ports" {
+				s.openPorts(ctx.Window)
 			}
 			ctx.Consume()
 		},
@@ -152,6 +192,9 @@ func ticketView(w *gui.Window) gui.View {
 	items := []gui.View{}
 	if state.displayPreferenceNotice != "" {
 		items = append(items, appNoticeBanner(state.displayPreferenceNotice))
+	}
+	if banner := pendingInputsBannerView(w, state); banner != nil {
+		items = append(items, banner)
 	}
 	items = append(items, navigation, page)
 	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
@@ -192,9 +235,9 @@ func workspaceShell(w *gui.Window, state *appState) gui.View {
 			{ID: "workspaces", Label: "Workspaces"},
 		},
 	})
-	panel := recentTicketsPanel(state)
+	panel := recentTicketsPanel(w, state)
 	if state.showWorkspaces {
-		panel = workspaceSidebarPanel(state)
+		panel = workspaceSidebarPanel(w, state)
 	}
 	content := workspaceView(w, state)
 	return gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: []gui.View{

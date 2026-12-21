@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -124,6 +125,7 @@ type repositoryPageState struct {
 	hasSnapshot       bool
 	err               error
 	generation        uint64
+	loadGeneration    uint64
 	pendingID         string
 	mutationError     error
 	scanning          bool
@@ -139,6 +141,11 @@ type repositoryPageState struct {
 	libraryTimerSeq   uint64
 	libraryError      error
 	libraryStatus     string
+	deleteMode        bool
+	selectedDelete    map[string]bool
+	deleteConfirm     bool
+	deleting          bool
+	deleteError       error
 }
 
 // setRepositoryEnabled makes one catalog-only change; it never touches Git or
@@ -207,7 +214,7 @@ func (s *appState) applyRepositoryPageResult(state *repositoryPageState, result 
 
 func (s *appState) changeRepositoryEnabled(window *gui.Window, repo repository) {
 	p := &s.repositoryState
-	if p.pendingID != "" || p.loading || p.scanning {
+	if p.pendingID != "" || p.loading || p.scanning || p.deleting {
 		return
 	}
 	previous := repo.Enabled
@@ -261,8 +268,13 @@ func (s *appState) changeRepositoryEnabled(window *gui.Window, repo repository) 
 
 func (s *appState) loadRepositories(window *gui.Window) {
 	p := &s.repositoryState
+	if p.deleting {
+		return
+	}
 	p.generation++
 	generation, path := p.generation, s.dataPath
+	p.loadGeneration++
+	loadGeneration := p.loadGeneration
 	p.loading, p.err = true, nil
 	go func() {
 		result, err := readRepositoryPage(path)
@@ -270,10 +282,17 @@ func (s *appState) loadRepositories(window *gui.Window) {
 			defer window.InvalidateLayout()
 			current := gui.State[appState](window)
 			p := &current.repositoryState
+			// A newer load owns the loading flag and the page snapshot. An
+			// older load still clears the flag when no newer load replaced it
+			// (for example after a delete invalidated this generation), so a
+			// stale result cannot wedge the page in its loading state.
+			if p.loadGeneration == loadGeneration {
+				p.loading = false
+			}
 			if p.generation != generation {
 				return
 			}
-			p.loading, p.loaded, p.err = false, true, err
+			p.loaded, p.err = true, err
 			if err == nil {
 				current.applyRepositoryPageResult(p, result)
 			}
@@ -285,7 +304,7 @@ func (s *appState) loadRepositories(window *gui.Window) {
 // without replacing content with a loading view or shifting the page.
 func (s *appState) reloadRepositoriesQuietly(window *gui.Window) {
 	p := &s.repositoryState
-	if p.pendingID != "" {
+	if p.pendingID != "" || p.deleting {
 		return
 	}
 	p.generation++
@@ -500,4 +519,149 @@ func matchingRepositories(repositories []repository, search string) []repository
 		}
 	}
 	return matches
+}
+
+// softDeleteRepositories marks selected catalog rows deleted in one transaction.
+// Files, Workspace associations, and OpenCode sessions are untouched.
+func softDeleteRepositories(dbPath string, ids []string, deletedAt int64) error {
+	seen := map[string]bool{}
+	var unique []string
+	for _, id := range ids {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return errors.New("select at least one repository to delete")
+	}
+	uri, err := sqliteFileURI(dbPath, "mode=rw&_pragma=busy_timeout%283000%29")
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, id := range unique {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM repository_catalog WHERE id = ?)`, id).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return fmt.Errorf("repository %s was not found", id)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE repository_catalog SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL`, id, deletedAt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *appState) startRepositoryDeleteMode(id string) {
+	p := &s.repositoryState
+	if p.pendingID != "" || p.loading || p.scanning || p.deleting {
+		return
+	}
+	p.deleteMode = true
+	p.deleteConfirm = false
+	p.deleteError = nil
+	p.selectedDelete = map[string]bool{id: true}
+}
+
+func (s *appState) cancelRepositoryDeleteMode() {
+	p := &s.repositoryState
+	if p.deleting {
+		return
+	}
+	p.deleteMode = false
+	p.deleteConfirm = false
+	p.selectedDelete = nil
+	p.deleteError = nil
+}
+
+func (s *appState) toggleRepositoryDelete(id string) {
+	p := &s.repositoryState
+	if p.deleting {
+		return
+	}
+	if p.selectedDelete == nil {
+		p.selectedDelete = map[string]bool{}
+	}
+	if p.selectedDelete[id] {
+		delete(p.selectedDelete, id)
+	} else {
+		p.selectedDelete[id] = true
+	}
+	p.deleteConfirm = false
+}
+
+func (s *appState) deleteSelectedRepositories(window *gui.Window) {
+	p := &s.repositoryState
+	if !p.deleteMode || p.deleting || len(p.selectedDelete) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(p.selectedDelete))
+	for id, selected := range p.selectedDelete {
+		if selected {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	p.deleting = true
+	p.deleteConfirm = false
+	p.deleteError = nil
+	p.generation++
+	generation := p.generation
+	dbPath := s.dataPath
+	window.InvalidateLayout()
+	go func() {
+		writeErr := softDeleteRepositories(dbPath, ids, time.Now().UnixMilli())
+		var result repositoryPageData
+		var readErr error
+		if writeErr == nil {
+			result, readErr = readRepositoryPage(dbPath)
+		}
+		window.QueueCommand(func(window *gui.Window) {
+			defer window.InvalidateLayout()
+			current := gui.State[appState](window)
+			p := &current.repositoryState
+			// This delete is the only in-flight delete (delete mode blocks a
+			// second one), so its completion always releases the busy flag,
+			// even when another action has invalidated the page generation.
+			p.deleting = false
+			if writeErr != nil {
+				p.deleteError = fmt.Errorf("Delete repositories: %v", writeErr)
+				return
+			}
+			// The mutation committed. Leave delete mode and clear the
+			// selection before reconciling the catalog, regardless of whether
+			// this result can still be applied to the current snapshot.
+			p.deleteMode = false
+			p.deleteConfirm = false
+			p.selectedDelete = nil
+			p.deleteError = nil
+			if p.generation != generation {
+				current.reloadRepositoriesQuietly(window)
+				current.loadWorkspaceCounts(window)
+				return
+			}
+			if readErr != nil {
+				current.reloadRepositoriesQuietly(window)
+				current.loadWorkspaceCounts(window)
+				return
+			}
+			current.applyRepositoryPageResult(p, result)
+			current.loadWorkspaceCounts(window)
+		})
+	}()
 }

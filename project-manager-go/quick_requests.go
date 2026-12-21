@@ -912,6 +912,8 @@ func (s *appState) openQuickRequestPage(window *gui.Window, record quickRequestR
 	generation := s.quickPage.generation
 	s.activeQuickRequestID = record.TaskID
 	s.showRepositories = false
+	s.showPullRequests = false
+	s.showPorts = false
 	s.quickRequests.historyOpen = false
 	s.quickRequests.deleteMode = false
 	s.quickRequests.selectedDelete = nil

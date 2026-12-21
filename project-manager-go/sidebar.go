@@ -156,7 +156,7 @@ func sidebarGroupHeading(id, label string, workspaceHeading bool) gui.View {
 	})
 }
 
-func sidebarTicketRow(entry recentTicketEntry, showWorkspace, grouped bool, idPrefix string, keepWorkspaceTab bool) gui.View {
+func sidebarTicketRow(w *gui.Window, entry recentTicketEntry, showWorkspace, grouped bool, idPrefix string, keepWorkspaceTab bool) gui.View {
 	e := entry
 	var content []gui.View
 	content = append(content, gui.Label("›", gui.TextStyle{Color: mutedIconColor()}))
@@ -184,7 +184,7 @@ func sidebarTicketRow(entry recentTicketEntry, showWorkspace, grouped bool, idPr
 	if grouped {
 		paddingLeft = 22
 	}
-	return gui.Button(gui.ButtonCfg{
+	button := gui.Button(gui.ButtonCfg{
 		ID:      stableWidgetID(idPrefix, e.Workspace.ID+"\x00"+e.Ticket.Name),
 		A11YCfg: gui.A11YCfg{A11YLabel: a11yLabel},
 		Content: []gui.View{gui.Row(gui.ContainerCfg{
@@ -196,6 +196,8 @@ func sidebarTicketRow(entry recentTicketEntry, showWorkspace, grouped bool, idPr
 		OnClick: func(ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)
 			s.showRepositories = false
+			s.showPullRequests = false
+			s.showPorts = false
 			if !keepWorkspaceTab {
 				s.showWorkspaces = false
 			}
@@ -203,9 +205,21 @@ func sidebarTicketRow(entry recentTicketEntry, showWorkspace, grouped bool, idPr
 			ctx.Consume()
 		},
 	})
+	menuID := stableWidgetID("ticket-row-label-menu", e.Workspace.ID+"\x00"+e.Ticket.Name)
+	return gui.ContextMenu(w, gui.ContextMenuCfg{
+		ID: menuID, Sizing: gui.FillFit,
+		Items: []gui.MenuItemCfg{{
+			ID:   stableWidgetID("ticket-row-change-label", e.Workspace.ID+"\x00"+e.Ticket.Name),
+			Text: "Change label…",
+			Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).openTicketLabelEditor(ctx.Window, e.Workspace, e.Ticket)
+			},
+		}},
+		Content: []gui.View{button},
+	})
 }
 
-func recentTicketsPanel(state *appState) gui.View {
+func recentTicketsPanel(w *gui.Window, state *appState) gui.View {
 	recent := &state.recent
 	var rows []gui.View
 	if recent.err != nil {
@@ -219,7 +233,7 @@ func recentTicketsPanel(state *appState) gui.View {
 		for index, group := range groupRecentTickets(recent.entries) {
 			rows = append(rows, sidebarGroupHeading(fmt.Sprintf("recent-group-%d", index), group.Label, false))
 			for _, entry := range group.Entries {
-				rows = append(rows, sidebarTicketRow(entry, false, false, "recent-ticket", false))
+				rows = append(rows, sidebarTicketRow(w, entry, false, false, "recent-ticket", false))
 			}
 		}
 	}
@@ -229,7 +243,7 @@ func recentTicketsPanel(state *appState) gui.View {
 	})
 }
 
-func workspaceSidebarRow(state *appState, w workspace, entries []sidebarWorkspaceTicket) gui.View {
+func workspaceSidebarRow(window *gui.Window, state *appState, w workspace, entries []sidebarWorkspaceTicket) gui.View {
 	textStyle := gui.CurrentTheme().TextStyleBodySmall
 	if state.selectedWorkspace == w.ID {
 		textStyle.Color = gui.RGBA(25, 25, 25, 255)
@@ -293,7 +307,7 @@ func workspaceSidebarRow(state *appState, w workspace, entries []sidebarWorkspac
 	})
 }
 
-func workspaceSidebarPanel(state *appState) gui.View {
+func workspaceSidebarPanel(w *gui.Window, state *appState) gui.View {
 	var rows []gui.View
 	if state.recent.err != nil {
 		rows = append(rows, gui.Label("Unable to load Workspace tickets: "+state.recent.err.Error(), gui.TextStyle{}))
@@ -308,16 +322,16 @@ func workspaceSidebarPanel(state *appState) gui.View {
 		for index, group := range sharedGroups {
 			rows = append(rows, sidebarGroupHeading(fmt.Sprintf("workspace-group-%d", index), group.Label, true))
 			for _, entry := range group.Entries {
-				rows = append(rows, sidebarTicketRow(entry, true, true, "workspace-sidebar-ticket", true))
+				rows = append(rows, sidebarTicketRow(w, entry, true, true, "workspace-sidebar-ticket", true))
 			}
 		}
 		for _, group := range workspaceGroups {
-			rows = append(rows, workspaceSidebarRow(state, group.Workspace, group.Entries))
+			rows = append(rows, workspaceSidebarRow(w, state, group.Workspace, group.Entries))
 			if state.sidebarCollapsed[group.Workspace.ID] {
 				continue
 			}
 			for _, item := range group.Entries {
-				rows = append(rows, sidebarTicketRow(item.Entry, item.ShowWorkspace, true, "workspace-sidebar-ticket", true))
+				rows = append(rows, sidebarTicketRow(w, item.Entry, item.ShowWorkspace, true, "workspace-sidebar-ticket", true))
 			}
 		}
 	}

@@ -57,6 +57,7 @@ type newWorkState struct {
 	repositories         []repository
 	catalogLoading       bool
 	repoChoice           string
+	repositoryURL        string
 	workspaceName        string
 	suggestedName        string
 	workspaceDescription string
@@ -592,6 +593,8 @@ func (s *appState) runQuickRequestStartupBody(window *gui.Window, record quickRe
 			st.leaveChangeReview(window)
 			st.activeQuickRequestID = rec.TaskID
 			st.showRepositories = false
+			st.showPullRequests = false
+			st.showPorts = false
 			st.showWorkPage = false
 			st.quickPage = quickRequestPageState{
 				TaskID: rec.TaskID, Name: quickRequestTitle(rec), SessionID: rec.SessionID,
@@ -614,6 +617,9 @@ func workspaceCreateReady(p *newWorkState) bool {
 	if p.repoChoice == emptyWorkspaceChoice && strings.TrimSpace(p.workspaceDescription) == "" {
 		return false
 	}
+	if p.repoChoice == cloneWorkspaceChoice && strings.TrimSpace(p.repositoryURL) == "" {
+		return false
+	}
 	return true
 }
 
@@ -633,9 +639,14 @@ func (s *appState) submitWorkspaceCreation(window *gui.Window) {
 		return
 	}
 	empty := choice == emptyWorkspaceChoice
+	cloning := choice == cloneWorkspaceChoice
 	description := strings.TrimSpace(p.workspaceDescription)
 	if empty && description == "" {
 		p.workspaceError = errors.New("A short description is required for an empty workspace.")
+		return
+	}
+	if cloning && strings.TrimSpace(p.repositoryURL) == "" {
+		p.workspaceError = errors.New("Repository URL is required.")
 		return
 	}
 	p.generation++
@@ -643,12 +654,19 @@ func (s *appState) submitWorkspaceCreation(window *gui.Window) {
 	p.workspaceBusy = true
 	p.workspaceError = nil
 	dbPath := s.dataPath
+	repositoryURL := strings.TrimSpace(p.repositoryURL)
 	input := newWorkspaceInput{Name: name, Description: description, RepositoryID: choice, Empty: empty}
-	if !empty {
+	if !empty && !cloning {
 		input.RepositoryID = choice
 	}
 	go func() {
-		created, err := createSingleRepositoryWorkspace(dbPath, input)
+		var created workspace
+		var err error
+		if cloning {
+			created, err = createClonedRepositoryWorkspace(dbPath, name, repositoryURL)
+		} else {
+			created, err = createSingleRepositoryWorkspace(dbPath, input)
+		}
 		window.QueueCommand(func(window *gui.Window) {
 			defer window.InvalidateLayout()
 			st := gui.State[appState](window)
@@ -678,6 +696,8 @@ func (s *appState) submitWorkspaceCreation(window *gui.Window) {
 			window.DialogDismiss()
 			st.activeQuickRequestID = ""
 			st.showRepositories = false
+			st.showPullRequests = false
+			st.showPorts = false
 			st.leaveQuickRequestPage(window)
 			st.loadWorkspace(window, target)
 			st.loadRecentTickets(window)
@@ -742,6 +762,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 		}
 		var options []gui.SelectOption
 		options = append(options, gui.NewSelectOption("Create an empty workspace", emptyWorkspaceChoice))
+		options = append(options, gui.NewSelectOption("Clone a repository from URL", cloneWorkspaceChoice))
 		for _, repo := range p.repositories {
 			if !repo.Enabled {
 				continue
@@ -763,6 +784,12 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 					if p.workspaceName == oldSuggested {
 						p.workspaceName = ""
 					}
+				} else if value == cloneWorkspaceChoice {
+					suggested := workspaceTitleFromGitURL(p.repositoryURL)
+					p.suggestedName = suggested
+					if suggested != "" && (p.workspaceName == "" || p.workspaceName == oldSuggested) {
+						p.workspaceName = suggested
+					}
 				} else {
 					for _, repo := range p.repositories {
 						if repo.ID == value {
@@ -778,6 +805,28 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			},
 		}))
 		body = append(body, gui.Label("Repository", gui.CurrentTheme().TextStyleBodySmall), repoControl)
+		if p.repoChoice == cloneWorkspaceChoice {
+			body = append(body, gui.Input(gui.InputCfg{
+				ID: "workspace-repository-url", Label: "Repository URL", A11YCfg: gui.A11YCfg{A11YLabel: "Repository URL"},
+				Placeholder: "https://github.com/org/repo or git@github.com:org/repo.git",
+				Text:        p.repositoryURL, Sizing: gui.FillFit, Disabled: p.workspaceBusy,
+				OnTextChanged: func(value string, ctx gui.EventCtx) {
+					p := &gui.State[appState](ctx.Window).newWork
+					oldSuggested := p.suggestedName
+					p.repositoryURL = value
+					p.workspaceError = nil
+					suggested := workspaceTitleFromGitURL(value)
+					p.suggestedName = suggested
+					if suggested != "" && (p.workspaceName == "" || p.workspaceName == oldSuggested) {
+						p.workspaceName = suggested
+					}
+				},
+			}))
+			body = append(body, gui.Text(gui.TextCfg{
+				ID: "workspace-clone-note", TextStyle: gui.CurrentTheme().TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+				Text: "The repository is cloned with GitHub CLI into the repository library under its organization and repository name, then registered and linked to this Workspace.",
+			}))
+		}
 		if p.repoChoice != "" {
 			body = append(body, gui.Input(gui.InputCfg{
 				ID: "workspace-create-name", Label: "Workspace title", A11YCfg: gui.A11YCfg{A11YLabel: "Workspace title"},

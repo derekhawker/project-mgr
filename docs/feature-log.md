@@ -4,13 +4,39 @@ Go replacement checklist: add abilities as they are discovered in the current
 application. A check means the Go ability is implemented and verified, not just
 that a related screen exists. Links provide entry points and workflow context.
 This inventory is incomplete and grows throughout development.
-The first ten identified follow-up tasks and the current upcoming batch's entry
-points are recorded in [next Go feature tasks](features/next-go-journeys.md).
-They are implemented in the Go preview candidate but remain unchecked here
-pending user usability review and focused automated tests. Change Review is
-also implemented in the same candidate, has permanent focused headless/backend
-tests, and remains unchecked pending user usability review and native visual
-checks.
+The first ten identified follow-up tasks, Change Review, and the newest ten
+feature batch are recorded in [next Go feature tasks](features/next-go-journeys.md).
+All are implemented in the Go preview candidate with permanent focused
+headless/backend tests and remain unchecked pending user usability review and
+native visual checks.
+
+## Next ten feature batch (implemented, pending validation)
+
+The following abilities are recorded in
+[next Go feature tasks](features/next-go-journeys.md) and implemented in the Go
+preview candidate with permanent focused backend/headless tests. They remain
+unchecked pending user usability review and native visual checks:
+
+- [ ] Edit a ticket's project label from ticket navigation, with discovered
+  labels, filtering, custom creation, and atomic front-matter updates.
+- [ ] Rename a Workspace from its ticket heading while synchronizing matching
+  ticket labels and rolling back on failure.
+- [ ] Delete a Workspace through a two-step modal that archives tickets safely
+  first, then removes only its SQLite record and associations.
+- [ ] Soft-delete selected repositories from the catalog in a multi-select flow,
+  retaining files and Workspace associations and suppressing rediscovery.
+- [ ] Inspect and filter listening TCP ports, expand process details, and stop a
+  single verified process.
+- [ ] Clone a GitHub repository from a URL into the repository library while
+  creating a Workspace.
+- [ ] Warn and let the user acknowledge when a ticket worktree cannot be
+  verified before opening its work session.
+- [ ] Browse GitHub Pull Requests with repository/scope selection, persisted
+  filters, paging, and search-limit handling.
+- [ ] Open a standalone read-only Pull Request diff pinned to its verified
+  base/head commits.
+- [ ] Surface pending OpenCode permissions and forms across tracked sessions and
+  on the work page.
 
 ## Application shell and navigation
 

@@ -145,6 +145,12 @@ func ticketListRowView(w *gui.Window, state *appState, t ticket) gui.View {
 		},
 	})
 	var actions []gui.View
+	if ws, ok := findWorkspace(state.workspaces, state.selectedWorkspace); ok {
+		actions = append(actions, ticketRowActionButton(stableWidgetID("ticket-label", t.Name), "Label", "Change label for ticket: "+t.Title, state.ticketActionPending, func(ctx gui.EventCtx) {
+			gui.State[appState](ctx.Window).openTicketLabelEditor(ctx.Window, ws, t)
+			ctx.Consume()
+		}))
+	}
 	if !state.archived {
 		workLabel := "Work"
 		workA11Y := "Work ticket: " + t.Title

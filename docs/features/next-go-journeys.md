@@ -285,3 +285,100 @@ implement that pull-request feature now.
 Further known abilities already in the feature log but not in this batch:
 ticket label editing, Workspace rename/delete, repository soft-delete, Pull
 Requests, and Ports.
+
+## Next ten feature batch (implemented 2026-12-21, pending validation)
+
+The ten abilities below are implemented in the Go preview candidate with
+permanent focused backend/headless tests in `project-manager-go/`
+(`ticket_management_test.go`, `repositories_clone_test.go`, `ports_test.go`,
+`workflow_warning_test.go`, `pull_requests_test.go`, and
+`pending_inputs_test.go`). They remain unchecked pending user usability review,
+native visual checks, and live interactive validation where applicable.
+
+- [ ] **Edit a ticket's project label:** Right-click a ticket in Workspace
+  navigation (or use the ticket reader action) to open **Change label…**.
+  Discover labels from every regular Workspace name and active/archived ticket
+  `project_label` case-insensitively, show current label and counts, filter
+  suggestions, allow creating a new label, validate via the shared label rules,
+  and atomically rewrite only front matter. Refresh sidebar groups, Recent,
+  ticket list, and reader. Sources:
+  `app/src/components/TicketLabelEditor.tsx`,
+  `app/src-tauri/src/workspace_tickets.rs::list_project_labels`,
+  `set_ticket_label`.
+- [ ] **Rename a Workspace:** Pencil beside the Workspace ticket heading opens
+  **Edit workspace name**. Validate the name, update only SQLite `name` while
+  preserving slug/path, preflight active and archived ticket labels matching
+  the old name case-insensitively, rewrite them to the new name, leave custom
+  and unlabeled tickets alone, and roll back label writes if SQLite update
+  fails. Refresh Workspaces, counts, Recent, and work-page masthead. Sources:
+  `app/src/views/workspace/WorkspaceNameModal.tsx`,
+  `workspace_tickets.rs::rename_workspace`.
+- [ ] **Delete a Workspace with guarded ticket archiving:** **Delete
+  workspace…** opens a two-step modal. Step 1 lists active tickets and archives
+  them: non-done tickets become cancelled, done tickets move byte-for-byte
+  unchanged, and no ticket file is deleted. Step 2 confirms removal of the
+  Workspace SQLite record and associations only; repository checkout, ticket
+  files, and OpenCode conversations remain. Clear selection and refresh
+  navigation. Source:
+  `app/src/views/workspace/tickets/DeleteWorkspaceModal.tsx`,
+  `workspace_tickets.rs::archive_active_for_workspace_removal`.
+- [ ] **Soft-delete repositories from the catalog:** Delete icon beside a
+  repository enters multi-select mode with that repository selected; rows show
+  selection checkboxes, Cancel, and **Delete selected (n)** with confirmation.
+  Deletion sets `repository_catalog.deleted_at` only; files and Workspace
+  associations remain, and later scans suppress the canonical path. Sources:
+  `app/src/views/directories/RepositoryDirectories.tsx`, `RepositoryRow.tsx`,
+  `management.rs::soft_delete_repositories`.
+- [ ] **Ports destination:** Add the pinned **Ports** destination above
+  Repositories. Inspect accessible TCP listeners using `lsof` with Linux `ss`
+  fallback, group by process, and show ports, command, name, PID, owner, bind
+  addresses, working directory and start time (mark hidden values unavailable
+  and call out wildcard binds). Persist the default port/range filter, validate
+  edits, offer reset defaults and **All listening ports**, show last refresh
+  time and distinct no-listener/no-match empty states. Stop a single verified
+  process identity gracefully for 5 seconds before force-killing; never elevate.
+  Sources: `app/src/views/ports/*`, `app/src-tauri/src/ports.rs`,
+  `docs/ux/screen-ports.md`.
+- [ ] **Clone a repository from URL in Create Workspace:** Add a third
+  repository choice, **Clone a repository from URL**, with URL input and
+  editable title inferred from the repository name. Clone with `gh repo clone`
+  into `<library>/<organization>/<repository>`, strip GitHub token environment
+  variables from the child, inspect and register the cloned checkout, then
+  associate the new Workspace. Retain form errors, do not delete partial clone
+  directories, and refresh repositories/Workspaces. Sources:
+  `app/src/features/new-work/modal/workspaceCreationController.ts`,
+  `app/src-tauri/src/lib.rs::clone_repository_into_library`.
+- [ ] **Ticket worktree warning and acknowledgement:** When a recorded ticket
+  worktree or retained session worktree cannot be verified, Work/Resume shows
+  **Ticket worktree could not be verified** with the message and Cancel /
+  Continue instead of only a hard error. Continue re-runs the work flow with
+  acknowledgement, retaining the session/fallback repository directory without
+  overwriting ticket worktree metadata. Sources:
+  `app/src/components/TicketWorkWarningModal.tsx`,
+  `workspace_tickets.rs::work_with_acknowledgement`.
+- [ ] **Pull Requests destination list:** Add pinned **Pull Requests** above
+  Ports with a searchable Workspace/GitHub repository candidate split list,
+  Recent/All scope (Recent requires an active draft/in-progress/blocked ticket
+  or ticket created/archived/completed in the last 30 days; completion requires
+  valid `completed_at`; archived uses `archived_at` or mtime), persisted
+  state/author/draft/sort filters where author options come from loaded rows,
+  bounded pages through `gh`, Refresh, Load more, search-limit notice, and stale
+  response rejection. Sources: `app/src/views/pull-requests/*`,
+  `app/src-tauri/src/pull_requests.rs`, `pull_request_browser.rs`,
+  `docs/application-workflows.md § Pull Requests`.
+- [ ] **Standalone read-only Pull Request review:** Selecting a PR verifies its
+  current base/head SHAs through `gh`, fetches the exact pinned commits into the
+  repository, computes a merge-base-to-head diff without changing local
+  branches or the working tree, classifies files with Workspace Change Review
+  rules/overrides, and opens a standalone read-only diff presentation. Back
+  restores the PR list selection/place; changed heads are rejected until
+  refreshed. Sources: `app/src/views/pull-requests/PullRequestsDestination.tsx`,
+  `pull_request_worktree.rs`, `change_review.rs::review_pull_request`.
+- [ ] **Pending input attention:** Poll all tracked non-missing OpenCode
+  sessions for pending permissions/forms, show an app notice/banner listing
+  sessions requiring input, and show current session pending details on the
+  work page; a failed global check shows an unavailable notice without clearing
+  the page. Clicking a tracked Quick Request item opens its terminal and a Work
+  ticket item resumes it. Source: `app/src/views/workspace/sessions/
+  PendingInputList.tsx`, `createWorkspaceSessions.ts`,
+  `app/src-tauri/src/lib.rs::opencode_pending_inputs_all`.
