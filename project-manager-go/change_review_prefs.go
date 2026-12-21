@@ -320,6 +320,7 @@ func (s *appState) loadDisplayPreferences(window *gui.Window) {
 			}
 			if !current.changeReviewModeChanged {
 				current.changeReviewMode = mode
+				current.changeReview.invalidateDiffPlan()
 			}
 		})
 	}()
@@ -382,6 +383,7 @@ func (s *appState) selectChangeReviewMode(mode string) {
 	}
 	s.changeReviewMode = mode
 	s.changeReviewModeChanged = true
+	s.changeReview.invalidateDiffPlan()
 	s.enqueuePreferenceSave(preferenceSaveRequest{kind: "mode", mode: mode})
 }
 

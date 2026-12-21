@@ -246,8 +246,10 @@ before Docs, with a full description in
 [Change Review](change-review.md). It resolves every verified Workspace
 repository's comparison base and merge base (using the ticket worktree for its
 owning repository), collects committed and working-tree changes with Git
-statuses and details, renders a continuous multi-file diff with navigation,
-Viewed progress, next-unviewed, and per-file on-demand full context, supports
+statuses and details, renders a virtualized continuous multi-file diff with
+navigation, single-line adaptive file headers, Viewed progress (viewed files
+hide their diff body), next-unviewed, default hiding for changes over 500
+changed lines with **Show diff**, and per-file on-demand full context, supports
 explicit refresh and copy/open path actions, and searches across all layers.
 All populated layers are selected and expanded by default with **All changes**
 restoring them, while category accordions and click/Shift-click selection stay
@@ -268,11 +270,13 @@ Permanent focused tests cover multi-repository review paths, statuses,
 custom-rule precedence/validation and escaping, legacy override precedence,
 viewed state, full context, canceled discovery, and a headless workflow for
 default layers, search, rule editor save/undo, next-unviewed, and full-context
-toggle. Validation still pending: user usability review in the Go preview,
-native visual checks, and interactive discovery against OpenCode. Current
-limits are that ticket-work creation still requires one verified repository per
-Workspace, and the continuous diff renders all visible files without
-virtualization.
+toggle. Usability-focused tests cover Viewed hiding/restoring diff bodies,
+changed-line large-change hiding and reveal, single-line/compact headers,
+navigator indentation, and bounded layout work for a 5,000-line virtualized
+diff. Validation still pending: user usability review in the Go preview,
+native visual checks, and interactive discovery against OpenCode. The remaining
+limit is that ticket-work creation still requires one verified repository per
+Workspace.
 
 Keep the review surfaces aligned with the future separate pull-request feature
 by matching pull requests to locally fetched remote branches. Do not design or

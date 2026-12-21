@@ -50,11 +50,13 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
   switching a repo filter to reveal other changes.
 - Group each repository's paths in an initially expanded, collapsible folder
   tree with a folder icon beside each folder name. Show just the filename in
-  each row with its Git status badge. For multiple repositories, label each
-  group; for a single repository, the toolbar identifies the group. The
-  toolbar shows the selected repository, file count, comparison target, and
-  short merge base; its repository path is available without repeating it in
-  the list.
+  each row with its Git status badge. Pad file rows to start at the same
+  indentation as sibling folders and let the filename control fill the remaining
+  width so names align with the Viewed controls and do not clip. For multiple
+  repositories, label each group; for a single repository, the toolbar
+  identifies the group. The toolbar shows the selected repository, file count,
+  comparison target, and short merge base; its repository path is available
+  without repeating it in the list.
 - Show a loading status while the review is being gathered; do not show an
   empty-repository message or a file-selection prompt until loading finishes.
   Switching away keeps the terminal available and stale results must not replace
@@ -71,8 +73,17 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
   rest of the diff with a single selected file. Name each file once in its
   header and avoid repeated diff-library headers.
 - Show a Viewed progress indicator with `N of M viewed`, previous/next file
-  navigation, and **Next unviewed** navigation. Choosing a file or marking it
-  viewed keeps its diff visible instead of collapsing the file.
+  navigation, and **Next unviewed** navigation. Choosing a file scrolls to and
+  pins its header. Marking a file viewed hides its diff body while keeping its
+  header; unchecking **Viewed** restores the body.
+- Hide large changes by default when the changed-line count (additions plus
+  deletions) exceeds 500, regardless of total file length. Keep the file header
+  and show a notice with the changed-line count and **Show diff**; turning on
+  **Full file** also reveals a hidden large change.
+- Keep the continuous diff responsive as reviews grow by virtualizing its rows:
+  layout only rows near the viewport and scroll to files by row index. Cache
+  parsed diffs and derived statistics so ordinary navigation and header updates
+  do not reparse every file.
 - Keep the session tabs available; switching destinations never closes or stops
   a terminal. Do not add a Back button.
 - Make each repository's comparison target visible and allow a conventional
@@ -137,11 +148,17 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
 
 ## Diff and file cases
 
-- Show each file header with a status badge and plain-language detail,
+- Show each file header with a status badge and concise plain-language detail,
   `+N −N` diff metadata, repository name when multiple repositories exist,
   **Viewed**, an on-demand **Full file**/**Changes only** toggle for reviewable
-  tracked text files, and copy/open path actions. Copying uses the
-  repository-relative path; opening reveals its containing folder without
+  tracked text files, and copy/open path actions. Keep the detail, path, and
+  metadata on one line without wrapping: shorten status details for display
+  (`Committed new`, `Unstaged edit`, and so on) and truncate long paths from
+  the front so the filename remains visible. When the diff pane is too narrow
+  for one line, stack metadata and actions onto following rows and truncate
+  long detail text with an ellipsis, keeping the path, repository context, and
+  status detail readable instead of collapsing or wrapping them. Copying uses
+  the repository-relative path; opening reveals its containing folder without
   modifying it.
 - Show file statuses for modifications (`M`), additions (`A`), deletions (`D`),
   renames (`R`), copies (`C`), type changes (`T`), untracked (`U`), and

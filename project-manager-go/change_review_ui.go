@@ -52,6 +52,63 @@ type changeReviewRuleEditor struct {
 	errorText  string
 }
 
+// changeReviewLargeChangeLines is the default cut-off for hiding a large
+// diff. Changed lines (additions + deletions) drive it rather than total file
+// length, so a large source file with a small edit stays readable.
+const changeReviewLargeChangeLines = 500
+
+type reviewDiffCacheEntry struct {
+	text      string
+	hunks     []parsedHunk
+	additions int
+	deletions int
+	splitRows [][]splitDiffRow
+	splitDone bool
+}
+
+type reviewDiffNoticeKind uint8
+
+const (
+	reviewDiffNoticeUnavailable reviewDiffNoticeKind = iota
+	reviewDiffNoticeFullLoading
+	reviewDiffNoticeFullError
+	reviewDiffNoticeNoDiff
+	reviewDiffNoticeLargeHidden
+)
+
+type reviewDiffItemKind uint8
+
+const (
+	reviewDiffItemHeader reviewDiffItemKind = iota
+	reviewDiffItemHunk
+	reviewDiffItemLine
+	reviewDiffItemSplit
+	reviewDiffItemNotice
+	reviewDiffItemSectionEnd
+)
+
+type reviewDiffListItem struct {
+	key       string
+	fileKey   string
+	kind      reviewDiffItemKind
+	notice    reviewDiffNoticeKind
+	repoIndex int
+	fileIndex int
+	hunkIndex int
+	lineIndex int
+	entry     *reviewDiffCacheEntry
+	hasStats  bool
+	statsAdd  int
+	statsDel  int
+}
+
+type reviewDiffPlan struct {
+	valid        bool
+	staleHeights bool
+	items        []reviewDiffListItem
+	fileIndex    map[string]int
+}
+
 type changeReviewState struct {
 	visible  bool
 	visit    uint64
@@ -69,6 +126,9 @@ type changeReviewState struct {
 	collapsedLocal   map[string]bool
 	search           string
 	showUnviewedOnly bool
+	largeRevealed    map[string]bool
+	diffCache        map[string]*reviewDiffCacheEntry
+	diffPlan         reviewDiffPlan
 
 	rulesReady             bool
 	rules                  *storedRules
@@ -398,6 +458,20 @@ func (s *appState) resetChangeReviewState() {
 		viewedBusy:       map[string]bool{},
 		fullContextOn:    map[string]bool{},
 		fullDiff:         map[string]*changeReviewFullDiff{},
+		largeRevealed:    map[string]bool{},
+		diffCache:        map[string]*reviewDiffCacheEntry{},
+	}
+}
+
+func (cr *changeReviewState) invalidateDiffPlan() {
+	cr.diffPlan.valid = false
+	cr.diffPlan.staleHeights = true
+}
+
+func (s *appState) invalidateChangeReviewDiffPlan(window *gui.Window) {
+	s.changeReview.invalidateDiffPlan()
+	if window != nil {
+		window.InvalidateLayout()
 	}
 }
 
@@ -539,6 +613,11 @@ func (s *appState) applyChangeReviewRepositories(repos []reviewRepository) {
 	cr.summary = fmt.Sprintf("%d %s · %d %s changed", len(repos), repoWord, total, fileWord)
 	cr.fullDiff = map[string]*changeReviewFullDiff{}
 	cr.fullContextOn = map[string]bool{}
+	if cr.largeRevealed == nil {
+		cr.largeRevealed = map[string]bool{}
+	}
+	cr.diffCache = map[string]*reviewDiffCacheEntry{}
+	cr.diffPlan = reviewDiffPlan{staleHeights: true}
 	if cr.selected != "" && !reviewKeyExists(repos, cr.selected) {
 		cr.selected = ""
 	}
@@ -856,6 +935,7 @@ func (s *appState) toggleChangeReviewViewed(window *gui.Window, repoID, path str
 			cr.repos[repoIndex].Files[index].Viewed = next
 		}
 	}
+	s.invalidateChangeReviewDiffPlan(window)
 	visit := cr.visit
 	workGen := s.work.generation
 	dbPath := s.dataPath
@@ -887,16 +967,25 @@ func (s *appState) toggleChangeReviewViewed(window *gui.Window, repoID, path str
 					}
 				}
 				c.viewedError = "Could not save viewed state: " + err.Error()
+				current.invalidateChangeReviewDiffPlan(w)
 				return
 			}
 			viewedSet := map[string]bool{}
 			for _, item := range result.ViewedFiles {
 				viewedSet[item] = true
 			}
+			viewedChanged := false
 			for fi := range c.repos[index].Files {
-				c.repos[index].Files[fi].Viewed = viewedSet[c.repos[index].Files[fi].Path]
+				nextViewed := viewedSet[c.repos[index].Files[fi].Path]
+				if c.repos[index].Files[fi].Viewed != nextViewed {
+					viewedChanged = true
+				}
+				c.repos[index].Files[fi].Viewed = nextViewed
 			}
 			c.viewedError = ""
+			if viewedChanged {
+				current.invalidateChangeReviewDiffPlan(w)
+			}
 		})
 	}()
 }
@@ -974,6 +1063,7 @@ func (s *appState) loadChangeReviewFullDiff(window *gui.Window, repoID, path, so
 			entry.loaded = true
 			entry.text = text
 			entry.err = err
+			current.invalidateChangeReviewDiffPlan(w)
 		})
 	}()
 }
@@ -986,21 +1076,42 @@ func (s *appState) toggleChangeReviewFullContext(window *gui.Window, repoID, pat
 	}
 	if cr.fullContextOn[key] {
 		delete(cr.fullContextOn, key)
+		s.invalidateChangeReviewDiffPlan(window)
 		return
 	}
 	cr.fullContextOn[key] = true
+	if cr.largeRevealed == nil {
+		cr.largeRevealed = map[string]bool{}
+	}
+	cr.largeRevealed[key] = true
+	s.invalidateChangeReviewDiffPlan(window)
 	s.loadChangeReviewFullDiff(window, repoID, path, source)
+}
+
+func (s *appState) revealChangeReviewLargeFile(window *gui.Window, key string) {
+	cr := &s.changeReview
+	if cr.largeRevealed == nil {
+		cr.largeRevealed = map[string]bool{}
+	}
+	cr.largeRevealed[key] = true
+	s.invalidateChangeReviewDiffPlan(window)
 }
 
 func (s *appState) scrollChangeReviewToFile(window *gui.Window, key string) {
 	if window == nil || key == "" {
 		return
 	}
-	leaf := stableWidgetID("change-review-file-section", key)
-	if ids := window.ResolveID(leaf); len(ids) > 0 {
-		window.ScrollToView(ids[0])
-		window.InvalidateLayout()
+	s.ensureChangeReviewDiffPlan()
+	index, ok := s.changeReview.diffPlan.fileIndex[key]
+	if !ok {
+		return
 	}
+	ids := window.ResolveID("change-review-diff-scroll")
+	if len(ids) == 0 {
+		return
+	}
+	window.ScrollToIndex(ids[0], index)
+	window.InvalidateLayout()
 }
 
 func (s *appState) selectChangeReviewFile(window *gui.Window, repoID string, file reviewFile) {
@@ -1092,6 +1203,7 @@ func (s *appState) selectChangeReviewLayer(window *gui.Window, layer reviewLayer
 		expanded[item] = true
 	}
 	cr.expandedLayers = expanded
+	cr.invalidateDiffPlan()
 }
 
 func (s *appState) selectChangeReviewAllLayers(window *gui.Window) {
@@ -1109,6 +1221,7 @@ func (s *appState) selectChangeReviewAllLayers(window *gui.Window) {
 		expanded[item] = true
 	}
 	cr.expandedLayers = expanded
+	cr.invalidateDiffPlan()
 }
 
 func (s *appState) toggleChangeReviewLayerExpanded(layer reviewLayer) {
@@ -2625,7 +2738,9 @@ func (s *appState) changeReviewNavigator(window *gui.Window, state *appState) gu
 		A11YCfg: gui.A11YCfg{A11YLabel: "Search changed files across all layers"},
 		Text:    cr.search, Sizing: gui.FillFit,
 		OnTextChanged: func(value string, ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).changeReview.search = value
+			current := gui.State[appState](ctx.Window)
+			current.changeReview.search = value
+			current.invalidateChangeReviewDiffPlan(ctx.Window)
 		},
 	})
 	unviewed := gui.Checkbox(gui.CheckboxCfg{
@@ -2633,8 +2748,9 @@ func (s *appState) changeReviewNavigator(window *gui.Window, state *appState) gu
 		A11YCfg:  gui.A11YCfg{A11YLabel: "Show unviewed files only"},
 		Selected: cr.showUnviewedOnly,
 		OnClick: func(ctx gui.EventCtx) {
-			cr := &gui.State[appState](ctx.Window).changeReview
-			cr.showUnviewedOnly = !cr.showUnviewedOnly
+			current := gui.State[appState](ctx.Window)
+			current.changeReview.showUnviewedOnly = !current.changeReview.showUnviewedOnly
+			current.invalidateChangeReviewDiffPlan(ctx.Window)
 			ctx.Consume()
 		},
 	})
@@ -3069,7 +3185,10 @@ func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appStat
 						}
 						content := []gui.View{
 							reviewStatusBadge(file.Status),
-							gui.Text(gui.TextCfg{Text: node.Name, TextStyle: fileLabelStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+							gui.Text(gui.TextCfg{
+								ID: stableWidgetID("change-review-file-name", key), Text: node.Name,
+								TextStyle: fileLabelStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+							}),
 						}
 						if hint := reviewFileRuleHint(cr, repo, file.Path); hint != "" {
 							content = append(content, gui.Text(gui.TextCfg{
@@ -3086,7 +3205,7 @@ func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appStat
 								return 0
 							}(),
 							Content: content,
-							Variant: gui.ButtonGhost, Sizing: gui.FitFit,
+							Variant: gui.ButtonGhost, Sizing: gui.FillFit,
 							Padding:    gui.NewPadding(2, 4, 2, 0),
 							SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
 							OnClick: func(ctx gui.EventCtx) {
@@ -3110,7 +3229,7 @@ func (s *appState) changeReviewLayerFilesView(window *gui.Window, state *appStat
 							rowColor = theme.ColorHover
 						}
 						var row gui.View = gui.Row(gui.ContainerCfg{
-							Sizing: gui.FillFit, Padding: gui.NewPadding(0, 2, 0, 2), Spacing: gui.SpacingPx(2),
+							Sizing: gui.FillFit, Padding: gui.NewPadding(0, 2, 0, 4+float32(level)*14), Spacing: gui.SpacingPx(2),
 							VAlign: gui.VAlignMiddle, Color: rowColor, Radius: gui.RadiusPx(2),
 							Content: []gui.View{btn, viewedCheck},
 						})
@@ -3531,75 +3650,156 @@ func diffGutterCell(text string, width float32) gui.View {
 	})
 }
 
-func renderUnifiedDiff(hunks []parsedHunk) gui.View {
-	var rows []gui.View
-	for _, hunk := range hunks {
-		rows = append(rows, gui.Row(gui.ContainerCfg{
-			Sizing: gui.FillFit, Padding: gui.NewPadding(1, 8, 1, 8),
-			Color: diffHunkBackground(), Content: []gui.View{gui.Text(gui.TextCfg{
-				Text: hunk.header, TextStyle: diffHunkStyle(), Mode: gui.TextModeWrapKeepSpaces, Sizing: gui.FillFit,
-			})},
-		}))
-		for _, line := range hunk.lines {
-			oldText, newText, sign := "", "", " "
-			if line.hasOld {
-				oldText = strconv.Itoa(line.oldNum)
-			}
-			if line.hasNew {
-				newText = strconv.Itoa(line.newNum)
-			}
-			switch line.kind {
-			case diffAddition:
-				sign = "+"
-			case diffDeletion:
-				sign = "-"
-			}
-			rows = append(rows, gui.Row(gui.ContainerCfg{
-				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
-				Color: diffLineBackground(line.kind),
-				Content: []gui.View{
-					diffGutterCell(oldText, 44),
-					diffGutterCell(newText, 44),
-					gui.Row(gui.ContainerCfg{
-						Width: 14, Sizing: gui.FixedFit, Padding: gui.NoPadding,
-						Content: []gui.View{gui.Text(gui.TextCfg{Text: sign, TextStyle: diffTextStyle(), Sizing: gui.FitFit})},
-					}),
-					gui.Text(gui.TextCfg{Text: line.text, TextStyle: diffTextStyle(), Mode: gui.TextModeWrapKeepSpaces, Sizing: gui.FillFit}),
-				},
-			}))
-		}
-	}
-	return gui.Column(gui.ContainerCfg{ID: "change-review-diff-unified", Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing, Content: rows})
+func renderReviewHunkRow(headerText string) gui.View {
+	return gui.Row(gui.ContainerCfg{
+		Sizing: gui.FillFit, Padding: gui.NewPadding(1, 8, 1, 8),
+		Color: diffHunkBackground(), Content: []gui.View{gui.Text(gui.TextCfg{
+			Text: headerText, TextStyle: diffHunkStyle(), Mode: gui.TextModeWrapKeepSpaces, Sizing: gui.FillFit,
+		})},
+	})
 }
 
-// changeReviewDiffPaneWidth mirrors the splitter's allocation for the second
-// pane so split diff cells can use deterministic equal widths instead of
-// content-sized Fill widths.
-func reviewDiffStats(file reviewFile) (additions, deletions int) {
-	if file.Diff == nil || file.DiffError != nil {
-		return 0, 0
+func renderUnifiedLineRow(line parsedDiffLine) gui.View {
+	oldText, newText, sign := "", "", " "
+	if line.hasOld {
+		oldText = strconv.Itoa(line.oldNum)
 	}
-	for _, hunk := range parseReviewDiff(*file.Diff) {
+	if line.hasNew {
+		newText = strconv.Itoa(line.newNum)
+	}
+	switch line.kind {
+	case diffAddition:
+		sign = "+"
+	case diffDeletion:
+		sign = "-"
+	}
+	return gui.Row(gui.ContainerCfg{
+		Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+		Color: diffLineBackground(line.kind),
+		Content: []gui.View{
+			diffGutterCell(oldText, 44),
+			diffGutterCell(newText, 44),
+			gui.Row(gui.ContainerCfg{
+				Width: 14, Sizing: gui.FixedFit, Padding: gui.NoPadding,
+				Content: []gui.View{gui.Text(gui.TextCfg{Text: sign, TextStyle: diffTextStyle(), Sizing: gui.FitFit})},
+			}),
+			gui.Text(gui.TextCfg{Text: line.text, TextStyle: diffTextStyle(), Mode: gui.TextModeWrapKeepSpaces, Sizing: gui.FillFit}),
+		},
+	})
+}
+
+func parseReviewDiffEntry(text string) *reviewDiffCacheEntry {
+	entry := &reviewDiffCacheEntry{text: text, hunks: parseReviewDiff(text)}
+	for _, hunk := range entry.hunks {
 		for _, line := range hunk.lines {
 			switch line.kind {
 			case diffAddition:
-				additions++
+				entry.additions++
 			case diffDeletion:
-				deletions++
+				entry.deletions++
 			}
 		}
 	}
-	return additions, deletions
+	return entry
+}
+
+func (entry *reviewDiffCacheEntry) ensureSplitRows() {
+	if entry.splitDone {
+		return
+	}
+	entry.splitRows = make([][]splitDiffRow, len(entry.hunks))
+	for index, hunk := range entry.hunks {
+		entry.splitRows[index] = splitRowsForHunk(hunk)
+	}
+	entry.splitDone = true
 }
 
 func reviewFileCanShowFullContext(file reviewFile) bool {
 	return file.Diff != nil && file.DiffError == nil && file.Status != "untracked" && file.Status != "conflicted"
 }
 
-func (s *appState) reviewFileHeaderView(window *gui.Window, state *appState, repo *reviewRepository, file reviewFile, pinned bool) gui.View {
+// reviewStatusDetailDisplay keeps the plain-language detail concise enough to
+// sit on one header line; the full status detail remains on reviewFile.
+func reviewStatusDetailDisplay(file reviewFile) string {
+	text := reviewStatusDetailLabel(file)
+	for _, rewrite := range []struct{ prefix, replacement string }{
+		{"Committed new file", "Committed new"},
+		{"Committed modification", "Committed edit"},
+		{"Committed deletion", "Committed deleted"},
+		{"Committed rename", "Committed renamed"},
+		{"Committed copy", "Committed copied"},
+		{"Staged and unstaged changes", "Staged + unstaged"},
+		{"Staged new file", "Staged new"},
+		{"Staged modification", "Staged edit"},
+		{"Staged deletion", "Staged deleted"},
+		{"Staged rename", "Staged renamed"},
+		{"Staged copy", "Staged copied"},
+		{"Unstaged new file", "Unstaged new"},
+		{"Unstaged modification", "Unstaged edit"},
+		{"Unstaged deletion", "Unstaged deleted"},
+		{"Unstaged rename", "Unstaged renamed"},
+		{"Unstaged copy", "Unstaged copied"},
+	} {
+		if strings.HasPrefix(text, rewrite.prefix) {
+			return rewrite.replacement + strings.TrimPrefix(text, rewrite.prefix)
+		}
+	}
+	return text
+}
+
+func reviewHeaderPathDisplay(window *gui.Window, path string, style gui.TextStyle, maxWidth float32) string {
+	if window == nil || maxWidth <= 0 || window.TextWidth(path, style) <= maxWidth {
+		return path
+	}
+	const ellipsis = "…"
+	if window.TextWidth(ellipsis, style) > maxWidth {
+		return ellipsis
+	}
+	runes := []rune(path)
+	best := ellipsis
+	lo, hi := 1, len(runes)
+	for lo <= hi {
+		mid := (lo + hi) / 2
+		candidate := ellipsis + string(runes[len(runes)-mid:])
+		if window.TextWidth(candidate, style) <= maxWidth {
+			best = candidate
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	return best
+}
+
+func reviewHeaderEndTruncatedDisplay(window *gui.Window, text string, style gui.TextStyle, maxWidth float32) string {
+	if window == nil || maxWidth <= 0 || window.TextWidth(text, style) <= maxWidth {
+		return text
+	}
+	const ellipsis = "…"
+	if window.TextWidth(ellipsis, style) > maxWidth {
+		return ellipsis
+	}
+	runes := []rune(text)
+	best := ellipsis
+	lo, hi := 0, len(runes)-1
+	for lo <= hi {
+		mid := (lo + hi) / 2
+		candidate := string(runes[:mid]) + ellipsis
+		if window.TextWidth(candidate, style) <= maxWidth {
+			best = candidate
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	return best
+}
+
+func (s *appState) reviewFileHeaderView(window *gui.Window, state *appState, repo *reviewRepository, file reviewFile, pinned bool, hasStats bool, statsAdd, statsDel int, availableWidth float32) gui.View {
 	cr := &state.changeReview
 	theme := gui.CurrentTheme()
 	small := theme.TextStyleBodySmall
+	pathStyle := theme.TextStyleBody.Bold()
 	repoID, path := repo.RepositoryID, file.Path
 	key := reviewFileKey(repoID, file)
 	busyKey := repoID + "\x00" + path
@@ -3609,34 +3809,57 @@ func (s *appState) reviewFileHeaderView(window *gui.Window, state *appState, rep
 		prefix = "pinned-file-header"
 	}
 	headerID := stableWidgetID(prefix, key)
-	content := []gui.View{
-		reviewStatusBadge(file.Status),
-		gui.Text(gui.TextCfg{
-			ID: stableWidgetID(prefix+"-path", key), Text: path, TextStyle: theme.TextStyleBody.Bold(),
-			Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true,
-		}),
-		gui.Text(gui.TextCfg{
-			ID: stableWidgetID(prefix+"-detail", key), Text: reviewStatusDetailLabel(file),
-			TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FitFit,
+	detailText := reviewStatusDetailDisplay(file)
+	statsText := fmt.Sprintf("+%d −%d", statsAdd, statsDel)
+	canFull := reviewFileCanShowFullContext(file)
+	fullLabel := "Full file"
+	if cr.fullContextOn[fullKey] {
+		fullLabel = "Changes only"
+	}
+	const headerPadding = float32(8)
+	const headerSpacing = float32(5)
+	const badgeWidth = float32(18)
+	makePathView := func(budget float32) gui.View {
+		pathDisplay := path
+		if availableWidth > 0 {
+			if budget < 8 {
+				budget = 8
+			}
+			pathDisplay = reviewHeaderPathDisplay(window, path, pathStyle, budget)
+		}
+		return gui.Row(gui.ContainerCfg{
+			ID:     stableWidgetID(prefix+"-path-clip", key),
+			Sizing: gui.FillFit, Clip: true, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+			VAlign: gui.VAlignMiddle,
+			Content: []gui.View{gui.Text(gui.TextCfg{
+				ID: stableWidgetID(prefix+"-path", key), Text: pathDisplay, TextStyle: pathStyle,
+				Mode: gui.TextModeSingleLine, Sizing: gui.FitFit, Clip: true,
+				Focusable: true, FocusSkip: true,
+			})},
+		})
+	}
+	detailView := func(text string) gui.View {
+		return gui.Text(gui.TextCfg{
+			ID: stableWidgetID(prefix+"-detail", key), Text: text,
+			TextStyle: small, Mode: gui.TextModeSingleLine, Sizing: gui.FitFit, Clip: true,
 			Focusable: true, FocusSkip: true,
-		}),
+		})
 	}
-	if file.Diff != nil && file.DiffError == nil {
-		add, del := reviewDiffStats(file)
-		content = append(content, gui.Text(gui.TextCfg{
-			ID: stableWidgetID(prefix+"-stats", key), Text: fmt.Sprintf("+%d −%d", add, del),
-			TextStyle: small, Sizing: gui.FitFit, Focusable: true, FocusSkip: true,
-		}))
+	statsView := func() gui.View {
+		return gui.Text(gui.TextCfg{
+			ID: stableWidgetID(prefix+"-stats", key), Text: statsText,
+			TextStyle: small, Mode: gui.TextModeSingleLine, Sizing: gui.FitFit, Focusable: true, FocusSkip: true,
+		})
 	}
-	if len(cr.repos) > 1 {
-		content = append(content, gui.Text(gui.TextCfg{
-			ID: stableWidgetID(prefix+"-repo", key), Text: repo.Name, TextStyle: small, Sizing: gui.FitFit,
+	repoView := func(text string) gui.View {
+		return gui.Text(gui.TextCfg{
+			ID: stableWidgetID(prefix+"-repo", key), Text: text, TextStyle: small,
+			Mode: gui.TextModeSingleLine, Sizing: gui.FitFit, Clip: true,
 			Focusable: true, FocusSkip: true,
-		}))
+		})
 	}
-	content = append(content,
-		gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
-		gui.Checkbox(gui.CheckboxCfg{
+	actionViews := func() []gui.View {
+		views := []gui.View{gui.Checkbox(gui.CheckboxCfg{
 			ID: stableWidgetID(prefix+"-viewed", key), Label: "Viewed",
 			A11YCfg:  gui.A11YCfg{A11YLabel: "Viewed " + path},
 			Selected: file.Viewed, Disabled: cr.viewedBusy[busyKey],
@@ -3644,108 +3867,194 @@ func (s *appState) reviewFileHeaderView(window *gui.Window, state *appState, rep
 				gui.State[appState](ctx.Window).toggleChangeReviewViewed(ctx.Window, repoID, path, !file.Viewed)
 				ctx.Consume()
 			},
-		}),
-	)
-	if reviewFileCanShowFullContext(file) {
-		fullOn := cr.fullContextOn[fullKey]
-		label := "Full file"
-		if fullOn {
-			label = "Changes only"
+		})}
+		if canFull {
+			views = append(views, gui.Button(gui.ButtonCfg{
+				ID: stableWidgetID(prefix+"-full", key), Label: fullLabel, Variant: gui.ButtonGhost,
+				Padding: gui.NewPadding(2, 6, 2, 6),
+				A11YCfg: gui.A11YCfg{A11YLabel: fullLabel + " for " + path},
+				OnClick: func(ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).toggleChangeReviewFullContext(ctx.Window, repoID, path, reviewFileSource(file))
+					ctx.Consume()
+				},
+			}))
 		}
-		content = append(content, gui.Button(gui.ButtonCfg{
-			ID: stableWidgetID(prefix+"-full", key), Label: label, Variant: gui.ButtonGhost,
-			Padding: gui.NewPadding(2, 6, 2, 6),
-			A11YCfg: gui.A11YCfg{A11YLabel: label + " for " + path},
-			OnClick: func(ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).toggleChangeReviewFullContext(ctx.Window, repoID, path, reviewFileSource(file))
-				ctx.Consume()
-			},
-		}))
+		return append(views,
+			appIconButton(appIconButtonConfig{
+				ID: stableWidgetID(prefix+"-copy", key), Icon: "copy", A11YLabel: "Copy path " + path,
+				Variant: gui.ButtonGhost, Size: 22, IconSize: 12,
+				OnClick: func(ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).copyChangeReviewPath(ctx.Window, path)
+					ctx.Consume()
+				},
+			}),
+			appIconButton(appIconButtonConfig{
+				ID: stableWidgetID(prefix+"-open", key), Icon: "external", A11YLabel: "Open path " + path,
+				Variant: gui.ButtonGhost, Size: 22, IconSize: 12,
+				OnClick: func(ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).openChangeReviewPath(ctx.Window, repoID, path)
+					ctx.Consume()
+				},
+			}),
+		)
 	}
-	content = append(content,
-		appIconButton(appIconButtonConfig{
-			ID: stableWidgetID(prefix+"-copy", key), Icon: "copy", A11YLabel: "Copy path " + path,
-			Variant: gui.ButtonGhost, Size: 22, IconSize: 12,
-			OnClick: func(ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).copyChangeReviewPath(ctx.Window, path)
-				ctx.Consume()
-			},
-		}),
-		appIconButton(appIconButtonConfig{
-			ID: stableWidgetID(prefix+"-open", key), Icon: "external", A11YLabel: "Open path " + path,
-			Variant: gui.ButtonGhost, Size: 22, IconSize: 12,
-			OnClick: func(ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).openChangeReviewPath(ctx.Window, repoID, path)
-				ctx.Consume()
-			},
-		}),
-	)
+
+	// A narrow diff pane cannot fit the path and all controls on one line.
+	// Keep the path and metadata readable there and move the actions onto a
+	// following row when they do not fit; each text item stays single-line and
+	// truncates instead of wrapping.
+	compactThreshold := float32(440)
+	if len(cr.repos) > 1 {
+		compactThreshold = 500
+	}
+	if availableWidth > 0 && availableWidth < compactThreshold {
+		textWidth := func(text string, style gui.TextStyle) float32 {
+			if window == nil {
+				return float32(len([]rune(text))) * 7
+			}
+			return window.TextWidth(text, style)
+		}
+		innerWidth := availableWidth - headerPadding*2
+		if innerWidth < 1 {
+			innerWidth = 1
+		}
+		statsWidth := float32(0)
+		if hasStats {
+			statsWidth = textWidth(statsText, small)
+		}
+		topGaps := headerSpacing
+		if hasStats {
+			topGaps += headerSpacing
+		}
+		pathBudget := innerWidth - badgeWidth - statsWidth - topGaps
+		topContent := []gui.View{reviewStatusBadge(file.Status), makePathView(pathBudget)}
+		if hasStats {
+			topContent = append(topContent, statsView())
+		}
+		topRow := gui.Row(gui.ContainerCfg{
+			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(headerSpacing),
+			VAlign: gui.VAlignMiddle, Content: topContent,
+		})
+
+		const actionSpacing = float32(4)
+		actionCount := 3
+		if canFull {
+			actionCount++
+		}
+		actionsWidth := textWidth("Viewed", small) + 44 + 22 + 22 + float32(actionCount-1)*actionSpacing
+		if canFull {
+			actionsWidth += textWidth(fullLabel, small) + 30
+		}
+		multipleRepos := len(cr.repos) > 1
+		repoWidth := float32(0)
+		metaGap := float32(0)
+		if multipleRepos {
+			repoWidth = textWidth(repo.Name, small)
+			metaGap = actionSpacing
+		}
+		detailWidth := textWidth(detailText, small)
+		actions := actionViews()
+		metadataRow := []gui.View{detailView(detailText)}
+		if multipleRepos {
+			metadataRow = append(metadataRow, repoView(repo.Name))
+		}
+		rows := []gui.View{topRow}
+		combinedWidth := detailWidth + metaGap + repoWidth + actionSpacing + actionsWidth
+		if combinedWidth <= innerWidth {
+			metadataRow = append(metadataRow, actions...)
+			rows = append(rows, gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(actionSpacing),
+				VAlign: gui.VAlignMiddle, Content: metadataRow,
+			}))
+		} else {
+			repoDisplay := repo.Name
+			if multipleRepos {
+				repoBudget := repoWidth
+				if repoBudget > innerWidth*0.4 {
+					repoBudget = innerWidth * 0.4
+				}
+				if repoBudget < 24 {
+					repoBudget = 24
+				}
+				repoDisplay = reviewHeaderEndTruncatedDisplay(window, repo.Name, small, repoBudget)
+				repoWidth = textWidth(repoDisplay, small)
+			}
+			detailBudget := innerWidth
+			if multipleRepos {
+				detailBudget = innerWidth - repoWidth - actionSpacing
+				if detailBudget < 1 {
+					detailBudget = 1
+				}
+			}
+			metadataRow = []gui.View{detailView(reviewHeaderEndTruncatedDisplay(window, detailText, small, detailBudget))}
+			if multipleRepos {
+				metadataRow = append(metadataRow, repoView(repoDisplay))
+			}
+			rows = append(rows, gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(actionSpacing),
+				VAlign: gui.VAlignMiddle, Content: metadataRow,
+			}))
+			rows = append(rows, gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(actionSpacing),
+				VAlign: gui.VAlignMiddle, Content: actions,
+			}))
+		}
+		return gui.Column(gui.ContainerCfg{
+			ID: headerID, Sizing: gui.FillFit, Padding: gui.NewPadding(4, headerPadding, 4, headerPadding),
+			Spacing: gui.SpacingPx(4), Color: theme.ColorPanel, Content: rows,
+		})
+	}
+
+	fixedWidth := headerPadding*2 + 8 + badgeWidth + 22 + 22
+	detailWidth := float32(100)
+	if window != nil {
+		detailWidth = window.TextWidth(detailText, small)
+		fixedWidth += detailWidth
+		if hasStats {
+			fixedWidth += window.TextWidth(statsText, small)
+		}
+		if len(cr.repos) > 1 {
+			fixedWidth += window.TextWidth(repo.Name, small)
+		}
+		fixedWidth += window.TextWidth("Viewed", small) + 36
+		if canFull {
+			fixedWidth += window.TextWidth(fullLabel, small) + 28
+		}
+	} else {
+		fixedWidth += 320
+	}
+	itemCount := 6
+	if hasStats {
+		itemCount++
+	}
+	if len(cr.repos) > 1 {
+		itemCount++
+	}
+	if canFull {
+		itemCount++
+	}
+	fixedWidth += float32(itemCount-1) * headerSpacing
+	showDetail := true
+	if availableWidth > 0 && availableWidth-fixedWidth < 72 {
+		showDetail = false
+		fixedWidth -= detailWidth + headerSpacing
+	}
+	content := []gui.View{reviewStatusBadge(file.Status), makePathView(availableWidth - fixedWidth)}
+	if showDetail {
+		content = append(content, detailView(detailText))
+	}
+	if hasStats {
+		content = append(content, statsView())
+	}
+	if len(cr.repos) > 1 {
+		content = append(content, repoView(repo.Name))
+	}
+	content = append(content, actionViews()...)
 	return gui.Row(gui.ContainerCfg{
-		ID: headerID, Sizing: gui.FillFit, Padding: gui.NewPadding(5, 10, 5, 10),
-		Spacing: gui.SpacingPx(7), VAlign: gui.VAlignMiddle, Color: theme.ColorPanel,
+		ID: headerID, Sizing: gui.FillFit, Padding: gui.NewPadding(5, headerPadding, 5, headerPadding),
+		Spacing: gui.SpacingPx(headerSpacing), VAlign: gui.VAlignMiddle, Color: theme.ColorPanel,
 		Content: content,
 	})
-}
-
-func renderReviewDiffBody(file reviewFile, fullEntry *changeReviewFullDiff, fullOn bool, mode string, width float32) []gui.View {
-	theme := gui.CurrentTheme()
-	var views []gui.View
-	if file.Diff == nil || file.DiffError != nil {
-		message := "No text diff is available."
-		if file.DiffError != nil && *file.DiffError != "" {
-			message = *file.DiffError
-		}
-		return []gui.View{gui.Column(gui.ContainerCfg{
-			ID: "change-review-diff-unavailable-" + stableWidgetID("u", reviewFileSource(file)+"|"+file.Path), Sizing: gui.FillFit,
-			Padding: gui.NewPadding(10, 12, 10, 12), Spacing: gui.SpacingPx(4),
-			Content: []gui.View{
-				gui.Text(gui.TextCfg{Text: "Diff unavailable", TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-				gui.Text(gui.TextCfg{Text: message, TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-			},
-		})}
-	}
-	diffText := *file.Diff
-	if fullOn {
-		if fullEntry != nil {
-			if fullEntry.loading {
-				views = append(views, gui.Column(gui.ContainerCfg{
-					Sizing: gui.FillFit, Padding: gui.NewPadding(4, 10, 4, 10),
-					Content: []gui.View{gui.Text(gui.TextCfg{
-						Text: "Loading full file context…", TextStyle: theme.TextStyleBodySmall,
-						Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-					})},
-				}))
-			} else if fullEntry.loaded && fullEntry.err != nil {
-				views = append(views, gui.Column(gui.ContainerCfg{
-					Sizing: gui.FillFit, Padding: gui.NewPadding(4, 10, 4, 10),
-					Content: []gui.View{gui.Text(gui.TextCfg{
-						Text:      fmt.Sprintf("Full file context unavailable: %s. Showing changed sections.", fullEntry.err.Error()),
-						TextStyle: theme.TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-					})},
-				}))
-			} else if fullEntry.loaded && fullEntry.err == nil && fullEntry.text != "" {
-				diffText = fullEntry.text
-			}
-		}
-	}
-	hunks := parseReviewDiff(diffText)
-	if len(hunks) == 0 {
-		views = append(views, gui.Column(gui.ContainerCfg{
-			ID: "change-review-no-text-diff-" + stableWidgetID("n", reviewFileSource(file)+"|"+file.Path), Sizing: gui.FillFit,
-			Padding: gui.NewPadding(10, 12, 10, 12),
-			Content: []gui.View{gui.Text(gui.TextCfg{
-				Text: "No textual differences for this file.", TextStyle: theme.TextStyleBodySmall,
-				Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-			})},
-		}))
-		return views
-	}
-	if mode == changeReviewModeSplit {
-		views = append(views, renderSplitDiff(hunks, width))
-	} else {
-		views = append(views, renderUnifiedDiff(hunks))
-	}
-	return views
 }
 
 // changeReviewDiffPaneWidth mirrors the splitter's allocation for the second
@@ -3799,27 +4108,235 @@ func renderSplitCell(cell splitDiffCell, width float32) gui.View {
 	})
 }
 
-func renderSplitDiff(hunks []parsedHunk, width float32) gui.View {
-	half := width / 2
-	if half < 1 {
-		half = 1
+func renderSplitRow(row splitDiffRow, half float32) gui.View {
+	return gui.Row(gui.ContainerCfg{
+		Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing, VAlign: gui.VAlignTop,
+		Content: []gui.View{renderSplitCell(row.left, half), renderSplitCell(row.right, half)},
+	})
+}
+
+func (s *appState) changeReviewDiffEntry(variant, key, text string) *reviewDiffCacheEntry {
+	cr := &s.changeReview
+	cacheKey := variant + "\x00" + key
+	if cr.diffCache == nil {
+		cr.diffCache = map[string]*reviewDiffCacheEntry{}
 	}
-	var rows []gui.View
-	for _, hunk := range hunks {
-		rows = append(rows, gui.Row(gui.ContainerCfg{
-			Sizing: gui.FillFit, Padding: gui.NewPadding(1, 8, 1, 8),
-			Color: diffHunkBackground(), Content: []gui.View{gui.Text(gui.TextCfg{
-				Text: hunk.header, TextStyle: diffHunkStyle(), Mode: gui.TextModeWrapKeepSpaces, Sizing: gui.FillFit,
-			})},
-		}))
-		for _, row := range splitRowsForHunk(hunk) {
-			rows = append(rows, gui.Row(gui.ContainerCfg{
-				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing, VAlign: gui.VAlignTop,
-				Content: []gui.View{renderSplitCell(row.left, half), renderSplitCell(row.right, half)},
-			}))
+	if entry := cr.diffCache[cacheKey]; entry != nil && entry.text == text {
+		return entry
+	}
+	entry := parseReviewDiffEntry(text)
+	cr.diffCache[cacheKey] = entry
+	return entry
+}
+
+func (s *appState) ensureChangeReviewDiffPlan() {
+	cr := &s.changeReview
+	plan := &cr.diffPlan
+	if plan.valid {
+		return
+	}
+	plan.valid = true
+	plan.items = plan.items[:0]
+	if plan.fileIndex == nil {
+		plan.fileIndex = map[string]int{}
+	} else {
+		clear(plan.fileIndex)
+	}
+	if cr.diffCache == nil {
+		cr.diffCache = map[string]*reviewDiffCacheEntry{}
+	}
+	if cr.largeRevealed == nil {
+		cr.largeRevealed = map[string]bool{}
+	}
+	entries := cr.visibleEntries()
+	mode := s.effectiveChangeReviewMode()
+	appendItem := func(item reviewDiffListItem) {
+		plan.items = append(plan.items, item)
+	}
+	for _, visible := range entries {
+		file := cr.repos[visible.RepoIndex].Files[visible.FileIndex]
+		key := visible.Key
+		plan.fileIndex[key] = len(plan.items)
+		var compact *reviewDiffCacheEntry
+		hasStats := file.Diff != nil && file.DiffError == nil
+		statsAdd, statsDel := 0, 0
+		if hasStats {
+			compact = s.changeReviewDiffEntry("compact", key, *file.Diff)
+			statsAdd, statsDel = compact.additions, compact.deletions
 		}
+		appendItem(reviewDiffListItem{
+			key: "header\x00" + key, fileKey: key, kind: reviewDiffItemHeader,
+			repoIndex: visible.RepoIndex, fileIndex: visible.FileIndex,
+			hasStats: hasStats, statsAdd: statsAdd, statsDel: statsDel,
+		})
+		appendSectionEnd := func() {
+			appendItem(reviewDiffListItem{key: "end\x00" + key, fileKey: key, kind: reviewDiffItemSectionEnd})
+		}
+		if file.Viewed {
+			appendSectionEnd()
+			continue
+		}
+		if file.Diff == nil || file.DiffError != nil {
+			appendItem(reviewDiffListItem{
+				key: "notice\x00unavailable\x00" + key, fileKey: key, kind: reviewDiffItemNotice,
+				notice: reviewDiffNoticeUnavailable, repoIndex: visible.RepoIndex, fileIndex: visible.FileIndex,
+			})
+			appendSectionEnd()
+			continue
+		}
+		changedLines := statsAdd + statsDel
+		fullOn := cr.fullContextOn[key]
+		if changedLines > changeReviewLargeChangeLines && !cr.largeRevealed[key] && !fullOn {
+			appendItem(reviewDiffListItem{
+				key: "notice\x00large\x00" + key, fileKey: key, kind: reviewDiffItemNotice,
+				notice: reviewDiffNoticeLargeHidden, repoIndex: visible.RepoIndex, fileIndex: visible.FileIndex,
+				hasStats: true, statsAdd: statsAdd, statsDel: statsDel,
+			})
+			appendSectionEnd()
+			continue
+		}
+		bodyEntry := compact
+		variant := "compact"
+		if fullOn {
+			if fullEntry := cr.fullDiff[key]; fullEntry != nil {
+				if fullEntry.loading {
+					appendItem(reviewDiffListItem{
+						key: "notice\x00loading\x00" + key, fileKey: key, kind: reviewDiffItemNotice,
+						notice: reviewDiffNoticeFullLoading, repoIndex: visible.RepoIndex, fileIndex: visible.FileIndex,
+					})
+				} else if fullEntry.loaded && fullEntry.err != nil {
+					appendItem(reviewDiffListItem{
+						key: "notice\x00full-error\x00" + key, fileKey: key, kind: reviewDiffItemNotice,
+						notice: reviewDiffNoticeFullError, repoIndex: visible.RepoIndex, fileIndex: visible.FileIndex,
+					})
+				} else if fullEntry.loaded && fullEntry.err == nil && fullEntry.text != "" {
+					bodyEntry = s.changeReviewDiffEntry("full", key, fullEntry.text)
+					variant = "full"
+				}
+			}
+		}
+		if bodyEntry == nil || len(bodyEntry.hunks) == 0 {
+			appendItem(reviewDiffListItem{
+				key: "notice\x00no-diff\x00" + key, fileKey: key, kind: reviewDiffItemNotice,
+				notice: reviewDiffNoticeNoDiff, repoIndex: visible.RepoIndex, fileIndex: visible.FileIndex,
+			})
+			appendSectionEnd()
+			continue
+		}
+		if mode == changeReviewModeSplit {
+			bodyEntry.ensureSplitRows()
+		}
+		for hunkIndex, hunk := range bodyEntry.hunks {
+			hunkKey := "hunk\x00" + variant + "\x00" + key + "\x00" + strconv.Itoa(hunkIndex)
+			appendItem(reviewDiffListItem{
+				key: hunkKey, fileKey: key, kind: reviewDiffItemHunk,
+				entry: bodyEntry, hunkIndex: hunkIndex,
+			})
+			if mode == changeReviewModeSplit {
+				for rowIndex := range bodyEntry.splitRows[hunkIndex] {
+					appendItem(reviewDiffListItem{
+						key:     "split\x00" + variant + "\x00" + key + "\x00" + strconv.Itoa(hunkIndex) + "\x00" + strconv.Itoa(rowIndex),
+						fileKey: key, kind: reviewDiffItemSplit, entry: bodyEntry, hunkIndex: hunkIndex, lineIndex: rowIndex,
+					})
+				}
+			} else {
+				for lineIndex := range hunk.lines {
+					appendItem(reviewDiffListItem{
+						key:     "line\x00" + variant + "\x00" + key + "\x00" + strconv.Itoa(hunkIndex) + "\x00" + strconv.Itoa(lineIndex),
+						fileKey: key, kind: reviewDiffItemLine, entry: bodyEntry, hunkIndex: hunkIndex, lineIndex: lineIndex,
+					})
+				}
+			}
+		}
+		appendSectionEnd()
 	}
-	return gui.Column(gui.ContainerCfg{ID: "change-review-diff-split", Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing, Content: rows})
+}
+
+func (s *appState) reviewDiffNoticeView(item *reviewDiffListItem) gui.View {
+	cr := &s.changeReview
+	theme := gui.CurrentTheme()
+	switch item.notice {
+	case reviewDiffNoticeUnavailable:
+		file := cr.repos[item.repoIndex].Files[item.fileIndex]
+		message := "No text diff is available."
+		if file.DiffError != nil && *file.DiffError != "" {
+			message = *file.DiffError
+		}
+		return gui.Column(gui.ContainerCfg{
+			ID: stableWidgetID("change-review-diff-unavailable", item.fileKey), Sizing: gui.FillFit,
+			Padding: gui.NewPadding(10, 12, 10, 12), Spacing: gui.SpacingPx(4),
+			Content: []gui.View{
+				gui.Text(gui.TextCfg{Text: "Diff unavailable", TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+				gui.Text(gui.TextCfg{Text: message, TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+			},
+		})
+	case reviewDiffNoticeFullLoading:
+		return gui.Column(gui.ContainerCfg{
+			ID: stableWidgetID("change-review-full-loading", item.fileKey), Sizing: gui.FillFit, Padding: gui.NewPadding(4, 10, 4, 10),
+			Content: []gui.View{gui.Text(gui.TextCfg{
+				Text: "Loading full file context…", TextStyle: theme.TextStyleBodySmall,
+				Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+			})},
+		})
+	case reviewDiffNoticeFullError:
+		message := "Full file context unavailable. Showing changed sections."
+		if entry := cr.fullDiff[item.fileKey]; entry != nil && entry.err != nil {
+			message = fmt.Sprintf("Full file context unavailable: %s. Showing changed sections.", entry.err.Error())
+		}
+		return gui.Column(gui.ContainerCfg{
+			ID: stableWidgetID("change-review-full-error", item.fileKey), Sizing: gui.FillFit, Padding: gui.NewPadding(4, 10, 4, 10),
+			Content: []gui.View{gui.Text(gui.TextCfg{
+				Text: message, TextStyle: theme.TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+			})},
+		})
+	case reviewDiffNoticeNoDiff:
+		return gui.Column(gui.ContainerCfg{
+			ID: stableWidgetID("change-review-no-text-diff", item.fileKey), Sizing: gui.FillFit,
+			Padding: gui.NewPadding(10, 12, 10, 12),
+			Content: []gui.View{gui.Text(gui.TextCfg{
+				Text: "No textual differences for this file.", TextStyle: theme.TextStyleBodySmall,
+				Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+			})},
+		})
+	case reviewDiffNoticeLargeHidden:
+		filePath := ""
+		if item.repoIndex >= 0 && item.repoIndex < len(cr.repos) &&
+			item.fileIndex >= 0 && item.fileIndex < len(cr.repos[item.repoIndex].Files) {
+			filePath = cr.repos[item.repoIndex].Files[item.fileIndex].Path
+		}
+		return gui.Column(gui.ContainerCfg{
+			ID: stableWidgetID("change-review-large-hidden", item.fileKey), Sizing: gui.FillFit,
+			Padding: gui.NewPadding(8, 12, 8, 12), Spacing: gui.SpacingPx(4),
+			Content: []gui.View{
+				gui.Text(gui.TextCfg{
+					ID: stableWidgetID("change-review-large-hidden-title", item.fileKey), Text: "Large change hidden",
+					TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+					Focusable: true, FocusSkip: true,
+				}),
+				gui.Row(gui.ContainerCfg{
+					Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
+					Content: []gui.View{
+						gui.Text(gui.TextCfg{
+							ID:        stableWidgetID("change-review-large-hidden-meta", item.fileKey),
+							Text:      fmt.Sprintf("+%d −%d changed lines (default limit %d).", item.statsAdd, item.statsDel, changeReviewLargeChangeLines),
+							TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+							Focusable: true, FocusSkip: true,
+						}),
+						gui.Button(gui.ButtonCfg{
+							ID: stableWidgetID("change-review-large-show", item.fileKey), Label: "Show diff",
+							Variant: gui.ButtonGhost, Padding: gui.NewPadding(2, 6, 2, 6),
+							A11YCfg: gui.A11YCfg{A11YLabel: "Show large diff for " + filePath},
+							OnClick: func(ctx gui.EventCtx) {
+								gui.State[appState](ctx.Window).revealChangeReviewLargeFile(ctx.Window, item.fileKey)
+								ctx.Consume()
+							},
+						}),
+					},
+				}),
+			},
+		})
+	}
+	return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
 }
 
 func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui.View {
@@ -3889,36 +4406,104 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 			}),
 		},
 	})
+	paneWidth := state.changeReviewDiffPaneWidth(window)
 	var pinnedHeader gui.View = gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
 	if repoIndex, fileIndex, ok := cr.currentSelection(); ok {
 		repo := &cr.repos[repoIndex]
 		file := repo.Files[fileIndex]
-		pinnedHeader = state.reviewFileHeaderView(window, state, repo, file, true)
+		hasStats := file.Diff != nil && file.DiffError == nil
+		statsAdd, statsDel := 0, 0
+		if hasStats {
+			entry := state.changeReviewDiffEntry("compact", reviewFileKey(repo.RepositoryID, file), *file.Diff)
+			statsAdd, statsDel = entry.additions, entry.deletions
+		}
+		pinnedHeader = state.reviewFileHeaderView(window, state, repo, file, true, hasStats, statsAdd, statsDel, paneWidth)
 	}
-	var scrollContent []gui.View
-	for _, entry := range entries {
-		repo := &cr.repos[entry.RepoIndex]
-		file := cr.repos[entry.RepoIndex].Files[entry.FileIndex]
-		key := entry.Key
-		fullKey := key
-		fullOn := cr.fullContextOn[fullKey]
-		section := []gui.View{state.reviewFileHeaderView(window, state, repo, file, false)}
-		section = append(section, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}))
-		section = append(section, renderReviewDiffBody(file, cr.fullDiff[fullKey], fullOn, state.effectiveChangeReviewMode(), state.changeReviewDiffPaneWidth(window))...)
-		scrollContent = append(scrollContent, gui.Column(gui.ContainerCfg{
-			ID: stableWidgetID("change-review-file-section", key), Sizing: gui.FillFit,
-			Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: section,
-		}))
-		scrollContent = append(scrollContent, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(0, 8, 0, 8)}))
+	state.ensureChangeReviewDiffPlan()
+	items := cr.diffPlan.items
+	if cr.diffPlan.staleHeights {
+		if ids := window.ResolveID("change-review-diff-scroll"); len(ids) > 0 {
+			window.InvalidateListHeights(ids[0])
+			cr.diffPlan.staleHeights = false
+		}
 	}
-	scroll := gui.Column(gui.ContainerCfg{
-		ID: "change-review-diff-scroll", Sizing: gui.FillFill, Scrollable: true,
-		ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
-		Color: gui.RGB(255, 255, 255), Content: scrollContent,
+	itemView := func(index int, width float32) gui.View {
+		if index < 0 || index >= len(items) {
+			return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
+		}
+		item := &items[index]
+		switch item.kind {
+		case reviewDiffItemHeader:
+			repo := &cr.repos[item.repoIndex]
+			file := cr.repos[item.repoIndex].Files[item.fileIndex]
+			headerWidth := width
+			if headerWidth <= 0 {
+				headerWidth = paneWidth
+			}
+			header := state.reviewFileHeaderView(window, state, repo, file, false, item.hasStats, item.statsAdd, item.statsDel, headerWidth)
+			return gui.Column(gui.ContainerCfg{
+				ID: stableWidgetID("change-review-file-section", item.fileKey), Sizing: gui.FillFit,
+				Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+				Content: []gui.View{header, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding})},
+			})
+		case reviewDiffItemHunk:
+			if item.entry == nil || item.hunkIndex < 0 || item.hunkIndex >= len(item.entry.hunks) {
+				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
+			}
+			return renderReviewHunkRow(item.entry.hunks[item.hunkIndex].header)
+		case reviewDiffItemLine:
+			if item.entry == nil || item.hunkIndex < 0 || item.hunkIndex >= len(item.entry.hunks) {
+				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
+			}
+			lines := item.entry.hunks[item.hunkIndex].lines
+			if item.lineIndex < 0 || item.lineIndex >= len(lines) {
+				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
+			}
+			return renderUnifiedLineRow(lines[item.lineIndex])
+		case reviewDiffItemSplit:
+			if item.entry == nil || item.hunkIndex < 0 || item.hunkIndex >= len(item.entry.splitRows) {
+				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
+			}
+			rows := item.entry.splitRows[item.hunkIndex]
+			if item.lineIndex < 0 || item.lineIndex >= len(rows) {
+				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
+			}
+			splitWidth := width
+			if splitWidth <= 0 {
+				splitWidth = paneWidth
+			}
+			half := splitWidth / 2
+			if half < 1 {
+				half = 1
+			}
+			return renderSplitRow(rows[item.lineIndex], half)
+		case reviewDiffItemNotice:
+			return state.reviewDiffNoticeView(item)
+		case reviewDiffItemSectionEnd:
+			return gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(0, 8, 0, 8)})
+		}
+		return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
+	}
+	list := gui.VirtualList(gui.VirtualListCfg{
+		ID: "change-review-diff-scroll", Sizing: gui.FillFill,
+		ItemCount: len(items),
+		ItemKey: func(index int) string {
+			if index < 0 || index >= len(items) {
+				return ""
+			}
+			return items[index].key
+		},
+		ItemView:      itemView,
+		Padding:       gui.NoPadding,
+		SizeBorder:    gui.NoBorder,
+		Radius:        gui.NoRadius,
+		Color:         gui.RGB(255, 255, 255),
+		FocusDisabled: true,
+		A11YCfg:       gui.A11YCfg{A11YLabel: "All changed-file diffs"},
 	})
 	return gui.Column(gui.ContainerCfg{
 		ID: "change-review-diff-pane", Sizing: gui.FillFill, Padding: gui.NoPadding,
 		Spacing: gui.SpacingPx(0), Color: gui.RGB(255, 255, 255),
-		Content: []gui.View{navBar, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), pinnedHeader, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), scroll},
+		Content: []gui.View{navBar, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), pinnedHeader, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), list},
 	})
 }

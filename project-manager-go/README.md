@@ -96,9 +96,11 @@ current preview implements:
   ticket's repository comparison against `origin/main`, `origin/master`, local
   `main`, or local `master`, lists committed branch changes and staged,
   unstaged, and untracked files, classifies them into the ten review layers
-  with ordered Workspace rules and path overrides, and renders unified or split
-  diffs with full-context loading for tracked text files and persisted Viewed
-  state. The navigator offers layer selection (click/Shift-click), alphabetical
+  with ordered Workspace rules and path overrides, and renders virtualized
+  unified or split diffs with one-line adaptive headers, default hiding for
+  changes over 500 changed lines, full-context loading for tracked text files,
+  and persisted Viewed state (viewed files hide their diff body). The navigator
+  offers layer selection (click/Shift-click), alphabetical
   expandable layer trees, branch/local grouping, search, and right-click
   category overrides for files and folders. A Rules popover shows effective
   YAML and runs asynchronous default-model OpenCode discovery with strict

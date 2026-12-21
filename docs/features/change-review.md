@@ -44,8 +44,16 @@ File rows and headers show Git statuses (`M`, `A`, `D`, `R`, `C`, `T`,
 untracked `U`, or conflict `!`) with a plain-language detail such as
 `Committed modification`, `Unstaged modification`, `Staged deletion`,
 `Committed rename from <old path>`, `Untracked file`, or `Merge conflict`.
-Renames keep the old path for diff generation so review shows the rename
-rather than a full-file addition.
+The backend keeps the full detail; file headers display concise single-line
+labels such as `Committed new` or `Unstaged edit`. Renames keep the old path
+for diff generation so review shows the rename rather than a full-file
+addition. File rows indent to the same content start as sibling folders at
+their tree level, and their filename control fills the remaining width up to
+the Viewed checkbox. Each file header keeps its path, detail, metadata, and
+actions on one line, truncates long paths from the front to preserve the
+filename, and stacks metadata and actions onto following rows on a narrow diff
+pane, truncating long detail text with an ellipsis so the path, repository
+context, and status detail stay readable.
 
 ### Classification and rules
 
@@ -104,15 +112,24 @@ manager without modifying the file.
 
 The diff renders in unified or split layout; **Split diff** is a persisted
 preference stored with the navigator width in the `presentation_preferences`
-setting while preserving unknown preference fields. Full file context is
-on-demand per file: **Full file** fetches a full-context Git patch up to the
+setting while preserving unknown preference fields. The continuous diff is a
+virtualized `gui.VirtualList`: a cached plan flattens visible files into header,
+hunk, line/split, notice, and separator rows, and only rows near the viewport
+are built and laid out. Parsed hunks, statistics, and split rows are cached per
+file and source variant, heights are invalidated when the plan changes, and
+file selection scrolls by row index through `ScrollToIndex`. Full file context
+is on-demand per file: **Full file** fetches a full-context Git patch up to the
 1 MiB input/base/output and 20,000-line limits, retaining the compact diff on
 error or when the file is too large; untracked files already show their
 complete text patch. Unavailable or binary diffs show **Diff unavailable** with
 the backend reason. **Viewed** saves per ticket, repository, and `HEAD` state
-in the shared SQLite store, resets viewed marks when `HEAD` changes, and keeps
-the diff visible rather than collapsing the file. Marking all visible files
-viewed completes the Viewed progress.
+in the shared SQLite store, resets viewed marks when `HEAD` changes, and hides
+the file's diff body while keeping its header; unchecking **Viewed** restores
+the body. Marking all visible files viewed completes the Viewed progress.
+Changes exceeding 500 changed lines (additions plus deletions) are hidden by
+default with a changed-line count and **Show diff**; turning on **Full file**
+also reveals a hidden large change. The threshold uses changed lines rather
+than total file length, so a large file with a small edit stays visible.
 
 **Refresh** reloads repositories, rules, and path rules explicitly while
 preserving the current review visit selection where possible; the workbench's
@@ -138,7 +155,13 @@ custom-rule precedence and validation, escaped literal patterns, legacy
 override precedence, per-repository Viewed state, source-specific full context
 for multiple repositories, canceled discovery, and a headless UI workflow
 covering default layers, **All changes**, cross-layer search, the rule editor
-preview and save, undo, next-unviewed navigation, and the full-context toggle. Existing
-preference, classification, diff parsing, rules, and override checks remain.
-Native visual review, interactive discovery against OpenCode, and user
-usability review in the preview remain pending.
+preview and save, undo, next-unviewed navigation, and the full-context toggle.
+`project-manager-go/change_review_usability_test.go` adds focused coverage for
+Viewed hiding and restoring the diff body, changed-line large-change hiding and
+**Show diff**/**Full file** reveal, single-line/compact header layout and path
+or detail truncation, navigator indentation and filename sizing, stale-height
+handling after an empty pane, split-mode plan rebuilding, and bounded layout
+work for a 5,000-line virtualized diff. Existing preference, classification,
+diff parsing, rules, and override checks remain. Native visual review,
+interactive discovery against OpenCode, and user usability review in the
+preview remain pending.

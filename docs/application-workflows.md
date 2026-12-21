@@ -1100,13 +1100,21 @@ and untracked states. The navigator lists changed files by category, and the
 diff pane renders all visible files as one continuous scrollable view with
 clear/sticky file headers and a pinned current-file header. Selecting a file
 scrolls to and pins its section. Toolbar controls show Viewed progress, previous
-and next file navigation, and **Next unviewed** navigation; marking a file viewed
-keeps its diff visible. An explicit **Refresh** action reloads review data
-without discarding the displayed review if refresh fails. File headers show
-diff statistics (`+N −N`), status detail, repository context when multiple
-repositories exist, Viewed state, an on-demand full-context toggle, and copy/open
-path actions. Copy uses the repository-relative path; open reveals its
-containing folder without modifying it. Renames track the old path for diff
+and next file navigation, and **Next unviewed** navigation. Marking a file
+viewed hides its diff body while keeping its header; unchecking **Viewed**
+restores the body. Changes over 500 changed lines (additions plus deletions)
+hide their diff body by default with a changed-line count and **Show diff**;
+turning on **Full file** also reveals them. The continuous diff virtualizes its
+rows and caches parsed diffs and statistics so large reviews scroll without
+building every diff line each frame. An explicit **Refresh** action reloads
+review data without discarding the displayed review if refresh fails. File
+headers show diff statistics (`+N −N`), concise status detail, repository
+context when multiple repositories exist, Viewed state, an on-demand
+full-context toggle, and copy/open path actions; the header keeps its text on
+one line, front-truncates long paths, and stacks metadata/actions onto
+following rows when the diff pane is narrow. Copy uses the repository-relative
+path; open reveals
+its containing folder without modifying it. Renames track the old path for diff
 generation and detail text instead of appearing as full-file additions.
 
 The app assigns exactly one path-based category to each changed file, using
