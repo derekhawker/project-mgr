@@ -466,7 +466,7 @@ func TestChangeReviewHeadlessWorkflow(t *testing.T) {
 	}
 
 	// Next unviewed skips viewed files, including when no file is selected yet.
-	state.changeReview.selected = ""
+	state.changeReview.setSelectedFileKey("")
 	entries := state.changeReview.visibleEntries()
 	if len(entries) < 2 {
 		t.Fatalf("fixture needs at least two visible files: %d", len(entries))
@@ -480,7 +480,7 @@ func TestChangeReviewHeadlessWorkflow(t *testing.T) {
 
 	// Full-context toggle on the pinned header loads the full file diff.
 	state.changeReview.fullContextOn = map[string]bool{}
-	state.changeReview.selected = reviewFileKey("r1", reviewFile{Path: "README.md", ChangeSource: "branch"})
+	state.changeReview.setSelectedFileKey(reviewFileKey("r1", reviewFile{Path: "README.md", ChangeSource: "branch"}))
 	w.TestRender(nil)
 	fullID := stableWidgetID("pinned-file-header-full", state.changeReview.selected)
 	ids := w.ResolveID(fullID)

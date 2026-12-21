@@ -70,8 +70,11 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
 - Render all visible files as one continuous, vertically scrollable diff with
   sticky/clear file headers and a pinned header for the current file. Selecting
   a file in the navigator scrolls to and pins its section; do not replace the
-  rest of the diff with a single selected file. Name each file once in its
-  header and avoid repeated diff-library headers.
+  rest of the diff with a single selected file. Manual scrolling, including
+  keyboard scrolling while the diff has focus, moves the pinned header to the
+  file at the top of the viewport without changing the navigator selection.
+  Render tabs as aligned spaces rather than missing-glyph boxes. Name each file
+  once in its header and avoid repeated diff-library headers.
 - Show a Viewed progress indicator with `N of M viewed`, previous/next file
   navigation, and **Next unviewed** navigation. Choosing a file scrolls to and
   pins its header. Marking a file viewed hides its diff body while keeping its

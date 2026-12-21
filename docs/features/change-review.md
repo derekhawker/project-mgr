@@ -103,12 +103,17 @@ request context cancellation; cancellation leaves saved rules untouched.
 The diff pane renders all visible files as a continuous, vertically scrollable
 sequence of diff sections. A pinned header identifies the current file, and a
 toolbar shows Viewed progress, **Previous**, **Next**, and **Next unviewed**.
-Navigator selection scrolls to and pins that file's header. Each file header
-shows a status badge and detail, `+N −N` diff statistics, the repository name
-when multiple repositories are present, **Viewed**, **Full file** or **Changes
-only**, and copy/open path actions. Copying places the repository-relative path
-on the clipboard; opening reveals its containing folder in the system file
-manager without modifying the file.
+Navigator selection scrolls to and pins that file's header. Manual scrolling
+moves the pinned header to the file occupying the top of the viewport while
+keeping navigator selection unchanged. Clicking the diff focuses it for
+keyboard scrolling with the Up/Down arrow keys and Page Up/Down; Home/End jump
+to the top or bottom when the diff list itself holds focus. Diff text renders
+tabs as aligned spaces at four-column tab stops. Each file
+header shows a status badge and detail, `+N −N` diff statistics, the repository
+name when multiple repositories are present, **Viewed**, **Full file** or
+**Changes only**, and copy/open path actions. Copying places the
+repository-relative path on the clipboard; opening reveals its containing
+folder in the system file manager without modifying the file.
 
 The diff renders in unified or split layout; **Split diff** is a persisted
 preference stored with the navigator width in the `presentation_preferences`

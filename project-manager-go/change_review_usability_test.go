@@ -73,6 +73,9 @@ func reviewUsabilityPanelWindow(t *testing.T, state *appState, width, height int
 				return s.changeReviewPanel(w, s)
 			})
 		},
+		OnEvent: func(e *gui.Event, w *gui.Window) {
+			gui.State[appState](w).handleChangeReviewWindowEvent(e, w)
+		},
 	})
 }
 
@@ -445,6 +448,348 @@ func TestChangeReviewDiffListVirtualizesLargeDiffs(t *testing.T) {
 	layout = w.TestRender(nil)
 	if shapes := countReviewTestLayouts(layout); shapes > 4000 {
 		t.Fatalf("virtualized split diff built too many layout shapes: %d", shapes)
+	}
+}
+
+func TestChangeReviewPinnedHeaderFollowsManualScroll(t *testing.T) {
+	diffA := reviewUsabilityDiff("src/a.go", 60, 0, 0)
+	diffB := reviewUsabilityDiff("src/b.go", 60, 0, 0)
+	files := []reviewFile{
+		{Path: "src/a.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffA, Layers: []reviewLayer{layerSourceCode}},
+		{Path: "src/b.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffB, Layers: []reviewLayer{layerSourceCode}},
+	}
+	state := reviewUsabilityState(files)
+	keyA := reviewFileKey("r1", files[0])
+	keyB := reviewFileKey("r1", files[1])
+	w := reviewUsabilityPanelWindow(t, state, 1000, 700)
+	w.TestRender(nil)
+	w.TestRender(nil)
+	listIDs := w.ResolveID("change-review-diff-scroll")
+	if len(listIDs) == 0 {
+		t.Fatal("diff scroll list missing")
+	}
+	listID := listIDs[0]
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyA))) == 0 ||
+		len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) != 0 {
+		t.Fatal("initial pinned header is not the first file")
+	}
+	reachedB := false
+	for step := 0; step < 80; step++ {
+		if err := w.TestScroll(listID, 0, -10); err != nil {
+			t.Fatalf("wheel scroll down: %v", err)
+		}
+		w.TestRender(nil)
+		w.TestRender(nil)
+		if len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) > 0 {
+			reachedB = true
+			break
+		}
+	}
+	if !reachedB {
+		t.Fatal("pinned header never followed manual scroll to the next file")
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyA))) != 0 {
+		t.Fatal("first file pinned header remained visible after scrolling to the next file")
+	}
+	if state.changeReview.selected == keyB {
+		t.Fatal("manual scrolling should not change navigator selection")
+	}
+	reachedA := false
+	for step := 0; step < 80; step++ {
+		if err := w.TestScroll(listID, 0, 10); err != nil {
+			t.Fatalf("wheel scroll up: %v", err)
+		}
+		w.TestRender(nil)
+		w.TestRender(nil)
+		if len(w.ResolveID(stableWidgetID("pinned-file-header", keyA))) > 0 {
+			reachedA = true
+			break
+		}
+	}
+	if !reachedA {
+		t.Fatal("pinned header did not return to the first file when scrolling back up")
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) != 0 {
+		t.Fatal("next file pinned header remained visible after scrolling back to the first file")
+	}
+
+	// Selecting a file in the navigator still pins it, and a later manual
+	// scroll away follows the scroll position while keeping that selection.
+	state.selectChangeReviewEntry(w, keyB)
+	for frame := 0; frame < 4; frame++ {
+		w.TestRender(nil)
+	}
+	if state.changeReview.selected != keyB || len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) == 0 {
+		t.Fatal("navigator selection did not pin the chosen file")
+	}
+	reachedA = false
+	for step := 0; step < 80; step++ {
+		if err := w.TestScroll(listID, 0, 10); err != nil {
+			t.Fatalf("wheel scroll up after selection: %v", err)
+		}
+		w.TestRender(nil)
+		w.TestRender(nil)
+		if len(w.ResolveID(stableWidgetID("pinned-file-header", keyA))) > 0 {
+			reachedA = true
+			break
+		}
+	}
+	if !reachedA {
+		t.Fatal("pinned header did not follow manual scroll away from the selected file")
+	}
+	if state.changeReview.selected != keyB {
+		t.Fatal("manual scrolling after selection changed the navigator selection")
+	}
+}
+
+func TestChangeReviewPinnedHeaderStaysPinnedOnShortLastFile(t *testing.T) {
+	diffA := reviewUsabilityDiff("src/a.go", 60, 0, 0)
+	diffB := reviewUsabilityDiff("src/b.go", 2, 0, 0)
+	files := []reviewFile{
+		{Path: "src/a.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffA, Layers: []reviewLayer{layerSourceCode}},
+		{Path: "src/b.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffB, Layers: []reviewLayer{layerSourceCode}},
+	}
+	state := reviewUsabilityState(files)
+	keyA := reviewFileKey("r1", files[0])
+	keyB := reviewFileKey("r1", files[1])
+	w := reviewUsabilityPanelWindow(t, state, 1000, 700)
+	w.TestRender(nil)
+	w.TestRender(nil)
+	listIDs := w.ResolveID("change-review-diff-scroll")
+	if len(listIDs) == 0 {
+		t.Fatal("diff scroll list missing")
+	}
+	listID := listIDs[0]
+	// The short last file cannot align its header at the top of the viewport.
+	// Its header must stay pinned while the virtualized list settles over
+	// several frames, until the user scrolls.
+	state.selectChangeReviewEntry(w, keyB)
+	for frame := 0; frame < 8; frame++ {
+		w.TestRender(nil)
+		if len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) == 0 {
+			t.Fatalf("short last file unpinned itself on settle frame %d", frame)
+		}
+	}
+	if err := w.TestScroll(listID, 0, 10); err != nil {
+		t.Fatalf("wheel scroll after selection: %v", err)
+	}
+	for frame := 0; frame < 4; frame++ {
+		w.TestRender(nil)
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyA))) == 0 {
+		t.Fatal("pinned header did not follow a scroll after selection")
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) != 0 {
+		t.Fatal("selected file stayed pinned after scrolling away")
+	}
+	if state.changeReview.selected != keyB {
+		t.Fatal("manual scrolling changed the navigator selection")
+	}
+
+	// A scrollbar drag moves the list offset without a row wheel event; the
+	// pinned header still follows the top file once the user scrolls away.
+	state.selectChangeReviewEntry(w, keyB)
+	for frame := 0; frame < 8; frame++ {
+		w.TestRender(nil)
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) == 0 {
+		t.Fatal("short last file was not re-pinned after navigation")
+	}
+	for step := 0; step < 4; step++ {
+		w.ScrollVerticalBy(listID, 0.2)
+		w.TestRender(nil)
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyA))) == 0 {
+		t.Fatal("pinned header did not follow gradual manual scrolling")
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) != 0 {
+		t.Fatal("selected file stayed pinned after a scrollbar-style scroll")
+	}
+}
+
+func TestChangeReviewPinnedHeaderFollowsScrollRightAfterSelection(t *testing.T) {
+	diffA := reviewUsabilityDiff("src/a.go", 60, 0, 0)
+	diffB := reviewUsabilityDiff("src/b.go", 60, 0, 0)
+	files := []reviewFile{
+		{Path: "src/a.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffA, Layers: []reviewLayer{layerSourceCode}},
+		{Path: "src/b.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffB, Layers: []reviewLayer{layerSourceCode}},
+	}
+	state := reviewUsabilityState(files)
+	keyA := reviewFileKey("r1", files[0])
+	keyB := reviewFileKey("r1", files[1])
+	w := reviewUsabilityPanelWindow(t, state, 1000, 700)
+	w.TestRender(nil)
+	w.TestRender(nil)
+	listIDs := w.ResolveID("change-review-diff-scroll")
+	if len(listIDs) == 0 {
+		t.Fatal("diff scroll list missing")
+	}
+	listID := listIDs[0]
+	// Scroll before the selected file has rendered at the viewport top. The
+	// manual scroll must win instead of being swallowed by navigation pinning.
+	state.selectChangeReviewEntry(w, keyB)
+	if err := w.TestScroll(listID, 0, 10); err != nil {
+		t.Fatalf("wheel scroll right after selection: %v", err)
+	}
+	for frame := 0; frame < 4; frame++ {
+		w.TestRender(nil)
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyA))) == 0 {
+		t.Fatal("pinned header did not follow an immediate scroll after selection")
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) != 0 {
+		t.Fatal("selected file stayed pinned after an immediate scroll")
+	}
+	if state.changeReview.selected != keyB {
+		t.Fatal("manual scrolling changed the navigator selection")
+	}
+}
+
+func TestChangeReviewKeyboardScrollsDiffAndUpdatesPinnedHeader(t *testing.T) {
+	diffA := reviewUsabilityDiff("src/a.go", 60, 0, 0)
+	diffB := reviewUsabilityDiff("src/b.go", 60, 0, 0)
+	files := []reviewFile{
+		{Path: "src/a.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffA, Layers: []reviewLayer{layerSourceCode}},
+		{Path: "src/b.go", Status: "M", StatusDetail: "Unstaged modification", ChangeSource: "workingTree", Diff: &diffB, Layers: []reviewLayer{layerSourceCode}},
+	}
+	state := reviewUsabilityState(files)
+	keyA := reviewFileKey("r1", files[0])
+	keyB := reviewFileKey("r1", files[1])
+	w := reviewUsabilityPanelWindow(t, state, 1000, 700)
+	w.TestRender(nil)
+	w.TestRender(nil)
+	hostIDs := w.ResolveID("change-review-diff-list-host")
+	listIDs := w.ResolveID("change-review-diff-scroll")
+	if len(hostIDs) == 0 || len(listIDs) == 0 {
+		t.Fatal("diff host or scroll list missing")
+	}
+	hostID, listID := hostIDs[0], listIDs[0]
+	selectedBefore := state.changeReview.selected
+	start := w.ScrollVerticalOffset(listID)
+	if err := w.TestKey(hostID, gui.KeyDown, gui.ModNone); err != nil {
+		t.Fatalf("focus diff host: %v", err)
+	}
+	w.TestRender(nil)
+	afterDown := w.ScrollVerticalOffset(listID)
+	if afterDown >= start {
+		t.Fatalf("Down did not scroll down: before=%v after=%v", start, afterDown)
+	}
+	if err := w.TestKey(hostID, gui.KeyPageDown, gui.ModNone); err != nil {
+		t.Fatalf("PageDown: %v", err)
+	}
+	w.TestRender(nil)
+	afterPageDown := w.ScrollVerticalOffset(listID)
+	if afterPageDown >= afterDown {
+		t.Fatalf("PageDown did not scroll further: before=%v after=%v", afterDown, afterPageDown)
+	}
+	if err := w.TestKey(hostID, gui.KeyPageUp, gui.ModNone); err != nil {
+		t.Fatalf("PageUp: %v", err)
+	}
+	w.TestRender(nil)
+	if afterPageUp := w.ScrollVerticalOffset(listID); afterPageUp <= afterPageDown {
+		t.Fatalf("PageUp did not scroll up: before=%v after=%v", afterPageDown, afterPageUp)
+	}
+	reachedB := false
+	for step := 0; step < 20; step++ {
+		if err := w.TestKey(hostID, gui.KeyPageDown, gui.ModNone); err != nil {
+			t.Fatalf("keyboard scroll down: %v", err)
+		}
+		w.TestRender(nil)
+		w.TestRender(nil)
+		if len(w.ResolveID(stableWidgetID("pinned-file-header", keyB))) > 0 {
+			reachedB = true
+			break
+		}
+	}
+	if !reachedB {
+		t.Fatal("keyboard scrolling did not move the pinned header to the next file")
+	}
+	if state.changeReview.selected != selectedBefore {
+		t.Fatal("keyboard scrolling changed the navigator selection")
+	}
+	if err := w.TestKey(hostID, gui.KeyHome, gui.ModNone); err != nil {
+		t.Fatalf("Home: %v", err)
+	}
+	w.TestRender(nil)
+	w.TestRender(nil)
+	if offset := w.ScrollVerticalOffset(listID); offset != 0 {
+		t.Fatalf("Home did not scroll to top: offset=%v", offset)
+	}
+	if len(w.ResolveID(stableWidgetID("pinned-file-header", keyA))) == 0 {
+		t.Fatal("Home did not restore the first file's pinned header")
+	}
+}
+
+func TestChangeReviewKeyboardScrollingWorksAfterClickingHeaderText(t *testing.T) {
+	diffA := reviewUsabilityDiff("src/a.go", 60, 0, 0)
+	files := []reviewFile{{
+		Path: "src/a.go", Status: "M", StatusDetail: "Unstaged modification",
+		ChangeSource: "workingTree", Diff: &diffA, Layers: []reviewLayer{layerSourceCode},
+	}}
+	state := reviewUsabilityState(files)
+	keyA := reviewFileKey("r1", files[0])
+	w := reviewUsabilityPanelWindow(t, state, 1000, 700)
+	w.TestRender(nil)
+	w.TestRender(nil)
+	pathIDs := w.ResolveID(stableWidgetID("file-header-path", keyA))
+	listIDs := w.ResolveID("change-review-diff-scroll")
+	if len(pathIDs) == 0 || len(listIDs) == 0 {
+		t.Fatal("header path text or diff list missing")
+	}
+	if err := w.TestClick(pathIDs[0]); err != nil {
+		t.Fatalf("click header path: %v", err)
+	}
+	if focus := w.FocusID(); !strings.Contains(focus, "file-header-path") {
+		t.Fatalf("header path text did not take focus: %q", focus)
+	}
+	before := w.ScrollVerticalOffset(listIDs[0])
+	down := gui.Event{Type: gui.EventKeyDown, KeyCode: gui.KeyDown, Modifiers: gui.ModNone}
+	w.EventFn(&down)
+	w.TestRender(nil)
+	w.TestRender(nil)
+	if after := w.ScrollVerticalOffset(listIDs[0]); after >= before {
+		t.Fatalf("Down after clicking header text did not scroll: before=%v after=%v", before, after)
+	}
+}
+
+func TestChangeReviewExpandsTabsInDiffText(t *testing.T) {
+	diff := "diff --git a/src/tabs.go b/src/tabs.go\n--- a/src/tabs.go\n+++ b/src/tabs.go\n@@ -1,1 +1,1 @@\n-\told\tvalue\n+\tnew\tvalue\n"
+	files := []reviewFile{{
+		Path: "src/tabs.go", Status: "M", StatusDetail: "Unstaged modification",
+		ChangeSource: "workingTree", Diff: &diff, Layers: []reviewLayer{layerSourceCode},
+	}}
+	state := reviewUsabilityState(files)
+	w := reviewUsabilityPanelWindow(t, state, 1000, 700)
+	w.TestRender(nil)
+	w.TestRender(nil)
+	var texts []string
+	collectReviewTestTexts(w.TestRender(nil), &texts)
+	foundOld, foundNew := false, false
+	for _, text := range texts {
+		if strings.Contains(text, "\t") {
+			t.Fatalf("diff text still contains a raw tab: %q", text)
+		}
+		if text == "    old value" {
+			foundOld = true
+		}
+		if text == "    new value" {
+			foundNew = true
+		}
+	}
+	if !foundOld || !foundNew {
+		t.Fatalf("expanded tab text missing: old=%v new=%v", foundOld, foundNew)
+	}
+}
+
+func collectReviewTestTexts(layout *gui.Layout, texts *[]string) {
+	if layout == nil {
+		return
+	}
+	if layout.Shape != nil && layout.Shape.TC != nil {
+		*texts = append(*texts, layout.Shape.TC.Text)
+	}
+	for index := range layout.Children {
+		collectReviewTestTexts(&layout.Children[index], texts)
 	}
 }
 

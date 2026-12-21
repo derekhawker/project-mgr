@@ -97,6 +97,7 @@ func main() {
 			if e.Type == gui.EventKeyDown && e.KeyCode == gui.KeyEscape {
 				state.handleAppEscape(window)
 			}
+			state.handleChangeReviewWindowEvent(e, window)
 			state.handleTerminalWindowEvent(e)
 		},
 		OnCloseRequest: func(window *gui.Window) {

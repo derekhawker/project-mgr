@@ -44,12 +44,13 @@ checks.
   hidden layers, all-populated-layer defaults with **All changes**, explicit
   refresh, and alphabetical layer trees with click/Shift-click selection.
 - [ ] Read virtualized continuous multi-file unified or split diffs with
-  navigation, one-line adaptive file headers, Viewed progress and **Next
-  unviewed** (viewed files hide their diff body), default hiding for changes
-  over 500 changed lines with **Show diff**, per-file on-demand full context,
-  copy/open path actions, persistent Viewed state, a folder-aligned navigator,
-  and a shared resizable Docs/Change Review navigator width with diff mode
-  remembered across restarts.
+  navigation, keyboard scrolling, one-line adaptive file headers, a
+  scroll-tracked pinned header, Viewed progress and **Next unviewed** (viewed
+  files hide their diff body), default hiding for changes over 500 changed
+  lines with **Show diff**, per-file on-demand full context, copy/open path
+  actions, persistent Viewed state, a folder-aligned navigator, and a shared
+  resizable Docs/Change Review navigator width with diff mode remembered across
+  restarts.
 - [ ] Add, edit, remove, and undo readable wildcard category rules from a file
   or folder category choice with live appearance/match preview, wildcard help,
   and repository scope; inspect quiet discovery progress, cancel discovery,

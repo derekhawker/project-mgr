@@ -102,6 +102,12 @@ type reviewDiffListItem struct {
 	statsDel  int
 }
 
+type reviewDiffRowBounds struct {
+	fileKey string
+	top     float32
+	height  float32
+}
+
 type reviewDiffPlan struct {
 	valid        bool
 	staleHeights bool
@@ -118,6 +124,19 @@ type changeReviewState struct {
 	err      error
 	repos    []reviewRepository
 	selected string // repoID\x00source\x00path
+
+	// pinnedFileKey is the file currently at the top of the continuous diff
+	// viewport. It follows manual scrolling independently of the navigator
+	// selection. navTargetKey holds a file selected for programmatic
+	// navigation until its header reaches the viewport top or the user
+	// scrolls elsewhere. diffFrameRows holds only the rows laid out this
+	// frame, appended by their AmendLayout hooks and reset after tracking.
+	diffFrameRows        []reviewDiffRowBounds
+	pinnedFileKey        string
+	navTargetKey         string
+	navObservedTopKey    string
+	navObservedOffset    float32
+	hasNavObservedOffset bool
 
 	selectedLayers   []reviewLayer
 	expandedLayers   map[reviewLayer]bool
@@ -385,6 +404,72 @@ func (cr *changeReviewState) currentSelection() (int, int, bool) {
 	return entries[0].RepoIndex, entries[0].FileIndex, true
 }
 
+func (cr *changeReviewState) resetNavigationObservation() {
+	cr.navObservedTopKey = ""
+	cr.navObservedOffset = 0
+	cr.hasNavObservedOffset = false
+}
+
+func (cr *changeReviewState) clearNavigationPin() {
+	cr.navTargetKey = ""
+	cr.resetNavigationObservation()
+}
+
+// navigationOffsetMovement classifies a list offset relative to the last
+// observed navigation offset. "Away" means the offset moved contrary to the
+// direction needed to reach navTargetKey (a manual scroll); "toward" means it
+// moved closer and should become the new baseline. Small movement within the
+// tolerance leaves the baseline fixed so gradual manual scrolling accumulates.
+func (cr *changeReviewState) navigationOffsetMovement(observedTopKey string, offset float32) (away, toward bool) {
+	if !cr.hasNavObservedOffset || cr.navTargetKey == "" {
+		return false, false
+	}
+	targetIndex, okTarget := cr.diffPlan.fileIndex[cr.navTargetKey]
+	observedIndex, okObserved := cr.diffPlan.fileIndex[observedTopKey]
+	if !okTarget || !okObserved {
+		return false, false
+	}
+	const tolerance = float32(0.5)
+	if targetIndex > observedIndex {
+		if offset > cr.navObservedOffset+tolerance {
+			return true, false
+		}
+		return false, offset < cr.navObservedOffset-tolerance
+	}
+	if targetIndex < observedIndex {
+		if offset < cr.navObservedOffset-tolerance {
+			return true, false
+		}
+		return false, offset > cr.navObservedOffset+tolerance
+	}
+	return false, false
+}
+
+func (cr *changeReviewState) setSelectedFileKey(key string) {
+	cr.selected = key
+	cr.pinnedFileKey = key
+	cr.navTargetKey = key
+	cr.resetNavigationObservation()
+}
+
+func (cr *changeReviewState) pinnedSelection() (int, int, bool) {
+	entries := cr.visibleEntries()
+	if len(entries) == 0 {
+		return 0, 0, false
+	}
+	for _, wanted := range []string{cr.pinnedFileKey, cr.selected} {
+		if wanted == "" {
+			continue
+		}
+		for _, entry := range entries {
+			if entry.Key == wanted {
+				return entry.RepoIndex, entry.FileIndex, true
+			}
+		}
+	}
+	return entries[0].RepoIndex, entries[0].FileIndex, true
+}
+
 func (cr *changeReviewState) selectedRepositoryIndex() int {
 	if repoIndex, _, ok := cr.currentSelection(); ok {
 		return repoIndex
@@ -619,8 +704,10 @@ func (s *appState) applyChangeReviewRepositories(repos []reviewRepository) {
 	cr.diffCache = map[string]*reviewDiffCacheEntry{}
 	cr.diffPlan = reviewDiffPlan{staleHeights: true}
 	if cr.selected != "" && !reviewKeyExists(repos, cr.selected) {
-		cr.selected = ""
+		cr.setSelectedFileKey("")
 	}
+	cr.pinnedFileKey = cr.selected
+	cr.clearNavigationPin()
 	cr.viewedError = ""
 	cr.refreshError = ""
 	s.syncChangeReviewLayers()
@@ -1101,8 +1188,9 @@ func (s *appState) scrollChangeReviewToFile(window *gui.Window, key string) {
 	if window == nil || key == "" {
 		return
 	}
+	cr := &s.changeReview
 	s.ensureChangeReviewDiffPlan()
-	index, ok := s.changeReview.diffPlan.fileIndex[key]
+	index, ok := cr.diffPlan.fileIndex[key]
 	if !ok {
 		return
 	}
@@ -1117,7 +1205,7 @@ func (s *appState) scrollChangeReviewToFile(window *gui.Window, key string) {
 func (s *appState) selectChangeReviewFile(window *gui.Window, repoID string, file reviewFile) {
 	cr := &s.changeReview
 	key := reviewFileKey(repoID, file)
-	cr.selected = key
+	cr.setSelectedFileKey(key)
 	cr.viewedError = ""
 	cr.actionError = ""
 	s.scrollChangeReviewToFile(window, key)
@@ -1125,7 +1213,7 @@ func (s *appState) selectChangeReviewFile(window *gui.Window, repoID string, fil
 
 func (s *appState) selectChangeReviewEntry(window *gui.Window, key string) {
 	cr := &s.changeReview
-	cr.selected = key
+	cr.setSelectedFileKey(key)
 	cr.viewedError = ""
 	cr.actionError = ""
 	s.scrollChangeReviewToFile(window, key)
@@ -1385,7 +1473,7 @@ func (s *appState) applyChangeReviewPathRules(window *gui.Window, rules []pathPa
 			current.applyChangeReviewRepositories(repos)
 			if revealRepoID != "" && revealPath != "" {
 				if repo, file, ok := findReviewFile(c, revealRepoID, revealPath); ok {
-					c.selected = reviewFileKey(repo.RepositoryID, *file)
+					c.setSelectedFileKey(reviewFileKey(repo.RepositoryID, *file))
 					layer := reviewFilePrimaryLayer(*file)
 					if !reviewLayerSelected(c.selectedLayers, layer) {
 						c.selectedLayers = append(c.selectedLayers, layer)
@@ -3476,6 +3564,33 @@ type parsedHunk struct {
 	lines  []parsedDiffLine
 }
 
+const diffTabWidth = 4
+
+// expandDiffTabs turns tab characters into spaces at fixed tab stops. The
+// go-gui text shaper draws a raw tab as a missing-glyph box, so diff rows
+// expand tabs before display while still measuring them as monospace text.
+func expandDiffTabs(text string) string {
+	if !strings.Contains(text, "\t") {
+		return text
+	}
+	var builder strings.Builder
+	builder.Grow(len(text) + diffTabWidth)
+	column := 0
+	for _, r := range text {
+		if r == '\t' {
+			spaces := diffTabWidth - column%diffTabWidth
+			for index := 0; index < spaces; index++ {
+				builder.WriteByte(' ')
+			}
+			column += spaces
+			continue
+		}
+		builder.WriteRune(r)
+		column++
+	}
+	return builder.String()
+}
+
 func parseReviewDiff(text string) []parsedHunk {
 	rawLines := strings.Split(text, "\n")
 	if len(rawLines) > 0 && rawLines[len(rawLines)-1] == "" {
@@ -3498,7 +3613,7 @@ func parseReviewDiff(text string) []parsedHunk {
 			if match[4] != "" {
 				newCount, _ = strconv.Atoi(match[4])
 			}
-			hunks = append(hunks, parsedHunk{header: line})
+			hunks = append(hunks, parsedHunk{header: expandDiffTabs(line)})
 			current = len(hunks) - 1
 			oldRemaining, newRemaining = oldCount, newCount
 			oldLine, newLine = oldStart, newStart
@@ -3522,7 +3637,7 @@ func parseReviewDiff(text string) []parsedHunk {
 				continue
 			}
 			hunks[current].lines = append(hunks[current].lines, parsedDiffLine{
-				kind: diffAddition, text: content, newNum: newLine, hasNew: true,
+				kind: diffAddition, text: expandDiffTabs(content), newNum: newLine, hasNew: true,
 			})
 			newLine++
 			newRemaining--
@@ -3531,7 +3646,7 @@ func parseReviewDiff(text string) []parsedHunk {
 				continue
 			}
 			hunks[current].lines = append(hunks[current].lines, parsedDiffLine{
-				kind: diffDeletion, text: content, oldNum: oldLine, hasOld: true,
+				kind: diffDeletion, text: expandDiffTabs(content), oldNum: oldLine, hasOld: true,
 			})
 			oldLine++
 			oldRemaining--
@@ -3540,7 +3655,7 @@ func parseReviewDiff(text string) []parsedHunk {
 				continue
 			}
 			hunks[current].lines = append(hunks[current].lines, parsedDiffLine{
-				kind: diffContext, text: content, oldNum: oldLine, newNum: newLine, hasOld: true, hasNew: true,
+				kind: diffContext, text: expandDiffTabs(content), oldNum: oldLine, newNum: newLine, hasOld: true, hasNew: true,
 			})
 			oldLine++
 			newLine++
@@ -4339,6 +4454,66 @@ func (s *appState) reviewDiffNoticeView(item *reviewDiffListItem) gui.View {
 	return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
 }
 
+// scrollChangeReviewDiffByKey applies a keyboard scroll key to the continuous
+// diff. It reports whether the key was handled. Available to the focused diff
+// host and, through handleChangeReviewWindowEvent, to focusable text labels
+// inside the diff pane whose own key handling leaves these keys unhandled.
+func (s *appState) scrollChangeReviewDiffByKey(e *gui.Event, window *gui.Window) bool {
+	if e == nil || window == nil || e.Modifiers != gui.ModNone {
+		return false
+	}
+	ids := window.ResolveID("change-review-diff-scroll")
+	if len(ids) == 0 {
+		return false
+	}
+	listID := ids[0]
+	theme := gui.CurrentTheme()
+	line := theme.ScrollDeltaLine * theme.ScrollMultiplier
+	page := theme.ScrollDeltaPage * theme.ScrollMultiplier
+	switch e.KeyCode {
+	case gui.KeyUp, gui.KeyDown, gui.KeyPageUp, gui.KeyPageDown:
+		delta := line
+		switch e.KeyCode {
+		case gui.KeyDown:
+			delta = -line
+		case gui.KeyPageUp:
+			delta = page
+		case gui.KeyPageDown:
+			delta = -page
+		}
+		before := window.ScrollVerticalOffset(listID)
+		window.ScrollVerticalBy(listID, delta)
+		if window.ScrollVerticalOffset(listID) == before {
+			return false
+		}
+	case gui.KeyHome:
+		window.ScrollVerticalTo(listID, 0)
+	case gui.KeyEnd:
+		window.ScrollToEnd(listID)
+	default:
+		return false
+	}
+	s.changeReview.clearNavigationPin()
+	window.InvalidateLayout()
+	return true
+}
+
+// handleChangeReviewWindowEvent routes scroll keys pressed while focus sits on
+// selectable text or a control inside the Change Review diff pane, where the
+// focused widget does not consume those keys itself.
+func (s *appState) handleChangeReviewWindowEvent(e *gui.Event, window *gui.Window) {
+	if e == nil || window == nil || e.Type != gui.EventKeyDown || e.IsHandled ||
+		!s.changeReview.visible {
+		return
+	}
+	if !strings.Contains(window.FocusID(), "change-review-diff-pane:") {
+		return
+	}
+	if s.scrollChangeReviewDiffByKey(e, window) {
+		e.IsHandled = true
+	}
+}
+
 func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui.View {
 	cr := &state.changeReview
 	theme := gui.CurrentTheme()
@@ -4408,7 +4583,7 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 	})
 	paneWidth := state.changeReviewDiffPaneWidth(window)
 	var pinnedHeader gui.View = gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
-	if repoIndex, fileIndex, ok := cr.currentSelection(); ok {
+	if repoIndex, fileIndex, ok := cr.pinnedSelection(); ok {
 		repo := &cr.repos[repoIndex]
 		file := repo.Files[fileIndex]
 		hasStats := file.Diff != nil && file.DiffError == nil
@@ -4421,68 +4596,93 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 	}
 	state.ensureChangeReviewDiffPlan()
 	items := cr.diffPlan.items
+	cr.diffFrameRows = cr.diffFrameRows[:0]
 	if cr.diffPlan.staleHeights {
 		if ids := window.ResolveID("change-review-diff-scroll"); len(ids) > 0 {
 			window.InvalidateListHeights(ids[0])
 			cr.diffPlan.staleHeights = false
 		}
 	}
+	// A wheel or trackpad scroll over a diff row is explicit user intent: drop
+	// any programmatic navigation pin so the header follows that scroll. The
+	// event stays unconsumed so the enclosing VirtualList still scrolls it.
+	// go-gui steps its wheel latch aside over a shape with OnMouseScroll, so a
+	// stream rewalks the tree; the diff has no enclosing scroll container today,
+	// which keeps that cost small enough to accept for the immediate pin clear.
+	clearNavigationPin := func(ctx gui.EventCtx) {
+		if ctx.Window == nil {
+			return
+		}
+		gui.State[appState](ctx.Window).changeReview.clearNavigationPin()
+	}
 	itemView := func(index int, width float32) gui.View {
-		if index < 0 || index >= len(items) {
-			return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
-		}
-		item := &items[index]
-		switch item.kind {
-		case reviewDiffItemHeader:
-			repo := &cr.repos[item.repoIndex]
-			file := cr.repos[item.repoIndex].Files[item.fileIndex]
-			headerWidth := width
-			if headerWidth <= 0 {
-				headerWidth = paneWidth
+		content := gui.View(gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding}))
+		if index >= 0 && index < len(items) {
+			item := &items[index]
+			switch item.kind {
+			case reviewDiffItemHeader:
+				repo := &cr.repos[item.repoIndex]
+				file := cr.repos[item.repoIndex].Files[item.fileIndex]
+				headerWidth := width
+				if headerWidth <= 0 {
+					headerWidth = paneWidth
+				}
+				header := state.reviewFileHeaderView(window, state, repo, file, false, item.hasStats, item.statsAdd, item.statsDel, headerWidth)
+				content = gui.Column(gui.ContainerCfg{
+					ID: stableWidgetID("change-review-file-section", item.fileKey), Sizing: gui.FillFit,
+					Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+					Content: []gui.View{header, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding})},
+				})
+			case reviewDiffItemHunk:
+				if item.entry != nil && item.hunkIndex >= 0 && item.hunkIndex < len(item.entry.hunks) {
+					content = renderReviewHunkRow(item.entry.hunks[item.hunkIndex].header)
+				}
+			case reviewDiffItemLine:
+				if item.entry != nil && item.hunkIndex >= 0 && item.hunkIndex < len(item.entry.hunks) {
+					lines := item.entry.hunks[item.hunkIndex].lines
+					if item.lineIndex >= 0 && item.lineIndex < len(lines) {
+						content = renderUnifiedLineRow(lines[item.lineIndex])
+					}
+				}
+			case reviewDiffItemSplit:
+				if item.entry != nil && item.hunkIndex >= 0 && item.hunkIndex < len(item.entry.splitRows) {
+					rows := item.entry.splitRows[item.hunkIndex]
+					if item.lineIndex >= 0 && item.lineIndex < len(rows) {
+						splitWidth := width
+						if splitWidth <= 0 {
+							splitWidth = paneWidth
+						}
+						half := splitWidth / 2
+						if half < 1 {
+							half = 1
+						}
+						content = renderSplitRow(rows[item.lineIndex], half)
+					}
+				}
+			case reviewDiffItemNotice:
+				content = state.reviewDiffNoticeView(item)
+			case reviewDiffItemSectionEnd:
+				content = gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(0, 8, 0, 8)})
 			}
-			header := state.reviewFileHeaderView(window, state, repo, file, false, item.hasStats, item.statsAdd, item.statsDel, headerWidth)
-			return gui.Column(gui.ContainerCfg{
-				ID: stableWidgetID("change-review-file-section", item.fileKey), Sizing: gui.FillFit,
-				Padding: gui.NoPadding, Spacing: gui.NoSpacing,
-				Content: []gui.View{header, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding})},
+		}
+		rowFileKey := ""
+		if index >= 0 && index < len(items) {
+			rowFileKey = items[index].fileKey
+		}
+		recordBounds := func(ctx gui.EventCtx) {
+			if ctx.Window == nil || ctx.Layout == nil || ctx.Layout.Shape == nil {
+				return
+			}
+			cr.diffFrameRows = append(cr.diffFrameRows, reviewDiffRowBounds{
+				fileKey: rowFileKey,
+				top:     ctx.Layout.Shape.Y,
+				height:  ctx.Layout.Shape.Height,
 			})
-		case reviewDiffItemHunk:
-			if item.entry == nil || item.hunkIndex < 0 || item.hunkIndex >= len(item.entry.hunks) {
-				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
-			}
-			return renderReviewHunkRow(item.entry.hunks[item.hunkIndex].header)
-		case reviewDiffItemLine:
-			if item.entry == nil || item.hunkIndex < 0 || item.hunkIndex >= len(item.entry.hunks) {
-				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
-			}
-			lines := item.entry.hunks[item.hunkIndex].lines
-			if item.lineIndex < 0 || item.lineIndex >= len(lines) {
-				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
-			}
-			return renderUnifiedLineRow(lines[item.lineIndex])
-		case reviewDiffItemSplit:
-			if item.entry == nil || item.hunkIndex < 0 || item.hunkIndex >= len(item.entry.splitRows) {
-				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
-			}
-			rows := item.entry.splitRows[item.hunkIndex]
-			if item.lineIndex < 0 || item.lineIndex >= len(rows) {
-				return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
-			}
-			splitWidth := width
-			if splitWidth <= 0 {
-				splitWidth = paneWidth
-			}
-			half := splitWidth / 2
-			if half < 1 {
-				half = 1
-			}
-			return renderSplitRow(rows[item.lineIndex], half)
-		case reviewDiffItemNotice:
-			return state.reviewDiffNoticeView(item)
-		case reviewDiffItemSectionEnd:
-			return gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(0, 8, 0, 8)})
 		}
-		return gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding})
+		return gui.Column(gui.ContainerCfg{
+			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+			OnMouseScroll: clearNavigationPin, AmendLayout: recordBounds, Content: []gui.View{content},
+		})
 	}
 	list := gui.VirtualList(gui.VirtualListCfg{
 		ID: "change-review-diff-scroll", Sizing: gui.FillFill,
@@ -4501,9 +4701,93 @@ func (s *appState) changeReviewDiffPane(window *gui.Window, state *appState) gui
 		FocusDisabled: true,
 		A11YCfg:       gui.A11YCfg{A11YLabel: "All changed-file diffs"},
 	})
+	trackPinnedHeader := func(ctx gui.EventCtx) {
+		if ctx.Window == nil || ctx.Layout == nil || ctx.Layout.Shape == nil {
+			return
+		}
+		current := gui.State[appState](ctx.Window)
+		c := &current.changeReview
+		rows := c.diffFrameRows
+		c.diffFrameRows = c.diffFrameRows[:0]
+		if len(rows) == 0 {
+			return
+		}
+		const pinnedProbeInset = float32(4)
+		probe := ctx.Layout.Shape.Y + pinnedProbeInset
+		topKey := ""
+		firstBelow := ""
+		for index := range rows {
+			bound := &rows[index]
+			if bound.height <= 0 {
+				continue
+			}
+			if bound.top <= probe && bound.top+bound.height > probe {
+				topKey = bound.fileKey
+				break
+			}
+			if firstBelow == "" && bound.top > probe {
+				firstBelow = bound.fileKey
+			}
+		}
+		if topKey == "" {
+			topKey = firstBelow
+		}
+		if topKey == "" {
+			return
+		}
+		if c.navTargetKey != "" {
+			if topKey == c.navTargetKey {
+				c.clearNavigationPin()
+			} else {
+				listID := ""
+				if ids := ctx.Window.ResolveID("change-review-diff-scroll"); len(ids) > 0 {
+					listID = ids[0]
+				}
+				offset := float32(0)
+				if listID != "" {
+					offset = ctx.Window.ScrollVerticalOffset(listID)
+				}
+				away, toward := c.navigationOffsetMovement(topKey, offset)
+				if c.navObservedTopKey == "" {
+					c.navObservedTopKey = topKey
+					c.navObservedOffset = offset
+					c.hasNavObservedOffset = true
+					return
+				}
+				if topKey == c.navObservedTopKey && !away {
+					if toward {
+						c.navObservedOffset = offset
+					}
+					return
+				}
+				c.clearNavigationPin()
+			}
+		}
+		if topKey != c.pinnedFileKey {
+			c.pinnedFileKey = topKey
+			ctx.Window.InvalidateLayout()
+		}
+	}
+	// Keyboard scrolling works while the diff pane holds focus. The host owns
+	// focus and keys because the virtualized list itself opts out of focus and
+	// would navigate row indices instead of scrolling the viewport. Focusable
+	// text inside the pane forwards unhandled keys through handleChangeReviewWindowEvent.
+	keyboardScroll := func(ctx gui.EventCtx) {
+		if ctx.Window == nil || ctx.Event == nil {
+			return
+		}
+		if gui.State[appState](ctx.Window).scrollChangeReviewDiffByKey(ctx.Event, ctx.Window) {
+			ctx.Consume()
+		}
+	}
+	listHost := gui.Column(gui.ContainerCfg{
+		ID: "change-review-diff-list-host", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+		Focusable: true, A11YCfg: gui.A11YCfg{A11YLabel: "Changed-file diff"},
+		OnKeyDown: keyboardScroll, AmendLayout: trackPinnedHeader, Content: []gui.View{list},
+	})
 	return gui.Column(gui.ContainerCfg{
 		ID: "change-review-diff-pane", Sizing: gui.FillFill, Padding: gui.NoPadding,
 		Spacing: gui.SpacingPx(0), Color: gui.RGB(255, 255, 255),
-		Content: []gui.View{navBar, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), pinnedHeader, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), list},
+		Content: []gui.View{navBar, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), pinnedHeader, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), listHost},
 	})
 }
