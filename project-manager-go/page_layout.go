@@ -41,8 +41,10 @@ func pageLayoutView(items []gui.BreadcrumbItemCfg, selected string, disabled, fo
 		A11YCfg: gui.A11YCfg{A11YLabel: "Page location"}, Selected: selected,
 		Disabled: disabled, Focusable: focusable, OnSelect: onSelect, Items: items,
 	})
+	// No explicit container ID: go-term's focus IDs are unscoped, so an
+	// ID-bearing ancestor here would prefix them and break terminal focus.
 	return gui.Column(gui.ContainerCfg{
-		ID: "page-layout", Sizing: gui.FillFill, Clip: true,
+		Sizing: gui.FillFill, Clip: true,
 		Padding: gui.NewPadding(8, 8, 8, 8), Spacing: gui.SpacingPx(0),
 		Content: []gui.View{heading, content},
 	})

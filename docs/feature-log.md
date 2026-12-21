@@ -36,8 +36,8 @@ as a standalone next-round task in the same document.
 - [ ] Open a dedicated ticket work page from a ticket link or Work/Resume and
   return to the ticket browser without stopping its session.
 - [ ] Use interactive sessions, terminals, Tools, Docs, and Change Review.
-- [ ] Read a ticket in its own work-page tab beside Docs, with a terminal
-  loading skeleton while its session opens.
+- [ ] Read a ticket in its own work-page tab beside Docs, with a single-block
+  terminal loading skeleton while its session opens.
 - [ ] Open external tools and run discovered repository commands from the
   ticket browser and work page with matching labels.
 - [ ] Create multiple tickets from one idea with recoverable partial saves.

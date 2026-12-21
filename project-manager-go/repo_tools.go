@@ -257,6 +257,7 @@ func (s *appState) startTool(window *gui.Window, spec toolTermSpec) {
 		s.work.ActiveTab = "terminal"
 		s.work.ActiveToolID = entry.ID
 	}
+	s.focusActiveWorkTerminal(window)
 	window.InvalidateLayout()
 }
 

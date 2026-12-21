@@ -139,16 +139,20 @@ Workspace-level Tools menu, and the primary **Create ticket** action.
   selected-ticket reader on the right. Each pane scrolls independently. The
   list's width is bounded so it cannot consume the entire reader area.
 - Rows show a status badge, session-attention indicator when relevant, title,
-  and a row action. Clicking the title selects it for reading only; it does not
-  start a session or change ticket status. **Work** or **Resume** is a separate
-  row action. It selects the ticket and opens/resumes its work session.
+  and a row action. Rows with a running or waiting session stack a matching
+  **Session active** badge under the status badge, one per line, while their
+  row action stays **Cancel** and disabled. Clicking the title selects it for
+  reading only; it does not start a session or change ticket status. **Work**
+  or **Resume** is a separate row action. It selects the ticket and
+  opens/resumes its work session.
 - Active tickets sort by **Status** (default: blocked, in progress, draft, then
   other statuses; newest modification first within status), **Recently modified**,
   or **Title**. Archived tickets have independent sort state and offer **Status**,
   **Archive time** (default), or **Title**.
-- **Show archived** switches list scope and clears current selection. The app
-  displays archived tickets but does not archive them or change their Markdown
-  status. Archived rows show an archive date rather than Work.
+- The **Active / Archived** button-style switch changes list scope and clears
+  current selection. The app displays archived tickets but does not archive
+  them or change their Markdown status. Archived rows show an archive date
+  rather than Work.
 - **Refresh tickets** reloads the list. Loading and command errors are surfaced
   in the page; ticket-file change events also refresh navigation/list data.
 - With no selection, the reader says **Select a ticket to read it**. A selection

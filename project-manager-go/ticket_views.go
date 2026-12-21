@@ -24,13 +24,17 @@ func ticketStatusLabel(status string) string {
 	}
 }
 
-func ticketStatusBadge(status string) gui.View {
+func ticketBadge(label, a11yLabel string) gui.View {
 	return gui.Badge(gui.BadgeCfg{
-		Label:     ticketStatusLabel(status),
+		Label:     label,
 		TextStyle: gui.TextStyle{Size: 11},
 		Padding:   gui.NewPadding(1, 5, 1, 5),
-		A11YCfg:   gui.A11YCfg{A11YLabel: "Status: " + ticketStatusLabel(status)},
+		A11YCfg:   gui.A11YCfg{A11YLabel: a11yLabel},
 	})
+}
+
+func ticketStatusBadge(status string) gui.View {
+	return ticketBadge(ticketStatusLabel(status), "Status: "+ticketStatusLabel(status))
 }
 
 // ticketIndicator mirrors the Tauri TicketSessionIndicator: it surfaces a
@@ -90,14 +94,19 @@ func ticketArchivedDateLabel(t ticket) string {
 }
 
 const (
-	ticketListStatusColumnWidth = 74
+	ticketListStatusColumnWidth = 104
 	ticketListIndicatorWidth    = 14
 )
 
-func ticketListStatusCell(status string) gui.View {
-	return gui.Row(gui.ContainerCfg{
+func ticketListStatusCell(t ticket) gui.View {
+	content := []gui.View{ticketStatusBadge(t.Status)}
+	if ticketRowActiveSession(t) {
+		content = append(content, ticketBadge("Session active", "Session active"))
+	}
+	return gui.Column(gui.ContainerCfg{
 		Width: ticketListStatusColumnWidth, Sizing: gui.FixedFit, Padding: gui.NoPadding,
-		VAlign: gui.VAlignMiddle, Content: []gui.View{ticketStatusBadge(status)},
+		Spacing: gui.SpacingPx(2), VAlign: gui.VAlignMiddle, HAlign: gui.HAlignStart,
+		Content: content,
 	})
 }
 
@@ -121,7 +130,7 @@ func ticketRowActionButton(id, label, a11yLabel string, disabled bool, onClick f
 func ticketListRowView(w *gui.Window, state *appState, t ticket) gui.View {
 	selected := len(state.selected) > 0 && state.selected[0] == t.Name
 	columns := []gui.View{
-		ticketListStatusCell(t.Status),
+		ticketListStatusCell(t),
 		ticketListIndicatorCell(t),
 		gui.Text(gui.TextCfg{Text: t.Title, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 	}
@@ -178,13 +187,11 @@ func ticketListRowView(w *gui.Window, state *appState, t ticket) gui.View {
 			},
 		}))
 		canCancel := t.Status != "done" && t.Status != "cancelled" && !ticketRowActiveSession(t) && !state.ticketActionPending
-		cancelLabel := "Cancel"
 		cancelA11Y := "Cancel ticket: " + t.Title
 		if ticketRowActiveSession(t) {
-			cancelLabel = "Session active"
 			cancelA11Y = "Cancel ticket: " + t.Title + " (session active)"
 		}
-		actions = append(actions, ticketRowActionButton(stableWidgetID("ticket-cancel", t.Name), cancelLabel, cancelA11Y, !canCancel, func(ctx gui.EventCtx) {
+		actions = append(actions, ticketRowActionButton(stableWidgetID("ticket-cancel", t.Name), "Cancel", cancelA11Y, !canCancel, func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).cancelTicketAction(ctx.Window, t)
 			ctx.Consume()
 		}))

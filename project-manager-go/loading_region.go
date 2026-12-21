@@ -5,50 +5,24 @@ import (
 	"github.com/go-gui-org/go-term/term"
 )
 
-// terminalLoadingSkeleton occupies the exact FillFill area of an embedded
-// terminal while its session opens. The terminal-backed surface uses its
-// known 24×80 cell geometry (13px monospace, ~0.6em cell width) so the
-// loading state and the live terminal have the same footprint and no layout
-// drift occurs when the session becomes ready.
+// terminalLoadingSkeleton occupies the FillFill area of an embedded terminal
+// while its session opens. Use one large skeleton block so it reads as a
+// pending terminal surface rather than fake text lines; keeping the same
+// terminal-colored footprint avoids layout drift when the live terminal mounts.
 func terminalLoadingSkeleton(label string) gui.View {
-	const (
-		rows    = 24
-		cellW   = float32(7)
-		cellH   = float32(17)
-		maxCols = 80
-	)
 	bg := term.DefaultTheme.DefaultBG
 	bar := gui.RGB(42, 43, 50)
-	// A deterministic terminal-like run of line lengths in cells.
-	pattern := []int{24, 58, 0, 38, 70, 62, 0, 46, 12, 0, 54, 66, 30, 0, 72, 48, 0, 60, 26, 64, 0, 40, 56, 18}
-	var lines []gui.View
-	for row := 0; row < rows; row++ {
-		cols := pattern[row%len(pattern)]
-		content := []gui.View{}
-		if cols > 0 {
-			width := float32(cols) * cellW
-			if cols > maxCols {
-				width = float32(maxCols) * cellW
-			}
-			content = append(content, gui.Row(gui.ContainerCfg{
-				Sizing: gui.FixedFixed, Width: width, Height: cellH - 7,
-				Color: bar, Radius: gui.RadiusPx(2), Padding: gui.NoPadding,
-				SizeBorder: gui.NoBorder,
-			}))
-		}
-		lines = append(lines, gui.Row(gui.ContainerCfg{
-			Sizing: gui.FillFixed, Height: cellH, Padding: gui.NoPadding,
-			VAlign: gui.VAlignMiddle, Content: content,
-		}))
-	}
 	labelStyle := gui.TextStyle{Family: "monospace", Size: 13, Color: gui.RGB(150, 152, 160)}
 	return gui.Column(gui.ContainerCfg{
 		ID: "ticket-terminal-loading", Sizing: gui.FillFill, Color: bg, Clip: true,
-		Padding: gui.NewPadding(8, 8, 8, 8), Spacing: gui.SpacingPx(0),
+		Padding: gui.NewPadding(8, 8, 8, 8), Spacing: gui.SpacingPx(8),
 		A11YCfg: gui.A11YCfg{A11YLabel: label},
 		Content: []gui.View{
 			gui.Text(gui.TextCfg{ID: "ticket-terminal-loading-label", Text: label, TextStyle: labelStyle, Sizing: gui.FitFit}),
-			gui.Column(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing, Content: lines}),
+			gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFill, Color: bar, Radius: gui.RadiusPx(4),
+				Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
+			}),
 		},
 	})
 }

@@ -71,7 +71,8 @@ The Go screen uses a breadcrumb for its Workspace / name / Tickets heading and
 underline-style tabs for Recent and Workspaces. Ticket actions sit in each list
 row, matching the current application layout; the header row holds Create ticket
 and the default model control, while the list toolbar right-aligns the
-icon-only Refresh button and the sorted sort selection beside Show archived.
+icon-only Refresh button and the sorted sort selection beside an Active/Archived
+button-style scope switch (Active first, Archived second).
 Shared icon-only buttons and compact labeled/icon actions live in
 `buttons.go`; fixed-size icon buttons center a glyph inside a stable square hit
 target, while labeled icon actions size to their content so icons never clip.
@@ -84,13 +85,17 @@ Tickets / <ticket title>`, and selecting the Workspace name returns to that
 Workspace's ticket browser with the ticket still selected and the session
 preserved. The work page keeps its heading outside loading and error states,
 combines an icon-only New session control and sidebar-like underline tabs
-(Ticket, OpenCode, tool terminals, Docs) with Tools in one toolbar row, uses a
-fixed-dimension terminal skeleton while opening, offers Retry after a startup
-failure, and resumes sessions from OpenCode's session location while new
-sessions, Tools, and Docs target the ticket worktree. The Ticket tab holds the
-ticket document and is no longer duplicated in Docs. Static text in readers,
-lists, and metadata is selectable; labels inside clickable controls remain
-non-selectable under the pinned go-gui widgets.
+(Ticket, OpenCode, tool terminals, Docs) with Tools in one toolbar row, shows a
+single large terminal-shaped skeleton while opening, offers Retry after a
+startup failure, keeps recoverable errors visible without routine status text
+above the OpenCode terminal, and resumes sessions from OpenCode's session
+location while new sessions, Tools, and Docs target the ticket worktree. The
+Ticket tab holds the ticket document and is no longer duplicated in Docs.
+Active-session rows show a second **Session active** badge under the status
+badge (same font size and badge shape, one per line) while the row action
+remains **Cancel** and stays disabled. Static text in readers, lists, and
+metadata is selectable; labels inside clickable controls remain non-selectable
+under the pinned go-gui widgets.
 
 ## Verification
 

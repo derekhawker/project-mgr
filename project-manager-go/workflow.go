@@ -10,18 +10,6 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 )
 
-type workMessage struct {
-	Role string
-	Text string
-}
-
-type workbenchSnapshot struct {
-	Messages    []workMessage
-	Finished    bool
-	Permissions int
-	Forms       int
-}
-
 type workSessionTab struct {
 	SessionID string
 	Directory string
@@ -45,12 +33,10 @@ type workbenchState struct {
 	Error            error
 	HistoryError     error
 	ActionError      error
-	Status           string
 	ActiveTab        string
 	ActiveToolID     string
 	NewSessionBusy   bool
 	ToolError        error
-	Messages         []workMessage
 	OpenSessions     []workSessionTab
 	ActiveSessionID  string
 	generation       uint64
@@ -260,11 +246,9 @@ func (s *appState) deliverStartWorkPrompt(window *gui.Window, generation uint64,
 			}
 			if deliveryErr != nil {
 				current.work.ActionError = fmt.Errorf("Ticket work session %s is open, but the starting prompt could not be delivered: %v. Use the terminal or send the prompt again.", sessionID, deliveryErr)
-				current.work.Status = "Starting prompt was not delivered."
 				return
 			}
 			current.work.ActionError = nil
-			current.work.Status = "Work started."
 			current.cancelWorkbenchPoll()
 			current.refreshWorkbench(window, generation)
 		})
@@ -314,6 +298,7 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 		s.showWorkPage = true
 		s.selected = []string{filename}
 		s.work.ActionError = nil
+		s.focusActiveWorkTerminal(window)
 		return
 	}
 	s.cancelWorkbenchPoll()
@@ -348,8 +333,6 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 	s.work.HistoryError = nil
 	s.work.ActionError = nil
 	s.work.ToolError = nil
-	s.work.Status = "Opening ticket session…"
-	s.work.Messages = nil
 	s.work.ActiveTab = "terminal"
 	s.work.ActiveToolID = ""
 	s.work.ActiveSessionID = ""
@@ -377,7 +360,6 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 			}
 			current.work.Error = err
 			if err != nil {
-				current.work.Status = "Work could not start."
 				return
 			}
 			sessionID := result.SessionID
@@ -392,27 +374,18 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 					}
 					if launchErr != nil {
 						cur.work.Error = fmt.Errorf("Could not start terminal: %v", launchErr)
-						cur.work.Status = "Terminal could not start."
 						return
 					}
 					if result.StartPrompt == "" {
-						cur.work.Status = "Session ready."
 						return
 					}
 					entry := cur.terminals[sessionID]
 					if entry == nil || entry.Term == nil {
 						cur.work.ActionError = fmt.Errorf("Ticket work session %s is open, but no terminal is attached for the starting prompt.", sessionID)
-						cur.work.Status = "Starting prompt was not delivered."
 						return
 					}
-					cur.work.Status = "Starting work…"
 					cur.deliverStartWorkPrompt(win, generation, sessionID, result.ModelKey, result.StartPrompt, entry.Term.Alive)
 				})
-			}
-			if result.StartPrompt != "" {
-				current.work.Status = "Attaching terminal…"
-			} else {
-				current.work.Status = "Session ready."
 			}
 			current.loadWorkTicket(window, generation, filename, w)
 			current.loadWorkDocs(window, generation, result.ProjectDirectory, w)
@@ -506,6 +479,7 @@ func (s *appState) closeTicketSessionTab(window *gui.Window, sessionID string) {
 			s.work.ActiveSessionID = s.work.OpenSessions[0].SessionID
 		}
 	}
+	s.focusActiveWorkTerminal(window)
 	window.InvalidateLayout()
 }
 
@@ -550,7 +524,6 @@ func (s *appState) newTicketSession(window *gui.Window) {
 			current.work.ActiveSessionID = result.SessionID
 			current.work.ActiveTab = "terminal"
 			current.work.ActiveToolID = ""
-			current.work.Status = "Attaching terminal…"
 			current.work.HistoryError = nil
 			current.refreshWorkbench(window, current.work.generation)
 			newSessionID := result.SessionID
@@ -561,7 +534,6 @@ func (s *appState) newTicketSession(window *gui.Window) {
 				}
 				if launchErr != nil {
 					cur.work.ActionError = fmt.Errorf("New session was bound, but its terminal could not start: %v", launchErr)
-					cur.work.Status = "Terminal could not start."
 					return
 				}
 				if oldSession != "" && oldSession != newSessionID {
@@ -574,7 +546,6 @@ func (s *appState) newTicketSession(window *gui.Window) {
 					}
 					cur.work.OpenSessions = tabs
 				}
-				cur.work.Status = "New session ready."
 			})
 		})
 	}()
@@ -582,7 +553,6 @@ func (s *appState) newTicketSession(window *gui.Window) {
 
 func (s *appState) restartWorkTerminal(window *gui.Window, sessionID, directory string) {
 	s.work.ActionError = nil
-	s.work.Status = "Attaching terminal…"
 	err := s.restartOpenCodeTerminalAsync(window, sessionID, directory, func(win *gui.Window, launchErr error) {
 		cur := gui.State[appState](win)
 		if cur.work.SessionID != sessionID {
@@ -590,84 +560,12 @@ func (s *appState) restartWorkTerminal(window *gui.Window, sessionID, directory 
 		}
 		if launchErr != nil {
 			cur.work.ActionError = fmt.Errorf("Could not restart terminal: %v", launchErr)
-			cur.work.Status = "Terminal could not start."
-			return
 		}
-		cur.work.Status = "Session ready."
 	})
 	if err != nil {
 		s.work.ActionError = fmt.Errorf("Could not restart terminal: %v", err)
-		s.work.Status = "Terminal could not start."
 	}
 	window.InvalidateLayout()
-}
-
-func parseHistoryMessages(data []any) ([]workMessage, bool) {
-	var messages []workMessage
-	finished := false
-	for _, raw := range data {
-		entry, ok := raw.(map[string]any)
-		if !ok {
-			continue
-		}
-		kind, _ := entry["type"].(string)
-		switch kind {
-		case "user":
-			text, _ := entry["text"].(string)
-			if strings.TrimSpace(text) != "" {
-				messages = append(messages, workMessage{Role: "User", Text: text})
-				finished = false
-			}
-		case "assistant":
-			var builder strings.Builder
-			if content, ok := entry["content"].([]any); ok {
-				for _, rawPart := range content {
-					part, ok := rawPart.(map[string]any)
-					if !ok {
-						continue
-					}
-					if part["type"] == "text" {
-						if text, ok := part["text"].(string); ok {
-							builder.WriteString(text)
-						}
-					}
-				}
-			}
-			if builder.Len() > 0 || entry["finish"] != nil {
-				role := "OpenCode"
-				messages = append(messages, workMessage{Role: role, Text: builder.String()})
-			}
-			if finish, _ := entry["finish"].(string); finish != "" && finish != "tool-calls" {
-				finished = true
-			} else {
-				finished = false
-			}
-		}
-	}
-	return messages, finished
-}
-
-func fetchWorkbenchSnapshot(client *openCodeClient, sessionID string) (workbenchSnapshot, error) {
-	var snapshot workbenchSnapshot
-	history, err := client.history(sessionID, "desc", 200)
-	if err != nil {
-		return snapshot, err
-	}
-	data := append([]any(nil), history.Data...)
-	for left, right := 0, len(data)-1; left < right; left, right = left+1, right-1 {
-		data[left], data[right] = data[right], data[left]
-	}
-	snapshot.Messages, snapshot.Finished = parseHistoryMessages(data)
-	permissions, err := client.permissions(sessionID)
-	if err != nil {
-		return snapshot, err
-	}
-	forms, err := client.forms(sessionID)
-	if err != nil {
-		return snapshot, err
-	}
-	snapshot.Permissions, snapshot.Forms = len(permissions), len(forms)
-	return snapshot, nil
 }
 
 func (s *appState) refreshWorkbench(window *gui.Window, generation uint64) {
@@ -678,15 +576,13 @@ func (s *appState) refreshWorkbench(window *gui.Window, generation uint64) {
 	s.cancelWorkbenchPoll()
 	token := s.work.pollToken
 	s.work.Polling = true
-	s.work.Status = "Loading session history…"
 	go func() {
-		var snapshot workbenchSnapshot
 		var finalErr error
 		client, err := newOpenCodeClient()
 		if err != nil {
 			finalErr = err
 		} else {
-			snapshot, finalErr = fetchWorkbenchSnapshot(client, sessionID)
+			_, finalErr = client.history(sessionID, "desc", 200)
 		}
 		window.QueueCommand(func(window *gui.Window) {
 			defer window.InvalidateLayout()
@@ -697,21 +593,9 @@ func (s *appState) refreshWorkbench(window *gui.Window, generation uint64) {
 			current.work.Polling = false
 			if finalErr != nil {
 				current.work.HistoryError = fmt.Errorf("Could not load session history: %v", finalErr)
-				current.work.Status = "Session history unavailable."
 				return
 			}
-			current.work.Messages = snapshot.Messages
 			current.work.HistoryError = nil
-			switch {
-			case snapshot.Permissions > 0 || snapshot.Forms > 0:
-				current.work.Status = "OpenCode is waiting for approval or input in the session."
-			case snapshot.Finished:
-				current.work.Status = "Session idle."
-			case len(snapshot.Messages) == 0:
-				current.work.Status = "Session has no messages yet."
-			default:
-				current.work.Status = "OpenCode is working…"
-			}
 		})
 	}()
 }

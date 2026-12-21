@@ -206,14 +206,31 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 	if state.archived {
 		sortOptions = []gui.SelectOption{gui.NewSelectOption("Archive time", "archived"), gui.NewSelectOption("Status", "status"), gui.NewSelectOption("Title", "title")}
 	}
+	scope := "active"
+	if state.archived {
+		scope = "archived"
+	}
 	toolbar := gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
-		gui.Switch(gui.SwitchCfg{ID: "show-archived", Label: "Show archived", Selected: state.archived, Disabled: state.loading || state.refreshing, OnClick: func(ctx gui.EventCtx) {
-			s := gui.State[appState](ctx.Window)
-			s.archived = !s.archived
-			s.selected, s.tickets, s.options = nil, nil, nil
-			s.loading = true
-			s.refreshTickets(ctx.Window)
-		}}),
+		gui.SegmentedControl(gui.SegmentedControlCfg{
+			ID:      "ticket-archive-scope",
+			A11YCfg: gui.A11YCfg{A11YLabel: "Ticket scope"},
+			Options: []gui.SegmentOption{
+				gui.NewSegmentOption("Active", "active"),
+				gui.NewSegmentOption("Archived", "archived"),
+			},
+			Value: scope, Disabled: state.loading || state.refreshing,
+			OnSelect: func(value string, ctx gui.EventCtx) {
+				s := gui.State[appState](ctx.Window)
+				archived := value == "archived"
+				if s.archived == archived {
+					return
+				}
+				s.archived = archived
+				s.selected, s.tickets, s.options = nil, nil, nil
+				s.loading = true
+				s.refreshTickets(ctx.Window)
+			},
+		}),
 		gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
 		appIconButton(appIconButtonConfig{ID: "refresh-tickets", Icon: "refresh", A11YLabel: "Refresh tickets", Disabled: state.loading || state.refreshing, Loading: state.refreshing && !state.loading, OnClick: func(ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)

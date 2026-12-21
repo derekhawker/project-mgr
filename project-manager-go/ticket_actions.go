@@ -235,6 +235,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 				s.work.ActiveTab = "terminal"
 				s.work.ActiveToolID = ""
 				s.work.ActiveSessionID = sessionTab.SessionID
+				s.focusActiveWorkTerminal(ctx.Window)
 				ctx.Consume()
 			},
 			func(ctx gui.EventCtx) {
@@ -252,10 +253,13 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 				s := gui.State[appState](ctx.Window)
 				s.work.ActiveTab = "terminal"
 				s.work.ActiveToolID = tool.ID
+				s.focusActiveWorkTerminal(ctx.Window)
 				ctx.Consume()
 			},
 			func(ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).closeToolTerminal(tool.ID)
+				s := gui.State[appState](ctx.Window)
+				s.closeToolTerminal(tool.ID)
+				s.focusActiveWorkTerminal(ctx.Window)
 				ctx.Consume()
 			},
 		))
@@ -298,12 +302,10 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 		}
 		syncTerminalFocus(w, selected.Term)
 		items = append(items, selected.Term.View(w))
-		return gui.Column(gui.ContainerCfg{ID: "work-tool-terminal", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+		// No ID on terminal ancestors: go-term focus IDs are unscoped.
+		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
 	}
-	sessionID := work.ActiveSessionID
-	if sessionID == "" {
-		sessionID = work.SessionID
-	}
+	sessionID := state.activeWorkSessionID()
 	if sessionID == "" {
 		message := "No OpenCode session is attached. Use New session to start one."
 		if work.SessionID == "" && work.Error == nil && !work.Loading {
@@ -344,7 +346,8 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 	}
 	syncTerminalFocus(w, entry.Term)
 	items = append(items, entry.Term.View(w))
-	return gui.Column(gui.ContainerCfg{ID: "work-opencode-terminal", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+	// No ID on terminal ancestors: go-term focus IDs are unscoped.
+	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
 }
 
 func workbenchView(w *gui.Window, state *appState) gui.View {
@@ -393,23 +396,20 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 			s.startTool(win, spec)
 		}, work.Loading))
 	}
+	// Keep recoverable errors visible, but do not show routine session status
+	// text above the OpenCode terminal.
 	statusLine := ""
-	if work.Loading {
-		statusLine = ""
-	} else if work.Error != nil {
-		statusLine = "Work failed: " + work.Error.Error()
-	} else if work.ActionError != nil {
-		statusLine = work.ActionError.Error()
-	} else if work.HistoryError != nil {
-		statusLine = work.HistoryError.Error()
-	} else if work.ToolError != nil {
-		statusLine = work.ToolError.Error()
-	} else if work.Status != "" {
-		statusLine = work.Status
-	}
-	statusStyle := gui.CurrentTheme().TextStyleBodySmall
-	if work.Error != nil || work.ActionError != nil || work.HistoryError != nil || work.ToolError != nil {
-		statusStyle = gui.CurrentTheme().TextStyleError
+	if !work.Loading {
+		switch {
+		case work.Error != nil:
+			statusLine = "Work failed: " + work.Error.Error()
+		case work.ActionError != nil:
+			statusLine = work.ActionError.Error()
+		case work.HistoryError != nil:
+			statusLine = work.HistoryError.Error()
+		case work.ToolError != nil:
+			statusLine = work.ToolError.Error()
+		}
 	}
 	items := []gui.View{
 		gui.Row(gui.ContainerCfg{
@@ -422,11 +422,13 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 			},
 		}),
 		gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(2, 0, 2, 0)}),
-		gui.Column(gui.ContainerCfg{ID: "work-status-line", Sizing: gui.FillFit, MinHeight: 18, Padding: gui.NewPadding(0, 8, 0, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: statusLine, TextStyle: statusStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit})}}),
+	}
+	if statusLine != "" {
+		items = append(items, gui.Column(gui.ContainerCfg{ID: "work-status-line", Sizing: gui.FillFit, Padding: gui.NewPadding(0, 8, 0, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: statusLine, TextStyle: gui.CurrentTheme().TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit})}}))
 	}
 	if work.Loading {
 		items = append(items, terminalLoadingSkeleton("Opening ticket session…"))
-		return gui.Column(gui.ContainerCfg{ID: "ticket-workbench", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
 	}
 	var surface gui.View
 	if work.Error != nil && len(work.OpenSessions) == 0 {
@@ -439,5 +441,6 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 		surface = workbenchTerminalSurface(w, state)
 	}
 	items = append(items, surface)
-	return gui.Column(gui.ContainerCfg{ID: "ticket-workbench", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+	// No ID on terminal ancestors: go-term focus IDs are unscoped.
+	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
 }

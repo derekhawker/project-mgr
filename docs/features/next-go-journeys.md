@@ -97,7 +97,7 @@ complete.
   preserving the selected ticket; startup failure offers Retry. Its work
   toolbar and tab row are one compact row with an icon-only New session control
   left of sidebar-like underline tabs (Ticket, OpenCode, tool terminals, Docs),
-  refresh/Retry and Tools at the right, and a fixed-dimension terminal-colored
+  refresh/Retry and Tools at the right, and a single large terminal-shaped
   loading skeleton while opening. Ticket is its own tab page; Docs no longer
   lists Ticket. Sources: `app/src/views/workspace/WorkspaceShell.tsx`,
   `app/src/main.ts` (`workWorkspaceTicket`), `SessionTabList.tsx`,
@@ -113,8 +113,11 @@ complete.
   session. New-session replacement binds the new session before closing the
   old terminal. Resuming matches live OpenCode behavior by using the session's
   recorded `location.directory`, while new sessions start in the validated
-  ticket worktree. Terminal widgets use the window's real focus so menus and
-  other controls are not displaced when a terminal redraws. Sources:
+  ticket worktree. Terminal widgets use the window's real focus so typing
+  reaches the terminal and menus or other controls are not displaced when a
+  terminal redraws; terminal views stay under ID-less ancestors because
+  go-term focus IDs are unscoped. Routine session status text is not shown
+  above the OpenCode terminal; recoverable errors remain visible. Sources:
   `app/src/views/workspace/sessions/createWorkspaceSessions.ts`,
   `SessionTabList.tsx`, `TerminalSurface.tsx`, `WorkspaceShell.tsx`, and
   `docs/ux/frontend-ui-inventory.md` § 2.

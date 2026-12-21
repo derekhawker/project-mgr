@@ -86,6 +86,10 @@ func terminalTextStyle() gui.TextStyle {
 // syncTerminalFocus keeps go-term's focused flag aligned with the window's real
 // focus. go-term re-asserts focus on every layout rebuild while focused, which
 // otherwise steals focus from menus and other controls layered above a terminal.
+//
+// go-term's focus IDs are unscoped, so terminal views must not sit under an
+// ID-bearing container; otherwise the framework prefixes the ID and focus
+// routing/fixup falls back to the first focusable control in the window.
 func syncTerminalFocus(window *gui.Window, terminal *term.Term) {
 	if terminal == nil {
 		return
@@ -93,13 +97,78 @@ func syncTerminalFocus(window *gui.Window, terminal *term.Term) {
 	terminal.SetFocused(window.FocusID() == terminal.FocusID())
 }
 
+// focusTerminal deliberately gives keyboard focus to an embedded terminal.
+// Unlike syncTerminalFocus, which follows focus away when the user selects
+// another control, this is used when starting or selecting a terminal.
+func focusTerminal(window *gui.Window, terminal *term.Term) {
+	if window == nil || terminal == nil {
+		return
+	}
+	terminal.SetFocused(true)
+	window.SetFocus(terminal.FocusID())
+	window.InvalidateLayout()
+}
+
+func (s *appState) activeWorkSessionID() string {
+	sessionID := s.work.ActiveSessionID
+	if sessionID == "" {
+		sessionID = s.work.SessionID
+	}
+	return sessionID
+}
+
+// workPageVisible reports whether the ticket work page is the rendered
+// destination, rather than being overridden by Repositories or Quick Requests.
+func (s *appState) workPageVisible() bool {
+	return s.work.Active && s.showWorkPage && !s.showRepositories &&
+		s.activeQuickRequestID == "" && !s.quickRequests.historyOpen
+}
+
+// workTerminalSurfaceVisible reports whether the work page is actually showing
+// its terminal surface.
+func (s *appState) workTerminalSurfaceVisible() bool {
+	return s.workPageVisible() && s.work.ActiveTab == "terminal" && !s.work.Loading
+}
+
+// terminalVisible reports whether the session's terminal is on the active
+// surface and can receive focus.
+func (s *appState) terminalVisible(sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	if !s.showRepositories && s.activeQuickRequestID != "" && s.quickPage.SessionID == sessionID {
+		return true
+	}
+	return s.workTerminalSurfaceVisible() && s.work.ActiveToolID == "" && s.activeWorkSessionID() == sessionID
+}
+
+// focusActiveWorkTerminal moves focus to whichever terminal the work page is
+// currently showing. It is a no-op on non-terminal tabs, hidden pages, and
+// while a dialog is open so modal focus is never displaced.
+func (s *appState) focusActiveWorkTerminal(window *gui.Window) {
+	if window == nil || window.DialogIsVisible() || !s.workTerminalSurfaceVisible() {
+		return
+	}
+	if s.work.ActiveToolID != "" {
+		for _, item := range s.toolTerminals {
+			if item.ID == s.work.ActiveToolID {
+				focusTerminal(window, item.Term)
+				return
+			}
+		}
+		return
+	}
+	if entry := s.terminals[s.activeWorkSessionID()]; entry != nil {
+		focusTerminal(window, entry.Term)
+	}
+}
+
 func terminalClickFocus(window *gui.Window, terminal **term.Term) func() {
 	return func() {
 		if *terminal == nil {
 			return
 		}
-		(*terminal).SetFocused(true)
-		window.SetFocus((*terminal).FocusID())
+		focusTerminal(window, *terminal)
 	}
 }
 
@@ -137,6 +206,7 @@ func (s *appState) launchOpenCodeTerminalAsync(window *gui.Window, sessionID, di
 				}
 				return
 			}
+			previousFocus := win.FocusID()
 			created, termErr := current.newOpenCodeTerminal(win, sessionID, directory, executable, args, env, token)
 			if termErr != nil {
 				attached.Err = termErr
@@ -149,6 +219,14 @@ func (s *appState) launchOpenCodeTerminalAsync(window *gui.Window, sessionID, di
 			attached.Err = nil
 			if done != nil {
 				done(win, nil)
+			}
+			// term.New focuses its own container. Keep that only when the
+			// terminal is actually visible; otherwise restore the prior
+			// control (for example a modal still waiting on startup).
+			if !win.DialogIsVisible() && current.terminalVisible(sessionID) {
+				focusTerminal(win, created)
+			} else if win.FocusID() == created.FocusID() {
+				win.SetFocus(previousFocus)
 			}
 		})
 	}()
@@ -313,32 +391,26 @@ func (s *appState) handleTerminalWindowEvent(e *gui.Event) {
 	if e == nil {
 		return
 	}
-	if s.activeQuickRequestID != "" {
+	if !s.showRepositories && s.activeQuickRequestID != "" {
 		if entry := s.terminals[s.quickPage.SessionID]; entry != nil && entry.Term != nil {
 			entry.Term.HandleWindowEvent(e)
 		}
 		return
 	}
-	if s.work.Active && s.showWorkPage {
-		switch {
-		case s.work.ActiveTab == "docs" || s.work.ActiveTab == "ticket":
-			return
-		case s.work.ActiveToolID != "":
-			for _, item := range s.toolTerminals {
-				if item.ID == s.work.ActiveToolID && item.Term != nil {
-					item.Term.HandleWindowEvent(e)
-					return
-				}
-			}
-		default:
-			sessionID := s.work.ActiveSessionID
-			if sessionID == "" {
-				sessionID = s.work.SessionID
-			}
-			if entry := s.terminals[sessionID]; entry != nil && entry.Term != nil {
-				entry.Term.HandleWindowEvent(e)
+	if !s.workTerminalSurfaceVisible() {
+		return
+	}
+	if s.work.ActiveToolID != "" {
+		for _, item := range s.toolTerminals {
+			if item.ID == s.work.ActiveToolID && item.Term != nil {
+				item.Term.HandleWindowEvent(e)
+				return
 			}
 		}
+		return
+	}
+	if entry := s.terminals[s.activeWorkSessionID()]; entry != nil && entry.Term != nil {
+		entry.Term.HandleWindowEvent(e)
 	}
 }
 

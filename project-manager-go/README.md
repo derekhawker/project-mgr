@@ -41,8 +41,11 @@ current preview implements:
   counts as compact badges with expandable, modification-ordered ticket rows
   and shared project-label groups. Selecting a ticket enters the real
   Work/resume flow for its Workspace.
-- **Workspace tickets:** active and archived lists in a compact aligned table
-  with row-level Work/Resume, Cancel and Restore actions; a shared icon-button
+- **Workspace tickets:** active and archived lists selected by an
+  Active/Archived button-style switch in a compact aligned table with row-level
+  Work/Resume, Cancel and Restore actions; active-session rows stack a matching
+  **Session active** badge under the status badge while Cancel stays disabled; a
+  shared icon-button
   component for icon-only Refresh and disclosure actions plus content-sized
   labeled icon actions; sorted dropdowns that
   become filterable comboboxes above seven items; a resizable list/reader
@@ -66,9 +69,11 @@ current preview implements:
   OpenCode, tool terminals, and Docs) with refresh, Retry, and Tools at the
   right. The Ticket tab is its own page and is no longer listed in Docs. The
   page embeds the ticket's exact OpenCode session in an interactive PTY
-  terminal (go-term v0.18.0) with closeable OpenCode and tool terminal tabs,
-  Restart for exited terminals, and a fixed-dimension terminal skeleton while
-  opening. Resumed sessions use OpenCode's session location directory, while
+  terminal (go-term v0.18.0) that receives keyboard focus for typing, with
+  closeable OpenCode and tool terminal tabs, Restart for exited terminals, and
+  one large terminal-shaped skeleton while opening. Routine session status
+  messages are not shown above the OpenCode terminal; recoverable errors stay
+  visible. Resumed sessions use OpenCode's session location directory, while
   new sessions, Tools, and Docs use the ticket's validated worktree.
   **Create and start work** attaches the visible terminal and waits for it to
   stay alive before setting the model and sending the starting prompt; a

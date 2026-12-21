@@ -933,6 +933,9 @@ func (s *appState) attachQuickRequestTerminal(window *gui.Window, taskID, sessio
 	if existing := s.terminals[sessionID]; existing != nil && existing.Term != nil && !existing.Exited && !existing.Loading && existing.Err == nil {
 		s.quickPage.Loading = false
 		s.quickPage.Error = nil
+		if !window.DialogIsVisible() && s.terminalVisible(sessionID) {
+			focusTerminal(window, existing.Term)
+		}
 		return
 	}
 	if existing := s.terminals[sessionID]; existing != nil {
@@ -1373,9 +1376,10 @@ func (s *appState) quickRequestPage(w *gui.Window) gui.View {
 	} else if q.Error == nil {
 		items = append(items, gui.Label("The Quick Request terminal is unavailable.", gui.TextStyle{}))
 	}
-	// Keep the terminal and status fill the page below the masthead.
+	// Keep the terminal and status fill the page below the masthead. No ID on
+	// terminal ancestors: go-term focus IDs are unscoped.
 	content := gui.Column(gui.ContainerCfg{
-		ID: "quick-request-page", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
+		Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
 		Content: items,
 	})
 	itemsBreadcrumb := []gui.BreadcrumbItemCfg{
