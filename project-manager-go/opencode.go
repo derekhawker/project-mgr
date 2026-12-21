@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -324,6 +325,25 @@ type openCodeClient struct {
 	baseURL  string
 	client   *http.Client
 	password string
+	ctx      context.Context
+}
+
+func (c *openCodeClient) requestContext() context.Context {
+	if c != nil && c.ctx != nil {
+		return c.ctx
+	}
+	return context.Background()
+}
+
+// withContext returns a shallow copy whose HTTP requests and prompt polling
+// stop when ctx is canceled.
+func (c *openCodeClient) withContext(ctx context.Context) *openCodeClient {
+	if c == nil {
+		return nil
+	}
+	copy := *c
+	copy.ctx = ctx
+	return &copy
 }
 
 type apiStatusError struct {
@@ -399,7 +419,7 @@ func (c *openCodeClient) do(method, path string, query url.Values, body any) (an
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
 	}
-	request, err := http.NewRequest(method, endpoint, reader)
+	request, err := http.NewRequestWithContext(c.requestContext(), method, endpoint, reader)
 	if err != nil {
 		return nil, err
 	}
@@ -1321,7 +1341,11 @@ func (c *openCodeClient) promptForText(id, prompt string, progress func(callID, 
 // true the assistant reply must appear before the submitted user message so a
 // reused session can never surface an earlier turn's text.
 func (c *openCodeClient) promptForTextOptions(id, prompt string, allowTools bool, progress func(callID, tool, status string), boundary bool) (string, error) {
+	ctx := c.requestContext()
 	if err := validateSessionID(id); err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	submitted, err := c.submitPrompt(id, prompt)
@@ -1338,6 +1362,9 @@ func (c *openCodeClient) promptForTextOptions(id, prompt string, allowTools bool
 	deadline := time.Now().Add(120 * time.Second)
 	observed := map[string]string{}
 	for {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if allowTools {
 			permissions, err := c.permissions(id)
 			if err != nil {
@@ -1390,7 +1417,13 @@ func (c *openCodeClient) promptForTextOptions(id, prompt string, allowTools bool
 		if time.Now().After(deadline) {
 			return "", errors.New("OpenCode did not finish generating a ticket proposal in time.")
 		}
-		time.Sleep(250 * time.Millisecond)
+		timer := time.NewTimer(250 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return "", ctx.Err()
+		case <-timer.C:
+		}
 	}
 }
 

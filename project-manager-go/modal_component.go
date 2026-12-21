@@ -89,7 +89,9 @@ func (s *appState) handleAppEscape(window *gui.Window) {
 		s.closeBatchDialog(window)
 	case s.newWork.open:
 		s.closeNewWorkDialog(window)
-	case s.changeReview.rulesCandidate != nil:
+	case s.changeReview.ruleEditor != nil && s.changeReview.ruleEditor.open:
+		s.closeChangeReviewRuleEditor(window)
+	case s.changeReview.rulesModalOpen:
 		s.closeChangeReviewRulesModal(window)
 	case len(s.quickRequests.confirmDelete) > 0:
 		s.quickRequests.confirmDelete = nil

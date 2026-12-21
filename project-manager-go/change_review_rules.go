@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -115,8 +116,11 @@ const (
 	storedRulesSchemaVersion = 4
 	discoverySchemaVersion   = 1
 	overridesSchemaVersion   = 1
+	pathRulesSchemaVersion   = 1
 	maxRules                 = 64
 	maxOverrides             = 2048
+	maxPathRules             = 256
+	maxPathRuleRationale     = 240
 	maxPatternBytes          = 256
 	maxExpressionNodes       = 32
 	maxRuleFileBytes         = 128 * 1024
@@ -175,6 +179,28 @@ type storedOverrides struct {
 	SchemaVersion int                    `json:"schemaVersion"`
 	WorkspaceID   string                 `json:"workspaceId"`
 	Overrides     []pathCategoryOverride `json:"overrides"`
+}
+
+// pathPatternRule is a user-authored wildcard rule edited from Change Review.
+// It is kept separate from Tauri's discovered workspaceRules so existing rules
+// files stay compatible while custom rules can classify any changed path.
+type pathPatternRule struct {
+	ID           string      `json:"id"`
+	RepositoryID string      `json:"repositoryId,omitempty"`
+	Pattern      string      `json:"pattern"`
+	CategoryID   reviewLayer `json:"categoryId"`
+	Rationale    string      `json:"rationale,omitempty"`
+}
+
+type storedPathRules struct {
+	SchemaVersion int               `json:"schemaVersion"`
+	WorkspaceID   string            `json:"workspaceId"`
+	Rules         []pathPatternRule `json:"rules"`
+}
+
+type compiledPathRule struct {
+	rule  pathPatternRule
+	regex *regexp.Regexp
 }
 
 type discoveryProposal struct {
@@ -695,6 +721,79 @@ func decodeStoredOverrides(raw []byte) (storedOverrides, error) {
 	return stored, nil
 }
 
+func decodeStoredPathRules(raw []byte) (storedPathRules, error) {
+	object, err := decodeStrictObject(raw, "schemaVersion", "workspaceId", "rules")
+	if err != nil {
+		return storedPathRules{}, err
+	}
+	var stored storedPathRules
+	versionRaw, err := requireField(object, "schemaVersion")
+	if err != nil {
+		return stored, err
+	}
+	if stored.SchemaVersion, err = decodeJSONUint32(versionRaw); err != nil {
+		return stored, err
+	}
+	workspaceRaw, err := requireField(object, "workspaceId")
+	if err != nil {
+		return stored, err
+	}
+	if stored.WorkspaceID, err = decodeJSONString(workspaceRaw); err != nil {
+		return stored, err
+	}
+	rulesRaw, err := requireField(object, "rules")
+	if err != nil {
+		return stored, err
+	}
+	items, err := decodeJSONArray(rulesRaw)
+	if err != nil {
+		return stored, err
+	}
+	for _, item := range items {
+		ruleObject, err := decodeStrictObject(item, "id", "repositoryId", "pattern", "categoryId", "rationale")
+		if err != nil {
+			return stored, err
+		}
+		var rule pathPatternRule
+		idRaw, err := requireField(ruleObject, "id")
+		if err != nil {
+			return stored, err
+		}
+		if rule.ID, err = decodeJSONString(idRaw); err != nil {
+			return stored, err
+		}
+		if repoRaw, ok := ruleObject["repositoryId"]; ok {
+			if rule.RepositoryID, err = decodeJSONString(repoRaw); err != nil {
+				return stored, err
+			}
+		}
+		patternRaw, err := requireField(ruleObject, "pattern")
+		if err != nil {
+			return stored, err
+		}
+		if rule.Pattern, err = decodeJSONString(patternRaw); err != nil {
+			return stored, err
+		}
+		categoryRaw, err := requireField(ruleObject, "categoryId")
+		if err != nil {
+			return stored, err
+		}
+		if rule.CategoryID, err = decodeReviewLayer(categoryRaw); err != nil {
+			return stored, err
+		}
+		if rationaleRaw, ok := ruleObject["rationale"]; ok {
+			if rule.Rationale, err = decodeJSONString(rationaleRaw); err != nil {
+				return stored, err
+			}
+		}
+		stored.Rules = append(stored.Rules, rule)
+	}
+	if stored.Rules == nil {
+		stored.Rules = []pathPatternRule{}
+	}
+	return stored, nil
+}
+
 // ---- Category and baseline definitions -----------------------------------
 
 func categoryDefinitions() []categoryDefinition {
@@ -1127,6 +1226,14 @@ func overridesPath(appData, workspaceID string) (string, error) {
 	return filepath.Join(filepath.Dir(path), "change-review-overrides.json"), nil
 }
 
+func pathRulesPath(appData, workspaceID string) (string, error) {
+	path, err := rulesPath(appData, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(path), "change-review-path-rules.json"), nil
+}
+
 func migratePrecedence(stored storedRules) storedRules {
 	sort.SliceStable(stored.WorkspaceRules, func(i, j int) bool {
 		left, leftOK := categoryRank(stored.WorkspaceRules[i].CategoryID)
@@ -1508,6 +1615,218 @@ func categoryOverrideForPath(repositoryID, path string, overrides []pathCategory
 		}
 	}
 	return best, found
+}
+
+// ---- Custom path rules ----------------------------------------------------
+
+func compilePathPattern(pattern string) (*regexp.Regexp, error) {
+	if pattern == "" {
+		return nil, errors.New("Enter a path pattern, for example `docs/**`.")
+	}
+	if len(pattern) > maxPatternBytes {
+		return nil, fmt.Errorf("Pattern is longer than %d bytes.", maxPatternBytes)
+	}
+	if strings.HasPrefix(pattern, "/") {
+		return nil, errors.New("Patterns are relative to the repository root and cannot start with `/`.")
+	}
+	if strings.HasSuffix(pattern, "/") {
+		return nil, errors.New("Patterns cannot end with `/`; use `**` to match everything inside a folder.")
+	}
+	for _, segment := range strings.Split(pattern, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return nil, errors.New("Patterns cannot contain empty, `.` or `..` segments.")
+		}
+	}
+	source, err := globToRegex(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("Pattern is invalid: %v", err)
+	}
+	compiled, err := regexp.Compile(source)
+	if err != nil {
+		return nil, errors.New("Pattern is invalid.")
+	}
+	return compiled, nil
+}
+
+func compilePathRules(rules []pathPatternRule) ([]compiledPathRule, error) {
+	compiled := make([]compiledPathRule, 0, len(rules))
+	for _, rule := range rules {
+		regex, err := compilePathPattern(rule.Pattern)
+		if err != nil {
+			return nil, fmt.Errorf("Rule `%s`: %v", rule.Pattern, err)
+		}
+		compiled = append(compiled, compiledPathRule{rule: rule, regex: regex})
+	}
+	return compiled, nil
+}
+
+func customPathRuleCategory(repositoryID, path string, rules []compiledPathRule) (reviewLayer, bool) {
+	for index := range rules {
+		rule := &rules[index].rule
+		if rule.RepositoryID != "" && rule.RepositoryID != repositoryID {
+			continue
+		}
+		if rules[index].regex != nil && rules[index].regex.MatchString(path) {
+			return rule.CategoryID, true
+		}
+	}
+	return "", false
+}
+
+func pathPatternMatches(pattern, path string) bool {
+	compiled, err := compilePathPattern(pattern)
+	return err == nil && compiled.MatchString(path)
+}
+
+func validatePathRuleRepositoryID(repositoryID string) error {
+	if repositoryID == "" {
+		return nil
+	}
+	if len(repositoryID) > 128 {
+		return errors.New("Rule repository is invalid.")
+	}
+	for _, r := range repositoryID {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return errors.New("Rule repository is invalid.")
+		}
+	}
+	return nil
+}
+
+func validatePathRuleID(id string) error {
+	if id == "" || len(id) > 64 {
+		return errors.New("Path rule has an invalid identifier.")
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return errors.New("Path rule has an invalid identifier.")
+		}
+	}
+	return nil
+}
+
+func validatePathRules(stored storedPathRules, workspaceID string) error {
+	if stored.SchemaVersion != pathRulesSchemaVersion {
+		return errors.New("Unsupported Workspace path rule version.")
+	}
+	if stored.WorkspaceID != workspaceID {
+		return errors.New("Workspace path rules do not match this Workspace.")
+	}
+	if len(stored.Rules) > maxPathRules {
+		return fmt.Errorf("Workspace path rules exceed the %d-rule limit.", maxPathRules)
+	}
+	seen := map[string]bool{}
+	for _, rule := range stored.Rules {
+		if err := validatePathRuleID(rule.ID); err != nil {
+			return err
+		}
+		if seen[rule.ID] {
+			return errors.New("Workspace path rules contain a duplicate identifier.")
+		}
+		seen[rule.ID] = true
+		if err := validatePathRuleRepositoryID(rule.RepositoryID); err != nil {
+			return err
+		}
+		if _, err := compilePathPattern(rule.Pattern); err != nil {
+			return err
+		}
+		if !validReviewLayer(rule.CategoryID) {
+			return errors.New("Workspace path rule has an invalid category.")
+		}
+		if len(rule.Rationale) > maxPathRuleRationale {
+			return fmt.Errorf("Rule reason is longer than %d bytes.", maxPathRuleRationale)
+		}
+	}
+	return nil
+}
+
+func loadPathRules(appData, workspaceID string) ([]pathPatternRule, error) {
+	path, err := pathRulesPath(appData, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return []pathPatternRule{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("Could not read Workspace path rules: %v", err)
+	}
+	if len(data) > maxRuleFileBytes {
+		return nil, errors.New("Workspace path rules exceed the file-size limit.")
+	}
+	stored, err := decodeStoredPathRules(data)
+	if err != nil {
+		return nil, fmt.Errorf("Saved Workspace path rules are invalid: %v", err)
+	}
+	if err := validatePathRules(stored, workspaceID); err != nil {
+		return nil, err
+	}
+	if stored.Rules == nil {
+		stored.Rules = []pathPatternRule{}
+	}
+	return stored.Rules, nil
+}
+
+var pathRuleWriteMu sync.Mutex
+
+func saveWorkspacePathRules(dbPath, appData, workspaceID string, rules []pathPatternRule) error {
+	workspace, err := requireRegularChangeReviewWorkspace(dbPath, workspaceID)
+	if err != nil {
+		return err
+	}
+	bindings, err := readChangeReviewBindings(dbPath, workspace.ID)
+	if err != nil {
+		return err
+	}
+	verified := map[string]bool{}
+	for _, binding := range bindings {
+		if binding.Status == "verified" {
+			verified[binding.RepositoryID] = true
+		}
+	}
+	for _, rule := range rules {
+		if rule.RepositoryID != "" && !verified[rule.RepositoryID] {
+			return errors.New("Rule repository is not a verified repository in this Workspace.")
+		}
+	}
+	if rules == nil {
+		rules = []pathPatternRule{}
+	}
+	stored := storedPathRules{SchemaVersion: pathRulesSchemaVersion, WorkspaceID: workspaceID, Rules: rules}
+	if err := validatePathRules(stored, workspaceID); err != nil {
+		return err
+	}
+	pathRuleWriteMu.Lock()
+	defer pathRuleWriteMu.Unlock()
+	destination, err := pathRulesPath(appData, workspaceID)
+	if err != nil {
+		return err
+	}
+	if len(rules) == 0 {
+		if err := os.Remove(destination); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("Could not remove Workspace path rules: %v", err)
+		}
+		return nil
+	}
+	return atomicWriteJSON(destination, workspaceID, false, stored)
+}
+
+func changeReviewPathRulesYAML(rules []pathPatternRule) string {
+	if len(rules) == 0 {
+		return "pathRules: []"
+	}
+	lines := []string{"pathRules:"}
+	for _, rule := range rules {
+		repository := "all repositories"
+		if rule.RepositoryID != "" {
+			repository = reviewJSONQuote(rule.RepositoryID)
+		}
+		rationale := rule.Rationale
+		lines = append(lines, fmt.Sprintf("  - categoryId: %s\n    when: { op: repo_glob, pattern: %s }\n    repository: %s\n    rationale: %s",
+			rule.CategoryID, reviewJSONQuote(rule.Pattern), repository, reviewJSONQuote(rationale)))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // ---- Inventory and discovery ---------------------------------------------
@@ -2028,9 +2347,19 @@ var changeReviewDiscoverySemaphore = make(chan struct{}, 1)
 // the temporary session, and returns the preview without writing any files.
 // The process-wide semaphore single-flights discovery workers like the Tauri
 // command so a left and reopened visit cannot run overlapping sessions.
-func discoverChangeReviewRules(dbPath, ticketRoot, appData, workspaceID string) (discoveryResult, error) {
-	changeReviewDiscoverySemaphore <- struct{}{}
-	defer func() { <-changeReviewDiscoverySemaphore }()
+func discoverChangeReviewRules(ctx context.Context, dbPath, ticketRoot, appData, workspaceID string) (discoveryResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case changeReviewDiscoverySemaphore <- struct{}{}:
+		defer func() { <-changeReviewDiscoverySemaphore }()
+	case <-ctx.Done():
+		return discoveryResult{}, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return discoveryResult{}, err
+	}
 	workspace, err := requireRegularChangeReviewWorkspace(dbPath, workspaceID)
 	if err != nil {
 		return discoveryResult{}, err
@@ -2068,12 +2397,23 @@ func discoverChangeReviewRules(dbPath, ticketRoot, appData, workspaceID string) 
 	if err != nil {
 		return discoveryResult{}, err
 	}
-	sessionID, err := client.createSession("Change Review rules discovery", repositories[0], model, []permissionRule{{Action: "*", Resource: "*", Effect: "deny"}})
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return discoveryResult{}, err
 	}
+	cancellable := client.withContext(ctx)
+	sessionID, err := cancellable.createSession("Change Review rules discovery", repositories[0], model, []permissionRule{{Action: "*", Resource: "*", Effect: "deny"}})
+	if err != nil {
+		if ctx.Err() != nil {
+			return discoveryResult{}, ctx.Err()
+		}
+		return discoveryResult{}, err
+	}
+	defer func() {
+		// Cleanup must survive cancellation of the discovery request.
+		_ = client.withContext(context.Background()).deleteSession(sessionID)
+	}()
 	resultProposal, resultErr := func() (discoveryProposal, error) {
-		raw, err := client.promptForTextOptions(sessionID, prompt, false, nil, true)
+		raw, err := cancellable.promptForTextOptions(sessionID, prompt, false, nil, true)
 		if err != nil {
 			return discoveryProposal{}, err
 		}
@@ -2086,7 +2426,7 @@ func discoverChangeReviewRules(dbPath, ticketRoot, appData, workspaceID string) 
 		}
 		validationError := err
 		repair := formatRepairPrompt(raw, validationError.Error())
-		repaired, err := client.promptForTextOptions(sessionID, repair, false, nil, true)
+		repaired, err := cancellable.promptForTextOptions(sessionID, repair, false, nil, true)
 		if err != nil {
 			return discoveryProposal{}, err
 		}
@@ -2099,9 +2439,14 @@ func discoverChangeReviewRules(dbPath, ticketRoot, appData, workspaceID string) 
 		}
 		return proposal, nil
 	}()
-	_ = client.deleteSession(sessionID)
 	if resultErr != nil {
+		if ctx.Err() != nil {
+			return discoveryResult{}, ctx.Err()
+		}
 		return discoveryResult{}, resultErr
+	}
+	if err := ctx.Err(); err != nil {
+		return discoveryResult{}, err
 	}
 	return buildDiscoveryResult(resultProposal, inventory)
 }

@@ -384,10 +384,22 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 		Spacing: gui.SpacingPx(2), VAlign: gui.VAlignBottom, HAlign: gui.HAlignStart,
 		Content: workbenchTabs(w, state),
 	})
+	refreshDisabled := work.Loading || work.Polling
+	refreshLoading := work.Polling
+	refreshLabel := "Refresh session"
+	if work.ActiveTab == "changeReview" {
+		refreshDisabled = state.refreshChangeReviewBlocked()
+		refreshLoading = state.changeReview.refreshing
+		refreshLabel = "Refresh review"
+	}
 	rightActions := []gui.View{
-		appIconButton(appIconButtonConfig{ID: "refresh-workbench", Icon: "refresh", A11YLabel: "Refresh session", Disabled: work.Loading || work.Polling, Loading: work.Polling, OnClick: func(ctx gui.EventCtx) {
+		appIconButton(appIconButtonConfig{ID: "refresh-workbench", Icon: "refresh", A11YLabel: refreshLabel, Disabled: refreshDisabled, Loading: refreshLoading, OnClick: func(ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)
-			s.refreshWorkbench(ctx.Window, s.work.generation)
+			if s.work.ActiveTab == "changeReview" {
+				s.refreshChangeReview(ctx.Window)
+			} else {
+				s.refreshWorkbench(ctx.Window, s.work.generation)
+			}
 			ctx.Consume()
 		}}),
 	}

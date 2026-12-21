@@ -13,108 +13,160 @@
   `master`. Show whether the selected ref is remote or local for each repository.
 - Include committed divergence from the selected base and staged, unstaged,
   and untracked working-tree changes across all owner repositories.
+- For a ticket worktree, review the ticket worktree only for the repository it
+  belongs to; review other associated repositories at their recorded checkouts.
+  Keep each repository's comparison error separate so one unavailable base
+  does not hide other changes.
 
 ## Layout
 
-Use compact shared controls and the neutral gray workspace screen. Reserve C64-inspired
-color for selected file rows and focus indicators. Keep the Workspace masthead
-visible above the selected tab; keep toolbar actions grouped without crowding,
-and the changed-file list visually distinct from the diff surface.
-Use the shared whole-CSS-pixel [spacing weights](../../app/packages/ui-lib/spacing.md)
-for file rows, toolbar gaps, and diff-pane insets.
-Verify the visual layout on Wayland.
+Use compact shared controls and the neutral gray workspace screen. Reserve
+C64-inspired color for selected file rows and focus indicators. Keep the
+Workspace masthead visible above the selected tab; keep toolbar actions grouped
+without crowding, and the changed-file list visually distinct from the diff
+surface. Use the shared whole-CSS-pixel
+[spacing weights](../../app/packages/ui-lib/spacing.md) for file rows, toolbar
+gaps, and diff-pane insets. Verify the visual layout on Wayland.
 
-Use a conventional changed-file list grouped by repository beside the selected
-file diff:
+Use a continuous changed-file list beside a scrollable multi-file diff:
 
 ```text
 ┌ Upgrade tonic-one · Change Review · 2 repos · 14 files changed ─┐
-│ Compare with: origin/main or local master     [Unified | Split] │
-├────────────────────────┬───────────────────────────────────────┤
-│ agentic-frontend (8)   │ package.json                          │
-│  package.json          │ - old dependency                      │
-│  src/client.ts         │ + updated dependency                  │
-│ tonic-one (6)          │                                       │
-│  src/index.ts          │          Selected file diff           │
-│  tests/index.test.ts   │                                       │
-└────────────────────────┴───────────────────────────────────────┘
+│ agentic-frontend · Compare with: origin/main · merge base 1a2b3c4d │
+│ [Refresh] [Rules] [Split diff]                                    │
+├────────────────────────┬───────────────────────────────────────────┤
+│ Search changed files…  │ [Viewed progress] 3 of 14 viewed          │
+│ [ ] Unviewed only      │ [Previous] [Next] [Next unviewed]         │
+│ All changes 14         │ package.json  M · Committed modification  │
+│ ▾ Config / CI 3        │ +4 −2  [Viewed] [Full file] [copy] [open] │
+│   package.json         │   - old dependency                        │
+│ ▾ Source code 5        │   + updated dependency                    │
+│   src/client.ts        │ src/client.ts  M · Unstaged modification  │
+│   tonic-one (6)        │ +10 −3 …                                  │
+└────────────────────────┴───────────────────────────────────────────┘
 ```
 
 - Keep every repo and changed file discoverable in the list; do not require
   switching a repo filter to reveal other changes.
 - Group each repository's paths in an initially expanded, collapsible folder
   tree with a folder icon beside each folder name. Show just the filename in
-  each row. For multiple repositories,
-  label each group; for a single repository, the toolbar identifies the group.
-  The toolbar shows the selected repository, file count, and comparison target;
-  its repository path is available without repeating it in the list.
-- Selecting a file updates the diff pane.
+  each row with its Git status badge. For multiple repositories, label each
+  group; for a single repository, the toolbar identifies the group. The
+  toolbar shows the selected repository, file count, comparison target, and
+  short merge base; its repository path is available without repeating it in
+  the list.
 - Show a loading status while the review is being gathered; do not show an
   empty-repository message or a file-selection prompt until loading finishes.
   Switching away keeps the terminal available and stale results must not replace
   a later review.
+- Provide an explicit **Refresh** action in the Change Review header and route
+  the workbench refresh action to it while Change Review is active. Preserve
+  selection where possible and report refresh errors without discarding the
+  displayed review.
 - The file navigator has a draggable, keyboard-adjustable divider. Its width is
   shared with Docs and restored when the app restarts.
-- Name the selected file once above its diff, without a second diff-library
-  file header.
+- Render all visible files as one continuous, vertically scrollable diff with
+  sticky/clear file headers and a pinned header for the current file. Selecting
+  a file in the navigator scrolls to and pins its section; do not replace the
+  rest of the diff with a single selected file. Name each file once in its
+  header and avoid repeated diff-library headers.
+- Show a Viewed progress indicator with `N of M viewed`, previous/next file
+  navigation, and **Next unviewed** navigation. Choosing a file or marking it
+  viewed keeps its diff visible instead of collapsing the file.
 - Keep the session tabs available; switching destinations never closes or stops
   a terminal. Do not add a Back button.
 - Make each repository's comparison target visible and allow a conventional
   unified/split presentation. Remember the selected presentation across tab
   switches and application restarts; use unified by default.
 - Show category accordion groups in alphabetical order, each containing its
-  normal file tree. Show branch files directly, without a redundant Branch changes
-  group; retain the Local changes group when present. Keep empty
+  normal file tree. Show branch files directly, without a redundant Branch
+  changes group; retain the Local changes group when present. Keep empty
   groups visible with a zero count but disable selection and expansion. Select
-  **Source code** by default when it has files and open its tree on first load;
-  otherwise select the first
-  populated group in the listed order. A normal click selects only that layer;
+  and expand all populated categories by default on each visit, with an **All
+  changes** control above the groups. A normal click selects only that layer;
   Shift-click adds/removes layers. Use a separate disclosure control to
-  expand/collapse a group's file tree without changing selection. Reset the
-  selected-category set on each Change Review visit. Each changed file
-  belongs to exactly one category, determined by ordered path rules; category
-  selection does not change its **Viewed** state. A compact **Rules** control
-  shows the effective Workspace rules as read-only YAML and offers rediscovery.
-  During discovery, keep the popover height, scroll position, and controls stable;
-  show progress and disable rediscovery until it finishes.
-  Preview proposed rules and sample classifications, then confirm before
-  replacing saved Workspace rules. Discovery runs asynchronously and never
-  blocks the diff. Source code recognizes these
-  extensions: `.rs`, `.go`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`,
-  `.cts`, `.css`, `.scss`, `.sass`, `.less`, `.html`, `.htm`, `.vue`, `.svelte`,
-  `.astro`, `.py`, `.pyi`, `.java`, `.kt`, `.kts`, `.swift`, `.c`, `.h`, `.cc`,
-  `.hh`, `.cpp`, `.hpp`, `.cxx`, `.hxx`, `.cs`, `.fs`, `.fsx`, `.php`, `.rb`,
-  `.r`, `.scala`, `.sc`, `.clj`, `.cljs`, `.cljc`, `.ex`, `.exs`, `.erl`, `.hrl`,
-  `.hs`, `.lhs`, `.lua`, `.sql`, `.pl`, and `.pm`. Classification uses paths,
-  never diff contents. The fixed baseline prioritizes lockfiles and generated
-  paths, Agent assets, explicit data/fixture paths, tests, docs, config/CI, and
-  dependency manifests. Matching Workspace rules can classify source-extension
-  paths and paths that would otherwise receive only the late generic JSON data
-  fallback; lockfiles and other specific baseline categories remain ahead of
-  Workspace rules. Unmatched source paths and other paths use their fallbacks.
-  Workspace-specific rules are ordered additions and never remove changed files
-  from the review.
-- Use the light workspace screen palette for the diff, color additions and removals
-  distinctly, show line numbers and align split changes. Automatically load full
-  file context for the selected tracked text file. Untracked text already appears in full.
-  Wrap long lines to the available width; line-number gutters scroll and resize
-  with their rows, and split rows stay aligned when either side wraps.
-  If the file or patch exceeds 1 MiB or the patch exceeds 20,000 lines, show the
-  error and retain the compact diff rather than loading an oversized view.
-- Change Review is an app destination, not a terminal. It does not consume a terminal
-  tab or take over terminal lifecycle.
+  expand/collapse a group's file tree without changing selection. Search matches
+  file paths across every layer and ignores the category selection, showing a
+  scope line and match count instead of repeating empty messages. Each changed
+  file belongs to exactly one category, determined by ordered path rules;
+  category selection does not change its **Viewed** state. A compact **Rules**
+  control opens a popover with readable custom and Workspace rules, saved
+  overrides, discovery state, and collapsed effective YAML.
+  During discovery, keep the popover height, scroll position, and controls
+  stable; show progress and a **Cancel**/cancel-discovery control that cancels
+  the request. Do not auto-open a modal when discovery completes; mark **Rules**
+  with a **New** badge and offer **Review…**. Preview proposed rules and sample
+  classifications, then confirm before replacing saved Workspace rules.
+  Discovery runs asynchronously and never blocks the diff. Source code
+  recognizes these extensions: `.rs`, `.go`, `.js`, `.jsx`, `.mjs`, `.cjs`,
+  `.ts`, `.tsx`, `.mts`, `.cts`, `.css`, `.scss`, `.sass`, `.less`, `.html`,
+  `.htm`, `.vue`, `.svelte`, `.astro`, `.py`, `.pyi`, `.java`, `.kt`, `.kts`,
+  `.swift`, `.c`, `.h`, `.cc`, `.hh`, `.cpp`, `.hpp`, `.cxx`, `.hxx`, `.cs`,
+  `.fs`, `.fsx`, `.php`, `.rb`, `.r`, `.scala`, `.sc`, `.clj`, `.cljs`, `.cljc`,
+  `.ex`, `.exs`, `.erl`, `.hrl`, `.hs`, `.lhs`, `.lua`, `.sql`, `.pl`, and
+  `.pm`. Classification uses paths, never diff contents. The fixed baseline
+  prioritizes lockfiles and generated paths, Agent assets, explicit
+  data/fixture paths, tests, docs, config/CI, and dependency manifests.
+  Matching Workspace rules can classify source-extension paths and paths that
+  would otherwise receive only the late generic JSON data fallback; lockfiles
+  and other specific baseline categories remain ahead of Workspace rules.
+  Unmatched source paths and other paths use their fallbacks. Custom path rules
+  apply before saved file/folder overrides and baseline classification, and new
+  custom rules are prepended with highest priority. Workspace-specific rules
+  are ordered additions and never remove changed files from the review.
 
-## File and comparison cases
+## Custom rules
 
+- Choosing a category from a file or folder context menu opens the new-rule
+  editor; it does not silently write a path override. The menu shows the
+  current category, matching rule, and saved override for context.
+- The editor lets the user choose the category and all repositories or one
+  verified repository, edit the generated wildcard pattern, and add an optional
+  rationale. It shows wildcard syntax and help examples, a readable preview of
+  how the rule will appear, the changed files that currently match, a warning
+  when the target does not match, and the YAML form.
+- Support `*` within a path segment, `**` across folders (including `**/` for
+  zero or more leading folders), `?`, character classes, and `{a,b}`
+  alternatives. Literal filenames containing wildcard characters are escaped.
+- Saving validates the pattern and repository, prepends the rule, reloads the
+  review, keeps the target file selected, and reports the saved rule with
+  **Undo**. Invalid input shows an inline error and leaves the editor open.
+- In the Rules popover, list custom rules in priority order with **Edit** and
+  **Remove**, and keep the undo notice visible inside the popover while it is
+  open. Removing or undoing restores the previous ordering and classification.
+
+## Diff and file cases
+
+- Show each file header with a status badge and plain-language detail,
+  `+N −N` diff metadata, repository name when multiple repositories exist,
+  **Viewed**, an on-demand **Full file**/**Changes only** toggle for reviewable
+  tracked text files, and copy/open path actions. Copying uses the
+  repository-relative path; opening reveals its containing folder without
+  modifying it.
+- Show file statuses for modifications (`M`), additions (`A`), deletions (`D`),
+  renames (`R`), copies (`C`), type changes (`T`), untracked (`U`), and
+  conflicts (`!`), distinguishing committed, staged, unstaged, mixed, and
+  untracked states in the detail text. Renames name the old path and diff
+  against both paths so they do not appear as full-file additions.
+- Use the light workspace screen palette for the diff, color additions and
+  removals distinctly, show line numbers and align split changes. Full file
+  context is on-demand via the per-file toggle; the compact diff remains the
+  default. Untracked text already appears in full. Wrap long lines to the
+  available width; line-number gutters scroll and resize with their rows, and
+  split rows stay aligned when either side wraps. If the file or patch exceeds
+  1 MiB or the patch exceeds 20,000 lines, show the error and retain the compact
+  diff rather than loading an oversized view.
+- Change Review is an app destination, not a terminal. It does not consume a
+  terminal tab or take over terminal lifecycle.
 - Include untracked, non-ignored text files in the changed-file list and show
   their contents as additions. Keep binary or otherwise unreadable files listed
   with a clear indication that no text diff is available.
 - Include all changes reported by Git, including generated files; do not infer
   generated status or filter files by naming convention. Git-ignored files are
   not part of the review.
-- Keep merge-conflicted files in the list. Keep conflict
-  handling simple: do not add a separate conflict-resolution or stage-viewing
-  interface.
+- Keep merge-conflicted files in the list. Keep conflict handling simple: do not
+  add a separate conflict-resolution or stage-viewing interface. Change Review
+  stays read-only: do not add staging, discard, or commit actions.
 - If no remote or local `main`/`master` ref can be resolved for one repository,
   keep that repository and working-tree changes visible, show the comparison
   error for that repository, and allow review of other repositories to continue.

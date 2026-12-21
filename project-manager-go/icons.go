@@ -15,6 +15,8 @@ var appIconPaths = map[string]string{
 	"plus":           "M8 3v10M3 8h10",
 	"chevron":        "M4 6l4 4 4-4",
 	"chevronRight":   "M6 4l4 4-4 4",
+	"copy":           "M5.5 5.5h8v8h-8zM3 10.5V2.5h7",
+	"external":       "M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9v4.5H2.5V4H7",
 	"check":          "M3 8.5 6.5 12 13 4",
 	"close":          "M4 4l8 8M12 4l-8 8",
 	"branch":         "M4 3v10m8-10v3a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 0 4 11m8-4a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM4 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",

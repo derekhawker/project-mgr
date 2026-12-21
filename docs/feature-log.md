@@ -8,8 +8,9 @@ The first ten identified follow-up tasks and the current upcoming batch's entry
 points are recorded in [next Go feature tasks](features/next-go-journeys.md).
 They are implemented in the Go preview candidate but remain unchecked here
 pending user usability review and focused automated tests. Change Review is
-also implemented in the same candidate and remains unchecked pending that
-review and focused tests.
+also implemented in the same candidate, has permanent focused headless/backend
+tests, and remains unchecked pending user usability review and native visual
+checks.
 
 ## Application shell and navigation
 
@@ -37,14 +38,21 @@ review and focused tests.
 - [ ] Open a dedicated ticket work page from a ticket link or Work/Resume and
   return to the ticket browser without stopping its session.
 - [ ] Use interactive sessions, terminals, Tools, Docs, and Change Review.
-- [ ] [Review committed and working-tree changes in Change Review](features/change-review.md):
-  comparison target and merge base, branch/local grouping, search, and
-  alphabetical layer trees with click/Shift-click selection.
-- [ ] Inspect, rediscover, preview, and explicitly accept Workspace Change
-  Review rules, or set and clear file/folder category overrides.
-- [ ] Read unified or split diffs with full-context loading and persistent
-  Viewed state, and resize the shared Docs/Change Review navigator width
-  with the diff mode remembered across restarts.
+- [ ] [Review committed and working-tree changes in Change Review](features/change-review.md)
+  across every verified repository: comparison target and merge base,
+  branch/local grouping, file statuses and metadata, global search across
+  hidden layers, all-populated-layer defaults with **All changes**, explicit
+  refresh, and alphabetical layer trees with click/Shift-click selection.
+- [ ] Read continuous multi-file unified or split diffs with navigation,
+  Viewed progress and **Next unviewed**, per-file on-demand full context,
+  copy/open path actions, persistent Viewed state, and a shared resizable
+  Docs/Change Review navigator width with diff mode remembered across
+  restarts.
+- [ ] Add, edit, remove, and undo readable wildcard category rules from a file
+  or folder category choice with live appearance/match preview, wildcard help,
+  and repository scope; inspect quiet discovery progress, cancel discovery,
+  rediscover, preview, and explicitly accept Workspace rules, or remove saved
+  path overrides.
 - [ ] Read a ticket in its own work-page tab beside Docs, with a single-block
   terminal loading skeleton while its session opens.
 - [ ] Open external tools and run discovered repository commands from the

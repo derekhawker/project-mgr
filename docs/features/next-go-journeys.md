@@ -243,23 +243,36 @@ complete.
 
 Change Review is implemented in the ticket workbench as a non-closable tab
 before Docs, with a full description in
-[Change Review](change-review.md). It resolves each repository's comparison
-base and merge base, collects committed and working-tree changes, classifies
-paths with the ten layers and ordered Workspace rules, runs asynchronous
-OpenCode rule discovery with strict validation and explicit preview/accept,
-stores file/directory overrides, loads full-context tracked diffs within the
-size limits, persists Viewed state per ticket/head, shares a resizable
-persisted navigator width with Docs, and persists unified/split mode. Its
-source contracts remain `docs/ux/screen-change-review.md`,
-`docs/application-workflows.md` § 12.6,
+[Change Review](change-review.md). It resolves every verified Workspace
+repository's comparison base and merge base (using the ticket worktree for its
+owning repository), collects committed and working-tree changes with Git
+statuses and details, renders a continuous multi-file diff with navigation,
+Viewed progress, next-unviewed, and per-file on-demand full context, supports
+explicit refresh and copy/open path actions, and searches across all layers.
+All populated layers are selected and expanded by default with **All changes**
+restoring them, while category accordions and click/Shift-click selection stay
+available. Classification uses the ten layers, ordered Workspace rules, legacy
+path overrides, and new custom wildcard path rules stored separately in
+`change-review-path-rules.json`. Choosing a category opens a rule editor with
+live readable/match/YAML previews, wildcard help, repository scope, and
+reversible edit/remove/undo; the Rules popover emphasizes readable rules and
+keeps YAML collapsed. Asynchronous OpenCode discovery has strict validation,
+cancelable progress, quiet completion, and explicit preview/accept. The tab
+shares a resizable persisted navigator width with Docs and persists
+unified/split mode. Its source contracts remain
+`docs/ux/screen-change-review.md`, `docs/application-workflows.md` § 12.6,
 `app/src/views/workspace/change-review/ChangeReviewPanel.tsx`, and
 `docs/ux/frontend-ui-inventory.md` § 3.
 
-Validation still pending: user usability review in the Go preview, native
-visual checks, interactive discovery against OpenCode, and permanent focused
-tests. Current limits are one verified repository per ticket-work Workspace and
-a single selected file diff pane rather than a virtualized multi-file scroll
-list.
+Permanent focused tests cover multi-repository review paths, statuses,
+custom-rule precedence/validation and escaping, legacy override precedence,
+viewed state, full context, canceled discovery, and a headless workflow for
+default layers, search, rule editor save/undo, next-unviewed, and full-context
+toggle. Validation still pending: user usability review in the Go preview,
+native visual checks, and interactive discovery against OpenCode. Current
+limits are that ticket-work creation still requires one verified repository per
+Workspace, and the continuous diff renders all visible files without
+virtualization.
 
 Keep the review surfaces aligned with the future separate pull-request feature
 by matching pull requests to locally fetched remote branches. Do not design or

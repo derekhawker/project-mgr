@@ -21,8 +21,10 @@ import (
 
 type reviewFile struct {
 	Path         string        `json:"path"`
+	OldPath      string        `json:"oldPath,omitempty"`
 	Layers       []reviewLayer `json:"layers"`
 	Status       string        `json:"status"`
+	StatusDetail string        `json:"statusDetail,omitempty"`
 	ChangeSource string        `json:"changeSource"`
 	Diff         *string       `json:"diff"`
 	DiffError    *string       `json:"diffError"`
@@ -240,6 +242,13 @@ func classifyLayersWithInventory(path, diff string, inventory map[string]bool) [
 }
 
 func classifyLayersWithRules(path, diff string, rules []compiledWorkspaceRule, generated bool, repositoryID string, overrides []pathCategoryOverride, inventory map[string]bool) []reviewLayer {
+	return classifyLayersWithPathRules(path, diff, rules, generated, repositoryID, overrides, inventory, nil)
+}
+
+func classifyLayersWithPathRules(path, diff string, rules []compiledWorkspaceRule, generated bool, repositoryID string, overrides []pathCategoryOverride, inventory map[string]bool, pathRules []compiledPathRule) []reviewLayer {
+	if category, ok := customPathRuleCategory(repositoryID, path, pathRules); ok {
+		return []reviewLayer{category}
+	}
 	if category, ok := categoryOverrideForPath(repositoryID, path, overrides); ok {
 		return []reviewLayer{category}
 	}
@@ -563,18 +572,21 @@ func untrackedDiffFor(root, file string) (*string, *string) {
 	return strPointer(builder.String()), nil
 }
 
-func diffFor(root, file, status string, oldRef, newRef *string) (*string, *string) {
+func diffFor(root, file, oldPath, status string, oldRef, newRef *string) (*string, *string) {
 	if status == "untracked" {
 		return untrackedDiffFor(root, file)
 	}
 	if oldRef == nil {
 		return nil, strPointer("Diff unavailable because the comparison base could not be resolved.")
 	}
-	args := []string{"--no-pager", "diff", "--no-ext-diff", "--no-renames", "--no-color", "--unified=3", *oldRef}
+	args := []string{"--no-pager", "diff", "--no-ext-diff", "--find-renames", "--no-color", "--unified=3", *oldRef}
 	if newRef != nil {
 		args = append(args, *newRef)
 	}
 	args = append(args, "--", ":(literal)"+file)
+	if oldPath != "" && oldPath != file {
+		args = append(args, ":(literal)"+oldPath)
+	}
 	output, err := runGit(root, args...)
 	if err != nil {
 		return nil, strPointer(err.Error())
@@ -596,17 +608,61 @@ func diffFor(root, file, status string, oldRef, newRef *string) (*string, *strin
 	return strPointer(text), nil
 }
 
-func classifyStatus(raw string) string {
-	status := strings.TrimSpace(raw)
-	switch status {
-	case "??":
-		return "untracked"
-	case "UU", "AA", "DD", "AU", "UA", "DU", "UD":
-		return "conflicted"
-	case "":
-		return "changed"
+func statusWord(code string) string {
+	switch code {
+	case "A":
+		return "new file"
+	case "D":
+		return "deletion"
+	case "R":
+		return "rename"
+	case "C":
+		return "copy"
+	case "T":
+		return "type change"
+	default:
+		return "modification"
 	}
-	return status
+}
+
+// classifyWorkingStatus converts porcelain XY state into a concise status and
+// a readable stage context. The two-character state is preserved until both
+// staging and working-tree parts have been inspected.
+func classifyWorkingStatus(raw string) (status, detail string) {
+	if len(raw) < 2 {
+		raw = raw + strings.Repeat(" ", 2-len(raw))
+	}
+	xy := raw[:2]
+	trimmed := strings.TrimSpace(xy)
+	switch trimmed {
+	case "??":
+		return "untracked", "Untracked file"
+	case "UU", "AA", "DD", "AU", "UA", "DU", "UD":
+		return "conflicted", "Merge conflict"
+	case "":
+		return "changed", "Working tree change"
+	}
+	if trimmed == "!!" {
+		return "changed", "Ignored file"
+	}
+	code := string(trimmed[0])
+	x, y := xy[0], xy[1]
+	staged := x != ' ' && x != '?'
+	unstaged := y != ' ' && y != '?'
+	if x == '?' && y == '?' {
+		staged, unstaged = false, false
+	}
+	switch {
+	case staged && unstaged:
+		detail = "Staged and unstaged changes"
+	case staged:
+		detail = "Staged " + statusWord(code)
+	case unstaged:
+		detail = "Unstaged " + statusWord(code)
+	default:
+		detail = "Working tree " + statusWord(code)
+	}
+	return code, detail
 }
 
 func currentHeadCommit(root string) (string, error) {
@@ -630,7 +686,8 @@ func sortedMapKeys(values map[string]string) []string {
 	return keys
 }
 
-func reviewRepositoryWithRulesAndOverrides(repositoryID, name, path string, rules []compiledWorkspaceRule, overrides []pathCategoryOverride) reviewRepository {
+func reviewRepositoryWithRulesAndOverrides(repositoryID, name, path string, rules []compiledWorkspaceRule, overrides []pathCategoryOverride, pathRules []compiledPathRule) reviewRepository {
+	customRules := pathRules
 	canonical := path
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		if abs, absErr := filepath.Abs(resolved); absErr == nil {
@@ -663,16 +720,56 @@ func reviewRepositoryWithRulesAndOverrides(repositoryID, name, path string, rule
 		mergeBasePtr = strPointer(mergeBase)
 	}
 	branchFiles := map[string]string{}
+	branchDetails := map[string]string{}
+	branchOldPaths := map[string]string{}
 	if mergeBasePtr != nil {
-		if names, err := runGit(path, "diff", "--name-only", "-z", "--no-renames", mergeBase, "HEAD", "--"); err == nil {
+		if names, err := runGit(path, "diff", "--name-status", "-z", "--find-renames", mergeBase, "HEAD", "--"); err == nil {
+			entries := bytes.Split(names, []byte{0})
+			for index := 0; index < len(entries); {
+				rawStatus := strings.TrimSpace(strings.ToValidUTF8(string(entries[index]), "\uFFFD"))
+				if rawStatus == "" {
+					index++
+					continue
+				}
+				code := rawStatus[:1]
+				if (code == "R" || code == "C") && index+2 < len(entries) {
+					oldFile := strings.ToValidUTF8(string(entries[index+1]), "\uFFFD")
+					file := strings.ToValidUTF8(string(entries[index+2]), "\uFFFD")
+					if file != "" {
+						branchFiles[file] = code
+						detail := "Committed " + statusWord(code)
+						if oldFile != "" && oldFile != file {
+							branchOldPaths[file] = oldFile
+							detail += " from " + oldFile
+						}
+						branchDetails[file] = detail
+					}
+					index += 3
+					continue
+				}
+				if index+1 < len(entries) {
+					file := strings.ToValidUTF8(string(entries[index+1]), "\uFFFD")
+					if file != "" {
+						branchFiles[file] = code
+						branchDetails[file] = "Committed " + statusWord(code)
+					}
+					index += 2
+					continue
+				}
+				index++
+			}
+		} else if names, err := runGit(path, "diff", "--name-only", "-z", "--no-renames", mergeBase, "HEAD", "--"); err == nil {
 			for _, name := range bytes.Split(names, []byte{0}) {
 				if len(name) > 0 {
-					branchFiles[strings.ToValidUTF8(string(name), "\uFFFD")] = "changed"
+					file := strings.ToValidUTF8(string(name), "\uFFFD")
+					branchFiles[file] = "changed"
+					branchDetails[file] = "Committed change"
 				}
 			}
 		}
 	}
-	workingFiles := map[string]string{}
+	type workingChange struct{ status, detail, oldPath string }
+	workingFiles := map[string]workingChange{}
 	if status, err := runGit(path, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--renames"); err == nil {
 		entries := bytes.Split(status, []byte{0})
 		for index := 0; index < len(entries); index++ {
@@ -680,16 +777,27 @@ func reviewRepositoryWithRulesAndOverrides(repositoryID, name, path string, rule
 			if len(entry) < 4 {
 				continue
 			}
-			state := strings.TrimSpace(strings.ToValidUTF8(string(entry[:2]), "\uFFFD"))
+			xy := strings.ToValidUTF8(string(entry[:2]), "\uFFFD")
 			file := strings.ToValidUTF8(string(entry[3:]), "\uFFFD")
-			workingFiles[file] = classifyStatus(state)
-			if strings.ContainsAny(state, "RC") {
+			state, detail := classifyWorkingStatus(xy)
+			change := workingChange{status: state, detail: detail}
+			if strings.ContainsAny(strings.TrimSpace(xy), "RC") && index+1 < len(entries) {
+				oldFile := strings.ToValidUTF8(string(entries[index+1]), "\uFFFD")
+				if oldFile != "" && oldFile != file {
+					change.oldPath = oldFile
+					change.detail += " from " + oldFile
+				}
 				index++
 			}
+			workingFiles[file] = change
 		}
 	}
 	branchKeys := sortedMapKeys(branchFiles)
-	workingKeys := sortedMapKeys(workingFiles)
+	workingKeys := make([]string, 0, len(workingFiles))
+	for file := range workingFiles {
+		workingKeys = append(workingKeys, file)
+	}
+	sort.Strings(workingKeys)
 	generatedInput := append(append([]string{}, branchKeys...), workingKeys...)
 	generatedPaths, generatedErr := generatedAttributePaths(path, generatedInput)
 	if generatedErr != nil {
@@ -720,24 +828,26 @@ func reviewRepositoryWithRulesAndOverrides(repositoryID, name, path string, rule
 	files := make([]reviewFile, 0, len(branchKeys)+len(workingKeys))
 	for _, file := range branchKeys {
 		status := branchFiles[file]
-		diff, diffError := diffFor(path, file, status, mergeBasePtr, strPointer("HEAD"))
+		oldPath := branchOldPaths[file]
+		diff, diffError := diffFor(path, file, oldPath, status, mergeBasePtr, strPointer("HEAD"))
 		files = append(files, reviewFile{
-			Path: file, Status: status, ChangeSource: "branch", Diff: diff, DiffError: diffError,
-			Layers: classifyLayersWithRules(file, derefDiff(diff), rules, generatedPaths[file], repositoryID, overrides, inventory),
+			Path: file, OldPath: oldPath, Status: status, StatusDetail: branchDetails[file], ChangeSource: "branch", Diff: diff, DiffError: diffError,
+			Layers: classifyLayersWithPathRules(file, derefDiff(diff), rules, generatedPaths[file], repositoryID, overrides, inventory, customRules),
 		})
 	}
 	for _, file := range workingKeys {
-		status := workingFiles[file]
+		change := workingFiles[file]
+		status := change.status
 		var diff *string
 		var diffError *string
 		if status == "conflicted" {
 			diffError = strPointer("Conflict has no text diff while unresolved.")
 		} else {
-			diff, diffError = diffFor(path, file, status, strPointer("HEAD"), nil)
+			diff, diffError = diffFor(path, file, change.oldPath, status, strPointer("HEAD"), nil)
 		}
 		files = append(files, reviewFile{
-			Path: file, Status: status, ChangeSource: "workingTree", Diff: diff, DiffError: diffError,
-			Layers: classifyLayersWithRules(file, derefDiff(diff), rules, generatedPaths[file], repositoryID, overrides, inventory),
+			Path: file, OldPath: change.oldPath, Status: status, StatusDetail: change.detail, ChangeSource: "workingTree", Diff: diff, DiffError: diffError,
+			Layers: classifyLayersWithPathRules(file, derefDiff(diff), rules, generatedPaths[file], repositoryID, overrides, inventory, customRules),
 		})
 	}
 	result.Files = files
@@ -753,81 +863,100 @@ func derefDiff(diff *string) string {
 
 // ---- Ticket context and persisted view state -----------------------------
 
-func selectedTicketWorkingDirectory(dbPath, appData, workspaceID, filename string) (string, string, error) {
+type ticketReviewContext struct {
+	Worktree *ticketWorktreePath
+	Verified []changeReviewBinding
+}
+
+func selectedTicketReviewContext(dbPath, appData, workspaceID, filename string) (ticketReviewContext, error) {
 	absolute, err := filepath.Abs(dbPath)
 	if err != nil {
-		return "", "", err
+		return ticketReviewContext{}, err
 	}
 	uri, err := sqliteFileURI(absolute, "mode=ro")
 	if err != nil {
-		return "", "", err
+		return ticketReviewContext{}, err
 	}
 	db, err := sql.Open("sqlite", uri)
 	if err != nil {
-		return "", "", err
+		return ticketReviewContext{}, err
 	}
 	defer db.Close()
 	var id, slug, kind, status string
 	err = db.QueryRow(`SELECT id, slug, kind, status FROM workspaces WHERE id = ?`, workspaceID).Scan(&id, &slug, &kind, &status)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", errors.New("Workspace was not found.")
+		return ticketReviewContext{}, errors.New("Workspace was not found.")
 	}
 	if err != nil {
-		return "", "", err
+		return ticketReviewContext{}, err
 	}
 	if kind != "regular" || status != "active" {
-		return "", "", errors.New("A selected ticket in an active regular Workspace is required.")
+		return ticketReviewContext{}, errors.New("A selected ticket in an active regular Workspace is required.")
 	}
 	if slug == "" || slug == "." || slug == ".." || strings.ContainsAny(slug, `/\`) {
-		return "", "", errors.New("Invalid Workspace ticket filename")
+		return ticketReviewContext{}, errors.New("Invalid Workspace ticket filename")
 	}
 	ticketDirectory := filepath.Join(appData, "workspace-tickets", slug)
 	ticketPath, err := canonicalTicket(ticketDirectory, filename)
 	if err != nil {
-		return "", "", err
+		return ticketReviewContext{}, err
 	}
-	rows, err := db.Query(`SELECT repository_id, checkout_path, verification_status FROM workspace_repositories WHERE workspace_id = ? ORDER BY repository_id`, workspaceID)
+	bindings, err := readChangeReviewBindings(dbPath, workspaceID)
 	if err != nil {
-		return "", "", err
+		return ticketReviewContext{}, err
 	}
-	type binding struct{ id, path, status string }
-	var bindings []binding
-	for rows.Next() {
-		var b binding
-		if err := rows.Scan(&b.id, &b.path, &b.status); err != nil {
-			rows.Close()
-			return "", "", err
+	var verified []changeReviewBinding
+	for _, binding := range bindings {
+		if binding.Status != "verified" {
+			continue
 		}
-		bindings = append(bindings, b)
+		if repository, repoErr := validateChangeReviewRepoRoot(binding.CheckoutPath); repoErr == nil {
+			if pathWithin(ticketPath, repository) || ticketPath == repository {
+				return ticketReviewContext{}, errors.New("Workspace ticket storage must be outside the repository.")
+			}
+		}
+		verified = append(verified, binding)
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return "", "", err
-	}
-	rows.Close()
-	if len(bindings) != 1 || bindings[0].status != "verified" {
-		return "", "", errors.New("Workspace must have exactly one verified repository for ticket work.")
-	}
-	repository, err := validateChangeReviewRepoRoot(bindings[0].path)
-	if err != nil {
-		return "", "", err
-	}
-	if pathWithin(ticketPath, repository) || ticketPath == repository {
-		return "", "", errors.New("Workspace ticket storage must be outside the repository.")
+	if len(verified) == 0 {
+		return ticketReviewContext{}, errors.New("Workspace has no verified repositories for Change Review.")
 	}
 	data, err := os.ReadFile(ticketPath)
 	if err != nil {
-		return "", "", fmt.Errorf("Could not read ticket: %v", err)
+		return ticketReviewContext{}, fmt.Errorf("Could not read ticket: %v", err)
 	}
 	worktree, err := ticketWorktree(string(data))
 	if err != nil {
-		return "", "", err
+		return ticketReviewContext{}, err
 	}
-	directory, err := resolveTicketDirectory(repository, worktree)
+	return ticketReviewContext{Worktree: worktree, Verified: verified}, nil
+}
+
+func reviewDirectoryForBinding(binding changeReviewBinding, worktree *ticketWorktreePath, single bool) (string, error) {
+	repository, err := validateChangeReviewRepoRoot(binding.CheckoutPath)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	return directory, bindings[0].id, nil
+	if worktree == nil {
+		return repository, nil
+	}
+	if single {
+		return resolveTicketDirectory(repository, worktree)
+	}
+	same, err := sameGitRepository(repository, worktree.Path)
+	if err != nil || !same {
+		return repository, nil
+	}
+	return resolveTicketDirectory(repository, worktree)
+}
+
+func ticketReviewRepositoryDirectory(ctx ticketReviewContext, repositoryID string) (string, error) {
+	for _, binding := range ctx.Verified {
+		if binding.RepositoryID != repositoryID {
+			continue
+		}
+		return reviewDirectoryForBinding(binding, ctx.Worktree, len(ctx.Verified) == 1)
+	}
+	return "", errors.New("Repository does not belong to the selected ticket's Workspace.")
 }
 
 func ensureChangeReviewTables(db *sql.DB) error {
@@ -981,79 +1110,137 @@ func setTicketFileViewed(dbPath, appData, workspaceID, ticketFilename, repositor
 	if !validReviewRelativePath(file, 4096) {
 		return reviewViewState{}, errors.New("Invalid repository-relative file path.")
 	}
-	directory, actualID, err := selectedTicketWorkingDirectory(dbPath, appData, workspaceID, ticketFilename)
+	if ticketFilename == "" {
+		return reviewViewState{}, errors.New("Select a ticket before reviewing files.")
+	}
+	ctx, err := selectedTicketReviewContext(dbPath, appData, workspaceID, ticketFilename)
 	if err != nil {
 		return reviewViewState{}, err
 	}
-	if actualID != repositoryID {
-		return reviewViewState{}, errors.New("Repository does not belong to the selected ticket's Workspace.")
-	}
-	if _, err := validateChangeReviewRepoRoot(directory); err != nil {
+	directory, err := ticketReviewRepositoryDirectory(ctx, repositoryID)
+	if err != nil {
 		return reviewViewState{}, err
 	}
 	head, err := currentHeadCommit(directory)
 	if err != nil {
 		return reviewViewState{}, err
 	}
-	if _, err := syncChangeReviewState(dbPath, workspaceID, ticketFilename, actualID, head); err != nil {
+	if _, err := syncChangeReviewState(dbPath, workspaceID, ticketFilename, repositoryID, head); err != nil {
 		return reviewViewState{}, err
 	}
-	return setChangeReviewFileViewed(dbPath, workspaceID, ticketFilename, actualID, file, viewed)
+	return setChangeReviewFileViewed(dbPath, workspaceID, ticketFilename, repositoryID, file, viewed)
 }
 
-func loadChangeReview(dbPath, appData, workspaceID, ticketFilename string) ([]reviewRepository, error) {
+type changeReviewSnapshot struct {
+	repos        []reviewRepository
+	rules        *storedRules
+	rulesErr     error
+	pathRules    []pathPatternRule
+	pathRulesErr error
+}
+
+func loadChangeReviewWithSnapshot(dbPath, appData, workspaceID, ticketFilename string) (changeReviewSnapshot, error) {
 	if ticketFilename == "" {
-		return nil, errors.New("Select a ticket before opening Workspace tools.")
+		return changeReviewSnapshot{}, errors.New("Select a ticket before opening Workspace tools.")
 	}
-	directory, repositoryID, err := selectedTicketWorkingDirectory(dbPath, appData, workspaceID, ticketFilename)
+	ctx, err := selectedTicketReviewContext(dbPath, appData, workspaceID, ticketFilename)
 	if err != nil {
-		return nil, err
+		return changeReviewSnapshot{}, err
 	}
 	var compiled []compiledWorkspaceRule
-	var rulesWarning *string
+	var warnings []string
 	stored, rulesErr := loadRules(appData, workspaceID)
 	if rulesErr != nil {
-		rulesWarning = strPointer(rulesErr.Error())
+		warnings = append(warnings, rulesErr.Error())
 	} else if stored != nil {
 		compiled, err = compileMatchers(stored.WorkspaceRules)
 		if err != nil {
-			rulesWarning = strPointer(err.Error())
+			warnings = append(warnings, err.Error())
 			compiled = nil
+		}
+	}
+	pathRules, pathRulesErr := loadPathRules(appData, workspaceID)
+	var compiledPathRules []compiledPathRule
+	if pathRulesErr != nil {
+		warnings = append(warnings, "Saved Workspace path rules are unavailable: "+pathRulesErr.Error())
+	} else if len(pathRules) > 0 {
+		compiledPathRules, err = compilePathRules(pathRules)
+		if err != nil {
+			warnings = append(warnings, "Saved Workspace path rules are invalid: "+err.Error())
+			compiledPathRules = nil
 		}
 	}
 	overrides, overrideErr := loadOverrides(appData, workspaceID)
 	if overrideErr != nil {
-		appendComparisonWarning(&rulesWarning, "Saved Workspace path overrides are unavailable: "+overrideErr.Error())
+		warnings = append(warnings, "Saved Workspace path overrides are unavailable: "+overrideErr.Error())
 		overrides = []pathCategoryOverride{}
 	}
-	name := changeReviewRepositoryName(dbPath, repositoryID)
-	repository := reviewRepositoryWithRulesAndOverrides(repositoryID, name, directory, compiled, overrides)
-	head, err := currentHeadCommit(directory)
+	repositories := make([]reviewRepository, 0, len(ctx.Verified))
+	for _, binding := range ctx.Verified {
+		directory, dirErr := reviewDirectoryForBinding(binding, ctx.Worktree, len(ctx.Verified) == 1)
+		if dirErr != nil {
+			filteredOverrides := make([]pathCategoryOverride, 0)
+			for _, entry := range overrides {
+				if entry.RepositoryID == binding.RepositoryID {
+					filteredOverrides = append(filteredOverrides, entry)
+				}
+			}
+			repositories = append(repositories, reviewRepository{
+				RepositoryID: binding.RepositoryID, Name: binding.Name, Path: binding.CheckoutPath,
+				Files: []reviewFile{}, PathOverrides: filteredOverrides,
+				ComparisonError: strPointer(dirErr.Error()),
+			})
+			continue
+		}
+		name := binding.Name
+		if name == "" {
+			name = changeReviewRepositoryName(dbPath, binding.RepositoryID)
+		}
+		repository := reviewRepositoryWithRulesAndOverrides(binding.RepositoryID, name, directory, compiled, overrides, compiledPathRules)
+		head, headErr := currentHeadCommit(directory)
+		if headErr != nil {
+			appendComparisonWarning(&repository.ComparisonError, headErr.Error())
+		} else {
+			viewedFiles, viewedErr := syncChangeReviewState(dbPath, workspaceID, ticketFilename, binding.RepositoryID, head)
+			if viewedErr != nil {
+				appendComparisonWarning(&repository.ComparisonError, "Viewed state unavailable: "+viewedErr.Error())
+			} else {
+				viewedSet := make(map[string]bool, len(viewedFiles))
+				for _, path := range viewedFiles {
+					viewedSet[path] = true
+				}
+				for index := range repository.Files {
+					repository.Files[index].Viewed = viewedSet[repository.Files[index].Path]
+				}
+			}
+		}
+		repositories = append(repositories, repository)
+	}
+	if len(warnings) > 0 {
+		message := "Saved Workspace Change Review configuration could not be fully loaded; using available rules. Open Rules for details: " + strings.Join(warnings, " ")
+		for index := range repositories {
+			appendComparisonWarning(&repositories[index].ComparisonError, message)
+		}
+	}
+	return changeReviewSnapshot{
+		repos: repositories, rules: stored, rulesErr: rulesErr,
+		pathRules: pathRules, pathRulesErr: pathRulesErr,
+	}, nil
+}
+
+func loadChangeReview(dbPath, appData, workspaceID, ticketFilename string) ([]reviewRepository, error) {
+	snapshot, err := loadChangeReviewWithSnapshot(dbPath, appData, workspaceID, ticketFilename)
 	if err != nil {
 		return nil, err
 	}
-	viewedFiles, err := syncChangeReviewState(dbPath, workspaceID, ticketFilename, repositoryID, head)
-	if err != nil {
-		return nil, err
-	}
-	viewedSet := make(map[string]bool, len(viewedFiles))
-	for _, path := range viewedFiles {
-		viewedSet[path] = true
-	}
-	for index := range repository.Files {
-		repository.Files[index].Viewed = viewedSet[repository.Files[index].Path]
-	}
-	if rulesWarning != nil {
-		appendComparisonWarning(&repository.ComparisonError, "Saved Workspace Change Review rules are unavailable; using fixed baseline rules. Open Rules for details: "+*rulesWarning)
-	}
-	return []reviewRepository{repository}, nil
+	return snapshot.repos, nil
 }
 
 // ---- Full-context diff ----------------------------------------------------
 
-func fullDiffForPath(root, file string) (string, error) {
+func fullDiffForPath(root, file, oldPath, source string) (string, error) {
 	const limit = 1024 * 1024
-	if !validReviewRelativePath(file, 4096) {
+	if !validReviewRelativePath(file, 4096) || oldPath != "" && !validReviewRelativePath(oldPath, 4096) {
 		return "", errors.New("Invalid repository-relative file path.")
 	}
 	root, err := validateChangeReviewRepoRoot(root)
@@ -1063,6 +1250,10 @@ func fullDiffForPath(root, file string) (string, error) {
 	target, _, _, err := resolveComparisonTarget(root)
 	if err != nil {
 		return "", err
+	}
+	baseRef := target
+	if source == "workingTree" {
+		baseRef = "HEAD"
 	}
 	components, _ := reviewPathComponents(file)
 	ancestor := root
@@ -1081,7 +1272,10 @@ func fullDiffForPath(root, file string) (string, error) {
 			return "", errors.New("File exceeds the 1 MiB full-context limit.")
 		}
 	}
-	baseFile := target + ":" + file
+	baseFile := baseRef + ":" + file
+	if oldPath != "" {
+		baseFile = baseRef + ":" + oldPath
+	}
 	if kind, kindErr := runGit(root, "cat-file", "-t", baseFile); kindErr == nil {
 		if string(kind) != "blob\n" {
 			return "", errors.New("Full context is only available for files.")
@@ -1096,7 +1290,15 @@ func fullDiffForPath(root, file string) (string, error) {
 			return "", errors.New("Base file exceeds the 1 MiB full-context limit.")
 		}
 	}
-	command := exec.Command("git", "-C", root, "--no-pager", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--unified=2147483647", target, "--", ":(literal)"+file)
+	args := []string{"-C", root, "--no-pager", "diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--no-color", "--unified=2147483647", baseRef}
+	if source != "workingTree" {
+		args = append(args, "HEAD")
+	}
+	args = append(args, "--", ":(literal)"+file)
+	if oldPath != "" && oldPath != file {
+		args = append(args, ":(literal)"+oldPath)
+	}
+	command := exec.Command("git", args...)
 	command.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	stdout, err := command.StdoutPipe()
 	if err != nil {
@@ -1140,18 +1342,19 @@ func fullDiffForPath(root, file string) (string, error) {
 	return text, nil
 }
 
-func fullDiffForTicket(dbPath, appData, workspaceID, ticketFilename, repositoryID, file string) (string, error) {
+func fullDiffForTicket(dbPath, appData, workspaceID, ticketFilename, repositoryID, file, oldPath, source string) (string, error) {
 	if ticketFilename == "" {
 		return "", errors.New("Select a ticket before opening Change Review.")
 	}
-	directory, actualID, err := selectedTicketWorkingDirectory(dbPath, appData, workspaceID, ticketFilename)
+	ctx, err := selectedTicketReviewContext(dbPath, appData, workspaceID, ticketFilename)
 	if err != nil {
 		return "", err
 	}
-	if actualID != repositoryID {
-		return "", errors.New("Repository does not belong to the selected ticket's Workspace.")
+	directory, err := ticketReviewRepositoryDirectory(ctx, repositoryID)
+	if err != nil {
+		return "", err
 	}
-	return fullDiffForPath(directory, file)
+	return fullDiffForPath(directory, file, oldPath, source)
 }
 
 func overrideSetForWorkspace(dbPath, appData, workspaceID, repositoryID, path, scope string, category *reviewLayer) ([]pathCategoryOverride, error) {

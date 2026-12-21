@@ -1074,54 +1074,94 @@ review`.
 ### 12.6 Change Review
 
 Change Review is a read-only view of each repository associated with the
-selected Workspace or Task. Rust resolves the selected owner's recorded
+selected Workspace or Task. The app resolves the selected owner's recorded
 checkout/worktree paths, validates each as the expected Git repository, and
 returns Git status plus the two-way diff against the repository's remote default
 branch when that is `origin/main` or `origin/master`. It prefers a valid
 `origin/HEAD` pointing to either name; otherwise it tries `origin/main`, then
 `origin/master`, then local `main`, then local `master`. The actual target and
-whether it is local or remote are returned per repository. The GUI groups
-results by repository and displays all repositories without a filter.
-Committed divergence from the selected base and Git-reported staged, unstaged,
-and untracked, non-ignored files are included; generated files are not specially
-filtered. Untracked text files
-are represented as additions. Binary or unreadable files remain listed with an
-indication that a text diff is unavailable. Conflicts remain listed with their
-Git status, without a conflict-resolution interface. If no remote or local
-`main`/`master` ref is available for one repository, preserve its status/file
-list, report the comparison error, and continue loading other repositories.
-Review is read-only and does not create or consume terminal sessions.
-Rust assigns exactly one path-based category to each changed file, using ordered
-rules and **Other changes** as the fallback. Categories are Lockfiles, Generated,
-Agent assets, Data / fixtures, Tests, Docs, Config / CI, Dependencies, Source
-code, and Other changes. Classification does not inspect changed-file contents.
-Specific baseline categories precede Workspace rules; matching Workspace rules
-can classify source paths and paths that would otherwise receive only the late
-generic `.json` fallback. Workspace-specific
-rules are stored as strict JSON under app data, keyed by stable Workspace ID, so
-renaming a Workspace does not move its rules. On first Change Review open without
-saved rules, discovery runs asynchronously; existing rules load without a model
-call. Discovery receives repository-relative paths and a shallow technology
-profile, with likely dependency/build-output trees pruned using `.gitignore` only
-as a clue. It cannot inspect files or use tools. The Rules control shows the
-effective configuration read-only as YAML. Rediscovery previews proposed rules
-and effective inventory classifications; only explicit confirmation replaces
-saved Workspace rules. Failed discovery, cancellation, and invalid proposals do
-not overwrite them.
+whether it is local or remote are returned per repository. When a ticket names
+a worktree, that worktree is reviewed only for the repository it belongs to;
+other associated repositories are reviewed at their recorded checkouts. The
+GUI groups results by repository and displays all repositories without a
+filter. Committed divergence from the selected base and Git-reported staged,
+unstaged, and untracked, non-ignored files are included; generated files are
+not specially filtered. Untracked text files are represented as additions.
+Binary or unreadable files remain listed with an indication that a text diff is
+unavailable. Conflicts remain listed with their Git status, without a
+conflict-resolution interface. If no remote or local `main`/`master` ref is
+available for one repository, preserve its status/file list, report the
+comparison error, and continue loading other repositories. Review is read-only
+and does not create or consume terminal sessions.
 
-The selected-category set is transient. The navigator presents
-each category as an accordion with its file tree; normal click selects one,
-Shift-click toggles additional selected categories, and empty categories are
-disabled. Each visit selects Source code when populated, otherwise the first
-populated category. A file appears in exactly one category. Selection does not
-change ticket-scoped Viewed state. See
+Each file carries a Git status (`M`, `A`, `D`, `R`, `C`, `T`, untracked `U`, or
+conflict `!`) with a detail distinguishing committed, staged, unstaged, mixed,
+and untracked states. The navigator lists changed files by category, and the
+diff pane renders all visible files as one continuous scrollable view with
+clear/sticky file headers and a pinned current-file header. Selecting a file
+scrolls to and pins its section. Toolbar controls show Viewed progress, previous
+and next file navigation, and **Next unviewed** navigation; marking a file viewed
+keeps its diff visible. An explicit **Refresh** action reloads review data
+without discarding the displayed review if refresh fails. File headers show
+diff statistics (`+N −N`), status detail, repository context when multiple
+repositories exist, Viewed state, an on-demand full-context toggle, and copy/open
+path actions. Copy uses the repository-relative path; open reveals its
+containing folder without modifying it. Renames track the old path for diff
+generation and detail text instead of appearing as full-file additions.
+
+The app assigns exactly one path-based category to each changed file, using
+ordered rules and **Other changes** as the fallback. Categories are Lockfiles,
+Generated, Agent assets, Data / fixtures, Tests, Docs, Config / CI,
+Dependencies, Source code, and Other changes. Classification does not inspect
+changed-file contents. Specific baseline categories precede Workspace rules;
+matching Workspace rules can classify source paths and paths that would
+otherwise receive only the late generic `.json` fallback. Custom path rules
+authored from a file or folder category choice run before saved exact
+file/folder overrides and before baseline classification, so they can mark any
+path as any category. New custom rules are prepended as highest priority and
+stored per Workspace in strict JSON at
+`workspace-rules/<workspaceID>/change-review-path-rules.json` (schema v1:
+`id`, optional `repositoryId`, `pattern`, `categoryId`, optional `rationale`).
+Legacy path overrides remain in `change-review-overrides.json`.
+
+Choosing a category from a file or folder context menu opens a rule editor
+instead of silently writing a path override. The editor shows the readable rule
+as it will appear, wildcard syntax and examples, the changed files currently
+matching the pattern, a warning when the target does not match, and the YAML
+form. Saving validates the pattern and optional verified repository, prepends
+the rule, reloads the review, retains the target selection, and offers **Undo**.
+Rules can be edited or removed from the Rules popover, and undo notices remain
+available there while the popover is open.
+
+Workspace-specific discovered rules are stored as strict JSON under app data,
+keyed by stable Workspace ID, so renaming a Workspace does not move its rules.
+On first Change Review open without saved rules, discovery runs asynchronously;
+existing rules load without a model call. Discovery receives repository-relative
+paths and a shallow technology profile, with likely dependency/build-output
+trees pruned using `.gitignore` only as a clue. It cannot inspect files or use
+tools. Discovery can be canceled; cancellation leaves saved rules unchanged and
+completion is quiet (a **Rules** badge and review action) rather than opening a
+modal automatically. The Rules popover presents readable rules and keeps the
+effective configuration YAML behind a disclosure control. Rediscovery previews
+proposed rules and effective inventory classifications; only explicit
+confirmation replaces saved Workspace rules. Failed discovery, cancellation,
+and invalid proposals do not overwrite them.
+
+The selected-category set is transient. The navigator presents each category as
+an accordion with its file tree; normal click selects one, Shift-click toggles
+additional selected categories, and empty categories are disabled. Each visit
+selects and expands all populated categories by default, with an **All changes**
+control that restores every populated category. Search matches file paths across
+all categories regardless of the current layer filter. A file appears in
+exactly one category. Selection does not change ticket-scoped Viewed state. See
 [the Change Review screen rules](ux/screen-change-review.md) for the exact
-conventions.
-For a selected tracked text file, the user may request full context. Rust
-resolves the verified repository from the Workspace owner and generates one
-full-context Git patch, limiting each input and the output to 1 MiB and the
-output to 20,000 lines. Oversized or unavailable content reports an error and
-leaves the compact diff visible; untracked text is already shown in full.
+conventions. For a reviewable tracked text file, full context loads on demand
+from the file's **Full file** toggle. The app resolves the verified repository
+from the Workspace owner and generates one full-context Git patch, limiting
+each input and the output to 1 MiB and the output to 20,000 lines. Oversized or
+unavailable content reports an error and leaves the compact diff visible;
+untracked text is already shown in full, and conflict files do not load full
+context.
 
 ### 12.7 Repository tools and OS handoff
 
