@@ -1760,7 +1760,7 @@ func formatRepairPrompt(previous, validationError string) string {
 	if end > 16000 {
 		end = 16000
 	}
-	for end > 0 && !utf8.RuneStart(previous[end]) {
+	for end > 0 && end < len(previous) && !utf8.RuneStart(previous[end]) {
 		end--
 	}
 	trimmed := previous[:end]
