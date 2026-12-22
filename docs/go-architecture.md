@@ -1,10 +1,13 @@
 # Go application architecture
 
 This is the direction for the Go replacement, including capabilities not yet
-implemented. The current app is a read-only Workspace ticket slice, largely in
-`package main`; the structure below is a target, not a claim about existing
-packages. Grow it through complete user journeys, preserving the existing Tauri
-app and its data. Use [application workflows](application-workflows.md) and the
+implemented. The current app has a thin `package main` entry point with go-gui
+application code in `internal/ui` and GUI-free domain/storage/adapter packages
+under `internal/` (`app`, `changereview`, `gitcli`, `managementdb`, `opencode`,
+`ports`, `repositories`, `ticketfiles`). The structure below remains the
+responsibility target; split further when a real journey or boundary needs it.
+Grow it through complete user journeys, preserving the existing Tauri app and
+its data. Use [application workflows](application-workflows.md) and the
 [feature log](feature-log.md) for behavior and parity, not this document.
 
 ## Responsibilities

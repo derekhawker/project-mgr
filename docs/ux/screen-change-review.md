@@ -52,8 +52,14 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
   tree with a folder icon beside each folder name. Show just the filename in
   each row with its Git status badge. Pad file rows to start at the same
   indentation as sibling folders and let the filename control fill the remaining
-  width so names align with the Viewed controls and do not clip. For multiple
-  repositories, label each group; for a single repository, the toolbar
+  width so names stay aligned and do not clip. Directory rows use compact 1px
+  vertical button padding with 11px chevron/folder icons; nested rows show one
+  subtle full-height 1px vertical guide per ancestor level. Keep navigator
+  horizontal insets tight: do not stack outer, scroll-list, layer-files, or
+  tree-row left padding, and start first-level directory/file content within 8px
+  of the navigator pane. Navigator rows omit changed-line counts and per-row
+  Viewed controls to preserve sidebar space. For
+  multiple repositories, label each group; for a single repository, the toolbar
   identifies the group. The toolbar shows the selected repository, file count,
   comparison target, and short merge base; its repository path is available
   without repeating it in the list.
@@ -65,8 +71,9 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
   the workbench refresh action to it while Change Review is active. Preserve
   selection where possible and report refresh errors without discarding the
   displayed review.
-- The file navigator has a draggable, keyboard-adjustable divider. Its width is
-  shared with Docs and restored when the app restarts.
+- The file navigator has a draggable, keyboard-adjustable 8px divider with a
+  panel-grey handle. Its width is shared with Docs and restored when the app
+  restarts.
 - Render all visible files as one continuous, vertically scrollable diff with
   sticky/clear file headers and a pinned header for the current file. Selecting
   a file in the navigator scrolls to and pins its section; do not replace the
@@ -92,9 +99,9 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
 - Make each repository's comparison target visible and allow a conventional
   unified/split presentation. Remember the selected presentation across tab
   switches and application restarts; use unified by default.
-- Show line-change counts (`+N −M`) in each navigator file row, in each file
-  header's metadata, and as totals in the panel summary when file statistics
-  are available.
+- Show line-change counts (`+N −M`) in each file header's metadata and as
+  totals in the panel summary when file statistics are available; omit them
+  from navigator rows.
 - Standalone Pull Request review reuses this shared panel read-only rather than
   duplicating the navigator, layers, search, Viewed state, split/continuous
   virtualized diff, full-context loading, or notices. It hides workspace-only
@@ -106,7 +113,8 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
   merge-base-to-head using the hardened PR inspection environment with the same
   size, line, UTF-8, and binary guards. Navigator geometry is panel-aware: the
   PR page uses full-page width minus content padding, while workspace Change
-  Review and Docs subtract the sidebar width.
+  Review and Docs subtract the ticket sidebar width when it is visible (ticket
+  work pages collapse it to a 24px gutter).
 - Show category accordion groups in alphabetical order, each containing its
   normal file tree. Show branch files directly, without a redundant Branch
   changes group; retain the Local changes group when present. Keep empty

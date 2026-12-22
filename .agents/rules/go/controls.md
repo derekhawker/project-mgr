@@ -1,6 +1,6 @@
 ---
 paths:
-  - "project-manager-go/**/*.go"
+  - "project-manager-go/internal/ui/**/*.go"
 ---
 
 # Go control components

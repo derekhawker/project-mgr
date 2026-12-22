@@ -38,8 +38,16 @@ Search matches file paths across every layer, ignoring the layer selection,
 and shows a scope line with the match count. Empty layers stay visible with a
 zero count and disabled selection; the navigator avoids repeating a
 "no matching files" message in every group. An **Unviewed only** filter hides
-viewed files. Each navigator file row shows its changed-line counts (`+N −M`)
-and includes them in its accessible name.
+viewed files. Navigator file rows omit changed-line counts and per-row Viewed
+checkboxes to preserve space; summary totals and diff headers keep line counts,
+and the header keeps the Viewed toggle. Folder rows use compact 1px vertical
+button padding with 11px chevron/folder icons, and nested tree rows draw one
+very subtle full-height 1px vertical guide per ancestor level. Horizontal
+navigator space stays tight: the outer inset is 4px, the scroll list and
+layer-files column add no extra left padding, and root directory/file content
+starts within 8px of the navigator pane so the first directory is not pushed
+right by stacked insets. The shared navigator resize handle is a grabbable 8px
+target in both Change Review and Docs.
 
 File rows and headers show Git statuses (`M`, `A`, `D`, `R`, `C`, `T`,
 untracked `U`, or conflict `!`) with a plain-language detail such as
@@ -49,8 +57,8 @@ The backend keeps the full detail; file headers display concise single-line
 labels such as `Committed new` or `Unstaged edit`. Renames keep the old path
 for diff generation so review shows the rename rather than a full-file
 addition. File rows indent to the same content start as sibling folders at
-their tree level, and their filename control fills the remaining width up to
-the Viewed checkbox. Each file header keeps its path, detail, metadata, and
+their tree level, and their filename control fills the remaining width. Each
+file header keeps its path, detail, metadata, and
 actions on one line, truncates long paths from the front to preserve the
 filename, and stacks metadata and actions onto following rows on a narrow diff
 pane, truncating long detail text with an ellipsis so the path, repository
@@ -114,7 +122,8 @@ comparison line shows the base ref with short ID and short merge base. Full
 context expands the merge-base-to-head comparison using the hardened Pull
 Request Git inspection environment with the same 1 MiB/20,000-line, UTF-8, and
 binary guards as ticket review. Navigator and splitter geometry are
-panel-aware: workspace Change Review subtracts the sidebar width, while
+panel-aware: workspace Change Review subtracts the ticket sidebar width when
+the sidebar is visible (ticket work pages collapse it to a 24px gutter), while
 standalone Pull Request review uses full-page width minus page content padding.
 
 ### Continuous diff and verification state
@@ -133,8 +142,8 @@ name when multiple repositories are present, **Viewed**, **Full file** or
 **Changes only**, and copy/open path actions. Copying places the
 repository-relative path on the clipboard; opening reveals its containing
 folder in the system file manager without modifying the file. File headers and
-navigator rows include `+N −M` line counts, and the panel summary shows
-repository-wide totals when available.
+the panel summary include `+N −M` line counts when available; navigator rows
+omit them.
 
 The diff renders in unified or split layout; **Split diff** is a persisted
 preference stored with the navigator width in the `presentation_preferences`
@@ -185,12 +194,14 @@ preview and save, undo, next-unviewed navigation, and the full-context toggle.
 `project-manager-go/change_review_usability_test.go` adds focused coverage for
 Viewed hiding and restoring the diff body, changed-line large-change hiding and
 **Show diff**/**Full file** reveal, single-line/compact header layout and path
-or detail truncation, navigator indentation and filename sizing, stale-height
-handling after an empty pane, split-mode plan rebuilding, and bounded layout
-work for a 5,000-line virtualized diff. `pull_request_review_ui_test.go` covers
-the shared read-only Pull Request panel, hidden workspace-only controls, local
-in-memory Viewed behavior, navigation and summary line counts, top-level page
-navigator geometry, and merge-base-to-head Pull Request full-context expansion.
+or detail truncation, navigator indentation, full-height guides, compact folder
+padding, filename sizing, stale-height handling after an empty pane, split-mode
+plan rebuilding, and bounded layout work for a 5,000-line virtualized diff.
+`pull_request_review_ui_test.go` covers the shared read-only Pull Request panel,
+hidden workspace-only controls, omitted row counts and viewed toggles, local
+in-memory Viewed behavior, summary and header line counts, the wide splitter
+handle, top-level page navigator geometry, and merge-base-to-head Pull Request
+full-context expansion.
 Existing preference, classification, diff parsing, rules, and override checks
 remain. Native visual review, interactive discovery against OpenCode, and user
 usability review in the preview remain pending.

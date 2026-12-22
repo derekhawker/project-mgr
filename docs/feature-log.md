@@ -97,11 +97,13 @@ unchecked pending user usability review and native visual checks:
 - [ ] Read virtualized continuous multi-file unified or split diffs with
   navigation, keyboard scrolling, one-line adaptive file headers, a
   scroll-tracked pinned header, Viewed progress and **Next unviewed** (viewed
-  files hide their diff body), line-change counts in navigator rows, headers,
-  and summary totals, default hiding for changes over 500 changed lines with
+  files hide their diff body), line-change counts in headers and summary
+  totals, default hiding for changes over 500 changed lines with
   **Show diff**, per-file on-demand full context, copy/open path actions,
-  persistent Viewed state, a folder-aligned navigator, and a shared resizable
-  Docs/Change Review navigator width with diff mode remembered across restarts.
+  persistent Viewed state, a compact folder-aligned navigator with a tight
+  left inset and subtle 1px indentation guides, and a shared resizable
+  Docs/Change Review navigator width with a wide resize handle and diff mode
+  remembered across restarts.
 - [ ] Add, edit, remove, and undo readable wildcard category rules from a file
   or folder category choice with live appearance/match preview, wildcard help,
   and repository scope; inspect quiet discovery progress, cancel discovery,
@@ -154,7 +156,11 @@ usability review and native visual checks:
   placement, rows, delete-mode actions, Ports editor header and trailing stop
   icon, and wrap-safe default-ports tooltip formatting.
 - [ ] Reuse the shared read-only Change Review panel for Pull Request review and
-  show line-change counts in navigator rows, file headers, and panel summaries.
+  show line-change counts in file headers and panel summaries.
+- [ ] Polish the shared Change Review/Pull Request navigator with compact
+  directory-row icon padding, a tight left inset without stacked padding,
+  subtle full-height 1px indentation guides, no sidebar line counts or viewed
+  toggles, and an 8px resize handle.
 - [ ] Extend ticket, standalone session, and Quick Request terminal pages to the
   right and bottom window edges without a gap.
 - [ ] Keep Work/Resume visible on ticket rows and move Change label and eligible
@@ -184,3 +190,7 @@ usability review and native visual checks:
   staying put when the rail expands.
 - [ ] Use short destination labels in the collapsed navigation rail while
   keeping a `+` icon for Create.
+- [ ] Collapse the ticket sidebar to a 24px gutter with an expand/collapse
+  button while working a ticket (default collapsed each time the workbench
+  opens), restore the full sidebar on return, and make the **Tickets**
+  breadcrumb return to the ticket browser without closing the work session.

@@ -1,5 +1,23 @@
-npm run lint --prefix app
+#!/usr/bin/env sh
+set -e
 
-if [ "$(git branch --show-current)" = "main" ]; then
-  npm test --prefix app
+root="$(git rev-parse --show-toplevel)"
+# Git exports hook-local repository variables; clear them so Go tests that
+# create temporary Git repositories cannot inherit the parent commit's index.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY
+unset GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
+cd "$root/project-manager-go"
+
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+  echo "gofmt is required for:"
+  printf '%s\n' "$unformatted"
+  echo "Run: gofmt -w $root/project-manager-go"
+  exit 1
+fi
+
+go vet ./...
+
+if [ "$(git -C "$root" branch --show-current)" = "main" ]; then
+  go test ./...
 fi

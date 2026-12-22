@@ -247,14 +247,18 @@ before Docs, with a full description in
 repository's comparison base and merge base (using the ticket worktree for its
 owning repository), collects committed and working-tree changes with Git
 statuses and details, renders a virtualized continuous multi-file diff with
-navigation, single-line adaptive file headers, line-change counts in navigator
-rows, file headers, and summary totals, Viewed progress (viewed files hide
-their diff body), next-unviewed, default hiding for changes over 500 changed
-lines with **Show diff**, and per-file on-demand full context, supports explicit
-refresh and copy/open path actions, and searches across all layers. Standalone
-Pull Request review reuses the same read-only panel (navigator, layers,
-search, local in-memory Viewed, split/continuous virtualized diff, line counts,
-and merge-base-to-head full context with workspace-only controls hidden).
+navigation, single-line adaptive file headers, line-change counts in file
+headers and summary totals, Viewed progress (viewed files hide their diff
+body), next-unviewed, default hiding for changes over 500 changed lines with
+**Show diff**, and per-file on-demand full context, supports explicit refresh
+and copy/open path actions, and searches across all layers. Standalone Pull
+Request review reuses the same read-only panel (navigator, layers, search,
+local in-memory Viewed, split/continuous virtualized diff, line counts, and
+merge-base-to-head full context with workspace-only controls hidden). The
+shared navigator uses compact directory rows, a tight left inset (first-level
+rows start within 8px of the navigator pane), subtle full-height 1px
+indentation guides, omits sidebar line counts and per-row viewed toggles, and
+has an 8px resize handle.
 All populated layers are selected and expanded by default with **All changes**
 restoring them, while category accordions and click/Shift-click selection stay
 available. Classification uses the ten layers, ordered Workspace rules, legacy
@@ -276,9 +280,11 @@ viewed state, full context, canceled discovery, and a headless workflow for
 default layers, search, rule editor save/undo, next-unviewed, and full-context
 toggle. Usability-focused tests cover Viewed hiding/restoring diff bodies,
 changed-line large-change hiding and reveal, single-line/compact headers,
-navigator indentation, line counts, bounded layout work for a 5,000-line
-virtualized diff, and shared read-only Pull Request review rendering, local
-Viewed behavior, top-level geometry, and merge-base-to-head full context.
+navigator indentation, full-height guides, compact folder padding, compact left
+inset, omitted row counts and viewed toggles, the wide splitter handle, summary/header line
+counts, bounded layout work for a 5,000-line virtualized diff, and shared
+read-only Pull Request review rendering, local Viewed behavior, top-level
+geometry, and merge-base-to-head full context.
 Validation still pending: user usability review in the Go preview, native
 visual checks, and interactive discovery against OpenCode. The remaining limit
 is that ticket-work creation still requires one verified repository per
@@ -418,9 +424,14 @@ user usability review and native visual checks.
   identity line, and a spaced/wrapping default-ports tooltip.
 - [ ] **Shared Pull Request review and line counts:** Standalone Pull Request
   review reuses the shared read-only Change Review panel with local in-memory
-  Viewed state and merge-base-to-head full context; navigator rows, file
-  headers, and panel summaries show `+N −M` line counts; panel-aware geometry
-  fits both top-level and workspace layouts.
+  Viewed state and merge-base-to-head full context; file headers and panel
+  summaries show `+N −M` line counts; panel-aware geometry fits both top-level
+  and workspace layouts.
+- [ ] **Review navigator polish:** Compact directory-row icon padding and 11px
+  icons, a tight left inset without stacked navigator padding, a subtle
+  full-height 1px vertical guide per ancestor indentation level, no sidebar line
+  counts or per-row viewed toggles, and an 8px resize handle shared by Change
+  Review, Pull Request review, and Docs.
 - [ ] **Flush terminal pages:** Ticket work pages, standalone session pages, and
   Quick Request pages keep the heading inset while terminal content reaches the
   right and bottom window edges with no gap; ordinary pages retain their 8px
@@ -461,7 +472,12 @@ checks.
   **Tickets** (with **Browse Workspaces** before selection); its breadcrumb is
   `Workspaces / <name> / Tickets`, and the **Workspaces** crumb is clickable to
   the Workspaces page. The work-page breadcrumb is `Workspaces / <name> /
-  Tickets / <ticket title>` with both leading crumbs clickable.
+  Tickets / <ticket title>` with all leading crumbs clickable; the Workspace
+  name and **Tickets** return to the ticket browser without closing the work
+  session. While a ticket work session occupies the work page, the ticket
+  sidebar collapses to a 24px gutter with an expand/collapse button, starting
+  collapsed each time the workbench opens; standalone sessions, Quick Request
+  pages, and browser tool terminals without a ticket identity keep it visible.
 - [ ] **Quick requests destination:** The full retained Quick Requests list is
   its own top-level destination with search, pin/unpin, Open, and bulk delete.
   The sidebar still shows recent Quick Requests without a link button; opening

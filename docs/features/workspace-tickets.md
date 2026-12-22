@@ -42,7 +42,12 @@ automated tests:
   no per-ticket chevron arrows or tree connectors, have extra internal left
   padding, and instead use a low-opacity partial-width bottom rule between
   adjacent tickets. There is no Recent/Workspaces tab bar. Clicking a ticket
-  enters Work/resume for its owning Workspace.
+  enters Work/resume for its owning Workspace and collapses the ticket sidebar
+  to a 24px gutter with an expand/collapse button while the work page is open;
+  it starts collapsed each time the workbench opens, expands to the full
+  sidebar on demand, and returns in full when going back to the ticket browser.
+  Quick Request pages, standalone session pages, and browser tool terminals
+  without a ticket identity keep the sidebar visible.
 - **Workspaces destination:** the top-level page titled **Workspaces** offers
   **New workspace** and Refresh, keeps shared project-label groups, and shows
   each active Workspace with its outstanding-ticket count badge and independent
@@ -118,10 +123,11 @@ its header wraps long model errors onto a separate line while keeping Tools
 right-aligned. Selecting a ticket in the browser shows its reader. Starting or
 resuming work replaces the ticket browser with a dedicated ticket work page; its
 breadcrumb reads `Workspaces / <name> / Tickets / <ticket title>`, and selecting
-the Workspaces crumb opens the Workspaces page while the Workspace name returns
-to that Workspace's ticket browser with the ticket still selected and the
-session preserved. The work page keeps its heading outside loading and error
-states,
+the Workspaces crumb opens the Workspaces page while the Workspace name or
+**Tickets** returns to that Workspace's ticket browser with the ticket still
+selected and the session preserved. The work page collapses the ticket sidebar
+to a 24px expandable gutter by default and keeps its heading outside loading
+and error states,
 combines an icon-only New session control and sidebar-like underline tabs
 (Ticket, OpenCode, tool terminals, Docs) with Tools in one toolbar row, shows a
 single large terminal-shaped skeleton while opening, offers Retry after a

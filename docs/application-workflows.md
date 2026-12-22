@@ -1113,8 +1113,8 @@ deletions) hide their diff body by default with a changed-line count and
 virtualizes its rows and caches parsed diffs and statistics so large reviews
 scroll without building every diff line each frame. An explicit **Refresh**
 action reloads review data without discarding the displayed review if refresh
-fails. File headers and navigator rows show line-change counts (`+N −M`), and
-the panel summary shows repository-wide totals when available. File headers
+fails. File headers and the panel summary show line-change counts (`+N −M`) when
+available; navigator rows omit them to preserve sidebar space. File headers
 show concise status detail,
 repository context when multiple repositories exist, Viewed state, an
 on-demand full-context toggle, and copy/open path actions; the header keeps its

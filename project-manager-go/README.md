@@ -41,7 +41,10 @@ current preview implements:
   destination accents, and a 2px maximum corner radius. Panels and sections step through the stacked greys instead of
   dark outline borders, and raised action buttons use an offset box shadow for
   depth rather than a heavy outline. A far-left `SidePanel` navigation rail sits beside the
-  persistent ticket sidebar. The rail defaults to 76px with short labels
+  ticket sidebar, which collapses to a 24px gutter with an expand/collapse
+  button while a ticket work session occupies the work page (default collapsed
+  each time the workbench opens) and returns in full when the user goes back to
+  the ticket browser. The rail defaults to 76px with short labels
   (**Tix**, **QRs**, **Wksp**, **PRs**, **Ports**, **Repo**) and no hover
   tooltips; its top toggle expands it to 196px with icons and full labels, and
   the expanded state is remembered in presentation preferences. It navigates
@@ -62,8 +65,8 @@ current preview implements:
   session disclosures, and shared project-label groups. Selecting a Workspace
   opens its Tickets view. Its breadcrumb reads `Workspaces / <name> / Tickets`
   with **Workspaces** clickable back to the Workspaces page; the work page
-  breadcrumb reads `Workspaces / <name> / Tickets / <ticket title>` with both
-  **Workspaces** and the Workspace name clickable.
+  breadcrumb reads `Workspaces / <name> / Tickets / <ticket title>` with
+  **Workspaces**, the Workspace name, and **Tickets** clickable.
 - **Ticket Sidebar:** the Quick Requests recent panel sits above a small gap
   and a separate Tickets panel on the page-grey background without a dark frame;
   the **Quick Requests** and **Tickets** section
@@ -78,7 +81,8 @@ current preview implements:
   heading uses the same shared page heading frame as other destinations and
   spans above both the ticket sidebar and right-side content. Rows use compact
   contextual-menu padding without a wasted wrapper inset. Selecting a ticket
-  enters the real Work/resume flow for its Workspace.
+  enters the real Work/resume flow for its Workspace, collapsing the ticket
+  sidebar until the user returns to the ticket browser.
 - **Workspace tickets:** active and archived lists selected by an
   Active/Archived button-style switch in a compact aligned table with inline
   Work/Resume actions and a per-row hamburger menu for Change label and eligible
@@ -113,8 +117,10 @@ current preview implements:
 - **Ticket work page:** a dedicated full work page opened from sidebar ticket
   links, Recent rows, and Work/Resume. Its breadcrumb reads `Workspaces /
   <name> / Tickets / <ticket title>`; the Workspaces crumb opens the Workspaces
-  page and the Workspace name returns to that Workspace's ticket browser
-  without stopping the session or losing the selected ticket. A single compact
+  page, while the Workspace name and Tickets return to that Workspace's ticket
+  browser without stopping the session or losing the selected ticket. The
+  ticket sidebar collapses to a 24px gutter with an expand/collapse button while
+  the work page is open and returns in full in the browser. A single compact
   toolbar row combines an icon-only New
   session control left of sidebar-style underline tabs (Ticket first, then
   OpenCode, tool terminals, Change Review, and Docs) with refresh, Retry, and
@@ -151,9 +157,11 @@ current preview implements:
   with ordered Workspace rules and path overrides, and renders virtualized
   unified or split diffs with one-line adaptive headers, default hiding for
   changes over 500 changed lines, full-context loading for tracked text files,
-  and persisted Viewed state (viewed files hide their diff body). Navigator
-  rows, file headers, and panel summaries show `+N −M` line-change counts. The navigator
-  offers layer selection (click/Shift-click), alphabetical
+  and persisted Viewed state (viewed files hide their diff body). File headers
+  and panel summaries show `+N −M` line-change counts; navigator rows omit them
+  and per-row Viewed controls, use compact directory rows with subtle
+  full-height 1px indentation guides, and share an 8px resize handle with Docs.
+  The navigator offers layer selection (click/Shift-click), alphabetical
   expandable layer trees, branch/local grouping, search, and right-click
   category overrides for files and folders. A Rules popover shows effective
   YAML and runs asynchronous default-model OpenCode discovery with strict

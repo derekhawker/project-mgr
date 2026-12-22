@@ -1,6 +1,6 @@
 ---
 paths:
-  - "project-manager-go/**/*.go"
+  - "project-manager-go/internal/ui/**/*.go"
 ---
 
 # Sidebar, destinations, and navigation
@@ -35,12 +35,18 @@ paths:
   frame.
 - Do not place an explicit `ID` on shell containers that wrap terminal pages;
   go-term's focus IDs are unscoped and inherit ID-bearing ancestors.
-- Keep the ticket sidebar's 280px width stable. Its top region is the Quick
-  Requests recent panel with no button linking to the full page; after a gap a
-  separate **Tickets** panel shows recent tickets. Both sit as lighter grey
-  panel surfaces on a page-grey sidebar with zero outer padding, separated by
-  tone and spacing rather than dark borders or a dark frame. There is no
-  Recent/Workspaces tab bar in the sidebar.
+- Keep the ticket sidebar's 280px width stable while it is visible. Its top
+  region is the Quick Requests recent panel with no button linking to the full
+  page; after a gap a separate **Tickets** panel shows recent tickets. Both sit
+  as lighter grey panel surfaces on a page-grey sidebar with zero outer padding,
+  separated by tone and spacing rather than dark borders or a dark frame. There
+  is no Recent/Workspaces tab bar in the sidebar. While a non-standalone ticket
+  work session occupies the work page, collapse the sidebar to a 24px page-grey
+  gutter with an expand/collapse button and start collapsed each time the ticket
+  workbench opens; expanding shows the 280px sidebar with its collapse control.
+  Standalone session pages, Quick Request pages, and browser tool terminals
+  without a ticket identity keep the full sidebar visible, and returning to the
+  ticket browser restores it.
 - Keep the Quick Requests and Tickets panel section headings screen-reader
   only: use zero-size `AccessRoleHeading` containers with accessible labels
   (`quick-requests-heading`, `ticket-sidebar-heading`) and do not render visible
@@ -67,10 +73,11 @@ paths:
 - **Quick requests** is a top-level destination page for the retained list;
   selecting a Quick Request opens its terminal page and the Quick Request
   breadcrumb returns to that list.
-- The ticket browser and work page breadcrumbs start with a clickable
-  **Workspaces** crumb: `Workspaces / <name> / Tickets` and
-  `Workspaces / <name> / Tickets / <ticket title>`. The Workspace name returns
-  to the ticket browser without closing the work session.
+- The ticket browser and work page breadcrumbs start with clickable leading
+  crumbs: `Workspaces / <name> / Tickets` and
+  `Workspaces / <name> / Tickets / <ticket title>`. **Workspaces** opens the
+  Workspaces destination; the Workspace name and **Tickets** return to the
+  ticket browser without closing the work session.
 - Use compact, explicit padding and spacing for navigation; go-gui defaults can
   make rows and containers much larger than the existing application. Keep
   lists vertically scrollable without horizontal scrolling.
