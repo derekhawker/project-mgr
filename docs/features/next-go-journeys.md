@@ -295,7 +295,7 @@ Workspace.
 The ten abilities below are implemented in the Go preview candidate with
 permanent focused backend/headless tests in `project-manager-go/`
 (`ticket_management_test.go`, `repositories_clone_test.go`, `ports_test.go`,
-`workflow_warning_test.go`, `pull_requests_test.go`, and
+`workflow_warning_test.go`, `pull_requests_test.go`, `pull_request_tools_test.go`, and
 `pending_inputs_test.go`; the latest UI/UX corrections are covered by
 `pull_request_review_ui_test.go`, `repository_page_test.go`, `ports_ui_test.go`,
 `sidebar_semantics_test.go`, and `work_layout_test.go`). They remain unchecked pending user usability review,
@@ -384,6 +384,21 @@ native visual checks, and live interactive validation where applicable.
   `app/src/views/pull-requests/PullRequestsDestination.tsx`,
   `pull_request_worktree.rs`, `change_review.rs::review_pull_request`, and
   `project-manager-go/pull_request_review_ui_test.go`.
+- [ ] **Pull Request tools menu:** Add a Tools menu to standalone Pull Request
+  review that lazily discovers root and nested `package.json` scripts and
+  `Makefile` targets from the pinned head's Git objects without a filesystem
+  checkout, shows **Run npm install** only when the root package exists and the
+  managed checkout lacks root `node_modules`, and runs selected commands
+  asynchronously in a temporary embedded terminal at an app-owned detached
+  worktree under `pull-request-worktrees/<repository-id>/pr-<number>/head-<head>/checkout`.
+  Re-verify the GitHub head before provisioning, fail closed on changed or
+  unowned checkouts, reuse a verified managed checkout without cleaning or
+  advancing it, stop the terminal on Back or when leaving Pull Requests, and
+  omit PR shell/OS handoffs and persistent workbench tabs.
+  Sources: `app/src-tauri/src/pull_request_worktree.rs`,
+  `project-manager-go/internal/ui/pull_request_worktree.go`,
+  `pull_request_tools.go`, `pr_tool_discovery.go`, and
+  `pull_request_tools_test.go`.
 - [ ] **Pending input attention:** Poll all tracked non-missing OpenCode
   sessions for pending permissions/forms, show an app notice/banner listing
   sessions requiring input, and show current session pending details on the

@@ -34,10 +34,11 @@ type toolTermSpec struct {
 }
 
 type toolTerminal struct {
-	ID         string
-	Spec       toolTermSpec
-	InstallKey string
-	Term       *term.Term
+	ID          string
+	Spec        toolTermSpec
+	InstallKey  string
+	PullRequest bool
+	Term        *term.Term
 	// Token guards late exit callbacks from a replaced terminal.
 	Token  uint64
 	Exited bool
@@ -367,11 +368,15 @@ func (s *appState) closeToolTerminal(id string) {
 				s.work.ActiveTab = "terminal"
 			}
 		}
+		if item.PullRequest && s.pullRequests.review.tools.terminalID == id {
+			s.closePullRequestToolTerminal()
+		}
 		return
 	}
 }
 
 func (s *appState) closeWorkToolTerminals() {
+	s.closePullRequestToolTerminal()
 	items := s.toolTerminals
 	s.toolTerminals = nil
 	s.work.ActiveToolID = ""
@@ -391,6 +396,12 @@ func (s *appState) closeWorkToolTerminals() {
 // terminals share one window and closing one must not detach another's handler.
 func (s *appState) handleTerminalWindowEvent(e *gui.Event) {
 	if e == nil {
+		return
+	}
+	if s.showPullRequests && s.pullRequests.review.open && s.pullRequests.review.tools.terminalID != "" {
+		if entry := s.pullRequestToolTerminal(); entry != nil && entry.Term != nil {
+			entry.Term.HandleWindowEvent(e)
+		}
 		return
 	}
 	if !s.showRepositories && !s.showPullRequests && !s.showPorts && !s.showWorkspaces && s.activeQuickRequestID != "" {

@@ -51,6 +51,7 @@ type appState struct {
 	toolSeq                   uint64
 	repoInstallStarted        map[string]bool
 	repoToolsCache            map[string]repoDiscoveryEntry
+	prTools                   prToolsState
 	navigatorWidth            int
 	navigatorWidthChanged     bool
 	navigationExpanded        bool

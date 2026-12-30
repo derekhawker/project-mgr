@@ -35,13 +35,9 @@ var repoDirSkip = map[string]bool{
 	"build": true, "release": true,
 }
 
-func packageScriptsAt(path string) []string {
-	data, err := os.ReadFile(filepath.Join(path, "package.json"))
-	if err != nil {
-		return nil
-	}
+func parsePackageScripts(data []byte) []string {
 	var parsed struct {
-		Scripts map[string]any `json:"scripts"`
+		Scripts map[string]json.RawMessage `json:"scripts"`
 	}
 	if json.Unmarshal(data, &parsed) != nil {
 		return nil
@@ -54,27 +50,20 @@ func packageScriptsAt(path string) []string {
 	return names
 }
 
-func makeTargetsAt(path string) []string {
-	var contents string
-	found := false
-	for _, name := range []string{"GNUmakefile", "makefile", "Makefile"} {
-		data, err := os.ReadFile(filepath.Join(path, name))
-		if err == nil {
-			contents, found = string(data), true
-			break
-		}
-	}
-	if !found {
-		return nil
-	}
+func parseMakeTargets(contents string) []string {
 	seen := map[string]bool{}
 	var targets []string
-	for _, line := range strings.Split(contents, "\n") {
+	for _, rawLine := range strings.Split(contents, "\n") {
+		line := strings.TrimSuffix(rawLine, "\r")
 		if line == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") || strings.HasPrefix(line, "#") {
 			continue
 		}
 		index := strings.IndexByte(line, ':')
 		if index < 0 {
+			continue
+		}
+		// Skip make variable assignments such as `NAME := value`.
+		if index+1 < len(line) && line[index+1] == '=' {
 			continue
 		}
 		for _, raw := range strings.Fields(line[:index]) {
@@ -96,6 +85,24 @@ func makeTargetsAt(path string) []string {
 	}
 	sort.Strings(targets)
 	return targets
+}
+
+func packageScriptsAt(path string) []string {
+	data, err := os.ReadFile(filepath.Join(path, "package.json"))
+	if err != nil {
+		return nil
+	}
+	return parsePackageScripts(data)
+}
+
+func makeTargetsAt(path string) []string {
+	for _, name := range []string{"GNUmakefile", "makefile", "Makefile"} {
+		data, err := os.ReadFile(filepath.Join(path, name))
+		if err == nil {
+			return parseMakeTargets(string(data))
+		}
+	}
+	return nil
 }
 
 func discoverProjectDirs(root string) []struct{ Rel, Path string } {
@@ -315,8 +322,8 @@ func repoToolsMenuOpen(window *gui.Window) bool {
 	return false
 }
 
-func closeRepoToolsMenu(ctx gui.EventCtx) {
-	for _, id := range ctx.Window.ResolveID("repo-tools-menu") {
+func closeRepoToolsMenuByID(ctx gui.EventCtx, menuID string) {
+	for _, id := range ctx.Window.ResolveID(menuID) {
 		gui.PopoverDismiss(id, ctx.Window)
 	}
 }
@@ -330,12 +337,40 @@ type repoToolsMenuEntry struct {
 	OnActivate func(gui.EventCtx)
 }
 
+type repoToolsPopoverOptions struct {
+	ID        string
+	TriggerID string
+	ListID    string
+	A11YLabel string
+	Disabled  bool
+	OnOpen    func(gui.EventCtx)
+}
+
 // repoToolsPopover renders the Tools menu as a wider (~1.5× the default
 // menu pane width) popover with a stable 300px list. The trigger uses the
 // shared raised action-button treatment while menu entries stay flat rows; the
 // panel keeps Popover's Escape/outside-focus dismissal and keyboard focus
 // handling.
 func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
+	return repoToolsPopoverWithOptions(entries, repoToolsPopoverOptions{
+		ID: "repo-tools-menu", TriggerID: "repo-tools-menu-button",
+		ListID: "repo-tools-menu-list", A11YLabel: "Repository tools", Disabled: disabled,
+	})
+}
+
+func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPopoverOptions) gui.View {
+	if opts.ID == "" {
+		opts.ID = "repo-tools-menu"
+	}
+	if opts.TriggerID == "" {
+		opts.TriggerID = "repo-tools-menu-button"
+	}
+	if opts.ListID == "" {
+		opts.ListID = "repo-tools-menu-list"
+	}
+	if opts.A11YLabel == "" {
+		opts.A11YLabel = "Repository tools"
+	}
 	theme := gui.CurrentTheme()
 	muted := theme.TextStyleBodySmall
 	muted.Color = mutedIconColor()
@@ -346,11 +381,15 @@ func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
 		case entry.Separator:
 			rows = append(rows, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(4, 0, 4, 0)}))
 		case entry.Subtitle:
-			rows = append(rows, gui.Row(gui.ContainerCfg{
+			rowCfg := gui.ContainerCfg{
 				Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 2, 8), Content: []gui.View{
 					gui.Text(gui.TextCfg{Text: entry.Text, TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 				},
-			}))
+			}
+			if entry.ID != "" {
+				rowCfg.ID = entry.ID
+			}
+			rows = append(rows, gui.Row(rowCfg))
 		default:
 			rows = append(rows, appButton(gui.ButtonCfg{
 				ID: entry.ID, A11YCfg: gui.A11YCfg{A11YLabel: entry.Text},
@@ -358,7 +397,7 @@ func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
 				Padding: gui.NewPadding(3, 8, 3, 8), HAlign: gui.Some(gui.HAlignStart),
 				SizeBorder: gui.NoBorder, Disabled: entry.Disabled,
 				OnClick: func(ctx gui.EventCtx) {
-					closeRepoToolsMenu(ctx)
+					closeRepoToolsMenuByID(ctx, opts.ID)
 					if entry.OnActivate != nil {
 						entry.OnActivate(ctx)
 					}
@@ -375,15 +414,16 @@ func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
 		}))
 	}
 	panel := gui.Column(gui.ContainerCfg{
-		ID: "repo-tools-menu-list", Width: 300, Sizing: gui.FixedFit,
+		ID: opts.ListID, Width: 300, Sizing: gui.FixedFit,
 		Padding: gui.NewPadding(4, 4, 4, 4), Spacing: gui.SpacingPx(1), Content: rows,
 	})
+	disabled := opts.Disabled
 	return gui.Popover(nil, gui.PopoverCfg{
-		ID:      "repo-tools-menu",
+		ID:      opts.ID,
 		Padding: gui.NoPadding,
 		Trigger: func(toggle func(gui.EventCtx)) gui.View {
 			return appButton(gui.ButtonCfg{
-				ID: "repo-tools-menu-button", A11YCfg: gui.A11YCfg{A11YLabel: "Repository tools"},
+				ID: opts.TriggerID, A11YCfg: gui.A11YCfg{A11YLabel: opts.A11YLabel},
 				Content: []gui.View{
 					gui.Text(gui.TextCfg{Text: "Tools", Sizing: gui.FitFit}),
 					appIcon("chevron", 12, appButtonIconColor(gui.ButtonSecondary)),
@@ -392,6 +432,9 @@ func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
 				OnClick: func(ctx gui.EventCtx) {
 					if disabled {
 						return
+					}
+					if opts.OnOpen != nil {
+						opts.OnOpen(ctx)
 					}
 					toggle(ctx)
 					ctx.Consume()

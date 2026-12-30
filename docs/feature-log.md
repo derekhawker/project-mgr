@@ -38,6 +38,9 @@ unchecked pending user usability review and native visual checks:
 - [ ] Open a standalone read-only Pull Request diff pinned to its verified
   base/head commits, reusing the shared Change Review panel with local
   in-memory Viewed state and merge-base-to-head full context.
+- [ ] Run discovered Pull Request repository commands in a temporary embedded
+  terminal from a verified app-owned detached checkout, offering **Run npm
+  install** only when root dependencies are missing.
 - [ ] Surface pending OpenCode permissions and forms across tracked sessions and
   on the work page.
 

@@ -560,6 +560,7 @@ func (s *appState) runQuickRequestStartupBody(window *gui.Window, record quickRe
 			}
 			rec := record
 			// Reveal the dedicated destination only after startup acceptance.
+			st.closePullRequestToolTerminal()
 			st.leaveChangeReview(window)
 			st.activeQuickRequestID = rec.TaskID
 			st.showRepositories = false
@@ -666,6 +667,7 @@ func (s *appState) submitWorkspaceCreation(window *gui.Window) {
 			}
 			st.resetNewWorkState()
 			window.DialogDismiss()
+			st.closePullRequestToolTerminal()
 			st.activeQuickRequestID = ""
 			st.showRepositories = false
 			st.showPullRequests = false

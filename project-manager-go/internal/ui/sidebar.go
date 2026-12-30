@@ -235,6 +235,7 @@ func sidebarTicketRow(w *gui.Window, entry recentTicketEntry, showWorkspace, las
 		SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
 		OnClick: func(ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)
+			s.closePullRequestToolTerminal()
 			s.showRepositories = false
 			s.showPullRequests = false
 			s.showPorts = false

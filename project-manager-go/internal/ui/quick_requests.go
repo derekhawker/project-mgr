@@ -886,6 +886,7 @@ func (s *appState) toggleQuickRequestPinned(window *gui.Window, record quickRequ
 }
 
 func (s *appState) openQuickRequestPage(window *gui.Window, record quickRequestRecord) {
+	s.closePullRequestToolTerminal()
 	s.leaveChangeReview(window)
 	s.quickPage.generation++
 	generation := s.quickPage.generation
@@ -1359,6 +1360,7 @@ func (s *appState) quickRequestPageParts(w *gui.Window) (pageHeadingSpec, gui.Vi
 		focusable: true, onSelect: func(id string, ctx gui.EventCtx) {
 			if id == "ancestor-0" {
 				cur := gui.State[appState](ctx.Window)
+				cur.closePullRequestToolTerminal()
 				cur.leaveChangeReview(ctx.Window)
 				cur.leaveQuickRequestPage(ctx.Window)
 				cur.showRepositories = false

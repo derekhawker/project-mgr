@@ -334,6 +334,9 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 		))
 	}
 	for _, item := range state.toolTerminals {
+		if item.PullRequest {
+			continue
+		}
 		tool := item
 		selected := work.ActiveTab == "terminal" && work.ActiveToolID == tool.ID
 		tabs = append(tabs, workbenchTab(

@@ -75,6 +75,9 @@ func (s *appState) selectDestination(id string, window *gui.Window) {
 		id = destinationTickets
 	}
 	previous := s.currentDestination()
+	if id != destinationPullRequests {
+		s.closePullRequestToolTerminal()
+	}
 	s.showRepositories = id == destinationRepositories
 	s.showPullRequests = id == destinationPullRequests
 	s.showPorts = id == destinationPorts

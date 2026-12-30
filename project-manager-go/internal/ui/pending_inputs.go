@@ -307,6 +307,7 @@ func (s *appState) stopPendingInputPolling() {
 
 func (s *appState) openPendingInputSession(window *gui.Window, row pendingInputSession) {
 	if row.Quick != nil {
+		s.closePullRequestToolTerminal()
 		s.leaveChangeReview(window)
 		s.leaveQuickRequestPage(window)
 		s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
@@ -315,6 +316,7 @@ func (s *appState) openPendingInputSession(window *gui.Window, row pendingInputS
 		return
 	}
 	if row.WorkspaceID != "" && row.Filename != "" {
+		s.closePullRequestToolTerminal()
 		s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
 		s.showWorkspaces, s.showQuickRequests = false, false
 		s.openTicketForWork(window, row.Workspace, row.Filename)

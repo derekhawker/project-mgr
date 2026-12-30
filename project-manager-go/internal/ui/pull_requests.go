@@ -106,6 +106,7 @@ type pullRequestReviewState struct {
 	refreshing   bool
 	err          error
 	panel        changeReviewState
+	tools        pullRequestToolsState
 	generation   uint64
 }
 
@@ -720,12 +721,12 @@ type gitHubPullRequestCommits struct {
 	} `json:"head"`
 }
 
-func verifyPullRequestCommits(runner ghRunner, name string, number uint64, expectedBase, expectedHead string) (string, string, error) {
+func fetchGitHubPullRequestCommits(runner ghRunner, name string, number uint64) (string, string, error) {
 	if number == 0 {
 		return "", "", errors.New("Invalid pull request number.")
 	}
-	if !validPullRequestCommitID(expectedBase) || !validPullRequestCommitID(expectedHead) {
-		return "", "", errors.New("Invalid pull request commit ID.")
+	if runner == nil {
+		return "", "", errors.New("GitHub CLI is unavailable.")
 	}
 	output, err := runner([]string{"api", "--hostname", "github.com", fmt.Sprintf("repos/%s/pulls/%d", name, number)})
 	if err != nil {
@@ -738,10 +739,24 @@ func verifyPullRequestCommits(runner ghRunner, name string, number uint64, expec
 	if !validPullRequestCommitID(commits.Base.SHA) || !validPullRequestCommitID(commits.Head.SHA) {
 		return "", "", errors.New("GitHub returned an invalid pull request response.")
 	}
-	if !strings.EqualFold(commits.Base.SHA, expectedBase) || !strings.EqualFold(commits.Head.SHA, expectedHead) {
+	return strings.ToLower(commits.Base.SHA), strings.ToLower(commits.Head.SHA), nil
+}
+
+func verifyPullRequestCommits(runner ghRunner, name string, number uint64, expectedBase, expectedHead string) (string, string, error) {
+	if number == 0 {
+		return "", "", errors.New("Invalid pull request number.")
+	}
+	if !validPullRequestCommitID(expectedBase) || !validPullRequestCommitID(expectedHead) {
+		return "", "", errors.New("Invalid pull request commit ID.")
+	}
+	base, head, err := fetchGitHubPullRequestCommits(runner, name, number)
+	if err != nil {
+		return "", "", err
+	}
+	if !strings.EqualFold(base, expectedBase) || !strings.EqualFold(head, expectedHead) {
 		return "", "", errors.New("The pull request changed. Refresh the list and try again.")
 	}
-	return strings.ToLower(commits.Base.SHA), strings.ToLower(commits.Head.SHA), nil
+	return base, head, nil
 }
 
 // ---- Read-only pull request review ----------------------------------------
@@ -1034,11 +1049,13 @@ func pullRequestCandidateVisible(candidate pullRequestCandidate, scope string) b
 }
 
 func (s *appState) closePullRequestReview() {
+	s.closePullRequestToolTerminal()
+	s.prTools.reviewSequence++
 	p := &s.pullRequests
-	p.review.generation++
 	p.review = pullRequestReviewState{}
 	p.reviewScroll = nil
 	p.pendingReviewScroll = nil
+	s.prTools.cache = nil
 }
 
 // pullRequestScrollLeafIDs are the list-pane scrollables whose offsets survive
@@ -1087,6 +1104,8 @@ func restorePullRequestScroll(leaf string) func(gui.EventCtx) {
 }
 
 func (s *appState) openPullRequests(window *gui.Window) {
+	s.closePullRequestToolTerminal()
+	s.prTools.cache = nil
 	p := &s.pullRequests
 	p.generation++
 	generation := p.generation
@@ -1345,8 +1364,8 @@ func (s *appState) openPullRequestReview(window *gui.Window, row pullRequestRow)
 	if candidate == nil {
 		return
 	}
-	p.review.generation++
-	generation := p.review.generation
+	s.prTools.reviewSequence++
+	generation := s.prTools.reviewSequence
 	// Remember where the browser panes were before replacing them with the
 	// stand-alone review page so Back returns to the same reading position.
 	p.reviewScroll = capturePullRequestScroll(window)
@@ -1358,6 +1377,8 @@ func (s *appState) openPullRequestReview(window *gui.Window, row pullRequestRow)
 		fullContextOn: map[string]bool{}, fullDiff: map[string]*changeReviewFullDiff{},
 		largeRevealed: map[string]bool{}, diffCache: map[string]*reviewDiffCacheEntry{},
 	}
+	s.closePullRequestToolTerminal()
+	s.prTools.cache = nil
 	p.review = pullRequestReviewState{
 		open: true, pr: row, workspaceID: candidate.WorkspaceID, repositoryID: candidate.RepositoryID,
 		loading: true, generation: generation, panel: panel,
@@ -1747,9 +1768,13 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 	p := &state.pullRequests
 	r := &p.review
+	if r.tools.terminalID != "" {
+		return pullRequestToolPage(w, state)
+	}
 	theme := gui.CurrentTheme()
 	small := theme.TextStyleBodySmall
 	title := fmt.Sprintf("#%d %s", r.pr.Number, r.pr.Title)
+	toolsDisabled := r.loading || r.refreshing || r.tools.busy
 	header := gui.Row(gui.ContainerCfg{
 		ID: "pr-review-heading", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 0, 4, 0),
 		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
@@ -1763,9 +1788,10 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 			}),
 			gui.Text(gui.TextCfg{ID: "pr-review-title", Text: title, TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true}),
 			gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
+			pullRequestToolsMenu(state, toolsDisabled),
 			appButton(gui.ButtonCfg{
 				ID: "pr-review-refresh", Label: "Refresh changes", Padding: gui.NewPadding(3, 8, 3, 8),
-				Disabled: r.loading || r.refreshing, Loading: r.refreshing,
+				Disabled: r.loading || r.refreshing || r.tools.busy, Loading: r.refreshing,
 				OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).refreshPullRequestReview(ctx.Window)
 					ctx.Consume()
@@ -1782,6 +1808,20 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 	}
 	if r.err != nil {
 		notices = append(notices, gui.Text(gui.TextCfg{ID: "pr-review-error", Text: r.err.Error(), TextStyle: theme.TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
+	}
+	if r.tools.busy {
+		notices = append(notices, gui.Text(gui.TextCfg{
+			ID: "pr-tool-busy", Text: pullRequestToolBusyText(r), TextStyle: small,
+			Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true,
+			A11YCfg: gui.A11YCfg{A11YLabel: pullRequestToolBusyText(r)},
+		}))
+	}
+	if r.tools.error != nil {
+		notices = append(notices, gui.Text(gui.TextCfg{
+			ID: "pr-tool-error", Text: r.tools.error.Error(), TextStyle: theme.TextStyleError,
+			Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true,
+			A11YCfg: gui.A11YCfg{A11YLabel: r.tools.error.Error()},
+		}))
 	}
 	// Pull request review reuses the same read-only Change Review panel:
 	// shared navigator, layers, search, local Viewed state, split diff,

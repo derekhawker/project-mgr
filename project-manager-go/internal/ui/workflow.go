@@ -383,6 +383,11 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 	if s.work.Loading {
 		return
 	}
+	s.closePullRequestToolTerminal()
+	s.leaveChangeReview(window)
+	s.leaveQuickRequestPage(window)
+	s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
+	s.showWorkspaces, s.showQuickRequests = false, false
 	if s.work.Active && s.work.Standalone && s.work.SessionID == sessionID && s.work.Error == nil {
 		s.showWorkPage = true
 		s.ticketWorkSidebarExpanded = false
@@ -391,10 +396,6 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 		window.InvalidateLayout()
 		return
 	}
-	s.leaveChangeReview(window)
-	s.leaveQuickRequestPage(window)
-	s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
-	s.showWorkspaces, s.showQuickRequests = false, false
 	s.cancelWorkbenchPoll()
 	if s.work.Active {
 		s.closeWorkTerminals()

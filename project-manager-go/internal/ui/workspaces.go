@@ -52,6 +52,7 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	s.showQuickRequests = false
 	s.quickRequests.deleteMode = false
 	s.quickRequests.selectedDelete = nil
+	s.closePullRequestToolTerminal()
 	s.leaveChangeReview(window)
 	s.showWorkPage = false
 	s.showRepositories = false
