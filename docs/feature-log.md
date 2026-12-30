@@ -6,17 +6,17 @@ that a related screen exists. Links provide entry points and workflow context.
 This inventory is incomplete and grows throughout development.
 The first ten identified follow-up tasks, Change Review, the newest ten
 feature batch, the Go UI/UX feedback batch, and the navigation/sidebar follow-up
-are recorded in [next Go feature tasks](features/next-go-journeys.md). All are
+are recorded in [next Go feature tasks](features/next-go-journeys.md). They are
 implemented in the Go preview candidate with permanent focused headless/backend
-tests and remain unchecked pending user usability review and native visual
-checks.
+tests; entries are checked once user usability review and native visual checks
+confirm them.
 
 ## Next ten feature batch (implemented, pending validation)
 
 The following abilities are recorded in
 [next Go feature tasks](features/next-go-journeys.md) and implemented in the Go
-preview candidate with permanent focused backend/headless tests. They remain
-unchecked pending user usability review and native visual checks:
+preview candidate with permanent focused backend/headless tests. Unchecked
+items remain pending user usability review and native visual checks:
 
 - [ ] Edit a ticket's project label from ticket navigation, with discovered
   labels, filtering, custom creation, and atomic front-matter updates.
@@ -38,7 +38,7 @@ unchecked pending user usability review and native visual checks:
 - [ ] Open a standalone read-only Pull Request diff pinned to its verified
   base/head commits, reusing the shared Change Review panel with local
   in-memory Viewed state and merge-base-to-head full context.
-- [ ] Run discovered Pull Request repository commands in an interactive
+- [x] Run discovered Pull Request repository commands in an interactive
   temporary embedded terminal from a verified app-owned detached checkout,
   showing the managed worktree path (and nested working directory), detecting
   pnpm/yarn/npm lockfiles, offering `Run <manager> install` when root
