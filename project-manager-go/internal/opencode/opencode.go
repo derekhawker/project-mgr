@@ -849,6 +849,61 @@ func (c *OpenCodeClient) DurableEvents(id string) ([]any, error) {
 	return events, nil
 }
 
+type SessionStatusSnapshot struct {
+	Status      string
+	Active      bool
+	Permissions []any
+	Forms       []any
+}
+
+// SessionStatus reconciles one exact session from OpenCode's independent
+// signals. The caller supplies whether the session was present in its active
+// snapshot so a batch poll only reads /api/session/active once.
+func (c *OpenCodeClient) SessionStatus(id string, active bool) (SessionStatusSnapshot, error) {
+	if err := ValidateSessionID(id); err != nil {
+		return SessionStatusSnapshot{}, err
+	}
+	history, err := c.History(id, "asc", 1)
+	if err != nil {
+		return SessionStatusSnapshot{}, err
+	}
+	session, err := c.SessionData(id)
+	if err != nil {
+		return SessionStatusSnapshot{}, err
+	}
+	outcome, _ := session["outcome"].(string)
+	permissions, err := c.Permissions(id)
+	if err != nil {
+		return SessionStatusSnapshot{}, err
+	}
+	forms, err := c.Forms(id)
+	if err != nil {
+		return SessionStatusSnapshot{}, err
+	}
+	events, err := c.DurableEvents(id)
+	if err != nil {
+		return SessionStatusSnapshot{}, err
+	}
+	events = OrderAndDeduplicateDurableEvents(events)
+	durableLogEmpty := len(events) == 0
+	// Active-session and outcome snapshots are fetched independently. If an
+	// initially active session plus an empty log would clear a failed outcome,
+	// refresh the active snapshot once after the log read.
+	if active && (outcome == "failed" || outcome == "error" || outcome == "interrupted") && durableLogEmpty {
+		activeMap, err := c.ActiveSessions()
+		if err != nil {
+			return SessionStatusSnapshot{}, err
+		}
+		_, active = activeMap[id]
+	}
+	return SessionStatusSnapshot{
+		Status:      ClassifySessionStatus(outcome, active, len(permissions), len(forms), len(history.Data) > 0, events, durableLogEmpty),
+		Active:      active,
+		Permissions: permissions,
+		Forms:       forms,
+	}, nil
+}
+
 // checkTicketSessionIdle verifies that an exact session is settled before a
 // lifecycle move. It fails closed when OpenCode or its evidence is unavailable.
 func (c *OpenCodeClient) CheckTicketSessionIdle(id string) error {
@@ -862,42 +917,12 @@ func (c *OpenCodeClient) CheckTicketSessionIdle(id string) error {
 		return unavailable
 	}
 	_, active := activeMap[id]
-	history, err := c.History(id, "asc", 1)
+	snapshot, err := c.SessionStatus(id, active)
 	if err != nil {
 		return unavailable
 	}
-	session, err := c.SessionData(id)
-	if err != nil {
-		return unavailable
-	}
-	outcome, _ := session["outcome"].(string)
-	permissions, err := c.Permissions(id)
-	if err != nil {
-		return unavailable
-	}
-	forms, err := c.Forms(id)
-	if err != nil {
-		return unavailable
-	}
-	events, err := c.DurableEvents(id)
-	if err != nil {
-		return unavailable
-	}
-	events = OrderAndDeduplicateDurableEvents(events)
-	durableLogEmpty := len(events) == 0
-	// Active-session and outcome snapshots are fetched independently. If an
-	// initially active session plus an empty log would clear a failed outcome,
-	// refresh the active snapshot once after the log read.
-	if active && (outcome == "failed" || outcome == "error" || outcome == "interrupted") && durableLogEmpty {
-		activeMap, err = c.ActiveSessions()
-		if err != nil {
-			return unavailable
-		}
-		_, active = activeMap[id]
-	}
-	status := ClassifySessionStatus(outcome, active, len(permissions), len(forms), len(history.Data) > 0, events, durableLogEmpty)
-	settled := status == "idle" || status == "ready_for_review" || status == "failed"
-	if !settled || active || len(permissions) > 0 || len(forms) > 0 {
+	settled := snapshot.Status == "idle" || snapshot.Status == "ready_for_review" || snapshot.Status == "failed"
+	if !settled || snapshot.Active || len(snapshot.Permissions) > 0 || len(snapshot.Forms) > 0 {
 		return uncertain
 	}
 	activeAfter, err := c.ActiveSessions()

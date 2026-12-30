@@ -254,7 +254,11 @@ four user-facing states: `starting`, `running`, and `retrying` show no icon;
 both navigation and the ticket reader independently of ticket workflow status.
 The status field stays hidden from reader metadata. If API reconciliation fails,
 the status becomes `reconnecting`; a later successful snapshot restores the
-current state.
+current state. The Go app keeps this runtime session status in presentation
+state keyed by exact `work_session_id` and polls live OpenCode evidence rather
+than writing `opencode-status` frontmatter or trusting stale values left by
+Tauri; unavailable evidence shows `reconnecting`, and a missing exact session
+shows `unknown`.
 
 The application uses Tauri, Rust, raw HTML/CSS/JavaScript, a Rust-managed PTY,
 xterm.js, and OpenCode's shared local background server. Rust discovers the

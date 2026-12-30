@@ -199,18 +199,19 @@ func sidebarRowDivider(id string) gui.View {
 	})
 }
 
-func sidebarTicketRow(w *gui.Window, entry recentTicketEntry, showWorkspace, last bool, idPrefix string) gui.View {
+func sidebarTicketRow(w *gui.Window, state *appState, entry recentTicketEntry, showWorkspace, last bool, idPrefix string) gui.View {
 	e := entry
+	opencodeStatus := ticketSessionStatus(state, e.Ticket)
 	var content []gui.View
 	if blocked := ticketBlockedIndicator(e.Ticket, 13); blocked != nil {
 		content = append(content, blocked)
 	}
 	a11yLabel := e.Ticket.Title
-	if _, label, _ := ticketIndicator(e.Ticket); label != "" {
+	if _, label, _ := ticketIndicator(e.Ticket, opencodeStatus); label != "" {
 		a11yLabel += ", " + label
 	}
 	a11yLabel += ", " + e.Workspace.Name
-	if indicator := ticketIndicatorView(e.Ticket, 13); indicator != nil {
+	if indicator := ticketIndicatorView(e.Ticket, opencodeStatus, 13); indicator != nil {
 		content = append(content, indicator)
 	}
 	if showWorkspace {
@@ -281,7 +282,7 @@ func recentTicketsPanel(w *gui.Window, state *appState) gui.View {
 		for index, group := range groupRecentTickets(recent.entries) {
 			content := []gui.View{sidebarGroupHeading(fmt.Sprintf("recent-group-%d", index), group.Label)}
 			for i, entry := range group.Entries {
-				content = append(content, sidebarTicketRow(w, entry, false, i == len(group.Entries)-1, "recent-ticket"))
+				content = append(content, sidebarTicketRow(w, state, entry, false, i == len(group.Entries)-1, "recent-ticket"))
 			}
 			rows = append(rows, sidebarGroupBlock(content...))
 		}
@@ -371,7 +372,7 @@ func workspaceSidebarPanel(w *gui.Window, state *appState) gui.View {
 		for index, group := range sharedGroups {
 			content := []gui.View{sidebarGroupHeading(fmt.Sprintf("workspace-group-%d", index), group.Label)}
 			for i, entry := range group.Entries {
-				content = append(content, sidebarTicketRow(w, entry, true, i == len(group.Entries)-1, "workspace-sidebar-ticket"))
+				content = append(content, sidebarTicketRow(w, state, entry, true, i == len(group.Entries)-1, "workspace-sidebar-ticket"))
 			}
 			rows = append(rows, sidebarGroupBlock(content...))
 		}
@@ -380,7 +381,7 @@ func workspaceSidebarPanel(w *gui.Window, state *appState) gui.View {
 			if !state.sidebarCollapsed[group.Workspace.ID] && len(group.Entries) > 0 {
 				treeRows := make([]gui.View, 0, len(group.Entries))
 				for i, item := range group.Entries {
-					treeRows = append(treeRows, sidebarTicketRow(w, item.Entry, item.ShowWorkspace, i == len(group.Entries)-1, "workspace-sidebar-ticket"))
+					treeRows = append(treeRows, sidebarTicketRow(w, state, item.Entry, item.ShowWorkspace, i == len(group.Entries)-1, "workspace-sidebar-ticket"))
 				}
 				content = append(content, gui.Column(gui.ContainerCfg{
 					Sizing: gui.FillFit, Padding: gui.NewPadding(2, 0, 0, 0),

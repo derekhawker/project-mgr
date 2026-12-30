@@ -106,12 +106,13 @@ func TestTicketRowActionsKeepWorkVisibleAndMoveOthersIntoMenu(t *testing.T) {
 func TestTicketRowMenuResumeAndActiveSessionCancellationState(t *testing.T) {
 	running := ticketfiles.Ticket{
 		Name: "running.md", Title: "Running ticket", Status: "in_progress",
-		HasWorkSession: true, OpencodeStatus: "waiting_for_input",
+		HasWorkSession: true, WorkSessionID: "ses_running", OpencodeStatus: "ready_for_review",
 	}
 	state := &appState{
 		selectedWorkspace: "ws1",
 		workspaces:        []workspace{{ID: "ws1", Name: "Alpha", Slug: "alpha"}},
 		tickets:           []ticketfiles.Ticket{running},
+		ticketStatus:      ticketStatusState{statuses: map[string]string{"ses_running": "waiting_for_input"}},
 	}
 	w := testTicketRowWindow(t, state)
 	layout := w.TestRender(nil)

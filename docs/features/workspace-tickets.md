@@ -91,6 +91,18 @@ session-backed sidebar/Workspaces content. The Tickets browser lists every
 active Markdown ticket, including sessionless drafts; the sidebar and Workspaces
 disclosures intentionally remain session-backed.
 
+Ticket sidebar and active ticket browser session indicators come from live
+OpenCode reconciliation in runtime UI state, keyed by the ticket's exact
+`work_session_id`. A 3-second poll snapshots active sessions and classifies each
+ticket session from active membership, outcome, pending permissions/forms,
+history presence, and durable events using the existing application-status
+rules. Starting, running, and retrying sessions show no icon;
+`waiting_for_input` shows the question bubble; `idle` and `ready_for_review`
+show pause; and `failed`, `reconnecting`, or `unknown` show caution. Stale
+`opencode-status` frontmatter written earlier by Tauri is not runtime evidence,
+and the Go app does not write runtime status back to ticket Markdown. The same
+live status controls active-session Cancel availability.
+
 The full Tauri Tickets view still has broader Workspace management, Tools,
 Docs, Change Review, interactive terminal, batch ticket creation, and other
 actions not yet implemented in Go. Archive tickets still

@@ -77,6 +77,7 @@ type appState struct {
 	ports                     portsState
 	pullRequests              pullRequestsState
 	pendingInputs             pendingInputsState
+	ticketStatus              ticketStatusState
 	showPullRequests          bool
 	showPorts                 bool
 	ticketWatch               ticketWatchState
@@ -113,6 +114,7 @@ func Main() {
 			current.loadQuickRequests(window)
 			current.loadDefaultModel(window)
 			current.startPendingInputPolling(window)
+			current.startTicketStatusPolling(window)
 		},
 		OnEvent: func(e *gui.Event, window *gui.Window) {
 			state := gui.State[appState](window)
@@ -126,6 +128,7 @@ func Main() {
 			current := gui.State[appState](window)
 			current.stopTicketWatcher()
 			current.stopPendingInputPolling()
+			current.stopTicketStatusPolling()
 			current.shutdownTerminals()
 			window.Close()
 		},

@@ -29,3 +29,9 @@ paths:
   do not apply that filter to the ticket browser.
 - Stop the watcher in `OnCloseRequest` and do not let queued refresh callbacks
   mutate state after the watcher has stopped.
+- Derive ticket sidebar/list OpenCode session indicators and active-session row
+  actions from live OpenCode reconciliation keyed by exact `work_session_id`,
+  not from `opencode-status` frontmatter. Go never writes that status field for
+  runtime updates; stale Tauri-written values can contradict the live session.
+  Poll into presentation state without rewriting ticket Markdown, and expose
+  `reconnecting`/`unknown` when live evidence is unavailable.

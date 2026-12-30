@@ -34,26 +34,35 @@ func ticketStatusBadge(status string) gui.View {
 	})
 }
 
+// ticketSessionStatus returns the live OpenCode status for a ticket's bound
+// session. Stale opencode-status frontmatter is not runtime evidence.
+func ticketSessionStatus(state *appState, t ticketfiles.Ticket) string {
+	if state == nil || !t.HasWorkSession || t.WorkSessionID == "" {
+		return ""
+	}
+	return state.ticketStatus.statuses[t.WorkSessionID]
+}
+
 // ticketIndicator mirrors the Tauri TicketSessionIndicator: it surfaces a
 // missing session or OpenCode attention state without adding ticket status text.
-func ticketIndicator(t ticketfiles.Ticket) (string, string, gui.Color) {
+func ticketIndicator(t ticketfiles.Ticket, opencodeStatus string) (string, string, gui.Color) {
 	defaultColor := mutedIconColor()
 	if t.Status == "in_progress" && !t.HasWorkSession {
 		return "caution", "Ticket has no work session", gui.CurrentTheme().TextStyleWarning.Color
 	}
-	switch t.OpencodeStatus {
+	switch opencodeStatus {
 	case "waiting_for_input":
 		return "questionBubble", "OpenCode is waiting for your input", defaultColor
 	case "idle", "ready_for_review":
 		return "pause", "OpenCode session is paused", defaultColor
 	case "failed", "reconnecting", "unknown":
-		return "caution", "OpenCode session needs attention: " + strings.ReplaceAll(t.OpencodeStatus, "_", " "), gui.CurrentTheme().TextStyleWarning.Color
+		return "caution", "OpenCode session needs attention: " + strings.ReplaceAll(opencodeStatus, "_", " "), gui.CurrentTheme().TextStyleWarning.Color
 	}
 	return "", "", defaultColor
 }
 
-func ticketIndicatorView(t ticketfiles.Ticket, size float32) gui.View {
-	name, _, color := ticketIndicator(t)
+func ticketIndicatorView(t ticketfiles.Ticket, opencodeStatus string, size float32) gui.View {
+	name, _, color := ticketIndicator(t, opencodeStatus)
 	if name == "" {
 		return nil
 	}
@@ -68,11 +77,11 @@ func ticketBlockedIndicator(t ticketfiles.Ticket, size float32) gui.View {
 	return appIcon("circleX", size, mutedIconColor())
 }
 
-func ticketRowActiveSession(t ticketfiles.Ticket) bool {
+func ticketRowActiveSession(t ticketfiles.Ticket, opencodeStatus string) bool {
 	if !t.HasWorkSession {
 		return false
 	}
-	switch t.OpencodeStatus {
+	switch opencodeStatus {
 	case "starting", "running", "retrying", "waiting_for_input":
 		return true
 	}
@@ -102,9 +111,9 @@ func ticketListStatusCell(status string) gui.View {
 	})
 }
 
-func ticketListIndicatorCell(t ticketfiles.Ticket) gui.View {
+func ticketListIndicatorCell(t ticketfiles.Ticket, opencodeStatus string) gui.View {
 	var content []gui.View
-	if indicator := ticketIndicatorView(t, 14); indicator != nil {
+	if indicator := ticketIndicatorView(t, opencodeStatus, 14); indicator != nil {
 		content = append(content, indicator)
 	}
 	return gui.Row(gui.ContainerCfg{
@@ -126,9 +135,10 @@ func ticketRowActionsMenu(w *gui.Window, t ticketfiles.Ticket, disabled bool, it
 
 func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui.View {
 	selected := len(state.selected) > 0 && state.selected[0] == t.Name
+	opencodeStatus := ticketSessionStatus(state, t)
 	columns := []gui.View{
 		ticketListStatusCell(t.Status),
-		ticketListIndicatorCell(t),
+		ticketListIndicatorCell(t, opencodeStatus),
 		gui.Text(gui.TextCfg{Text: t.Title, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 	}
 	selectButton := appButton(gui.ButtonCfg{
@@ -196,7 +206,7 @@ func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui
 		}))
 		eligible := t.Status != "done" && t.Status != "cancelled"
 		switch {
-		case eligible && !ticketRowActiveSession(t):
+		case eligible && !ticketRowActiveSession(t, opencodeStatus):
 			menuItems = append(menuItems, gui.MenuItemCfg{
 				ID:   stableWidgetID("ticket-cancel", t.Name),
 				Text: "Cancel ticket",
@@ -204,7 +214,7 @@ func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui
 					gui.State[appState](ctx.Window).cancelTicketAction(ctx.Window, t)
 				},
 			})
-		case eligible && ticketRowActiveSession(t):
+		case eligible && ticketRowActiveSession(t, opencodeStatus):
 			menuItems = append(menuItems, gui.MenuSubtitle("Cancel ticket unavailable while the session is active."))
 		}
 	} else {

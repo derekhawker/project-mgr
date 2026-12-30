@@ -1,0 +1,196 @@
+package opencode
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func opencodeJSONResponse(body string) func(http.ResponseWriter) {
+	return func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, body)
+	}
+}
+
+func opencodeStatusResponse(code int) func(http.ResponseWriter) {
+	return func(w http.ResponseWriter) {
+		http.Error(w, "error", code)
+	}
+}
+
+func opencodeTestClient(t *testing.T, responses map[string]func(http.ResponseWriter)) *OpenCodeClient {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler, ok := responses[r.Method+" "+r.URL.Path]
+		if !ok {
+			http.Error(w, "unexpected request "+r.Method+" "+r.URL.Path, http.StatusInternalServerError)
+			return
+		}
+		handler(w)
+	}))
+	t.Cleanup(server.Close)
+	return &OpenCodeClient{BaseURL: server.URL, Client: server.Client()}
+}
+
+func TestSessionStatusRefreshesActiveSnapshotForFailedOutcomeWithEmptyLog(t *testing.T) {
+	for _, outcome := range []string{"failed", "interrupted"} {
+		t.Run(outcome, func(t *testing.T) {
+			var activeCalls atomic.Int32
+			client := opencodeTestClient(t, map[string]func(http.ResponseWriter){
+				"GET /api/session/active": func(w http.ResponseWriter) {
+					activeCalls.Add(1)
+					opencodeJSONResponse(`{"data":{"ses_active":{"type":"busy"}}}`)(w)
+				},
+				"GET /api/session/ses_active":                  opencodeJSONResponse(`{"data":{"outcome":"` + outcome + `"}}`),
+				"GET /api/session/ses_active/message":          opencodeJSONResponse(`{"data":[]}`),
+				"GET /api/session/ses_active/permission":       opencodeJSONResponse(`{"data":[]}`),
+				"GET /api/session/ses_active/form":             opencodeJSONResponse(`{"data":[]}`),
+				"GET /api/experimental/session/ses_active/log": opencodeJSONResponse(""),
+			})
+			snapshot, err := client.SessionStatus("ses_active", true)
+			if err != nil {
+				t.Fatalf("SessionStatus error: %v", err)
+			}
+			if snapshot.Status != "running" || !snapshot.Active {
+				t.Fatalf("snapshot = %+v, want running active session", snapshot)
+			}
+			if activeCalls.Load() != 1 {
+				t.Fatalf("active refresh calls = %d, want 1", activeCalls.Load())
+			}
+		})
+	}
+
+	t.Run("refreshed snapshot inactive", func(t *testing.T) {
+		client := opencodeTestClient(t, map[string]func(http.ResponseWriter){
+			"GET /api/session/active":                      opencodeJSONResponse(`{"data":{}}`),
+			"GET /api/session/ses_active":                  opencodeJSONResponse(`{"data":{"outcome":"interrupted"}}`),
+			"GET /api/session/ses_active/message":          opencodeJSONResponse(`{"data":[]}`),
+			"GET /api/session/ses_active/permission":       opencodeJSONResponse(`{"data":[]}`),
+			"GET /api/session/ses_active/form":             opencodeJSONResponse(`{"data":[]}`),
+			"GET /api/experimental/session/ses_active/log": opencodeJSONResponse(""),
+		})
+		snapshot, err := client.SessionStatus("ses_active", true)
+		if err != nil {
+			t.Fatalf("SessionStatus error: %v", err)
+		}
+		if snapshot.Status != "failed" || snapshot.Active {
+			t.Fatalf("snapshot = %+v, want failed inactive session", snapshot)
+		}
+	})
+}
+
+func TestCheckTicketSessionIdleFailsClosedUnlessSettledAndInactive(t *testing.T) {
+	const settledHistory = `{"data":[{"info":{"role":"assistant"}}]}`
+	cases := []struct {
+		name        string
+		active      [2]string // "" returns HTTP 502
+		outcome     string
+		history     string
+		permissions string
+		forms       string
+		wantErr     string
+	}{
+		{
+			name:    "settled and inactive",
+			active:  [2]string{`{"data":{}}`, `{"data":{}}`},
+			outcome: "succeeded",
+			history: settledHistory,
+		},
+		{
+			name:    "active session",
+			active:  [2]string{`{"data":{"ses_test":{"type":"busy"}}}`, `{"data":{"ses_test":{"type":"busy"}}}`},
+			history: settledHistory,
+			wantErr: "active or its state is uncertain",
+		},
+		{
+			name:        "pending permission",
+			active:      [2]string{`{"data":{}}`, `{"data":{}}`},
+			outcome:     "succeeded",
+			history:     settledHistory,
+			permissions: `{"data":[{"id":"perm-1"}]}`,
+			wantErr:     "active or its state is uncertain",
+		},
+		{
+			name:    "pending form",
+			active:  [2]string{`{"data":{}}`, `{"data":{}}`},
+			outcome: "succeeded",
+			history: settledHistory,
+			forms:   `{"data":[{"id":"form-1"}]}`,
+			wantErr: "active or its state is uncertain",
+		},
+		{
+			name:    "becomes active after check",
+			active:  [2]string{`{"data":{}}`, `{"data":{"ses_test":{"type":"busy"}}}`},
+			outcome: "succeeded",
+			history: settledHistory,
+			wantErr: "active or its state is uncertain",
+		},
+		{
+			name:    "unavailable active snapshot",
+			active:  [2]string{"", ""},
+			outcome: "succeeded",
+			history: settledHistory,
+			wantErr: "Cannot verify that the ticket session is idle",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			history := tc.history
+			if history == "" {
+				history = `{"data":[]}`
+			}
+			permissions := tc.permissions
+			if permissions == "" {
+				permissions = `{"data":[]}`
+			}
+			forms := tc.forms
+			if forms == "" {
+				forms = `{"data":[]}`
+			}
+			session := `{"data":{}}`
+			if tc.outcome != "" {
+				session = `{"data":{"outcome":"` + tc.outcome + `"}}`
+			}
+			var activeCalls atomic.Int32
+			client := opencodeTestClient(t, map[string]func(http.ResponseWriter){
+				"GET /api/session/active": func(w http.ResponseWriter) {
+					call := int(activeCalls.Add(1)) - 1
+					if call > 1 {
+						call = 1
+					}
+					if tc.active[call] == "" {
+						opencodeStatusResponse(http.StatusBadGateway)(w)
+						return
+					}
+					opencodeJSONResponse(tc.active[call])(w)
+				},
+				"GET /api/session/ses_test":                  opencodeJSONResponse(session),
+				"GET /api/session/ses_test/message":          opencodeJSONResponse(history),
+				"GET /api/session/ses_test/permission":       opencodeJSONResponse(permissions),
+				"GET /api/session/ses_test/form":             opencodeJSONResponse(forms),
+				"GET /api/experimental/session/ses_test/log": opencodeJSONResponse(""),
+			})
+			err := client.CheckTicketSessionIdle("ses_test")
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("CheckTicketSessionIdle error = %v, want nil", err)
+				}
+				if activeCalls.Load() != 2 {
+					t.Fatalf("active snapshot calls = %d, want 2", activeCalls.Load())
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("CheckTicketSessionIdle error = nil, want %q", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("CheckTicketSessionIdle error = %q, want containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}

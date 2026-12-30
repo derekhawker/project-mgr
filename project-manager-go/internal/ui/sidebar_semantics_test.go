@@ -91,11 +91,12 @@ func TestSidebarTicketRowContextMenuWrapperAddsNoPadding(t *testing.T) {
 		Workspace: workspace{ID: "ws1", Name: "Alpha", Slug: "alpha"},
 		Ticket:    ticketfiles.Ticket{Name: "ticket.md", Title: "A ticket"},
 	}
+	state := &appState{}
 	w := gui.NewTestWindow(t, gui.WindowCfg{
-		State: &appState{}, Width: 280, Height: 120,
+		State: state, Width: 280, Height: 120,
 		OnInit: func(w *gui.Window) {
 			w.SetView(func(win *gui.Window) gui.View {
-				return sidebarTicketRow(win, entry, false, true, "recent-ticket")
+				return sidebarTicketRow(win, gui.State[appState](win), entry, false, true, "recent-ticket")
 			})
 		},
 	})
