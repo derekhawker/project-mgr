@@ -38,9 +38,12 @@ unchecked pending user usability review and native visual checks:
 - [ ] Open a standalone read-only Pull Request diff pinned to its verified
   base/head commits, reusing the shared Change Review panel with local
   in-memory Viewed state and merge-base-to-head full context.
-- [ ] Run discovered Pull Request repository commands in a temporary embedded
-  terminal from a verified app-owned detached checkout, offering **Run npm
-  install** only when root dependencies are missing.
+- [ ] Run discovered Pull Request repository commands in an interactive
+  temporary embedded terminal from a verified app-owned detached checkout,
+  showing the managed worktree path (and nested working directory), detecting
+  pnpm/yarn/npm lockfiles, offering `Run <manager> install` when root
+  dependencies are missing, and installing missing dependencies before package
+  scripts while failing closed on ambiguous or symlinked lockfiles.
 - [ ] Surface pending OpenCode permissions and forms across tracked sessions and
   on the work page.
 

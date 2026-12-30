@@ -173,26 +173,34 @@ func fileExists(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-func repoLaunchSpec(root, sourceDirectory, kind, name string) (toolTermSpec, error) {
+func resolveRepoToolTarget(root, sourceDirectory string) (string, string, error) {
 	canonical, err := managementdb.ValidateRepoRoot(root)
 	if err != nil {
-		return toolTermSpec{}, err
+		return "", "", err
 	}
 	target := canonical
 	if sourceDirectory != "" {
 		if filepath.IsAbs(sourceDirectory) {
-			return toolTermSpec{}, errors.New("Invalid repository tool source directory.")
+			return "", "", errors.New("Invalid repository tool source directory.")
 		}
 		for _, part := range strings.Split(filepath.ToSlash(sourceDirectory), "/") {
 			if part == ".." || part == "." || part == "" {
-				return toolTermSpec{}, errors.New("Invalid repository tool source directory.")
+				return "", "", errors.New("Invalid repository tool source directory.")
 			}
 		}
 		resolved, err := filepath.EvalSymlinks(filepath.Join(canonical, filepath.FromSlash(sourceDirectory)))
 		if err != nil || !app.PathWithin(resolved, canonical) || !app.IsDir(resolved) {
-			return toolTermSpec{}, errors.New("Tool source directory must be inside the repository.")
+			return "", "", errors.New("Tool source directory must be inside the repository.")
 		}
 		target = resolved
+	}
+	return canonical, target, nil
+}
+
+func repoLaunchSpec(root, sourceDirectory, kind, name string) (toolTermSpec, error) {
+	_, target, err := resolveRepoToolTarget(root, sourceDirectory)
+	if err != nil {
+		return toolTermSpec{}, err
 	}
 	var program string
 	var args []string

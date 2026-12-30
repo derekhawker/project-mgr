@@ -4,13 +4,184 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
 )
+
+type fakeToolInvocation struct {
+	Tag  string
+	Dir  string
+	Args []string
+}
+
+type fakeShellInvocation struct {
+	Dir      string
+	PID      string
+	ChildPID string
+	Args     []string
+}
+
+func canonicalTestPath(t *testing.T, path string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatalf("resolve test path %q: %v", path, err)
+	}
+	resolved, err = filepath.Abs(resolved)
+	if err != nil {
+		t.Fatalf("make test path %q absolute: %v", path, err)
+	}
+	return resolved
+}
+
+func writeFakePullRequestExecutable(t *testing.T, path, tag, logPath string, exitCode int) {
+	t.Helper()
+	script := fmt.Sprintf("#!/bin/sh\n{\n\tprintf 'TAG:%%s\\n' %q\n\tprintf 'DIR:%%s\\n' \"$PWD\"\n\tfor arg in \"$@\"; do printf 'ARG:%%s\\n' \"$arg\"; done\n} >> %q\nexit %d\n", tag, logPath, exitCode)
+	featureWriteFile(t, path, script)
+	if err := os.Chmod(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeFakePullRequestShell(t *testing.T, path, logPath, tail string) {
+	t.Helper()
+	script := "#!/bin/sh\n{\n\tprintf 'SHELL_DIR:%s\\n' \"$PWD\"\n\tprintf 'SHELL_PID:%s\\n' \"$$\"\n\tfor arg in \"$@\"; do printf 'SHELL_ARG:%s\\n' \"$arg\"; done\n} >> " +
+		fmt.Sprintf("%q", logPath) + "\n" + tail + "\n"
+	featureWriteFile(t, path, script)
+	if err := os.Chmod(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readFakeToolInvocations(t *testing.T, logPath string) []fakeToolInvocation {
+	t.Helper()
+	data, err := os.ReadFile(logPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []fakeToolInvocation
+	lines := strings.Split(string(data), "\n")
+	if len(lines) > 0 && lines[len(lines)-1] != "" {
+		// The fake process may still be appending its last line; ignore it
+		// until the next poll sees the completed, newline-terminated line.
+		lines = lines[:len(lines)-1]
+	}
+	for _, line := range lines {
+		if line == "" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(line, "TAG:"):
+			calls = append(calls, fakeToolInvocation{Tag: strings.TrimPrefix(line, "TAG:")})
+		case strings.HasPrefix(line, "DIR:"):
+			if len(calls) == 0 {
+				t.Fatalf("fake tool log has DIR before TAG: %q", line)
+			}
+			calls[len(calls)-1].Dir = strings.TrimPrefix(line, "DIR:")
+		case strings.HasPrefix(line, "ARG:"):
+			if len(calls) == 0 {
+				t.Fatalf("fake tool log has ARG before TAG: %q", line)
+			}
+			calls[len(calls)-1].Args = append(calls[len(calls)-1].Args, strings.TrimPrefix(line, "ARG:"))
+		default:
+			t.Fatalf("unexpected fake tool log line %q", line)
+		}
+	}
+	return calls
+}
+
+func readFakeShellInvocations(t *testing.T, logPath string) []fakeShellInvocation {
+	t.Helper()
+	data, err := os.ReadFile(logPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []fakeShellInvocation
+	lines := strings.Split(string(data), "\n")
+	if len(lines) > 0 && lines[len(lines)-1] != "" {
+		lines = lines[:len(lines)-1]
+	}
+	for _, line := range lines {
+		if line == "" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(line, "SHELL_DIR:"):
+			calls = append(calls, fakeShellInvocation{Dir: strings.TrimPrefix(line, "SHELL_DIR:")})
+		case strings.HasPrefix(line, "SHELL_PID:"):
+			if len(calls) == 0 {
+				t.Fatalf("fake shell log has PID before DIR: %q", line)
+			}
+			calls[len(calls)-1].PID = strings.TrimPrefix(line, "SHELL_PID:")
+		case strings.HasPrefix(line, "SHELL_CHILD:"):
+			if len(calls) == 0 {
+				t.Fatalf("fake shell log has CHILD before DIR: %q", line)
+			}
+			calls[len(calls)-1].ChildPID = strings.TrimPrefix(line, "SHELL_CHILD:")
+		case strings.HasPrefix(line, "SHELL_ARG:"):
+			if len(calls) == 0 {
+				t.Fatalf("fake shell log has ARG before DIR: %q", line)
+			}
+			calls[len(calls)-1].Args = append(calls[len(calls)-1].Args, strings.TrimPrefix(line, "SHELL_ARG:"))
+		default:
+			t.Fatalf("unexpected fake shell log line %q", line)
+		}
+	}
+	return calls
+}
+
+func waitFakeProcessGone(t *testing.T, pid int, message string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := syscall.Kill(pid, 0)
+		if errors.Is(err, syscall.ESRCH) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s (pid %d still exists: %v)", message, pid, err)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+}
+
+func runInteractiveToolSpec(t *testing.T, spec toolTermSpec) {
+	t.Helper()
+	command, args, err := toolTerminalProcessLaunch(spec)
+	if err != nil {
+		t.Fatalf("build tool terminal launch: %v", err)
+	}
+	cmd := exec.Command(command, args...)
+	cmd.Dir = spec.Directory
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("tool terminal wrapper failed: %v\n%s", err, out)
+	}
+}
+
+func setupPullRequestToolLaunchCheckout(t *testing.T, files map[string]string) string {
+	t.Helper()
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	initFeatureGitRepo(t, checkout)
+	for name, content := range files {
+		featureWriteFile(t, filepath.Join(checkout, filepath.FromSlash(name)), content)
+	}
+	reviewTestGit(t, checkout, "add", "-A")
+	reviewTestGit(t, checkout, "commit", "-m", "tools")
+	return canonicalTestPath(t, checkout)
+}
 
 type pullRequestToolsFixture struct {
 	appData string
@@ -99,6 +270,9 @@ func TestPullRequestToolDiscoveryReadsOnlyGitObjects(t *testing.T) {
 	}
 	if !group.RootPackage {
 		t.Fatal("root package.json was not detected")
+	}
+	if group.RootManager != "npm" {
+		t.Fatalf("root package manager = %q, want npm fallback", group.RootManager)
 	}
 	wantPackage := []repoToolEntry{
 		{Name: "bad", Directory: ""},
@@ -405,17 +579,30 @@ func TestPullRequestToolInstallNeedAndLaunchSpec(t *testing.T) {
 		args                  []string
 		label                 string
 		target                string
+		installExecutable     string
+		installDirectory      string
 	}{
-		{"npm_script", "", "build", "npm", []string{"run", "--", "build"}, "npm run build", checkout},
-		{"npm_script", "web", "dev", "npm", []string{"run", "--", "dev"}, "npm run dev", filepath.Join(checkout, "web")},
-		{"make_target", "", "lint", "make", []string{"--", "lint"}, "make lint", checkout},
-		{"make_target", "tools", "check", "make", []string{"--", "check"}, "make check", filepath.Join(checkout, "tools")},
-		{"npm_install", "", "", "npm", []string{"install"}, "npm install", checkout},
+		{"npm_script", "", "build", "npm", []string{"run", "--", "build"}, "npm run build", checkout, "npm", checkout},
+		{"npm_script", "web", "dev", "npm", []string{"run", "--", "dev"}, "npm run dev", filepath.Join(checkout, "web"), "npm", filepath.Join(checkout, "web")},
+		{"make_target", "", "lint", "make", []string{"--", "lint"}, "make lint", checkout, "", ""},
+		{"make_target", "tools", "check", "make", []string{"--", "check"}, "make check", filepath.Join(checkout, "tools"), "", ""},
+		{"npm_install", "", "", "npm", []string{"install"}, "npm install", checkout, "", ""},
 	}
 	for _, tc := range cases {
 		spec, err := pullRequestToolLaunchSpec(checkout, tc.kind, tc.directory, tc.name)
 		if err != nil {
 			t.Fatalf("%+v: %v", tc, err)
+		}
+		if !spec.Interactive || spec.Checkout != checkout {
+			t.Fatalf("%+v: interactive/checkout = %v/%q", tc, spec.Interactive, spec.Checkout)
+		}
+		if tc.installExecutable == "" {
+			if spec.Install != nil {
+				t.Fatalf("%+v: unexpected install prerequisite %+v", tc, spec.Install)
+			}
+		} else if spec.Install == nil || spec.Install.Executable != filepath.Join(bin, tc.installExecutable) ||
+			spec.Install.Directory != tc.installDirectory {
+			t.Fatalf("%+v: install prerequisite = %+v", tc, spec.Install)
 		}
 		if err := verifyPullRequestToolDefinitionClean(checkout, tc.kind, spec.Directory); err != nil {
 			t.Fatalf("%+v: definition clean: %v", tc, err)
@@ -588,13 +775,14 @@ func TestPullRequestToolsMenuRefreshesInstallHintAsynchronously(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(checkout, "node_modules"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	featureWriteFile(t, filepath.Join(checkout, "yarn.lock"), "")
 	w := pullRequestReviewTestWindow(t, state)
 	w.TestRender(nil)
 	state.openPullRequestToolsMenu(w)
 	waitPullRequestToolsUI(t, w, func() bool {
 		_, entry, known := state.reviewToolsCacheEntry()
-		return known && entry.loaded && !entry.installNeed
-	}, "cached tools menu did not refresh the install hint")
+		return known && entry.loaded && !entry.installNeed && entry.installManager == "yarn"
+	}, "cached tools menu did not refresh the install manager/hint")
 }
 
 func TestPullRequestToolsMenuShowsLoadingEmptyAndErrorStates(t *testing.T) {
@@ -645,20 +833,20 @@ func TestPullRequestToolsMenuShowsLoadingEmptyAndErrorStates(t *testing.T) {
 	}
 }
 
-func TestPullRequestToolsMenuLaunchesTemporaryTerminalAndClosesOnBackAndLeave(t *testing.T) {
+func TestPullRequestToolsMenuLaunchesInteractiveTerminalAndClosesOnBackAndLeave(t *testing.T) {
 	f := setupPullRequestToolsFixture(t)
 	state := pullRequestToolsReviewState(f.dbPath, f.head)
 
 	bin := t.TempDir()
-	logPath := filepath.Join(t.TempDir(), "npm.log")
-	script := "#!/bin/sh\n{ printf '%s\\n' \"$PWD\"; printf '%s\\n' \"$@\"; } > " + fmt.Sprintf("%q", logPath+".tmp") +
-		"\nmv " + fmt.Sprintf("%q", logPath+".tmp") + " " + fmt.Sprintf("%q", logPath) + "\n/bin/sleep 30\n"
-	npmPath := filepath.Join(bin, "npm")
-	featureWriteFile(t, npmPath, script)
-	if err := os.Chmod(npmPath, 0755); err != nil {
-		t.Fatal(err)
-	}
+	toolLog := filepath.Join(t.TempDir(), "npm.log")
+	shellLog := filepath.Join(t.TempDir(), "shell.log")
+	shellPath := filepath.Join(t.TempDir(), "fake-shell")
+	writeFakePullRequestExecutable(t, filepath.Join(bin, "npm"), "npm", toolLog, 0)
+	writeFakePullRequestExecutable(t, filepath.Join(bin, "make"), "make", toolLog, 0)
+	childLine := fmt.Sprintf("printf 'SHELL_CHILD:%%s\\n' \"$!\" >> %q", shellLog)
+	writeFakePullRequestShell(t, shellPath, shellLog, "/bin/sleep 30 &\n"+childLine+"\nexec /bin/sleep 30")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("SHELL", shellPath)
 
 	w := pullRequestReviewTestWindow(t, state)
 	t.Cleanup(func() {
@@ -717,26 +905,55 @@ func TestPullRequestToolsMenuLaunchesTemporaryTerminalAndClosesOnBackAndLeave(t 
 		return r.tools.terminalID != "" && state.pullRequestToolTerminal() != nil && state.pullRequestToolTerminal().Term != nil
 	}, "pull request tool terminal did not start")
 	waitPullRequestToolsUI(t, w, func() bool {
-		_, err := os.Stat(logPath)
-		return err == nil
-	}, "fake npm did not record its launch")
-	lines := strings.Split(strings.TrimSpace(featureReadFile(t, logPath)), "\n")
+		shells := readFakeShellInvocations(t, shellLog)
+		return len(shells) == 1 && shells[0].PID != "" && shells[0].ChildPID != "" && len(shells[0].Args) > 0
+	}, "interactive shell did not start after the short command")
+
 	wantCheckout := filepath.Join(f.appData, "pull-request-worktrees", "r1", "pr-42", "head-"+f.head, "checkout")
 	if canonical, err := filepath.EvalSymlinks(f.appData); err == nil {
 		wantCheckout = filepath.Join(canonical, "pull-request-worktrees", "r1", "pr-42", "head-"+f.head, "checkout")
 	}
-	if len(lines) != 4 || lines[0] != wantCheckout || lines[1] != "run" || lines[2] != "--" || lines[3] != "build" {
-		t.Fatalf("fake npm launch = %#v", lines)
+	calls := readFakeToolInvocations(t, toolLog)
+	if len(calls) != 2 {
+		t.Fatalf("fake npm calls = %+v, want auto install then script", calls)
+	}
+	if calls[0].Tag != "npm" || calls[0].Dir != wantCheckout || fmt.Sprintf("%#v", calls[0].Args) != `[]string{"install"}` {
+		t.Fatalf("auto-install call = %+v", calls[0])
+	}
+	if calls[1].Tag != "npm" || calls[1].Dir != wantCheckout || fmt.Sprintf("%#v", calls[1].Args) != `[]string{"run", "--", "build"}` {
+		t.Fatalf("script call = %+v", calls[1])
+	}
+	shells := readFakeShellInvocations(t, shellLog)
+	if shells[0].Dir != wantCheckout || len(shells[0].Args) != 1 || shells[0].Args[0] != "-i" {
+		t.Fatalf("interactive shell = %+v, want -i in %q", shells[0], wantCheckout)
+	}
+	firstShellPID, err := strconv.Atoi(shells[0].PID)
+	if err != nil || firstShellPID <= 0 {
+		t.Fatalf("fake shell PID = %q: %v", shells[0].PID, err)
+	}
+	firstChildPID, err := strconv.Atoi(shells[0].ChildPID)
+	if err != nil || firstChildPID <= 0 {
+		t.Fatalf("fake shell child PID = %q: %v", shells[0].ChildPID, err)
 	}
 	terminalEntry := state.pullRequestToolTerminal()
 	if terminalEntry == nil || !terminalEntry.PullRequest {
 		t.Fatalf("PR tool terminal entry = %+v", terminalEntry)
 	}
 	terminal := terminalEntry.Term
+	if !terminal.Alive() {
+		t.Fatal("interactive PR tool terminal exited after the short command")
+	}
 	layout = w.TestRender(nil)
 	if len(w.ResolveID("pr-tool-back")) == 0 || !portsTestHasText(layout, "Back to review") ||
-		!portsTestHasText(layout, "acme/repo · npm run build") {
-		t.Fatalf("temporary tool surface missing toolbar/label: %+v", layout)
+		!portsTestHasText(layout, "acme/repo · npm run build") ||
+		!portsTestHasText(layout, "Worktree: "+wantCheckout) {
+		t.Fatalf("temporary tool surface missing toolbar/label/worktree: %+v", layout)
+	}
+	if len(w.ResolveID("pr-tool-worktree")) == 0 {
+		t.Fatal("worktree context line is missing an ID")
+	}
+	if len(w.ResolveID("pr-tool-directory")) != 0 {
+		t.Fatal("root tool page should not show a nested Directory line")
 	}
 	if len(w.ResolveID("pr-review-heading")) != 0 {
 		t.Fatal("review heading rendered underneath the temporary tool surface")
@@ -760,6 +977,8 @@ func TestPullRequestToolsMenuLaunchesTemporaryTerminalAndClosesOnBackAndLeave(t 
 			state.pullRequests.review.tools.terminalID, len(state.toolTerminals))
 	}
 	waitPullRequestToolsUI(t, w, func() bool { return !terminal.Alive() }, "PR tool process kept running after Back")
+	waitFakeProcessGone(t, firstShellPID, "interactive shell kept running after Back")
+	waitFakeProcessGone(t, firstChildPID, "interactive shell child kept running after Back")
 	w.TestRender(nil)
 	if len(w.ResolveID("pr-review-heading")) == 0 {
 		t.Fatal("Back did not return to pull request review")
@@ -784,11 +1003,24 @@ func TestPullRequestToolsMenuLaunchesTemporaryTerminalAndClosesOnBackAndLeave(t 
 		}
 		return r.tools.terminalID != "" && state.pullRequestToolTerminal() != nil && state.pullRequestToolTerminal().Term != nil
 	}, "second pull request tool terminal did not start")
+	waitPullRequestToolsUI(t, w, func() bool {
+		shells := readFakeShellInvocations(t, shellLog)
+		return len(shells) == 2 && shells[1].PID != "" && shells[1].ChildPID != "" && len(shells[1].Args) > 0
+	}, "second interactive shell did not start")
 	second := state.pullRequestToolTerminal()
 	if second == nil {
 		t.Fatal("second PR tool terminal missing")
 	}
 	secondTerminal := second.Term
+	secondShells := readFakeShellInvocations(t, shellLog)
+	secondShellPID, err := strconv.Atoi(secondShells[1].PID)
+	if err != nil || secondShellPID <= 0 {
+		t.Fatalf("second fake shell PID = %q: %v", secondShells[1].PID, err)
+	}
+	secondChildPID, err := strconv.Atoi(secondShells[1].ChildPID)
+	if err != nil || secondChildPID <= 0 {
+		t.Fatalf("second fake shell child PID = %q: %v", secondShells[1].ChildPID, err)
+	}
 	state.selectDestination(destinationTickets, w)
 	if state.showPullRequests {
 		t.Fatal("selectDestination did not leave Pull Requests")
@@ -798,4 +1030,752 @@ func TestPullRequestToolsMenuLaunchesTemporaryTerminalAndClosesOnBackAndLeave(t 
 			state.pullRequests.review.tools.terminalID, len(state.toolTerminals))
 	}
 	waitPullRequestToolsUI(t, w, func() bool { return !secondTerminal.Alive() }, "PR tool process kept running after leaving Pull Requests")
+	waitFakeProcessGone(t, secondShellPID, "interactive shell kept running after leaving Pull Requests")
+	waitFakeProcessGone(t, secondChildPID, "interactive shell child kept running after leaving Pull Requests")
+}
+
+func TestPullRequestToolPageShowsNestedDirectoryContext(t *testing.T) {
+	f := setupPullRequestToolsFixture(t)
+	state := pullRequestToolsReviewState(f.dbPath, f.head)
+
+	bin := t.TempDir()
+	toolLog := filepath.Join(t.TempDir(), "npm.log")
+	shellLog := filepath.Join(t.TempDir(), "shell.log")
+	shellPath := filepath.Join(t.TempDir(), "fake-shell")
+	writeFakePullRequestExecutable(t, filepath.Join(bin, "npm"), "npm", toolLog, 0)
+	writeFakePullRequestShell(t, shellPath, shellLog, "exec /bin/sleep 30")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("SHELL", shellPath)
+
+	checkout, err := ensurePullRequestToolCheckout(f.appData, f.repo, "r1", "acme/repo", 42, f.head, pullRequestHeadRunner(f.head, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(checkout, "web", "node_modules"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	w := pullRequestReviewTestWindow(t, state)
+	t.Cleanup(func() {
+		state.closePullRequestToolTerminal()
+		state.closeWorkToolTerminals()
+	})
+	w.TestRender(nil)
+	state.startPullRequestTool(w, "npm_script", "web", "dev", "npm run dev")
+	waitPullRequestToolsUI(t, w, func() bool {
+		r := &state.pullRequests.review
+		if r.tools.error != nil {
+			t.Fatalf("nested pull request tool launch failed: %v", r.tools.error)
+		}
+		return r.tools.terminalID != "" && state.pullRequestToolTerminal() != nil && state.pullRequestToolTerminal().Term != nil
+	}, "nested pull request tool terminal did not start")
+	waitPullRequestToolsUI(t, w, func() bool {
+		shells := readFakeShellInvocations(t, shellLog)
+		return len(shells) == 1 && shells[0].PID != "" && len(shells[0].Args) > 0
+	}, "nested interactive shell did not start")
+	layout := w.TestRender(nil)
+	nested := filepath.Join(checkout, "web")
+	for _, text := range []string{"Worktree: " + checkout, "Directory: " + nested} {
+		if !portsTestHasText(layout, text) {
+			t.Fatalf("nested tool page missing %q", text)
+		}
+	}
+	if len(w.ResolveID("pr-tool-worktree")) == 0 || len(w.ResolveID("pr-tool-directory")) == 0 {
+		t.Fatal("nested tool page context lines missing IDs")
+	}
+	if calls := readFakeToolInvocations(t, toolLog); len(calls) != 1 ||
+		calls[0].Dir != nested || fmt.Sprintf("%#v", calls[0].Args) != `[]string{"run", "--", "dev"}` {
+		t.Fatalf("nested script calls = %+v", calls)
+	}
+}
+
+func TestPullRequestToolPackageManagerLockfileDetection(t *testing.T) {
+	for _, tc := range []struct {
+		name, lockfile, manager string
+	}{
+		{"pnpm", "pnpm-lock.yaml", "pnpm"},
+		{"yarn", "yarn.lock", "yarn"},
+		{"package-lock", "package-lock.json", "npm"},
+		{"npm-shrinkwrap", "npm-shrinkwrap.json", "npm"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkout := canonicalTestPath(t, t.TempDir())
+			featureWriteFile(t, filepath.Join(checkout, tc.lockfile), "")
+			detected, err := detectPullRequestPackageManager(checkout, checkout)
+			if err != nil {
+				t.Fatalf("detect %s: %v", tc.name, err)
+			}
+			if detected.Manager != tc.manager || detected.InstallDir != checkout ||
+				detected.Lockfile != filepath.Join(checkout, tc.lockfile) {
+				t.Fatalf("detected = %+v, want %s in %q", detected, tc.manager, checkout)
+			}
+		})
+	}
+
+	t.Run("nearest nested lockfile wins", func(t *testing.T) {
+		checkout := canonicalTestPath(t, t.TempDir())
+		featureWriteFile(t, filepath.Join(checkout, "yarn.lock"), "")
+		featureWriteFile(t, filepath.Join(checkout, "web", "pnpm-lock.yaml"), "")
+		pkg := filepath.Join(checkout, "web", "sub")
+		if err := os.MkdirAll(pkg, 0700); err != nil {
+			t.Fatal(err)
+		}
+		detected, err := detectPullRequestPackageManager(checkout, pkg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if detected.Manager != "pnpm" || detected.InstallDir != filepath.Join(checkout, "web") {
+			t.Fatalf("nearest lockfile = %+v", detected)
+		}
+	})
+
+	t.Run("ancestor workspace lockfile and no-lockfile fallback", func(t *testing.T) {
+		checkout := canonicalTestPath(t, t.TempDir())
+		featureWriteFile(t, filepath.Join(checkout, "yarn.lock"), "")
+		nested := filepath.Join(checkout, "web", "app")
+		if err := os.MkdirAll(nested, 0700); err != nil {
+			t.Fatal(err)
+		}
+		detected, err := detectPullRequestPackageManager(checkout, nested)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if detected.Manager != "yarn" || detected.InstallDir != checkout {
+			t.Fatalf("ancestor workspace lockfile = %+v", detected)
+		}
+		if err := os.Remove(filepath.Join(checkout, "yarn.lock")); err != nil {
+			t.Fatal(err)
+		}
+		detected, err = detectPullRequestPackageManager(checkout, nested)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if detected.Manager != "npm" || detected.InstallDir != nested || detected.Lockfile != "" {
+			t.Fatalf("no-lockfile fallback = %+v", detected)
+		}
+	})
+
+	t.Run("lockfiles outside checkout are ignored", func(t *testing.T) {
+		parent := canonicalTestPath(t, t.TempDir())
+		featureWriteFile(t, filepath.Join(parent, "pnpm-lock.yaml"), "")
+		checkout := filepath.Join(parent, "checkout")
+		pkg := filepath.Join(checkout, "web")
+		if err := os.MkdirAll(pkg, 0700); err != nil {
+			t.Fatal(err)
+		}
+		detected, err := detectPullRequestPackageManager(checkout, pkg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if detected.Manager != "npm" || detected.InstallDir != pkg {
+			t.Fatalf("outside lockfile was inspected: %+v", detected)
+		}
+	})
+
+	t.Run("ambiguous lockfiles fail closed", func(t *testing.T) {
+		checkout := canonicalTestPath(t, t.TempDir())
+		featureWriteFile(t, filepath.Join(checkout, "pnpm-lock.yaml"), "")
+		featureWriteFile(t, filepath.Join(checkout, "yarn.lock"), "")
+		_, err := detectPullRequestPackageManager(checkout, checkout)
+		if err == nil || !strings.Contains(err.Error(), "Multiple package manager lockfiles") {
+			t.Fatalf("ambiguous lockfile error = %v", err)
+		}
+	})
+
+	t.Run("symlinked lockfile is rejected", func(t *testing.T) {
+		checkout := canonicalTestPath(t, t.TempDir())
+		target := filepath.Join(t.TempDir(), "outside.lock")
+		featureWriteFile(t, target, "")
+		if err := os.Symlink(target, filepath.Join(checkout, "yarn.lock")); err != nil {
+			t.Fatal(err)
+		}
+		_, err := detectPullRequestPackageManager(checkout, checkout)
+		if err == nil || !strings.Contains(err.Error(), "must not be a symbolic link") {
+			t.Fatalf("symlink lockfile error = %v", err)
+		}
+	})
+
+	t.Run("non-regular lockfile is rejected", func(t *testing.T) {
+		checkout := canonicalTestPath(t, t.TempDir())
+		if err := os.Mkdir(filepath.Join(checkout, "package-lock.json"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		_, err := detectPullRequestPackageManager(checkout, checkout)
+		if err == nil || !strings.Contains(err.Error(), "must be a regular file") {
+			t.Fatalf("non-regular lockfile error = %v", err)
+		}
+	})
+
+	t.Run("package directory outside checkout is rejected", func(t *testing.T) {
+		checkout := canonicalTestPath(t, t.TempDir())
+		outside := t.TempDir()
+		if _, err := detectPullRequestPackageManager(checkout, outside); err == nil ||
+			!strings.Contains(err.Error(), "inside the checkout") {
+			t.Fatalf("outside package directory error = %v", err)
+		}
+	})
+
+	t.Run("node_modules must be a real directory", func(t *testing.T) {
+		directory := t.TempDir()
+		if !pullRequestDependenciesMissing(directory) {
+			t.Fatal("missing node_modules should report dependencies absent")
+		}
+		if err := os.Mkdir(filepath.Join(directory, "node_modules"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if pullRequestDependenciesMissing(directory) {
+			t.Fatal("real node_modules should satisfy dependencies")
+		}
+		if err := os.Remove(filepath.Join(directory, "node_modules")); err != nil {
+			t.Fatal(err)
+		}
+		target := t.TempDir()
+		if err := os.Symlink(target, filepath.Join(directory, "node_modules")); err != nil {
+			t.Fatal(err)
+		}
+		if !pullRequestDependenciesMissing(directory) {
+			t.Fatal("symlinked node_modules should not satisfy dependencies")
+		}
+		if err := os.Remove(filepath.Join(directory, "node_modules")); err != nil {
+			t.Fatal(err)
+		}
+		featureWriteFile(t, filepath.Join(directory, "node_modules"), "not a directory")
+		if !pullRequestDependenciesMissing(directory) {
+			t.Fatal("file node_modules should not satisfy dependencies")
+		}
+	})
+}
+
+func TestPullRequestToolPackageScriptAutoInstall(t *testing.T) {
+	cases := []struct {
+		name         string
+		lockfile     string
+		scriptDir    string
+		scriptName   string
+		installDir   string
+		manager      string
+		nodeModules  bool
+		installExit  int
+		expectScript bool
+		shellDir     string
+	}{
+		{
+			name: "pnpm install before root script", lockfile: "pnpm-lock.yaml",
+			scriptName: "build", manager: "pnpm", expectScript: true,
+		},
+		{
+			name: "yarn workspace lockfile installs at root before nested script", lockfile: "yarn.lock",
+			scriptDir: "web", scriptName: "web script", manager: "yarn", expectScript: true, shellDir: "web",
+		},
+		{
+			name: "npm fallback installs in selected package directory", lockfile: "",
+			scriptDir: "web", scriptName: "dev", installDir: "web", manager: "npm", expectScript: true, shellDir: "web",
+		},
+		{
+			name: "npm shrinkwrap manager", lockfile: "npm-shrinkwrap.json",
+			scriptName: "build", manager: "npm", expectScript: true,
+		},
+		{
+			name: "existing node_modules skips install", lockfile: "pnpm-lock.yaml",
+			scriptName: "build", nodeModules: true, manager: "", expectScript: true,
+		},
+		{
+			name: "install failure skips script but opens shell", lockfile: "pnpm-lock.yaml",
+			scriptName: "build", manager: "pnpm", installExit: 1, expectScript: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"package.json":     `{"scripts":{"build":"echo build"}}`,
+				"web/package.json": `{"scripts":{"dev":"echo dev","web script":"echo web"}}`,
+			}
+			if tc.lockfile != "" {
+				files[tc.lockfile] = ""
+			}
+			checkout := setupPullRequestToolLaunchCheckout(t, files)
+			if tc.nodeModules {
+				if err := os.MkdirAll(filepath.Join(checkout, tc.installDir, "node_modules"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			bin := t.TempDir()
+			toolLog := filepath.Join(t.TempDir(), "tools.log")
+			shellLog := filepath.Join(t.TempDir(), "shell.log")
+			shellPath := filepath.Join(t.TempDir(), "fake-shell")
+			for _, tag := range []string{"pnpm", "yarn", "npm"} {
+				exitCode := 0
+				if tag == tc.manager && tc.installExit != 0 {
+					exitCode = tc.installExit
+				}
+				writeFakePullRequestExecutable(t, filepath.Join(bin, tag), tag, toolLog, exitCode)
+			}
+			writeFakePullRequestShell(t, shellPath, shellLog, "exit 0")
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			t.Setenv("SHELL", shellPath)
+
+			spec, err := pullRequestToolLaunchSpec(checkout, "npm_script", tc.scriptDir, tc.scriptName)
+			if err != nil {
+				t.Fatalf("launch spec: %v", err)
+			}
+			installDir := filepath.Join(checkout, tc.installDir)
+			if tc.manager == "" {
+				if spec.Install != nil {
+					t.Fatalf("existing node_modules still requested install: %+v", spec.Install)
+				}
+			} else if spec.Install == nil || spec.Install.Executable != filepath.Join(bin, tc.manager) ||
+				spec.Install.Directory != installDir {
+				t.Fatalf("install prerequisite = %+v, want %s in %q", spec.Install, tc.manager, installDir)
+			}
+			if !spec.Interactive || spec.Checkout != checkout {
+				t.Fatalf("interactive/checkout = %v/%q", spec.Interactive, spec.Checkout)
+			}
+
+			runInteractiveToolSpec(t, spec)
+			var wantCalls []fakeToolInvocation
+			if tc.manager != "" {
+				wantCalls = append(wantCalls, fakeToolInvocation{
+					Tag: tc.manager, Dir: installDir, Args: []string{"install"},
+				})
+			}
+			if tc.expectScript {
+				wantCalls = append(wantCalls, fakeToolInvocation{
+					Tag: "npm", Dir: filepath.Join(checkout, tc.scriptDir), Args: []string{"run", "--", tc.scriptName},
+				})
+			}
+			calls := readFakeToolInvocations(t, toolLog)
+			if fmt.Sprintf("%#v", calls) != fmt.Sprintf("%#v", wantCalls) {
+				t.Fatalf("tool calls:\n got %#v\nwant %#v", calls, wantCalls)
+			}
+			shells := readFakeShellInvocations(t, shellLog)
+			if len(shells) != 1 || shells[0].Dir != filepath.Join(checkout, tc.shellDir) ||
+				len(shells[0].Args) != 1 || shells[0].Args[0] != "-i" {
+				t.Fatalf("interactive shells = %+v", shells)
+			}
+		})
+	}
+}
+
+func TestPullRequestToolExplicitInstallUsesLockfileManager(t *testing.T) {
+	for _, tc := range []struct {
+		name, lockfile, manager string
+	}{
+		{"pnpm", "pnpm-lock.yaml", "pnpm"},
+		{"yarn", "yarn.lock", "yarn"},
+		{"npm", "package-lock.json", "npm"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkout := setupPullRequestToolLaunchCheckout(t, map[string]string{
+				"package.json": `{"scripts":{"build":"echo build"}}`,
+				tc.lockfile:    "",
+			})
+			bin := t.TempDir()
+			toolLog := filepath.Join(t.TempDir(), "tools.log")
+			shellLog := filepath.Join(t.TempDir(), "shell.log")
+			shellPath := filepath.Join(t.TempDir(), "fake-shell")
+			for _, tag := range []string{"pnpm", "yarn", "npm"} {
+				writeFakePullRequestExecutable(t, filepath.Join(bin, tag), tag, toolLog, 0)
+			}
+			writeFakePullRequestShell(t, shellPath, shellLog, "exit 0")
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			t.Setenv("SHELL", shellPath)
+
+			spec, err := pullRequestToolLaunchSpec(checkout, "npm_install", "", "")
+			if err != nil {
+				t.Fatalf("install launch spec: %v", err)
+			}
+			if spec.Label != tc.manager+" install" || spec.Executable != filepath.Join(bin, tc.manager) ||
+				spec.Directory != checkout || !spec.Interactive || spec.Checkout != checkout ||
+				fmt.Sprintf("%#v", spec.Args) != `[]string{"install"}` || spec.Install != nil {
+				t.Fatalf("install launch spec = %+v", spec)
+			}
+			runInteractiveToolSpec(t, spec)
+			wantCalls := []fakeToolInvocation{
+				{Tag: tc.manager, Dir: checkout, Args: []string{"install"}},
+			}
+			if calls := readFakeToolInvocations(t, toolLog); fmt.Sprintf("%#v", calls) != fmt.Sprintf("%#v", wantCalls) {
+				t.Fatalf("install calls:\n got %#v\nwant %#v", calls, wantCalls)
+			}
+			shells := readFakeShellInvocations(t, shellLog)
+			if len(shells) != 1 || shells[0].Dir != checkout ||
+				len(shells[0].Args) != 1 || shells[0].Args[0] != "-i" {
+				t.Fatalf("install interactive shell = %+v", shells)
+			}
+		})
+	}
+}
+
+func TestPullRequestToolInteractiveWrapperSurvivesInterrupt(t *testing.T) {
+	checkout := canonicalTestPath(t, t.TempDir())
+	bin := t.TempDir()
+	startedLog := filepath.Join(t.TempDir(), "started.log")
+	slow := filepath.Join(bin, "slow")
+	script := "#!/bin/sh\nprintf 'STARTED\\n' >> " + fmt.Sprintf("%q", startedLog) + "\nsleep 30\n"
+	featureWriteFile(t, slow, script)
+	if err := os.Chmod(slow, 0755); err != nil {
+		t.Fatal(err)
+	}
+	shellLog := filepath.Join(t.TempDir(), "shell.log")
+	shellPath := filepath.Join(t.TempDir(), "fake-shell")
+	writeFakePullRequestShell(t, shellPath, shellLog, "exit 0")
+	t.Setenv("SHELL", shellPath)
+
+	spec := toolTermSpec{
+		Label: "slow", Executable: slow, Args: []string{"value"},
+		Directory: checkout, Interactive: true,
+	}
+	command, args, err := toolTerminalProcessLaunch(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(command, args...)
+	cmd.Dir = spec.Directory
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		data, _ := os.ReadFile(startedLog)
+		if strings.Contains(string(data), "STARTED") {
+			break
+		}
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			_ = cmd.Wait()
+			t.Fatal("slow command did not start")
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGINT); err != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = cmd.Wait()
+		t.Fatalf("interrupt tool process group: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("interactive wrapper exited after SIGINT: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		<-done
+		t.Fatal("interactive wrapper did not return to the shell after SIGINT")
+	}
+	shells := readFakeShellInvocations(t, shellLog)
+	if len(shells) != 1 || shells[0].Dir != checkout ||
+		len(shells[0].Args) != 1 || shells[0].Args[0] != "-i" {
+		t.Fatalf("interactive shell after SIGINT = %+v", shells)
+	}
+}
+
+func TestPullRequestToolInteractiveLaunchUsesAbsoluteExecutables(t *testing.T) {
+	directory := canonicalTestPath(t, t.TempDir())
+	relativeProg := filepath.Join("relative", "bin", "tool")
+	relativeInstall := filepath.Join("relative", "bin", "manager")
+	spec := toolTermSpec{
+		Label: "relative", Executable: relativeProg, Directory: directory, Interactive: true,
+		Install: &toolInstallSpec{Executable: relativeInstall, Directory: directory},
+	}
+	_, args, err := toolTerminalProcessLaunch(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProg, err := filepath.Abs(relativeProg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantInstall, err := filepath.Abs(relativeInstall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if args[4] != wantInstall || args[5] != wantProg {
+		t.Fatalf("wrapper executables = %q/%q, want %q/%q", args[4], args[5], wantInstall, wantProg)
+	}
+}
+
+func TestPullRequestToolLaunchRejectsAmbiguousAndSymlinkedLockfiles(t *testing.T) {
+	checkout := setupPullRequestToolLaunchCheckout(t, map[string]string{
+		"package.json": `{"scripts":{"build":"echo build"}}`,
+		"Makefile":     "lint:\n\t@true\n",
+	})
+	bin := t.TempDir()
+	toolLog := filepath.Join(t.TempDir(), "tools.log")
+	for _, tag := range []string{"pnpm", "yarn", "npm", "make"} {
+		writeFakePullRequestExecutable(t, filepath.Join(bin, tag), tag, toolLog, 0)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	featureWriteFile(t, filepath.Join(checkout, "pnpm-lock.yaml"), "")
+	featureWriteFile(t, filepath.Join(checkout, "yarn.lock"), "")
+	for _, tc := range []struct{ kind, name string }{
+		{"npm_script", "build"}, {"npm_install", ""}, {"make_target", "lint"},
+	} {
+		_, err := pullRequestToolLaunchSpec(checkout, tc.kind, "", tc.name)
+		if err == nil || !strings.Contains(err.Error(), "Multiple package manager lockfiles") {
+			t.Fatalf("%s ambiguous lockfile error = %v", tc.kind, err)
+		}
+	}
+	if err := os.Remove(filepath.Join(checkout, "yarn.lock")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(checkout, "pnpm-lock.yaml")); err != nil {
+		t.Fatal(err)
+	}
+
+	target := filepath.Join(t.TempDir(), "outside.lock")
+	featureWriteFile(t, target, "")
+	if err := os.Symlink(target, filepath.Join(checkout, "yarn.lock")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ kind, name string }{
+		{"npm_script", "build"}, {"npm_install", ""}, {"make_target", "lint"},
+	} {
+		_, err := pullRequestToolLaunchSpec(checkout, tc.kind, "", tc.name)
+		if err == nil || !strings.Contains(err.Error(), "must not be a symbolic link") {
+			t.Fatalf("%s symlink lockfile error = %v", tc.kind, err)
+		}
+	}
+	if calls := readFakeToolInvocations(t, toolLog); len(calls) != 0 {
+		t.Fatalf("rejected launch executed a tool: %+v", calls)
+	}
+	if err := os.Remove(filepath.Join(checkout, "yarn.lock")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Mkdir(filepath.Join(checkout, "package-lock.json"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ kind, name string }{
+		{"npm_script", "build"}, {"npm_install", ""}, {"make_target", "lint"},
+	} {
+		if _, err := pullRequestToolLaunchSpec(checkout, tc.kind, "", tc.name); err == nil ||
+			!strings.Contains(err.Error(), "must be a regular file") {
+			t.Fatalf("%s non-regular lockfile error = %v", tc.kind, err)
+		}
+	}
+}
+
+func TestPullRequestToolDiscoveryRootPackageManager(t *testing.T) {
+	for _, tc := range []struct {
+		name, lockfile, manager string
+	}{
+		{"pnpm", "pnpm-lock.yaml", "pnpm"},
+		{"yarn", "yarn.lock", "yarn"},
+		{"package-lock", "package-lock.json", "npm"},
+		{"npm-shrinkwrap", "npm-shrinkwrap.json", "npm"},
+		{"no lockfile", "", "npm"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := filepath.Join(t.TempDir(), "repo")
+			initFeatureGitRepo(t, repo)
+			featureWriteFile(t, filepath.Join(repo, "package.json"), `{"scripts":{"build":"echo build"}}`)
+			if tc.lockfile != "" {
+				featureWriteFile(t, filepath.Join(repo, tc.lockfile), "")
+			}
+			reviewTestGit(t, repo, "add", "-A")
+			reviewTestGit(t, repo, "commit", "-m", "tools")
+			head := strings.TrimSpace(featureGitOutput(t, repo, "rev-parse", "HEAD"))
+			group, err := discoverPullRequestTools(repo, head)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !group.RootPackage || group.RootManager != tc.manager {
+				t.Fatalf("group = %+v, want root manager %q", group, tc.manager)
+			}
+		})
+	}
+
+	t.Run("multiple root lockfiles fail closed", func(t *testing.T) {
+		repo := filepath.Join(t.TempDir(), "repo")
+		initFeatureGitRepo(t, repo)
+		featureWriteFile(t, filepath.Join(repo, "package.json"), `{"scripts":{"build":"echo build"}}`)
+		featureWriteFile(t, filepath.Join(repo, "pnpm-lock.yaml"), "")
+		featureWriteFile(t, filepath.Join(repo, "yarn.lock"), "")
+		reviewTestGit(t, repo, "add", "-A")
+		reviewTestGit(t, repo, "commit", "-m", "tools")
+		head := strings.TrimSpace(featureGitOutput(t, repo, "rev-parse", "HEAD"))
+		if _, err := discoverPullRequestTools(repo, head); err == nil ||
+			!strings.Contains(err.Error(), "Multiple package manager lockfiles") {
+			t.Fatalf("multiple root lockfiles error = %v", err)
+		}
+	})
+
+	t.Run("symlinked root lockfile fails closed", func(t *testing.T) {
+		repo := filepath.Join(t.TempDir(), "repo")
+		initFeatureGitRepo(t, repo)
+		featureWriteFile(t, filepath.Join(repo, "package.json"), `{"scripts":{"build":"echo build"}}`)
+		if err := os.Symlink("package.json", filepath.Join(repo, "pnpm-lock.yaml")); err != nil {
+			t.Fatal(err)
+		}
+		reviewTestGit(t, repo, "add", "-A")
+		reviewTestGit(t, repo, "commit", "-m", "tools")
+		head := strings.TrimSpace(featureGitOutput(t, repo, "rev-parse", "HEAD"))
+		if _, err := discoverPullRequestTools(repo, head); err == nil ||
+			!strings.Contains(err.Error(), "must be a regular file") {
+			t.Fatalf("symlinked root lockfile error = %v", err)
+		}
+	})
+
+	t.Run("conflicting root lockfiles fail closed without root package", func(t *testing.T) {
+		repo := filepath.Join(t.TempDir(), "repo")
+		initFeatureGitRepo(t, repo)
+		featureWriteFile(t, filepath.Join(repo, "web", "package.json"), `{"scripts":{"dev":"echo dev"}}`)
+		featureWriteFile(t, filepath.Join(repo, "pnpm-lock.yaml"), "")
+		featureWriteFile(t, filepath.Join(repo, "yarn.lock"), "")
+		reviewTestGit(t, repo, "add", "-A")
+		reviewTestGit(t, repo, "commit", "-m", "tools")
+		head := strings.TrimSpace(featureGitOutput(t, repo, "rev-parse", "HEAD"))
+		if _, err := discoverPullRequestTools(repo, head); err == nil ||
+			!strings.Contains(err.Error(), "Multiple package manager lockfiles") {
+			t.Fatalf("conflicting non-root package lockfiles error = %v", err)
+		}
+	})
+
+	t.Run("nested lockfile conflicts and symlinks fail closed", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			prepare func(t *testing.T, repo string)
+			want    string
+		}{
+			{
+				name: "conflict",
+				prepare: func(t *testing.T, repo string) {
+					featureWriteFile(t, filepath.Join(repo, "web", "pnpm-lock.yaml"), "")
+					featureWriteFile(t, filepath.Join(repo, "web", "yarn.lock"), "")
+				},
+				want: "Multiple package manager lockfiles",
+			},
+			{
+				name: "symlink",
+				prepare: func(t *testing.T, repo string) {
+					if err := os.Symlink("package.json", filepath.Join(repo, "web", "pnpm-lock.yaml")); err != nil {
+						t.Fatal(err)
+					}
+				},
+				want: "must be a regular file",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				repo := filepath.Join(t.TempDir(), "repo")
+				initFeatureGitRepo(t, repo)
+				featureWriteFile(t, filepath.Join(repo, "package.json"), `{"scripts":{"build":"echo build"}}`)
+				featureWriteFile(t, filepath.Join(repo, "web", "package.json"), `{"scripts":{"dev":"echo dev"}}`)
+				tc.prepare(t, repo)
+				reviewTestGit(t, repo, "add", "-A")
+				reviewTestGit(t, repo, "commit", "-m", "tools")
+				head := strings.TrimSpace(featureGitOutput(t, repo, "rev-parse", "HEAD"))
+				if _, err := discoverPullRequestTools(repo, head); err == nil ||
+					!strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("nested lockfile error = %v", err)
+				}
+			})
+		}
+	})
+}
+
+func TestPullRequestToolsMenuInstallLabelUsesRootLockfileManager(t *testing.T) {
+	for _, tc := range []struct {
+		name, lockfile, manager string
+	}{
+		{"pnpm", "pnpm-lock.yaml", "pnpm"},
+		{"yarn", "yarn.lock", "yarn"},
+		{"package-lock", "package-lock.json", "npm"},
+		{"npm-shrinkwrap", "npm-shrinkwrap.json", "npm"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setupPullRequestToolsFixture(t)
+			featureWriteFile(t, filepath.Join(f.repo, tc.lockfile), "")
+			reviewTestGit(t, f.repo, "add", "-A")
+			reviewTestGit(t, f.repo, "commit", "-m", tc.lockfile)
+			head := strings.TrimSpace(featureGitOutput(t, f.repo, "rev-parse", "HEAD"))
+			state := pullRequestToolsReviewState(f.dbPath, head)
+			w := pullRequestReviewTestWindow(t, state)
+			w.TestRender(nil)
+			trigger := w.ResolveID(pullRequestToolsMenuButtonID)
+			if len(trigger) == 0 {
+				t.Fatal("pull request tools menu trigger missing")
+			}
+			if err := w.TestClick(trigger[0]); err != nil {
+				t.Fatal(err)
+			}
+			waitPullRequestToolsUI(t, w, func() bool {
+				_, entry, known := state.reviewToolsCacheEntry()
+				return known && entry.loaded && !entry.loading
+			}, "pull request tool discovery did not finish")
+			_, entry, _ := state.reviewToolsCacheEntry()
+			if entry.err != nil {
+				t.Fatalf("discovery error: %v", entry.err)
+			}
+			layout := w.TestRender(nil)
+			wantLabel := "Run " + tc.manager + " install"
+			if !portsTestHasText(layout, wantLabel) {
+				t.Fatalf("tools menu missing %q: %+v", wantLabel, layout)
+			}
+			if _, err := os.Stat(filepath.Join(f.appData, "pull-request-worktrees")); !os.IsNotExist(err) {
+				t.Fatalf("opening the menu provisioned a checkout: %v", err)
+			}
+		})
+	}
+}
+
+func TestPullRequestToolsMenuShowsLockfileErrorInReviewNotice(t *testing.T) {
+	f := setupPullRequestToolsFixture(t)
+	state := pullRequestToolsReviewState(f.dbPath, f.head)
+
+	bin := t.TempDir()
+	toolLog := filepath.Join(t.TempDir(), "tools.log")
+	writeFakePullRequestExecutable(t, filepath.Join(bin, "npm"), "npm", toolLog, 0)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	checkout, err := ensurePullRequestToolCheckout(f.appData, f.repo, "r1", "acme/repo", 42, f.head, pullRequestHeadRunner(f.head, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := pullRequestReviewTestWindow(t, state)
+	t.Cleanup(func() {
+		state.closePullRequestToolTerminal()
+		state.closeWorkToolTerminals()
+	})
+	w.TestRender(nil)
+	trigger := w.ResolveID(pullRequestToolsMenuButtonID)
+	if len(trigger) == 0 {
+		t.Fatal("pull request tools menu trigger missing")
+	}
+	if err := w.TestClick(trigger[0]); err != nil {
+		t.Fatal(err)
+	}
+	waitPullRequestToolsUI(t, w, func() bool {
+		_, entry, known := state.reviewToolsCacheEntry()
+		return known && entry.loaded && !entry.loading
+	}, "pull request tool discovery did not finish")
+	target := filepath.Join(t.TempDir(), "outside.lock")
+	featureWriteFile(t, target, "")
+	if err := os.Symlink(target, filepath.Join(checkout, "yarn.lock")); err != nil {
+		t.Fatal(err)
+	}
+	buildID := stableWidgetID("pr-tools-npm", "\x00build")
+	buildIDs := w.ResolveID(buildID)
+	if len(buildIDs) == 0 {
+		t.Fatalf("build menu item %q missing", buildID)
+	}
+	if err := w.TestClick(buildIDs[0]); err != nil {
+		t.Fatal(err)
+	}
+	waitPullRequestToolsUI(t, w, func() bool {
+		r := &state.pullRequests.review
+		return !r.tools.busy && r.tools.error != nil
+	}, "symlinked lockfile launch did not fail")
+	reviewTools := state.pullRequests.review.tools
+	if !strings.Contains(reviewTools.error.Error(), "symbolic link") {
+		t.Fatalf("lockfile launch error = %v", reviewTools.error)
+	}
+	if len(state.toolTerminals) != 0 {
+		t.Fatal("symlinked lockfile started a tool terminal")
+	}
+	layout := w.TestRender(nil)
+	if !portsTestHasText(layout, reviewTools.error.Error()) {
+		t.Fatalf("review page missing lockfile error notice: %+v", layout)
+	}
 }

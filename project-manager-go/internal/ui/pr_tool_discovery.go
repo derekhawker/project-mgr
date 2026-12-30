@@ -21,6 +21,7 @@ type pullRequestToolGroup struct {
 	Package     []repoToolEntry
 	Make        []repoToolEntry
 	RootPackage bool
+	RootManager string
 }
 
 type pullRequestTreeFile struct {
@@ -50,14 +51,25 @@ func discoverPullRequestTools(root, head string) (pullRequestToolGroup, error) {
 	}
 	group := pullRequestToolGroup{}
 	makefiles := map[string]map[string]string{}
+	lockfilesByDir := map[string][]string{}
+	rootManager := ""
 	for _, file := range files {
+		parent, name := path.Split(file.name)
+		directory := strings.TrimSuffix(parent, "/")
+		if manager, ok := pullRequestLockfileManager(name); ok {
+			if file.mode != "100644" && file.mode != "100755" {
+				return pullRequestToolGroup{}, fmt.Errorf("Pull request lockfile %s must be a regular file.", file.name)
+			}
+			lockfilesByDir[directory] = append(lockfilesByDir[directory], name)
+			if directory == "" {
+				rootManager = manager
+			}
+		}
 		if file.mode != "100644" && file.mode != "100755" {
 			// This excludes symlinks and gitlinks. Only regular tracked blobs
 			// are eligible project files.
 			continue
 		}
-		parent, name := path.Split(file.name)
-		directory := strings.TrimSuffix(parent, "/")
 		if name == "package.json" {
 			if directory == "" {
 				group.RootPackage = true
@@ -105,6 +117,29 @@ func discoverPullRequestTools(root, head string) (pullRequestToolGroup, error) {
 		}
 		return group.Make[i].Name < group.Make[j].Name
 	})
+	lockfileDirs := make([]string, 0, len(lockfilesByDir))
+	for directory := range lockfilesByDir {
+		lockfileDirs = append(lockfileDirs, directory)
+	}
+	sort.Strings(lockfileDirs)
+	for _, directory := range lockfileDirs {
+		names := lockfilesByDir[directory]
+		if len(names) <= 1 {
+			continue
+		}
+		sort.Strings(names)
+		location := "the repository root"
+		if directory != "" {
+			location = directory
+		}
+		return pullRequestToolGroup{}, fmt.Errorf("Multiple package manager lockfiles were found in %s: %s.", location, strings.Join(names, ", "))
+	}
+	if group.RootPackage {
+		group.RootManager = "npm"
+		if rootManager != "" {
+			group.RootManager = rootManager
+		}
+	}
 	return group, nil
 }
 

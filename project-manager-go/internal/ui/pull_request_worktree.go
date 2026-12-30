@@ -590,49 +590,247 @@ func writePullRequestWorktreeOwnership(markerPath string, ownership pullRequestW
 	return nil
 }
 
-// pullRequestInstallNeeded reports whether a root package.json exists on the
-// pinned head and its managed checkout lacks root node_modules. Discovery never
-// creates a checkout, so a missing managed checkout reports dependencies absent.
-func pullRequestInstallNeeded(appData, repositoryID, repositoryName string, number uint64, head, commonDir string) bool {
+var pullRequestLockfiles = []struct {
+	name    string
+	manager string
+}{
+	{name: "pnpm-lock.yaml", manager: "pnpm"},
+	{name: "yarn.lock", manager: "yarn"},
+	{name: "package-lock.json", manager: "npm"},
+	{name: "npm-shrinkwrap.json", manager: "npm"},
+}
+
+type pullRequestPackageManager struct {
+	Manager    string
+	InstallDir string
+	Lockfile   string
+}
+
+func pullRequestLockfileManager(name string) (string, bool) {
+	for _, lockfile := range pullRequestLockfiles {
+		if lockfile.name == name {
+			return lockfile.manager, true
+		}
+	}
+	return "", false
+}
+
+func canonicalPullRequestCheckout(checkout string) (string, error) {
+	if strings.TrimSpace(checkout) == "" {
+		return "", errors.New("Pull request checkout is unavailable.")
+	}
+	resolved, err := filepath.EvalSymlinks(checkout)
+	if err != nil {
+		return "", errors.New("Pull request checkout is unavailable.")
+	}
+	resolved, err = filepath.Abs(resolved)
+	if err != nil {
+		return "", errors.New("Pull request checkout is unavailable.")
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || !info.IsDir() {
+		return "", errors.New("Pull request checkout is unavailable.")
+	}
+	return resolved, nil
+}
+
+// detectPullRequestPackageManager finds the supported pnpm/yarn/npm lockfile
+// for a package directory, walking up to the checkout root. It never reads
+// lockfiles outside the checkout, rejects symlinks and non-regular lockfiles,
+// and fails closed when a directory contains multiple lockfiles.
+func detectPullRequestPackageManager(checkout, packageDirectory string) (pullRequestPackageManager, error) {
+	root, err := canonicalPullRequestCheckout(checkout)
+	if err != nil {
+		return pullRequestPackageManager{}, err
+	}
+	if packageDirectory == "" {
+		packageDirectory = root
+	}
+	if !filepath.IsAbs(packageDirectory) {
+		return pullRequestPackageManager{}, errors.New("Pull request tool directory must be absolute.")
+	}
+	resolved, err := filepath.EvalSymlinks(packageDirectory)
+	if err != nil {
+		return pullRequestPackageManager{}, errors.New("Pull request tool directory is unavailable.")
+	}
+	resolved, err = filepath.Abs(resolved)
+	if err != nil || !app.PathWithin(resolved, root) {
+		return pullRequestPackageManager{}, errors.New("Pull request tool directory must be inside the checkout.")
+	}
+	if info, err := os.Stat(resolved); err != nil || !info.IsDir() {
+		return pullRequestPackageManager{}, errors.New("Pull request tool directory is unavailable.")
+	}
+	for current := resolved; ; {
+		var found []struct {
+			name    string
+			manager string
+			path    string
+		}
+		for _, lockfile := range pullRequestLockfiles {
+			lockPath := filepath.Join(current, lockfile.name)
+			info, err := os.Lstat(lockPath)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return pullRequestPackageManager{}, fmt.Errorf("Could not inspect package manager lockfile %s.", lockPath)
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				return pullRequestPackageManager{}, fmt.Errorf("Package manager lockfile %s must not be a symbolic link.", lockPath)
+			}
+			if !info.Mode().IsRegular() {
+				return pullRequestPackageManager{}, fmt.Errorf("Package manager lockfile %s must be a regular file.", lockPath)
+			}
+			found = append(found, struct {
+				name    string
+				manager string
+				path    string
+			}{name: lockfile.name, manager: lockfile.manager, path: lockPath})
+		}
+		if len(found) > 1 {
+			names := make([]string, 0, len(found))
+			for _, item := range found {
+				names = append(names, item.name)
+			}
+			return pullRequestPackageManager{}, fmt.Errorf("Multiple package manager lockfiles were found in %s: %s. Remove or resolve them before running pull request tools.", current, strings.Join(names, ", "))
+		}
+		if len(found) == 1 {
+			return pullRequestPackageManager{Manager: found[0].manager, InstallDir: current, Lockfile: found[0].path}, nil
+		}
+		if filepath.Clean(current) == filepath.Clean(root) {
+			break
+		}
+		parent := filepath.Dir(current)
+		if parent == current || !app.PathWithin(parent, root) {
+			break
+		}
+		current = parent
+	}
+	return pullRequestPackageManager{Manager: "npm", InstallDir: resolved}, nil
+}
+
+func pullRequestDependenciesMissing(installDirectory string) bool {
+	modules, err := os.Lstat(filepath.Join(installDirectory, "node_modules"))
+	return err != nil || modules.Mode()&os.ModeSymlink != 0 || !modules.IsDir()
+}
+
+// pullRequestInstallState reports the root package manager and whether the
+// verified managed checkout lacks root node_modules. Discovery never creates a
+// checkout, so a missing managed checkout reports dependencies absent.
+func pullRequestInstallState(appData, repositoryID, repositoryName string, number uint64, head, commonDir, fallbackManager string) (string, bool, error) {
+	manager := fallbackManager
+	if manager == "" {
+		manager = "npm"
+	}
 	repository, ok := canonicalPullRequestRepository(repositoryName)
 	if !ok || commonDir == "" {
-		return true
+		return manager, true, nil
 	}
 	canonicalAppData, err := canonicalPullRequestAppData(appData)
 	if err != nil {
-		return true
+		return manager, true, nil
 	}
 	paths, err := resolvePullRequestWorktreePaths(canonicalAppData, repositoryID, number, strings.ToLower(head))
 	if err != nil {
-		return true
+		return manager, true, nil
 	}
 	ownership, err := readPullRequestWorktreeOwnership(paths.Marker)
 	if err != nil {
-		return true
+		return manager, true, nil
 	}
 	expected := pullRequestWorktreeOwnership{
 		CommonDir: commonDir, Repository: repository, Number: number, Head: strings.ToLower(head),
 	}
 	if ownership != expected {
-		return true
+		return manager, true, nil
 	}
 	info, err := os.Lstat(paths.Checkout)
 	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return true
+		return manager, true, nil
 	}
-	modules, err := os.Lstat(filepath.Join(paths.Checkout, "node_modules"))
-	return err != nil || modules.Mode()&os.ModeSymlink != 0 || !modules.IsDir()
+	detected, err := detectPullRequestPackageManager(paths.Checkout, paths.Checkout)
+	if err != nil {
+		return "", false, err
+	}
+	return detected.Manager, pullRequestDependenciesMissing(paths.Checkout), nil
+}
+
+func pullRequestInstallNeeded(appData, repositoryID, repositoryName string, number uint64, head, commonDir string) bool {
+	_, needed, _ := pullRequestInstallState(appData, repositoryID, repositoryName, number, head, commonDir, "npm")
+	return needed
 }
 
 // pullRequestToolLaunchSpec restricts PR tools to repository commands and maps
-// the discovered command to argv without adding shell or OS handoff surfaces.
+// the discovered command to an interactive argv launch. Package scripts also
+// carry a lockfile-detected dependency install prerequisite when node_modules is
+// missing in the lockfile's directory.
 func pullRequestToolLaunchSpec(checkout, kind, directory, name string) (toolTermSpec, error) {
 	switch kind {
 	case "npm_install", "npm_script", "make_target":
 	default:
 		return toolTermSpec{}, errors.New("Unknown pull request tool.")
 	}
-	return repoLaunchSpec(checkout, directory, kind, name)
+	canonicalCheckout, target, err := resolveRepoToolTarget(checkout, directory)
+	if err != nil {
+		return toolTermSpec{}, err
+	}
+	switch kind {
+	case "make_target":
+		spec, err := repoLaunchSpec(canonicalCheckout, directory, kind, name)
+		if err != nil {
+			return toolTermSpec{}, err
+		}
+		if _, err := detectPullRequestPackageManager(canonicalCheckout, spec.Directory); err != nil {
+			return toolTermSpec{}, err
+		}
+		spec.Checkout = canonicalCheckout
+		spec.Interactive = true
+		return spec, nil
+	case "npm_install":
+		if filepath.Clean(target) != filepath.Clean(canonicalCheckout) ||
+			!fileExists(filepath.Join(target, "package.json")) {
+			return toolTermSpec{}, errors.New("The selected pull request tool is no longer available.")
+		}
+		detected, err := detectPullRequestPackageManager(canonicalCheckout, target)
+		if err != nil {
+			return toolTermSpec{}, err
+		}
+		if !pullRequestDependenciesMissing(detected.InstallDir) {
+			return toolTermSpec{}, errors.New("The selected pull request tool is no longer available.")
+		}
+		executable, err := resolveExecutable(detected.Manager)
+		if err != nil {
+			return toolTermSpec{}, err
+		}
+		return toolTermSpec{
+			Label:       detected.Manager + " install",
+			Executable:  executable,
+			Args:        []string{"install"},
+			Directory:   detected.InstallDir,
+			Checkout:    canonicalCheckout,
+			Interactive: true,
+		}, nil
+	case "npm_script":
+		spec, err := repoLaunchSpec(canonicalCheckout, directory, kind, name)
+		if err != nil {
+			return toolTermSpec{}, err
+		}
+		detected, err := detectPullRequestPackageManager(canonicalCheckout, spec.Directory)
+		if err != nil {
+			return toolTermSpec{}, err
+		}
+		spec.Checkout = canonicalCheckout
+		spec.Interactive = true
+		if pullRequestDependenciesMissing(detected.InstallDir) {
+			executable, err := resolveExecutable(detected.Manager)
+			if err != nil {
+				return toolTermSpec{}, err
+			}
+			spec.Install = &toolInstallSpec{Executable: executable, Directory: detected.InstallDir}
+		}
+		return spec, nil
+	}
+	return toolTermSpec{}, errors.New("Unknown pull request tool.")
 }
 
 // verifyPullRequestToolDefinitionClean ensures the selected tool executes the

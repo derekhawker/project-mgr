@@ -24,6 +24,7 @@ type pullRequestToolsCacheEntry struct {
 	loaded         bool
 	group          pullRequestToolGroup
 	installNeed    bool
+	installManager string
 	err            error
 	repository     string
 	commonDir      string
@@ -91,17 +92,27 @@ func (s *appState) openPullRequestToolsMenu(window *gui.Window) {
 			head := strings.ToLower(r.pr.HeadRefOid)
 			repository := entry.repository
 			commonDir := entry.commonDir
+			fallbackManager := entry.group.RootManager
 			dbPath := s.dataPath
 			go func() {
-				needed := pullRequestInstallNeeded(filepath.Dir(dbPath), repositoryID, repository, number, head, commonDir)
+				manager, needed, stateErr := pullRequestInstallState(filepath.Dir(dbPath), repositoryID, repository, number, head, commonDir, fallbackManager)
 				window.QueueCommand(func(win *gui.Window) {
 					current := gui.State[appState](win)
 					existing, known := current.prTools.cache[key]
 					if !known || !existing.loaded || existing.err != nil || existing.hintToken != token {
 						return
 					}
-					if existing.installNeed != needed {
+					if stateErr != nil {
+						existing.err = stateErr
+						existing.installNeed = false
+						existing.installManager = ""
+						current.prTools.cache[key] = existing
+						win.InvalidateLayout()
+						return
+					}
+					if existing.installNeed != needed || existing.installManager != manager {
 						existing.installNeed = needed
+						existing.installManager = manager
 						current.prTools.cache[key] = existing
 						win.InvalidateLayout()
 					}
@@ -122,6 +133,7 @@ func (s *appState) openPullRequestToolsMenu(window *gui.Window) {
 		root, name, err := pullRequestBinding(dbPath, workspaceID, repositoryID)
 		var group pullRequestToolGroup
 		var installNeed bool
+		var installManager string
 		var commonDir string
 		if err == nil {
 			err = ensurePullRequestCommit(root, number, head, fmt.Sprintf("refs/pull/%d/head", number))
@@ -131,7 +143,7 @@ func (s *appState) openPullRequestToolsMenu(window *gui.Window) {
 		}
 		if err == nil && group.RootPackage {
 			commonDir, _ = pullRequestGitCommonDir(root)
-			installNeed = pullRequestInstallNeeded(filepath.Dir(dbPath), repositoryID, name, number, head, commonDir)
+			installManager, installNeed, err = pullRequestInstallState(filepath.Dir(dbPath), repositoryID, name, number, head, commonDir, group.RootManager)
 		}
 		window.QueueCommand(func(win *gui.Window) {
 			current := gui.State[appState](win)
@@ -140,7 +152,7 @@ func (s *appState) openPullRequestToolsMenu(window *gui.Window) {
 				return
 			}
 			current.prTools.cache[key] = pullRequestToolsCacheEntry{
-				loaded: true, group: group, installNeed: installNeed, err: err,
+				loaded: true, group: group, installNeed: installNeed, installManager: installManager, err: err,
 				repository: name, commonDir: commonDir,
 			}
 			win.InvalidateLayout()
@@ -166,9 +178,17 @@ func pullRequestToolsMenu(state *appState, disabled bool) gui.View {
 			}
 		}
 		if cache.installNeed {
+			manager := cache.installManager
+			if manager == "" {
+				manager = cache.group.RootManager
+			}
+			if manager == "" {
+				manager = "npm"
+			}
+			installLabel := manager + " install"
 			entries = append(entries, repoToolsMenuEntry{
-				ID: "pr-tools-npm-install", Text: "Run npm install",
-				OnActivate: start("npm_install", "", "", "npm install"),
+				ID: "pr-tools-npm-install", Text: "Run " + installLabel,
+				OnActivate: start("npm_install", "", "", installLabel),
 			})
 		}
 		if len(group.Package) > 0 {
@@ -358,6 +378,26 @@ func pullRequestToolPage(w *gui.Window, state *appState) gui.View {
 		},
 	})
 	items := []gui.View{toolbar, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(4, 0, 4, 0)})}
+	if entry != nil && entry.Spec.Checkout != "" {
+		items = append(items, gui.Row(gui.ContainerCfg{
+			Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 2, 8),
+			Content: []gui.View{gui.Text(gui.TextCfg{
+				ID: "pr-tool-worktree", Text: "Worktree: " + entry.Spec.Checkout,
+				TextStyle: gui.CurrentTheme().TextStyleBodySmall, Mode: gui.TextModeWrap,
+				Sizing: gui.FillFit, Focusable: true, FocusSkip: true,
+			})},
+		}))
+		if entry.Spec.Directory != "" && filepath.Clean(entry.Spec.Directory) != filepath.Clean(entry.Spec.Checkout) {
+			items = append(items, gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFit, Padding: gui.NewPadding(0, 8, 2, 8),
+				Content: []gui.View{gui.Text(gui.TextCfg{
+					ID: "pr-tool-directory", Text: "Directory: " + entry.Spec.Directory,
+					TextStyle: gui.CurrentTheme().TextStyleBodySmall, Mode: gui.TextModeWrap,
+					Sizing: gui.FillFit, Focusable: true, FocusSkip: true,
+				})},
+			}))
+		}
+	}
 	if entry == nil || entry.Term == nil {
 		items = append(items, gui.Row(gui.ContainerCfg{
 			ID: "pr-tool-unavailable", Sizing: gui.FillFit, Padding: gui.NewPadding(12, 12, 12, 12),

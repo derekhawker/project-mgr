@@ -387,17 +387,27 @@ native visual checks, and live interactive validation where applicable.
 - [ ] **Pull Request tools menu:** Add a Tools menu to standalone Pull Request
   review that lazily discovers root and nested `package.json` scripts and
   `Makefile` targets from the pinned head's Git objects without a filesystem
-  checkout, shows **Run npm install** only when the root package exists and the
-  managed checkout lacks root `node_modules`, and runs selected commands
-  asynchronously in a temporary embedded terminal at an app-owned detached
-  worktree under `pull-request-worktrees/<repository-id>/pr-<number>/head-<head>/checkout`.
-  Re-verify the GitHub head before provisioning, fail closed on changed or
-  unowned checkouts, reuse a verified managed checkout without cleaning or
-  advancing it, stop the terminal on Back or when leaving Pull Requests, and
-  omit PR shell/OS handoffs and persistent workbench tabs.
+  checkout, detects the root pnpm/yarn/npm lockfile from pinned objects, shows
+  `Run <manager> install` only when the root package exists and the managed
+  checkout lacks root `node_modules`, and runs selected commands asynchronously
+  in an interactive temporary embedded terminal at an app-owned detached
+  worktree under `pull-request-worktrees/<repository-id>/pr-<number>/head-<head>/checkout`
+  that shows the managed worktree path (plus the nested working directory when
+  applicable) and stays open as the user's `$SHELL -i` in the target directory
+  after the command. Package scripts detect the lockfile at the selected
+  package directory or nearest ancestor within the checkout (falling back to
+  npm in the package directory) and run `<manager> install` before
+  `npm run -- <script>` when the install directory lacks a real `node_modules`
+  directory; failed installs and Ctrl-C stop the command but leave the shell
+  open, Make targets stay argv-safe without automatic install, and symlinked or
+  ambiguous lockfiles fail closed in discovery and at launch. Re-verify the
+  GitHub head before provisioning, fail closed on changed or unowned checkouts,
+  reuse a verified managed checkout
+  without cleaning or advancing it, stop the terminal on Back or when leaving
+  Pull Requests, and omit PR shell/OS handoffs and persistent workbench tabs.
   Sources: `app/src-tauri/src/pull_request_worktree.rs`,
   `project-manager-go/internal/ui/pull_request_worktree.go`,
-  `pull_request_tools.go`, `pr_tool_discovery.go`, and
+  `pull_request_tools.go`, `pr_tool_discovery.go`, `terminal.go`, and
   `pull_request_tools_test.go`.
 - [ ] **Pending input attention:** Poll all tracked non-missing OpenCode
   sessions for pending permissions/forms, show an app notice/banner listing

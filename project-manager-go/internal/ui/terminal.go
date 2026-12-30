@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	opencode "github.com/derekhawker/project-mgr/project-manager-go/internal/opencode"
@@ -26,11 +27,19 @@ type opencodeTerminal struct {
 	Err       error
 }
 
-type toolTermSpec struct {
-	Label      string
+type toolInstallSpec struct {
 	Executable string
-	Args       []string
 	Directory  string
+}
+
+type toolTermSpec struct {
+	Label       string
+	Executable  string
+	Args        []string
+	Directory   string
+	Checkout    string
+	Interactive bool
+	Install     *toolInstallSpec
 }
 
 type toolTerminal struct {
@@ -317,12 +326,114 @@ func (s *appState) restartOpenCodeTerminalAsync(window *gui.Window, sessionID, d
 	return nil
 }
 
-func (s *appState) launchToolTerminal(window *gui.Window, spec toolTermSpec) (*toolTerminal, error) {
+const pullRequestToolInteractiveScript = `install_dir=$1
+install_prog=$2
+prog=$3
+shell=$4
+shift 4
+# Catch SIGINT so Ctrl-C stops the command instead of killing the wrapper.
+trap ':' INT
+if [ -n "$install_dir" ]; then
+	(cd -- "$install_dir" && "$install_prog" install) || { trap - INT; exec "$shell" -i; }
+fi
+"$prog" "$@"
+trap - INT
+exec "$shell" -i`
+
+func resolveInteractiveShell() (string, error) {
+	path, err := resolveExecutable(defaultShell())
+	if err != nil {
+		return "", fmt.Errorf("interactive shell is unavailable: %v", err)
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", errors.New("interactive shell is unavailable")
+	}
+	return absolute, nil
+}
+
+func resolveToolWrapperShell() (string, error) {
+	if info, err := os.Stat("/bin/sh"); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+		return "/bin/sh", nil
+	}
+	path, err := resolveExecutable("sh")
+	if err != nil {
+		return "", errors.New("a POSIX shell is unavailable for the interactive tool terminal")
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", errors.New("a POSIX shell is unavailable for the interactive tool terminal")
+	}
+	return absolute, nil
+}
+
+// toolTerminalProcessLaunch maps a tool spec to its PTY command. Interactive
+// tool terminals run through a constant POSIX shell wrapper that receives every
+// path and argument positionally, so values are never interpolated into shell
+// source.
+func toolTerminalProcessLaunch(spec toolTermSpec) (string, []string, error) {
 	if spec.Directory == "" || !filepath.IsAbs(spec.Directory) {
-		return nil, errors.New("tool directory is unavailable")
+		return "", nil, errors.New("tool directory is unavailable")
 	}
 	if spec.Executable == "" {
-		return nil, errors.New("tool executable is unavailable")
+		return "", nil, errors.New("tool executable is unavailable")
+	}
+	if !spec.Interactive {
+		return spec.Executable, spec.Args, nil
+	}
+	wrapper, err := resolveToolWrapperShell()
+	if err != nil {
+		return "", nil, err
+	}
+	shell, err := resolveInteractiveShell()
+	if err != nil {
+		return "", nil, err
+	}
+	executable, err := filepath.Abs(spec.Executable)
+	if err != nil {
+		return "", nil, errors.New("tool executable is unavailable")
+	}
+	installDir := ""
+	installExecutable := ""
+	if spec.Install != nil {
+		if spec.Install.Executable == "" {
+			return "", nil, errors.New("tool install executable is unavailable")
+		}
+		if spec.Install.Directory == "" || !filepath.IsAbs(spec.Install.Directory) {
+			return "", nil, errors.New("tool install directory is unavailable")
+		}
+		installExecutable, err = filepath.Abs(spec.Install.Executable)
+		if err != nil {
+			return "", nil, errors.New("tool install executable is unavailable")
+		}
+		installDir = spec.Install.Directory
+	}
+	args := []string{
+		"-c", pullRequestToolInteractiveScript,
+		"project-manager-pr-tool",
+		installDir, installExecutable, executable, shell,
+	}
+	args = append(args, spec.Args...)
+	return wrapper, args, nil
+}
+
+func closeTerminalProcess(terminal *term.Term) {
+	if terminal == nil {
+		return
+	}
+	// go-term starts each PTY child as a session leader; kill the process group
+	// even if the leader already exited so running tool children cannot outlive
+	// the terminal.
+	if pid := terminal.PID(); pid > 0 {
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+	}
+	_ = terminal.Close()
+}
+
+func (s *appState) launchToolTerminal(window *gui.Window, spec toolTermSpec) (*toolTerminal, error) {
+	command, args, err := toolTerminalProcessLaunch(spec)
+	if err != nil {
+		return nil, err
 	}
 	s.toolSeq++
 	seq := s.toolSeq
@@ -332,8 +443,8 @@ func (s *appState) launchToolTerminal(window *gui.Window, spec toolTermSpec) (*t
 	entry := &toolTerminal{ID: id, Spec: spec, Token: token}
 	var terminal *term.Term
 	created, err := term.New(window, term.Cfg{
-		Command:         spec.Executable,
-		Args:            spec.Args,
+		Command:         command,
+		Args:            args,
 		Dir:             spec.Directory,
 		Env:             []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
 		TextStyle:       terminalTextStyle(),
@@ -388,7 +499,7 @@ func (s *appState) releaseToolTerminalResources(item *toolTerminal) {
 		item.InstallKey = ""
 	}
 	if item.Term != nil {
-		_ = item.Term.Close()
+		closeTerminalProcess(item.Term)
 	}
 }
 

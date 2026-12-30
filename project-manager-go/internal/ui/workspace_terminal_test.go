@@ -837,7 +837,13 @@ func TestPullRequestTemporaryTerminalExitClosesToReview(t *testing.T) {
 	if err := os.Chmod(npmPath, 0755); err != nil {
 		t.Fatal(err)
 	}
+	shellPath := filepath.Join(bin, "fake-shell")
+	featureWriteFile(t, shellPath, "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(shellPath, 0755); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("SHELL", shellPath)
 
 	w := pullRequestReviewTestWindow(t, state)
 	t.Cleanup(func() {
