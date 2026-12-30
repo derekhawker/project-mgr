@@ -249,7 +249,7 @@ func (s *appState) requestTicketProposal(window *gui.Window) {
 				err = bindErr
 				return
 			}
-			if ws.Slug == "" || ws.Slug == "." || ws.Slug == ".." || strings.ContainsAny(ws.Slug, `/\`) {
+			if !ticketfiles.ValidWorkspaceSlug(ws.Slug) {
 				err = errors.New("invalid Workspace ticket location")
 				return
 			}
@@ -312,7 +312,7 @@ func (s *appState) confirmCreateTicket(window *gui.Window) {
 		var created ticketfiles.Ticket
 		var err error
 		func() {
-			if ws.Slug == "" || ws.Slug == "." || ws.Slug == ".." || strings.ContainsAny(ws.Slug, `/\`) {
+			if !ticketfiles.ValidWorkspaceSlug(ws.Slug) {
 				err = errors.New("invalid Workspace ticket location")
 				return
 			}
@@ -342,7 +342,7 @@ func (s *appState) confirmCreateTicket(window *gui.Window) {
 			current.loadWorkspaceCounts(window)
 			current.loadRecentTickets(window)
 			if startWork {
-				current.startWork(window, ws, created.Name, true)
+				current.startWork(window, ws, created.Name, workSessionOptions{StartWork: true})
 			} else {
 				current.ticketActionNotice = "Created draft ticket " + created.Name + "."
 			}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
-	"strings"
 
 	managementdb "github.com/derekhawker/project-mgr/project-manager-go/internal/managementdb"
 	ticketfiles "github.com/derekhawker/project-mgr/project-manager-go/internal/ticketfiles"
@@ -95,7 +94,7 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 				name := current.pendingWorkName
 				current.pendingWorkName = ""
 				if selected, ok := findWorkspace(current.workspaces, current.selectedWorkspace); ok {
-					current.startWork(window, selected, name, false)
+					current.startWork(window, selected, name, workSessionOptions{})
 				}
 			} else if err != nil {
 				current.pendingWorkName = ""
@@ -167,7 +166,7 @@ func (s *appState) refreshTickets(window *gui.Window) {
 	if selected.ID == "" {
 		return
 	}
-	if selected.Slug == "" || selected.Slug == "." || selected.Slug == ".." || strings.ContainsAny(selected.Slug, `/\`) {
+	if !ticketfiles.ValidWorkspaceSlug(selected.Slug) {
 		s.listError = fmt.Errorf("invalid Workspace ticket location")
 		return
 	}
@@ -217,7 +216,7 @@ func (s *appState) selectWorkspace(id string) error {
 		if w.ID != id {
 			continue
 		}
-		if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+		if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 			return fmt.Errorf("invalid Workspace ticket location")
 		}
 		s.selectedWorkspace = w.ID

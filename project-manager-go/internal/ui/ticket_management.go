@@ -57,7 +57,7 @@ func listProjectLabels(ticketRoot string, workspaces []workspace) ([]projectLabe
 		return ordered[i].ID < ordered[j].ID
 	})
 	for _, w := range ordered {
-		if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+		if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 			continue
 		}
 		root := filepath.Join(ticketRoot, w.Slug)
@@ -150,7 +150,7 @@ func setTicketLabel(directory, filename, label string) (string, error) {
 }
 
 func (s *appState) openTicketLabelEditor(window *gui.Window, w workspace, t ticketfiles.Ticket) {
-	if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+	if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 		s.ticketActionError = errors.New("invalid Workspace ticket location")
 		return
 	}
@@ -243,7 +243,7 @@ func (s *appState) applyTicketLabel(window *gui.Window) {
 				current.refreshTickets(window)
 				if current.showWorkPage && current.work.WorkspaceID == w.ID && current.work.TicketName == filename {
 					if ws, ok := findWorkspace(current.workspaces, w.ID); ok {
-						current.loadWorkTicket(window, current.work.generation, filename, ws)
+						current.loadWorkTicket(window, current.work.generation, filename, ws, current.work.Archived)
 					}
 				}
 			}
@@ -540,7 +540,7 @@ func renameWorkspace(dbPath, ticketRoot, workspaceID, name string) (workspace, e
 	}
 	var changes []workspaceLabelChange
 	if strings.TrimSpace(w.Name) != name {
-		if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+		if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 			return workspace{}, errors.New("invalid Workspace ticket location")
 		}
 		root := filepath.Join(ticketRoot, w.Slug)
@@ -658,7 +658,7 @@ type workspaceDeleteState struct {
 }
 
 func previewWorkspaceRemoval(ticketRoot string, w workspace) ([]workspaceRemovalTicket, error) {
-	if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+	if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 		return nil, errors.New("invalid Workspace ticket location")
 	}
 	dir := filepath.Join(ticketRoot, w.Slug)

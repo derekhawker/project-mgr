@@ -133,6 +133,98 @@ func TestTicketRowMenuResumeAndActiveSessionCancellationState(t *testing.T) {
 	}
 }
 
+func TestCompletedTicketRowResumeAvailabilityAcrossScopes(t *testing.T) {
+	archivedAt := time.Date(2026, time.January, 2, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name       string
+		ticket     ticketfiles.Ticket
+		archived   bool
+		wantResume bool
+	}{
+		{
+			name: "active done with session",
+			ticket: ticketfiles.Ticket{
+				Name: "done.md", Title: "Done ticket", Status: "done",
+				HasWorkSession: true, WorkSessionID: "ses_done",
+			},
+			wantResume: true,
+		},
+		{
+			name:   "active done without session",
+			ticket: ticketfiles.Ticket{Name: "done.md", Title: "Done ticket", Status: "done"},
+		},
+		{
+			name: "active cancelled with session",
+			ticket: ticketfiles.Ticket{
+				Name: "cancelled.md", Title: "Cancelled ticket", Status: "cancelled",
+				HasWorkSession: true, WorkSessionID: "ses_cancelled",
+			},
+			wantResume: true,
+		},
+		{
+			name:   "active cancelled without session",
+			ticket: ticketfiles.Ticket{Name: "cancelled.md", Title: "Cancelled ticket", Status: "cancelled"},
+		},
+		{
+			name: "archived done with session",
+			ticket: ticketfiles.Ticket{
+				Name: "done.md", Title: "Done ticket", Status: "done",
+				HasWorkSession: true, WorkSessionID: "ses_done", ArchivedAt: archivedAt,
+			},
+			archived:   true,
+			wantResume: true,
+		},
+		{
+			name: "archived done without session",
+			ticket: ticketfiles.Ticket{
+				Name: "done.md", Title: "Done ticket", Status: "done", ArchivedAt: archivedAt,
+			},
+			archived: true,
+		},
+		{
+			name: "archived cancelled with session",
+			ticket: ticketfiles.Ticket{
+				Name: "cancelled.md", Title: "Cancelled ticket", Status: "cancelled",
+				HasWorkSession: true, WorkSessionID: "ses_cancelled", ArchivedAt: archivedAt,
+			},
+			archived:   true,
+			wantResume: true,
+		},
+		{
+			name: "archived cancelled without session",
+			ticket: ticketfiles.Ticket{
+				Name: "cancelled.md", Title: "Cancelled ticket", Status: "cancelled", ArchivedAt: archivedAt,
+			},
+			archived: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			state := &appState{
+				selectedWorkspace: "ws1", archived: tc.archived,
+				workspaces: []workspace{{ID: "ws1", Name: "Alpha", Slug: "alpha"}},
+				tickets:    []ticketfiles.Ticket{tc.ticket},
+			}
+			w := testTicketRowWindow(t, state)
+			layout := w.TestRender(nil)
+			workID := stableWidgetID("ticket-work", tc.ticket.Name)
+			if !tc.wantResume {
+				if ids := w.ResolveID(workID); len(ids) != 0 {
+					t.Fatalf("ticket row should not expose Work/Resume: %v", ids)
+				}
+				return
+			}
+			workLayout := portsTestLayoutByLeaf(t, w, layout, workID)
+			if !portsTestHasText(workLayout, "Resume") || workLayout.Shape == nil || workLayout.Shape.Disabled {
+				t.Fatalf("completed ticket row should expose enabled Resume: %+v", workLayout.Shape)
+			}
+			if tc.archived && !portsTestHasText(layout, "Jan 2, 2026") {
+				t.Fatal("archived done row should keep its archive date visible")
+			}
+		})
+	}
+}
+
 func TestArchivedTicketRowMenuOffersRestoreAndKeepsDate(t *testing.T) {
 	cancelled := ticketfiles.Ticket{
 		Name: "cancelled.md", Title: "Cancelled ticket", Status: "cancelled",

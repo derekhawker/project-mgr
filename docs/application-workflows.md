@@ -89,12 +89,16 @@ PTY in a full-height Workspace terminal page independent of the ticket
 workbench. In the ticket workbench, tools,
 Change Review, and repository documents in Docs use the selected ticket's
 verified worktree when one is recorded, falling back to the Workspace checkout
-only when the ticket has no worktree. The workbench Tools menu uses the same
-labels and also offers discovered repository commands. Docs also lists the
-selected ticket as a
-special read-only item above repository documents and reads its canonical
-Markdown from Workspace-owned ticket storage outside the repository, using the
-same application ticket-content component as the Workspace ticket reader.
+only when the ticket has no worktree. Opening the workbench **Ticket** tab or
+**Tools** menu reloads the canonical ticket Markdown from active or archived
+storage and refreshes that verified worktree target, so fresh title, status,
+metadata, and Tools handoffs/discovered commands stay current; an unavailable
+or invalid recorded worktree keeps the current safe directory, and an
+already-loaded Docs tab reloads for a changed directory. The workbench
+Tools menu uses the same labels and also offers discovered repository commands.
+The Ticket tab reads the selected ticket's canonical Markdown from
+Workspace-owned ticket storage outside the repository, using the same
+application ticket-content component as the Workspace ticket reader.
 Nested project commands run from and show the directory containing their `package.json`
 or Makefile.
 
@@ -212,7 +216,11 @@ Starting **New session** creates and attaches the replacement before updating
 that ticket binding; only after the new session is attached does the app close
 the previous session's terminal. Closing the terminal does not delete the old
 OpenCode conversation. Older `work_session_ids` front matter is normalized to
-the one active binding when the ticket is worked.
+the one active binding when the ticket is worked. For a completed (`done`)
+ticket, **New session** is unavailable and guarded: a completed or cancelled
+ticket can only resume its recorded OpenCode session. Closing a resumed done or
+cancelled ticket's OpenCode tab keeps the recorded `work_session_id` binding so
+the same session can be resumed again.
 
 The Workspace ticket list keeps separate sort selections for active and archived
 tickets. Active tickets retain the **Status**, **Recently modified**, and
@@ -231,13 +239,55 @@ Recent ordering and must preserve file mtime. If a done ticket's archive
 timestamp is missing or invalid, the list falls back to modification time for
 display and ordering.
 
+The Workspace ticket browser exposes **Work/Resume** for draft, in-progress,
+and blocked tickets and **Resume** for any ticket with a recorded
+`work_session_id`, including `done` and `cancelled` tickets, in both Active and
+Archived scopes. A ticket without a recorded session exposes Work only when it
+is active and not done or cancelled; done and cancelled tickets without a
+session expose no Work/Resume action, and an archived cancelled ticket without
+a session keeps Restore as its only lifecycle action. Resuming a done or cancelled ticket
+reattaches its exact recorded OpenCode session without sending a prompt. If
+session existence check reports OpenCode HTTP 404 or the binding is absent, the
+resume fails with a clear error and never creates a replacement session.
+Archived scope is carried through opening the session and the work page Ticket
+tab so archived Markdown is read from `archived/` and Retry keeps that scope.
+Creating a non-completed replacement rechecks the ticket source before and
+after session creation and discards the newly created session if binding
+replacement conflicts; a concurrent status change to `done` or `cancelled`, or
+a changed session/worktree binding, is never bound.
+
+A background coordinator started with the app and triggered by the coalesced
+ticket filesystem watcher automatically moves active ticket Markdown whose
+front-matter status is exactly `done` or `cancelled` into `archived/`. Each
+moved file gets a quoted UTC millisecond `archived_at` while every other byte,
+including CRLF line endings, status, `work_session_id`, `completed_at`, and
+body, is preserved; session bindings and status are not cleared or changed.
+The coordinator creates `archived/` only when an eligible file exists, uses the
+current active regular Workspace slugs (excluding invalid slugs, inactive or
+Quick Requests workspaces), skips directories, symlinks, non-Markdown files,
+and missing, malformed, unknown, or non-terminal front matter, and uses
+collision-safe and concurrent-edit-safe moves. Destination collisions and
+concurrent source changes leave the source file in place without overwriting
+the destination or blocking other eligible tickets. After moves it refreshes
+the selected active/archived ticket list, Workspace counts, and recent/sidebar
+data; moves trigger watcher events, but the next pass finds no eligible files
+so the coordinator does not loop. Per-file failures appear in a dismissible
+app-wide notice while failed source files remain in place. If a move affects a
+ticket open in the work page, the open workbench switches to archived scope and
+terminal state without closing its session or terminal, so its Ticket tab,
+Retry, and tab close read and preserve the archived file. Stopping the app
+cancels in-flight passes and ignores stale results.
+
 The Workspace Tickets view offers cancellation for tickets not marked done
-once their OpenCode session is idle. Done tickets have disabled actions. Cancellation archives the
-ticket, clears its session binding, and removes it from left navigation without
-stopping or deleting the OpenCode conversation. The archived view offers
-uncancellation, which restores the ticket to the active list as a draft without
-a linked session. Moves reject destination collisions; external writers can still
-race the idle check and move.
+once their OpenCode session is idle; an active-session row explains why Cancel
+is unavailable in its menu. Cancellation archives the ticket, clears its
+session binding, and removes it from left navigation without stopping or
+deleting the OpenCode conversation. The archived view offers uncancellation,
+which restores the ticket to the active list as a draft without a linked
+session and closes an open workbench for that ticket so its old resumed session
+cannot remain attached; closing a tab whose ticket binding was already cleared
+also succeeds cleanly. Moves reject destination collisions; external writers
+can still race the idle check and move.
 
 For tickets with a `work_session_id`, Rust subscribes to OpenCode's volatile
 `GET /api/event` stream and reconciles the exact session after connecting, after

@@ -68,7 +68,10 @@ automated tests:
   when the list exceeds seven items. Work/Resume binds the exact session with
   instruction preparation and opens a session workbench showing history
   without a follow-up prompt. Cancel and Restore lifecycle actions preserve
-  Markdown bytes and archived conversations. The reader shows a status-badge
+  Markdown bytes and archived conversations; Restore closes an open workbench
+  for that ticket so its resumed session cannot remain attached to the restored
+  draft, and closing a session tab succeeds when its binding was already
+  cleared. The reader shows a status-badge
   header and stacked key/value metadata whose text is selectable and copies
   cleanly (long session IDs and paths wrap at the full reader width without
   invisible break characters). The Create ticket wizard requests a scoped
@@ -157,12 +160,114 @@ single large terminal-shaped skeleton while opening, offers Retry after a
 startup failure, keeps recoverable errors visible without routine status text
 above the OpenCode terminal, and resumes sessions from OpenCode's session
 location while new sessions, Tools, and Docs target the ticket worktree. The
-Ticket tab holds the ticket document and is no longer duplicated in Docs.
+Ticket tab holds the ticket document and is no longer duplicated in Docs;
+entering the Ticket tab or opening Tools reloads its canonical Markdown in the
+current active or archived scope while keeping already-loaded content visible,
+updating title, status, metadata, done/cancelled state, and the git-verified
+worktree directory used by Tools and Docs. Tools handoffs and discovered
+commands target the refreshed worktree, while an unavailable or invalid
+recorded worktree keeps the current safe directory.
 Active-session rows keep their row action labeled **Cancel** and disabled.
 The Create ticket actions stay visible in active and archived scope. Ticket
 reader content is capped at 900px wide for a readable measure. Static text in
 readers, lists, and metadata is selectable; labels inside clickable controls remain non-selectable
 under the pinned go-gui widgets.
+
+## Refresh workbench ticket and Tools target
+
+**Context and entry.** A ticket workbench can stay open while its canonical
+Markdown is edited externally, including new `worktree_path` and
+`worktree_branch` metadata. The user can move to the **Ticket** tab or open
+**Tools** to bring the workbench back in line with disk.
+
+**Outcome.** Entering the Ticket tab or opening the workbench Tools menu
+reloads the canonical Markdown from active or archived storage, including a
+ticket moved between scopes outside the app, keeping already-loaded content
+visible while refreshing and ignoring stale results by generation. Fresh title,
+status, body, metadata, and done/cancelled state update the workbench and Ticket
+tab without rewriting the ticket file. Fresh recorded
+worktree metadata is git-verified through the Workspace repository binding and
+`ResolveTicketDirectory` so Tools handoffs and discovered commands target it;
+no recorded worktree resolves to the Workspace checkout, and an unavailable or
+invalid worktree keeps the current safe directory. Tools discovery uses the
+directory-keyed cache and updates when refresh completes; an already-loaded
+Docs tab reloads for the new directory. Reload failures leave the Tools menu
+usable and preserve existing content.
+
+**Evidence.** Headless UI tests with isolated fixtures cover Ticket tab reload
+in active and archived scope and across scope moves, worktree metadata and
+content updates, done/cancelled state, loaded Docs reloading for a changed
+worktree, Tools menu discovery switching to a new worktree, missing ticket file
+failures, and stale reload generation checks.
+
+## Resume a ticket with a recorded session
+
+**Context and entry.** A `done` or `cancelled` ticket with a recorded
+`work_session_id` may still own its OpenCode conversation. The **Resume**
+action on an active or archived ticket row opens that conversation without
+starting new work.
+
+**Outcome.** Any ticket with a recorded `work_session_id` exposes **Resume** in
+active and archived scopes, including done and cancelled tickets. Done and
+cancelled tickets without a session expose no Work/Resume action. Resume
+reattaches the exact recorded session without a prompt or replacement. A
+missing OpenCode session (HTTP 404) reports that the recorded session is
+unavailable and creates nothing. Archived scope is carried through the work
+page so the Ticket tab and Retry read `archived/`, New session is hidden and
+guarded against done and cancelled tickets, and closing the resumed tab keeps
+the recorded binding.
+
+**Transitions.** Resuming an active work ticket still creates a replacement
+when its recorded session is missing, but the source is rechecked before and
+after creation and binding replacement conflicts discard the new session; a
+concurrent status change to `done` or `cancelled` or a changed bound
+session/worktree does not get bound. Reopening the same ticket in work reuses
+its live session even if a stale caller carries the other storage scope,
+preferring the still-existing resolved scope and reloading the ticket
+(including done/cancelled state). Closing an archived non-terminal ticket's tab
+clears its binding from `archived/`.
+
+**Evidence.** Isolated fake-OpenCode workflow tests cover active and archived
+done and cancelled resume, missing binding and missing OpenCode session without
+replacement, force-new rejection, non-done replacement, and concurrent
+status-change cleanup during both session creation and ticket binding.
+Headless UI tests cover active/archived row eligibility, archived Ticket tab
+and Retry, done and cancelled tab-close preservation, archived non-terminal
+tab-close binding cleanup, hidden/guarded New session, same-ticket scope/status
+reuse, open-workbench reconciliation after auto-archive, and reconciliation
+surviving an in-flight Work open.
+
+## Automatically archive finished tickets
+
+**Context and entry.** Active regular Workspace directories can contain
+`done` or `cancelled` Markdown left behind after work finishes. The app starts
+a background archiving pass after launch and triggers a coalesced pass when the
+existing recursive ticket watcher reports changes.
+
+**Outcome.** Direct `.md` files whose front matter status is exactly `done` or
+`cancelled` move to that Workspace's `archived/` directory with a quoted UTC
+millisecond `archived_at` added or updated. Status, `work_session_id`,
+`completed_at`, body, unrelated bytes, and CRLF line endings are preserved;
+bindings are not cleared. Draft, in-progress, blocked, malformed, unknown,
+already archived, directory, symlink, non-Markdown, inactive Workspace, and
+Quick Requests entries stay untouched. Destination collisions and concurrent
+source edits leave the source in place without blocking other moves.
+
+**Transitions.** Moves are collision-safe and concurrent-edit-safe. After
+moves the coordinator refreshes the selected active/archived ticket list,
+Workspace counts, and recent/sidebar data, and reconciles a ticket open in the
+work page to archived/terminal state without closing its session or terminal.
+A pass in flight coalesces later triggers into one follow-up pass; stopping the
+app cancels passes and ignores stale results. Per-file failures appear in a
+dismissible app-wide notice while failed sources remain in place.
+
+**Evidence.** Isolated `internal/ticketfiles` tests cover done/cancelled byte
+and CRLF preservation, `archived_at` formatting, non-terminal and malformed
+skips, collision failures, safe-move concurrent-edit rejection, and
+canceled-context no-op. Headless coordinator tests cover startup and
+watcher-triggered moves, Workspace slug filtering, trigger coalescing,
+dismissible failure notices, stop/stale result handling, closed-stop no-op,
+open-workbench reconciliation, and list, count, and recent refreshes.
 
 ## Verification
 

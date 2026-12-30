@@ -262,7 +262,7 @@ func TestWorkspaceOpenInTerminalOpensIndependentPageTabsAndPreservesWorkbench(t 
 		// already the matching active ticket.
 		t.Fatalf("unexpected workbench setup: %+v", state.work)
 	}
-	state.startWork(w, state.workspaces[0], "ticket.md", false)
+	state.startWork(w, state.workspaces[0], "ticket.md", workSessionOptions{})
 	w.TestRender(nil)
 	if state.workspaceTerminal.Visible {
 		t.Fatal("opening the ticket workbench did not hide the workspace terminal page")

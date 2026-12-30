@@ -1164,7 +1164,7 @@ func (s *appState) createMenuView(w *gui.Window, state *appState) gui.View {
 }
 
 func completedAtForWorkspace(ticketRoot string, w workspace) int64 {
-	if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+	if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 		return 0
 	}
 	var latest int64

@@ -280,7 +280,7 @@ func TestTicketWorkSidebarToggleAndAutoState(t *testing.T) {
 	state.ticketWorkSidebarManual = true
 	state.ticketWorkSidebarExpanded = false
 	state.showWorkPage = false
-	state.startWork(w, state.workspaces[0], "ticket.md", false)
+	state.startWork(w, state.workspaces[0], "ticket.md", workSessionOptions{})
 	if !state.showWorkPage || ticketWorkSidebarCollapsed(state) {
 		t.Fatalf("reopening ticket work on the terminal tab should auto-expand the sidebar: show=%v collapsed=%v",
 			state.showWorkPage, ticketWorkSidebarCollapsed(state))

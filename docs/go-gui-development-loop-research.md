@@ -50,9 +50,9 @@ assume a restart is read-only or safe for live data as the app grows.
    `_test.go`, pass the isolated data argument, and choose whether a failed
    build leaves the last successful preview running. Its browser proxy is not a
    native-window reload mechanism. Pin a reviewed Air version if adopted;
-   verify actual shutdown and descendant cleanup before relying on the
-   one-preview invariant. Repeated edits can cancel builds, so build steps must
-   tolerate interruption.
+   verify actual shutdown and descendant cleanup before relying on per-preview
+   ownership. Repeated edits can cancel builds, so build steps must tolerate
+   interruption.
 3. **Small generic alternative:** [Reflex](https://github.com/cespare/reflex)
    service mode starts a command and stops/restarts it on changes; its README
    says it waits for the previous process to die. It watches creation and
@@ -63,7 +63,8 @@ assume a restart is read-only or safe for live data as the app grows.
 
 For a watcher, serialize build and replacement, debounce save bursts,
 exclude generated output to avoid loops, report build failures clearly, and
-verify that no old preview or descendant remains before starting another. A
+verify that no old preview or descendant from the same runner remains before
+starting its replacement. A
 restart loses in-memory navigation, focus and unsaved state; fixture-backed
 startup or an explicit development-only starting screen may reduce repeated
 navigation, but requires separate design and user-data safeguards.

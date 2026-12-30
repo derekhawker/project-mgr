@@ -29,31 +29,102 @@ type fakeOpenCodeSession struct {
 	mu           sync.Mutex
 	directory    string
 	locationErr  bool
+	sessions     map[string]string
 	getSession   int
+	creates      int
+	deletes      int
 	patches      int
 	instructions int
 	other        []string
+	onCreate     func()
+}
+
+func (f *fakeOpenCodeSession) sessionDirectory(id string) (string, bool) {
+	if directory, ok := f.sessions[id]; ok {
+		return directory, true
+	}
+	if id == "ses_existing" {
+		return f.directory, true
+	}
+	return "", false
 }
 
 func (f *fakeOpenCodeSession) handler(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	switch r.Method + " " + r.URL.Path {
-	case "GET /api/session/ses_existing":
+	path := r.URL.Path
+	switch {
+	case r.Method == http.MethodGet && path == "/api/model":
+		_, _ = fmt.Fprint(w, `{"data":[{"providerID":"openai","id":"gpt-6-luna","name":"Default","enabled":true,"status":"active"}]}`)
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/session/"):
+		id := strings.TrimPrefix(path, "/api/session/")
+		if strings.Contains(id, "/") {
+			f.other = append(f.other, r.Method+" "+path)
+			http.Error(w, "unexpected request", http.StatusInternalServerError)
+			return
+		}
+		directory, ok := f.sessionDirectory(id)
+		if !ok {
+			http.Error(w, "session not found", http.StatusNotFound)
+			return
+		}
 		f.getSession++
-		if f.locationErr {
+		if id == "ses_existing" && f.locationErr {
 			_, _ = fmt.Fprint(w, `{"data":{"location":{}}}`)
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"data":{"location":{"directory":%q}}}`, f.directory)
-	case "PATCH /api/session/ses_existing":
+		_, _ = fmt.Fprintf(w, `{"data":{"location":{"directory":%q}}}`, directory)
+	case r.Method == http.MethodPost && path == "/api/session":
+		f.creates++
+		if f.sessions == nil {
+			f.sessions = map[string]string{}
+		}
+		f.sessions["ses_created"] = f.directory
+		if f.onCreate != nil {
+			f.onCreate()
+		}
+		_, _ = fmt.Fprint(w, `{"data":{"id":"ses_created"}}`)
+	case r.Method == http.MethodDelete && strings.HasPrefix(path, "/api/session/"):
+		id := strings.TrimPrefix(path, "/api/session/")
+		if strings.Contains(id, "/") {
+			f.other = append(f.other, r.Method+" "+path)
+			http.Error(w, "unexpected request", http.StatusInternalServerError)
+			return
+		}
+		if _, ok := f.sessionDirectory(id); !ok {
+			http.Error(w, "session not found", http.StatusNotFound)
+			return
+		}
+		f.deletes++
+		delete(f.sessions, id)
+		w.WriteHeader(http.StatusNoContent)
+	case r.Method == http.MethodPatch && strings.HasPrefix(path, "/api/session/"):
+		id := strings.TrimPrefix(path, "/api/session/")
+		if strings.Contains(id, "/") {
+			f.other = append(f.other, r.Method+" "+path)
+			http.Error(w, "unexpected request", http.StatusInternalServerError)
+			return
+		}
+		if _, ok := f.sessionDirectory(id); !ok {
+			http.Error(w, "session not found", http.StatusNotFound)
+			return
+		}
 		f.patches++
 		w.WriteHeader(http.StatusNoContent)
-	case "PUT /api/experimental/session/ses_existing/instructions/entries/workspace-ticket":
+	case r.Method == http.MethodPut && strings.HasPrefix(path, "/api/experimental/session/"):
+		rest := strings.TrimPrefix(path, "/api/experimental/session/")
+		id := rest
+		if slash := strings.IndexByte(rest, '/'); slash >= 0 {
+			id = rest[:slash]
+		}
+		if _, ok := f.sessionDirectory(id); !ok {
+			http.Error(w, "session not found", http.StatusNotFound)
+			return
+		}
 		f.instructions++
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		f.other = append(f.other, r.Method+" "+r.URL.Path)
+		f.other = append(f.other, r.Method+" "+path)
 		http.Error(w, "unexpected request", http.StatusInternalServerError)
 	}
 }
@@ -152,7 +223,7 @@ func TestOpenWorkSessionRetainedInvalidSessionDirectoryResumesSilently(t *testin
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
+	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", workSessionOptions{}, client)
 	if err != nil {
 		t.Fatalf("unverifiable retained session directory should resume without an alert: %v", err)
 	}
@@ -181,7 +252,7 @@ func TestOpenWorkSessionSessionDirectoryFailureResumesSilentlyAtRepositoryRoot(t
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
+	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", workSessionOptions{}, client)
 	if err != nil {
 		t.Fatalf("session directory failure should resume at the repository root: %v", err)
 	}
@@ -205,7 +276,7 @@ func TestOpenWorkSessionRemovedRecordedWorktreeResumesAtRepositoryRoot(t *testin
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
+	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", workSessionOptions{}, client)
 	if err != nil {
 		t.Fatalf("removed recorded worktree should resume at repository root: %v", err)
 	}
@@ -228,7 +299,7 @@ func TestOpenWorkSessionNewSessionRejectsMissingRecordedWorktree(t *testing.T) {
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	_, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
+	_, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", workSessionOptions{}, client)
 	if err == nil ||
 		!strings.Contains(err.Error(), "Recorded ticket worktree could not be verified: Recorded ticket worktree is unavailable") ||
 		!strings.Contains(err.Error(), "Check the worktree, then use Work to retry.") {
@@ -254,7 +325,7 @@ func TestOpenWorkSessionValidRetainedWorktreeResumesDirectly(t *testing.T) {
 	client, closeServer := f.client(t)
 	defer closeServer()
 
-	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", false, false, client)
+	result, err := openWorkSessionWithClient(f.dbPath, f.ticketRoot, f.workspace, "ticket.md", workSessionOptions{}, client)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -93,6 +93,21 @@ items remain pending user usability review and native visual checks:
 - [ ] Create and review a ticket draft without starting work.
 - [ ] Choose the default model used for new ticket sessions.
 - [ ] Start or resume work on a ticket from its Workspace.
+- [x] [Resume a ticket with a recorded session](features/workspace-tickets.md#resume-a-ticket-with-a-recorded-session)
+  (`done`, `cancelled`, or active work) from active or archived scope, keeping
+  archived scope on the Ticket tab and Retry, hiding and guarding New session
+  for done/cancelled tickets, rejecting missing sessions without creating a
+  replacement, and preserving the session binding when the resumed tab closes.
+- [x] [Automatically archive active finished tickets](features/workspace-tickets.md#automatically-archive-finished-tickets)
+  (`done` and `cancelled`) with quoted millisecond `archived_at` while preserving
+  bytes, status, bindings, and CRLF, using collision-safe moves that do not
+  block other tickets and surfacing failures in a dismissible notice while
+  refreshing list, counts, and recent data.
+- [x] [Refresh the workbench ticket and verified Tools target](features/workspace-tickets.md#refresh-workbench-ticket-and-tools-target)
+  when entering the Ticket tab or opening Tools, keeping loaded content while
+  refreshing, updating title/status/body/metadata and done/cancelled state, and
+  switching Tools and Docs to the freshly verified worktree without rewriting
+  ticket Markdown or breaking Tools on reload failure.
 - [ ] Cancel an eligible ticket without deleting its conversation.
 - [ ] Restore a cancelled archived ticket as a draft.
 - [ ] Open a dedicated ticket work page from a ticket link or Work/Resume and

@@ -521,7 +521,7 @@ func pullRequestTicketHasRecentActivity(content string, modified time.Time, arch
 }
 
 func workspaceHasEligiblePullRequestTickets(ticketRoot string, w workspace, now time.Time) (bool, error) {
-	if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+	if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 		return false, errors.New("invalid Workspace ticket location")
 	}
 	root := filepath.Join(ticketRoot, w.Slug)

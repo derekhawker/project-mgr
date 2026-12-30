@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	opencode "github.com/derekhawker/project-mgr/project-manager-go/internal/opencode"
 	ticketfiles "github.com/derekhawker/project-mgr/project-manager-go/internal/ticketfiles"
@@ -16,7 +15,7 @@ func (s *appState) workspaceTicketDirectory(workspaceID string) (workspace, stri
 	if !ok {
 		return workspace{}, "", errors.New("Workspace not found")
 	}
-	if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+	if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 		return workspace{}, "", errors.New("invalid Workspace ticket location")
 	}
 	return w, filepath.Join(s.ticketRoot, w.Slug), nil
@@ -109,6 +108,10 @@ func (s *appState) restoreTicketAction(window *gui.Window, t ticketfiles.Ticket)
 				current.ticketActionNotice = "Ticket restored as a draft."
 				current.selected = nil
 				current.refreshTickets(window)
+			}
+			if current.work.Active && !current.work.Standalone &&
+				current.work.WorkspaceID == workspaceID && current.work.TicketName == t.Name {
+				current.closeWorkbench()
 			}
 			current.loadWorkspaceCounts(window)
 			current.loadRecentTickets(window)
@@ -291,6 +294,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 		if s.work.ActiveTab != "ticket" {
 			s.setTicketWorkActiveTab("ticket")
 		}
+		s.reloadActiveWorkTicket(ctx.Window)
 		ctx.Consume()
 	}
 	openChangeReviewTab := func(ctx gui.EventCtx) {
@@ -400,7 +404,9 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 	sessionID := state.activeWorkSessionID()
 	if sessionID == "" {
 		message := "No OpenCode session is attached. Use New session to start one."
-		if work.SessionID == "" && work.Error == nil && !work.Loading {
+		if work.Completed || work.Cancelled {
+			message = "No OpenCode session is attached."
+		} else if work.SessionID == "" && work.Error == nil && !work.Loading {
 			message = "No OpenCode session is attached. Use New session to start one."
 		}
 		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NewPadding(12, 12, 12, 12), Content: []gui.View{gui.Label(message, gui.TextStyle{})}})
@@ -445,7 +451,7 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 func workbenchView(w *gui.Window, state *appState) gui.View {
 	work := &state.work
 	var newSession gui.View
-	if !work.Standalone {
+	if !work.Standalone && !work.Completed && !work.Cancelled {
 		newSession = appIconButton(appIconButtonConfig{
 			ID: "new-ticket-session", Icon: "plus", A11YLabel: "Start a new ticket session",
 			Disabled: work.Loading || work.NewSessionBusy, Loading: work.NewSessionBusy,
@@ -487,7 +493,7 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 					if !ok || s.work.TicketName == "" {
 						return
 					}
-					s.startWork(ctx.Window, ws, s.work.TicketName, false)
+					s.startWork(ctx.Window, ws, s.work.TicketName, workSessionOptions{Archived: s.work.Archived})
 					ctx.Consume()
 				},
 			}))

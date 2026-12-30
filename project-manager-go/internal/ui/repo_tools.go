@@ -396,6 +396,14 @@ func repoToolsPopover(entries []repoToolsMenuEntry, disabled bool) gui.View {
 	})
 }
 
+func repoToolsPopoverWithOpen(entries []repoToolsMenuEntry, disabled bool, onOpen func(gui.EventCtx)) gui.View {
+	return repoToolsPopoverWithOptions(entries, repoToolsPopoverOptions{
+		ID: "repo-tools-menu", TriggerID: "repo-tools-menu-button",
+		ListID: "repo-tools-menu-list", A11YLabel: "Repository tools", Disabled: disabled,
+		OnOpen: onOpen,
+	})
+}
+
 func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPopoverOptions) gui.View {
 	if opts.ID == "" {
 		opts.ID = "repo-tools-menu"
@@ -594,9 +602,13 @@ func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoNam
 	)
 	// Only the ticket-workbench Tools menu discovers repository commands; the
 	// Workspace browser and terminal-page menus offer the in-app terminal plus
-	// OS handoffs.
+	// OS handoffs. Opening the workbench menu also reloads the ticket so a
+	// freshly recorded worktree replaces a stale discovery target.
 	if !discoverCommands {
 		return repoToolsPopover(entries, disabled)
+	}
+	onOpen := func(ctx gui.EventCtx) {
+		state.reloadActiveWorkTicket(ctx.Window)
 	}
 	cacheKey := repoID + "\x00" + directory
 	if state.repoToolsCache == nil {
@@ -697,5 +709,5 @@ func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoNam
 			})
 		}
 	}
-	return repoToolsPopover(entries, disabled)
+	return repoToolsPopoverWithOpen(entries, disabled, onOpen)
 }

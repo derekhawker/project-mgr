@@ -172,21 +172,21 @@ func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui
 			},
 		})
 	}
-	if !state.archived {
+	archivedScope := state.archived
+	appendWorkAction := func() {
 		workLabel := "Work"
 		workA11Y := "Work ticket: " + t.Title
 		if t.HasWorkSession {
 			workLabel = "Resume"
 			workA11Y = "Resume ticket: " + t.Title
 		}
-		canWork := t.Status != "done" && t.Status != "cancelled"
 		workIcon := ""
 		if t.HasWorkSession {
 			workIcon = "terminal"
 		}
 		actions = append(actions, appLabeledIconButton(appLabeledIconButtonConfig{
 			ID: stableWidgetID("ticket-work", t.Name), Label: workLabel, Icon: workIcon,
-			A11YLabel: workA11Y, MinWidth: 88, Disabled: !canWork || state.work.Loading,
+			A11YLabel: workA11Y, MinWidth: 88, Disabled: state.work.Loading,
 			OnClick: func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
 				if s.work.Loading {
@@ -200,10 +200,19 @@ func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui
 				}
 				s.selected = []string{t.Name}
 				s.ticketActionError, s.ticketActionNotice = nil, ""
-				s.startWork(ctx.Window, ws, t.Name, false)
+				s.startWork(ctx.Window, ws, t.Name, workSessionOptions{Archived: archivedScope})
 				ctx.Consume()
 			},
 		}))
+	}
+	hasSession := t.HasWorkSession && t.WorkSessionID != ""
+	if !archivedScope {
+		switch {
+		case hasSession:
+			appendWorkAction()
+		case t.Status != "done" && t.Status != "cancelled":
+			appendWorkAction()
+		}
 		eligible := t.Status != "done" && t.Status != "cancelled"
 		switch {
 		case eligible && !ticketRowActiveSession(t, opencodeStatus):
@@ -220,6 +229,9 @@ func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui
 	} else {
 		if date := ticketArchivedDateLabel(t); date != "" {
 			actions = append(actions, gui.Label(date, gui.CurrentTheme().TextStyleBodySmall))
+		}
+		if hasSession {
+			appendWorkAction()
 		}
 		if t.Status == "cancelled" {
 			menuItems = append(menuItems, gui.MenuItemCfg{

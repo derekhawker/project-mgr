@@ -13,8 +13,9 @@ From this directory:
 make dev
 ```
 
-Close any separately launched Go preview before starting `make dev`. It builds
-and opens one preview, watches application sources, and rebuilds on save. A
+It builds and opens its own preview, watches application sources, and rebuilds
+on save. Multiple `make dev` instances can run concurrently from the same
+checkout or separate worktrees; each manages only the preview it launched. A
 successful rebuild restarts only its own preview; a failed build leaves the last
 preview running. Closing the preview or pressing Ctrl-C stops the watcher. This
 is a process restart, not hot reload: navigation state is not retained. Do not
@@ -113,7 +114,10 @@ current preview implements:
 - **Workspace tickets:** active and archived lists selected by an
   Active/Archived button-style switch in a compact aligned table with inline
   Work/Resume actions and a per-row hamburger menu for Change label and eligible
-  Cancel or Restore actions; Create ticket actions remain visible in archived
+  Cancel or Restore actions; any ticket with a recorded `work_session_id`
+  (including `done` and `cancelled`) exposes enabled Resume in both scopes,
+  while done and cancelled tickets without a session have no Work/Resume
+  action; Create ticket actions remain visible in archived
   scope; active-session rows keep Cancel unavailable and explain why in the
   menu; a shared icon-button component for icon-only Refresh and disclosure
   actions plus content-sized labeled icon actions, with SVG icons tinted from
@@ -145,7 +149,15 @@ current preview implements:
   changes and, after coalescing bursts, refreshes the selected Workspace's
   active or archived list, Workspace counts, and session-backed navigation
   panels. Sessionless draft tickets appear in the Tickets browser list even
-  though the sidebar and Workspaces disclosures remain session-backed.
+  though the sidebar and Workspaces disclosures remain session-backed. A
+  background auto-archive coordinator started with the app and triggered by
+  the watcher moves active `done` and `cancelled` ticket files into
+  `archived/` with a quoted UTC millisecond `archived_at`, preserving all
+  other bytes, status, session bindings, and CRLF; it skips ineligible entries,
+  leaves destination collisions or concurrent-edit failures in place without
+  blocking other moves, refreshes the selected active/archived list, counts,
+  and recent/sidebar data after moves, and surfaces per-file failures in a
+  dismissible app-wide notice without looping on watcher events.
 - **Ticket work page:** a dedicated full work page opened from sidebar ticket
   links, Recent rows, and Work/Resume. Its breadcrumb reads `Workspaces /
   <name> / Tickets / <ticket title>`; the Workspaces crumb opens the Workspaces
@@ -166,13 +178,25 @@ current preview implements:
   exits without Restart UI. Routine session status messages are not shown above
   the OpenCode terminal; recoverable errors stay visible. Resumed sessions use
   OpenCode's session location directory, while new sessions, Tools, and Docs
-  use the ticket's validated worktree.
+  use the ticket's validated worktree. Entering the Ticket tab or opening Tools
+  reloads canonical Markdown from active or archived storage, updates title,
+  status, metadata, and done/cancelled state without rewriting the ticket file,
+  and refreshes the git-verified worktree directory so Tools handoffs and
+  discovered commands follow external worktree edits; invalid or unavailable
+  worktrees keep the current safe directory, and loaded Docs reload for a
+  changed directory.
   **Create and start work** attaches the visible terminal and waits for it to
   stay alive before setting the model and sending the starting prompt; a
   delivery failure keeps the session bound and recoverable in the terminal.
   Closing a tab clears the ticket binding without deleting the OpenCode
-  conversation; New session binds its replacement before closing the old
-  terminal. The terminal page uses the flush page frame so the terminal reaches
+  conversation, except closing a resumed `done` or `cancelled` ticket's tab
+  keeps its recorded `work_session_id` so it can be resumed again; New session
+  binds its replacement before closing the old terminal, is hidden for done
+  and cancelled tickets, and is guarded so those tickets never create a
+  replacement session. Archived tickets keep their archived scope for the
+  Ticket tab and Retry; a missing recorded OpenCode session (including HTTP 404)
+  fails clearly without creating a replacement. The terminal page uses the flush
+  page frame so the terminal reaches
   the right and bottom window edges without a gap.
 - **Tools and Docs:** the ticket browser, Workspace terminal page, and work page
   Tools menus are widened (~300px) custom popovers starting with **Open in…**
@@ -183,8 +207,10 @@ current preview implements:
   sidebar, a `Workspaces / <name> / Tickets / Terminal` breadcrumb, and state
   independent from the ticket workbench; closing or exiting the last tab returns
   to the ticket browser. The work page adds grouped discovered `package.json`
-  scripts and `Makefile` targets, each opening an independent tool terminal tab
-  that auto-closes on process exit, with automatic once-per-checkout `npm
+  scripts and `Makefile` targets for its current verified worktree target,
+  refreshed when Tools opens and keyed by directory so a changed worktree
+  reselects its commands; each opens an independent tool terminal tab that
+  auto-closes on process exit, with automatic once-per-checkout `npm
   install` when `node_modules` is missing. Tools menus use bold muted section
   headings and marker-free panel-grey group bands labeled **package.json
   scripts** and **Makefile targets**; script rows indent under the group heading

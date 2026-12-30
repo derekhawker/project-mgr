@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	ticketfiles "github.com/derekhawker/project-mgr/project-manager-go/internal/ticketfiles"
 	"github.com/go-gui-org/go-gui/gui"
@@ -26,7 +25,7 @@ func (s *appState) loadWorkspaceCounts(window *gui.Window) {
 	go func() {
 		for _, w := range workspaces {
 			result := workspaceCount{}
-			if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+			if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 				result.err = fmt.Errorf("invalid Workspace ticket location")
 			} else {
 				tickets, err := ticketfiles.ReadTickets(filepath.Join(root, w.Slug))

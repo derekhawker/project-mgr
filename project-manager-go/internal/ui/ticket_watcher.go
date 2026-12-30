@@ -239,6 +239,11 @@ func (s *appState) startTicketWatcherWithHandler(window *gui.Window, minDelay, m
 }
 
 func (s *appState) refreshFromTicketFilesystem(window *gui.Window) {
+	s.triggerTicketAutoArchive(window)
+	s.refreshTicketData(window)
+}
+
+func (s *appState) refreshTicketData(window *gui.Window) {
 	if s.workspaceLoading {
 		s.pendingTicketRefresh = true
 	} else {

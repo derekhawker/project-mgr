@@ -151,7 +151,7 @@ func collectPendingInputs(dbPath, ticketRoot string, client *opencode.OpenCodeCl
 		}
 		ticketIndexLoaded = true
 		for _, w := range workspaceRows {
-			if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+			if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 				continue
 			}
 			root := filepath.Join(ticketRoot, w.Slug)

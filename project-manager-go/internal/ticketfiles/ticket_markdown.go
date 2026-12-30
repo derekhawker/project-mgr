@@ -341,6 +341,29 @@ func RecordTicketSession(markdown string, sessionID *string) (string, error) {
 	return updated, nil
 }
 
+// ValidWorkspaceSlug reports whether slug is one safe ticket-directory path
+// component directly under the Workspace ticket root.
+func ValidWorkspaceSlug(slug string) bool {
+	return slug != "" && slug != "." && slug != ".." && !strings.ContainsAny(slug, `/\`)
+}
+
+// WorkspaceTicketPath resolves a ticket's canonical Markdown path in active
+// storage or the Workspace's archived directory.
+func WorkspaceTicketPath(ticketRoot, slug, filename string, archived bool) (string, error) {
+	if !ValidWorkspaceSlug(slug) {
+		return "", errors.New("invalid Workspace ticket location")
+	}
+	directory := filepath.Join(ticketRoot, slug)
+	if archived {
+		archive, err := TicketArchiveDirectory(directory, false)
+		if err != nil {
+			return "", err
+		}
+		directory = archive
+	}
+	return CanonicalTicket(directory, filename)
+}
+
 func CanonicalTicket(directory, filename string) (string, error) {
 	if filename == "" || filename != filepath.Base(filename) || !strings.HasSuffix(filename, ".md") || filename == "archived" {
 		return "", errors.New("Invalid Workspace ticket filename")
@@ -694,6 +717,17 @@ func SameGitRepository(repository, candidate string) (bool, error) {
 	repositoryOrigin, repoErr := GitText(repository, "remote", "get-url", "origin")
 	candidateOrigin, candidateErr := GitText(candidate, "remote", "get-url", "origin")
 	return repoErr == nil && candidateErr == nil && repositoryOrigin == candidateOrigin, nil
+}
+
+// ResolveTicketWorktree resolves the repository root or the validated worktree
+// recorded in markdown. Tools, Docs, and new sessions use this directory; an
+// existing OpenCode session keeps its own recorded location directory.
+func ResolveTicketWorktree(repository, markdown string) (string, error) {
+	worktree, err := TicketWorktree(markdown)
+	if err != nil {
+		return "", err
+	}
+	return ResolveTicketDirectory(repository, worktree)
 }
 
 // resolveTicketDirectory returns the repository root or the validated ticket

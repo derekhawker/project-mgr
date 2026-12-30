@@ -401,7 +401,7 @@ func runBatchSave(dbPath, ticketRoot string, workspaceID string, drafts []batchT
 		outcome.SaveError = err.Error()
 		return outcome
 	}
-	if ws.Slug == "" || ws.Slug == "." || ws.Slug == ".." || strings.ContainsAny(ws.Slug, `/\`) {
+	if !ticketfiles.ValidWorkspaceSlug(ws.Slug) {
 		outcome.SaveError = "invalid Workspace ticket location"
 		return outcome
 	}
@@ -443,7 +443,7 @@ func runBatchSave(dbPath, ticketRoot string, workspaceID string, drafts []batchT
 		if !entry.StartWork {
 			continue
 		}
-		result, err := openWorkSession(dbPath, ticketRoot, ws, entry.Filename, true, false)
+		result, err := openWorkSession(dbPath, ticketRoot, ws, entry.Filename, workSessionOptions{StartWork: true})
 		if err != nil {
 			failures = append(failures, entry.Title+": "+err.Error())
 			continue

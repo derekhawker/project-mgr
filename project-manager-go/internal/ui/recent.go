@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	ticketfiles "github.com/derekhawker/project-mgr/project-manager-go/internal/ticketfiles"
@@ -34,7 +33,7 @@ type recentState struct {
 func collectRecentTickets(ticketRoot string, workspaces []workspace) ([]recentTicketEntry, error) {
 	var entries []recentTicketEntry
 	for _, w := range workspaces {
-		if w.Slug == "" || w.Slug == "." || w.Slug == ".." || strings.ContainsAny(w.Slug, `/\`) {
+		if !ticketfiles.ValidWorkspaceSlug(w.Slug) {
 			continue
 		}
 		tickets, err := ticketfiles.ReadTickets(filepath.Join(ticketRoot, w.Slug))

@@ -63,6 +63,7 @@ type appState struct {
 	changeReviewMode          string
 	changeReviewModeChanged   bool
 	displayPreferenceNotice   string
+	ticketArchiveNotice       string
 	preferenceSaves           chan preferenceSaveRequest
 	changeReview              changeReviewState
 	docs                      docsState
@@ -84,6 +85,7 @@ type appState struct {
 	showPullRequests          bool
 	showPorts                 bool
 	ticketWatch               ticketWatchState
+	ticketArchive             ticketAutoArchiveState
 	workspaceLoading          bool
 	pendingTicketRefresh      bool
 }
@@ -115,6 +117,7 @@ func Main() {
 			if err := current.startTicketWatcher(window); err != nil {
 				fmt.Fprintf(os.Stderr, "Workspace ticket watcher could not start: %v\n", err)
 			}
+			current.startTicketAutoArchive(window)
 			current.loadWorkspaceCounts(window)
 			current.loadRecentTickets(window)
 			current.loadQuickRequests(window)
@@ -125,6 +128,7 @@ func Main() {
 		OnCloseRequest: func(window *gui.Window) {
 			current := gui.State[appState](window)
 			current.stopTicketWatcher()
+			current.stopTicketAutoArchive()
 			current.stopPendingInputPolling()
 			current.stopTicketStatusPolling()
 			current.shutdownTerminals()
@@ -159,6 +163,9 @@ func ticketView(w *gui.Window) gui.View {
 	if state.displayPreferenceNotice != "" {
 		contentItems = append(contentItems, appNoticeBanner(state.displayPreferenceNotice))
 	}
+	if state.ticketArchiveNotice != "" {
+		contentItems = append(contentItems, appTicketArchiveNoticeBanner(state.ticketArchiveNotice))
+	}
 	if banner := pendingInputsBannerView(w, state); banner != nil {
 		contentItems = append(contentItems, banner)
 	}
@@ -176,19 +183,31 @@ func ticketView(w *gui.Window) gui.View {
 }
 
 func appNoticeBanner(message string) gui.View {
+	return appNoticeBannerWithDismiss("app-notice", "app-notice-text", "dismiss-app-notice", message, func(s *appState) {
+		s.displayPreferenceNotice = ""
+	})
+}
+
+func appTicketArchiveNoticeBanner(message string) gui.View {
+	return appNoticeBannerWithDismiss("ticket-archive-notice", "ticket-archive-notice-text", "dismiss-ticket-archive-notice", message, func(s *appState) {
+		s.ticketArchiveNotice = ""
+	})
+}
+
+func appNoticeBannerWithDismiss(id, textID, dismissID, message string, dismiss func(*appState)) gui.View {
 	theme := gui.CurrentTheme()
 	return gui.Row(gui.ContainerCfg{
-		ID: "app-notice", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
+		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
 		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
 		Color:   theme.ColorPanel,
 		A11YCfg: gui.A11YCfg{A11YLabel: message},
 		Content: []gui.View{
-			gui.Text(gui.TextCfg{ID: "app-notice-text", Text: message, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+			gui.Text(gui.TextCfg{ID: textID, Text: message, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 			appIconButton(appIconButtonConfig{
-				ID: "dismiss-app-notice", Icon: "close", A11YLabel: "Dismiss notice",
+				ID: dismissID, Icon: "close", A11YLabel: "Dismiss notice",
 				Variant: gui.ButtonGhost, Size: 22, IconSize: 12,
 				OnClick: func(ctx gui.EventCtx) {
-					gui.State[appState](ctx.Window).displayPreferenceNotice = ""
+					dismiss(gui.State[appState](ctx.Window))
 					ctx.Consume()
 				},
 			}),

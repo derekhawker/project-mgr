@@ -46,9 +46,25 @@ type workbenchState struct {
 	// input attention. It has no ticket, Docs, Change Review, or session
 	// creation actions.
 	Standalone bool
-	generation uint64
-	pollToken  uint64
+	// Archived records that the ticket was read from the Workspace archived/
+	// directory. Completed marks a done ticket and Cancelled a cancelled one;
+	// both can only resume a recorded session (never create a replacement) and
+	// keep that binding when their terminal tab closes.
+	Archived      bool
+	Completed     bool
+	Cancelled     bool
+	generation    uint64
+	scopeRevision uint64
+	pollToken     uint64
 }
+
+// Test seams for deterministic races between checking a newly created
+// session's ticket source, replacing that source, and auto-archive
+// reconciliation while the workbench opens.
+var (
+	ticketSessionBeforeReplace = func() {}
+	openWorkSessionForUI       = openWorkSession
+)
 
 type workResult struct {
 	WorkspaceID      string
@@ -59,8 +75,17 @@ type workResult struct {
 	Directory        string
 	ProjectDirectory string
 	Created          bool
+	Archived         bool
+	Completed        bool
+	Cancelled        bool
 	StartPrompt      string
 	ModelKey         string
+}
+
+type workSessionOptions struct {
+	StartWork bool
+	ForceNew  bool
+	Archived  bool
 }
 
 func truncatedID(id string) string {
@@ -81,22 +106,22 @@ func renderStartWorkPrompt(title, filename, ticketPath, ticketDir, repo, session
 }
 
 // openWorkSession binds or resumes the ticket's exact OpenCode session.
-func openWorkSession(dbPath, ticketRoot string, w workspace, filename string, startWork, forceNew bool) (workResult, error) {
+func openWorkSession(dbPath, ticketRoot string, w workspace, filename string, options workSessionOptions) (workResult, error) {
 	client, err := opencode.NewOpenCodeClient()
 	if err != nil {
-		return workResult{WorkspaceID: w.ID, WorkspaceName: w.Name, TicketName: filename}, err
+		return workResult{WorkspaceID: w.ID, WorkspaceName: w.Name, TicketName: filename, Archived: options.Archived}, err
 	}
-	return openWorkSessionWithClient(dbPath, ticketRoot, w, filename, startWork, forceNew, client)
+	return openWorkSessionWithClient(dbPath, ticketRoot, w, filename, options, client)
 }
 
-func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename string, startWork, forceNew bool, client *opencode.OpenCodeClient) (workResult, error) {
-	result := workResult{WorkspaceID: w.ID, WorkspaceName: w.Name, TicketName: filename}
+func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename string, options workSessionOptions, client *opencode.OpenCodeClient) (workResult, error) {
+	result := workResult{WorkspaceID: w.ID, WorkspaceName: w.Name, TicketName: filename, Archived: options.Archived}
 	ws, repository, err := managementdb.WorkspaceRepositoryBinding(dbPath, w.ID)
 	if err != nil {
 		return result, err
 	}
 	result.WorkspaceName = ws.Name
-	if ws.Slug == "" || ws.Slug == "." || ws.Slug == ".." || strings.ContainsAny(ws.Slug, `/\`) {
+	if !ticketfiles.ValidWorkspaceSlug(ws.Slug) {
 		return result, errors.New("invalid Workspace ticket location")
 	}
 	directory := filepath.Join(ticketRoot, ws.Slug)
@@ -108,7 +133,7 @@ func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename 
 	if ticketDir == repository || strings.HasPrefix(ticketDir, repository+string(filepath.Separator)) {
 		return result, errors.New("Workspace ticket storage must be outside the repository.")
 	}
-	ticketPath, err := ticketfiles.CanonicalTicket(directory, filename)
+	ticketPath, err := ticketfiles.WorkspaceTicketPath(ticketRoot, ws.Slug, filename, options.Archived)
 	if err != nil {
 		return result, err
 	}
@@ -119,9 +144,8 @@ func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename 
 	original := string(originalBytes)
 	parsed := ticketfiles.ParseTicket(filename, original)
 	result.TicketTitle = parsed.Title
-	if parsed.Status == "cancelled" {
-		return result, errors.New("Cancelled tickets must be restored before work can start.")
-	}
+	result.Completed = parsed.Status == "done"
+	result.Cancelled = parsed.Status == "cancelled"
 	recorded, err := ticketfiles.TicketSessionID(original)
 	if err != nil {
 		return result, err
@@ -130,14 +154,36 @@ func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename 
 	if err != nil {
 		return result, err
 	}
+	if result.Completed {
+		if options.ForceNew {
+			return result, errors.New("Completed tickets cannot start a new session; resume the recorded session instead.")
+		}
+		if recorded == "" {
+			return result, errors.New("Completed tickets have no recorded OpenCode session to resume.")
+		}
+	}
+	if result.Cancelled {
+		if options.ForceNew {
+			return result, errors.New("Cancelled tickets cannot start a new session; resume the recorded session instead.")
+		}
+		if recorded == "" {
+			return result, errors.New("Cancelled tickets have no recorded OpenCode session to resume.")
+		}
+	}
 	var activeID string
-	if !forceNew && recorded != "" {
+	if !options.ForceNew && recorded != "" {
 		exists, err := client.SessionExists(recorded)
 		if err != nil {
 			return result, fmt.Errorf("Could not verify recorded session %s: %v", truncatedID(recorded), err)
 		}
 		if exists {
 			activeID = recorded
+		} else if result.Completed || result.Cancelled {
+			status := "completed"
+			if result.Cancelled {
+				status = "cancelled"
+			}
+			return result, fmt.Errorf("The recorded OpenCode session %s for this %s ticket is no longer available.", truncatedID(recorded), status)
 		}
 	}
 	var retainedSessionDirectory string
@@ -178,9 +224,19 @@ func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename 
 	modelKey := ""
 	sessionDirectory := ""
 	if activeID == "" {
+		if result.Completed {
+			return result, errors.New("Completed tickets cannot start a new session; resume the recorded session instead.")
+		}
+		if result.Cancelled {
+			return result, errors.New("Cancelled tickets cannot start a new session; resume the recorded session instead.")
+		}
 		model, err := managementdb.ConfiguredDefaultModel(dbPath)
 		if err != nil {
 			return result, err
+		}
+		if err := verifyTicketSessionSource(ticketPath, recorded, worktree); err != nil {
+			markTerminalFromTicket(&result, ticketPath)
+			return result, fmt.Errorf("Ticket changed while opening session: %v No session was created; retry.", err)
 		}
 		activeID, err = client.CreateSession(ws.Name+": "+parsed.Title, projectDirectory, model, nil)
 		if err != nil {
@@ -207,21 +263,38 @@ func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename 
 	// creating a duplicate.
 	currentBytes, err := os.ReadFile(ticketPath)
 	if err != nil {
+		if created {
+			return result, discardCreatedTicketSession(client, ticketPath, activeID, &result, fmt.Errorf("could not read ticket: %v", err))
+		}
 		return result, fmt.Errorf("Could not read ticket before binding session %s: %v", activeID, err)
 	}
 	current := string(currentBytes)
-	currentWorktree, currentWorktreeErr := ticketfiles.TicketWorktree(current)
-	if id, err := ticketfiles.TicketSessionID(current); err != nil || id != recorded ||
-		currentWorktreeErr != nil || !ticketWorktreeEqual(worktree, currentWorktree) ||
-		frontmatterStatus(current) == "cancelled" {
-		return result, fmt.Errorf("Ticket session or worktree changed while opening session %s; no ticket content was overwritten.", activeID)
+	if created {
+		if changedErr := ticketSessionSourceChanged(current, recorded, worktree); changedErr != nil {
+			return result, discardCreatedTicketSession(client, ticketPath, activeID, &result, changedErr)
+		}
+	} else {
+		currentWorktree, currentWorktreeErr := ticketfiles.TicketWorktree(current)
+		if id, err := ticketfiles.TicketSessionID(current); err != nil || id != recorded ||
+			currentWorktreeErr != nil || !ticketWorktreeEqual(worktree, currentWorktree) {
+			return result, fmt.Errorf("Ticket session or worktree changed while opening session %s; no ticket content was overwritten.", activeID)
+		}
 	}
 	updated, err := ticketfiles.RecordTicketSession(current, &activeID)
 	if err != nil {
+		if created {
+			return result, discardCreatedTicketSession(client, ticketPath, activeID, &result, fmt.Errorf("could not bind session to ticket: %v", err))
+		}
 		return result, fmt.Errorf("Could not bind session %s to ticket: %v", activeID, err)
 	}
 	if updated != current {
+		if created {
+			ticketSessionBeforeReplace()
+		}
 		if _, err := ticketfiles.ReplaceTicketMarkdown(ticketPath, current, updated); err != nil {
+			if created {
+				return result, discardCreatedTicketSession(client, ticketPath, activeID, &result, fmt.Errorf("could not bind session to ticket: %v", err))
+			}
 			return result, fmt.Errorf("Could not bind session %s to ticket: %v", activeID, err)
 		}
 	}
@@ -237,7 +310,7 @@ func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename 
 	if err := client.SetInstructionEntry(activeID, "workspace-ticket", instructions); err != nil {
 		return result, fmt.Errorf("Could not prepare ticket instructions for session %s: %v", activeID, err)
 	}
-	if created && startWork {
+	if created && options.StartWork {
 		// Prompt delivery is deliberately separate: the caller must attach the
 		// visible terminal and wait for readiness before setting the model and
 		// sending the starting prompt.
@@ -245,6 +318,63 @@ func openWorkSessionWithClient(dbPath, ticketRoot string, w workspace, filename 
 		result.ModelKey = modelKey
 	}
 	return result, nil
+}
+
+// ticketSessionSourceChanged reports whether a ticket's session-source fields
+// changed while a replacement session was being created. Completed and
+// cancelled statuses are rejected so a ticket that finishes mid-open never
+// gets a replacement session bound to it.
+func ticketSessionSourceChanged(markdown, recorded string, worktree *ticketfiles.TicketWorktreePath) error {
+	if status := frontmatterStatus(markdown); status == "done" || status == "cancelled" {
+		return fmt.Errorf("ticket status changed to %s", status)
+	}
+	id, err := ticketfiles.TicketSessionID(markdown)
+	if err != nil {
+		return fmt.Errorf("could not read ticket session binding: %v", err)
+	}
+	if id != recorded {
+		return errors.New("ticket session binding changed")
+	}
+	currentWorktree, err := ticketfiles.TicketWorktree(markdown)
+	if err != nil {
+		return fmt.Errorf("could not read ticket worktree: %v", err)
+	}
+	if !ticketWorktreeEqual(worktree, currentWorktree) {
+		return errors.New("ticket worktree changed")
+	}
+	return nil
+}
+
+func verifyTicketSessionSource(ticketPath, recorded string, worktree *ticketfiles.TicketWorktreePath) error {
+	data, err := os.ReadFile(ticketPath)
+	if err != nil {
+		return fmt.Errorf("could not read ticket: %v", err)
+	}
+	return ticketSessionSourceChanged(string(data), recorded, worktree)
+}
+
+func markTerminalFromTicket(result *workResult, ticketPath string) {
+	data, err := os.ReadFile(ticketPath)
+	if err != nil {
+		return
+	}
+	switch frontmatterStatus(string(data)) {
+	case "done":
+		result.Completed = true
+	case "cancelled":
+		result.Cancelled = true
+	}
+}
+
+func discardCreatedTicketSession(client *opencode.OpenCodeClient, ticketPath, sessionID string, result *workResult, changedErr error) error {
+	markTerminalFromTicket(result, ticketPath)
+	deleteErr := client.DeleteSession(sessionID)
+	result.SessionID = ""
+	result.Created = false
+	if deleteErr != nil {
+		return fmt.Errorf("Ticket changed while opening session: %v The newly created session %s could not be discarded: %v", changedErr, sessionID, deleteErr)
+	}
+	return fmt.Errorf("Ticket changed while opening session: %v No session was created; retry.", changedErr)
 }
 
 func deliverTicketStartPrompt(sessionID, modelKey, prompt string) error {
@@ -327,6 +457,11 @@ func (s *appState) cancelWorkbenchPoll() {
 func pathMissing(path string) bool {
 	_, err := os.Lstat(path)
 	return err != nil && os.IsNotExist(err)
+}
+
+func ticketScopeExists(ticketRoot string, w workspace, filename string, archived bool) bool {
+	_, err := ticketfiles.WorkspaceTicketPath(ticketRoot, w.Slug, filename, archived)
+	return err == nil
 }
 
 func ticketWorktreeEqual(left, right *ticketfiles.TicketWorktreePath) bool {
@@ -431,17 +566,27 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 	s.launchOpenCodeTerminalAsync(window, sessionID, directory, nil)
 }
 
-func (s *appState) startWork(window *gui.Window, w workspace, filename string, startWork bool) {
+func (s *appState) startWork(window *gui.Window, w workspace, filename string, options workSessionOptions) {
 	if s.work.Loading {
 		return
 	}
-	// Returning to the same ticket keeps its live terminal, tabs, and session.
+	// Returning to the same ticket keeps its live terminal, tabs, and session,
+	// even when a stale caller still carries the other storage scope.
 	if s.work.Active && s.work.WorkspaceID == w.ID && s.work.TicketName == filename && s.work.Error == nil && s.work.SessionID != "" {
 		s.workspaceTerminal.Visible = false
 		s.showWorkPage = true
 		s.resetTicketWorkSidebarForTab()
 		s.selected = []string{filename}
 		s.work.ActionError = nil
+		scope := options.Archived
+		if scope != s.work.Archived && ticketScopeExists(s.ticketRoot, w, filename, s.work.Archived) &&
+			!ticketScopeExists(s.ticketRoot, w, filename, scope) {
+			// Prefer the already-open scope when auto-archive moved the file
+			// underneath the workbench and a stale active row was clicked.
+			scope = s.work.Archived
+		}
+		s.work.Archived = scope
+		s.loadWorkTicket(window, s.work.generation, filename, w, scope)
 		s.focusActiveWorkTerminal(window)
 		return
 	}
@@ -453,17 +598,29 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 		s.workspaceTerminal.Visible = false
 	}
 	s.cancelWorkbenchPoll()
-	if s.work.Active && (s.work.WorkspaceID != w.ID || s.work.TicketName != filename) {
+	sameTicket := s.work.Active && s.work.WorkspaceID == w.ID && s.work.TicketName == filename
+	previousCompleted, previousCancelled := false, false
+	if sameTicket {
+		previousCompleted, previousCancelled = s.work.Completed, s.work.Cancelled
+	}
+	if s.work.Active {
 		s.closeWorkTerminals()
 	}
 	s.work.generation++
 	generation := s.work.generation
+	scopeRevision := s.work.scopeRevision
 	s.showWorkPage = true
 	s.selected = []string{filename}
 	ticketTitle := filename
+	completed := previousCompleted
+	cancelled := previousCancelled
 	for _, t := range s.tickets {
-		if t.Name == filename && t.Title != "" {
-			ticketTitle = t.Title
+		if t.Name == filename {
+			if t.Title != "" {
+				ticketTitle = t.Title
+			}
+			completed = t.Status == "done"
+			cancelled = t.Status == "cancelled"
 			break
 		}
 	}
@@ -476,6 +633,9 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 	s.work.WorkspaceName = w.Name
 	s.work.TicketName = filename
 	s.work.TicketTitle = ticketTitle
+	s.work.Archived = options.Archived
+	s.work.Completed = completed
+	s.work.Cancelled = cancelled
 	s.work.SessionID = ""
 	s.work.Directory = ""
 	s.work.ProjectDirectory = ""
@@ -494,7 +654,7 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 	s.resetChangeReviewState()
 	dbPath, ticketRoot := s.dataPath, s.ticketRoot
 	go func() {
-		result, err := openWorkSession(dbPath, ticketRoot, w, filename, startWork, false)
+		result, err := openWorkSessionForUI(dbPath, ticketRoot, w, filename, options)
 		window.QueueCommand(func(window *gui.Window) {
 			defer window.InvalidateLayout()
 			current := gui.State[appState](window)
@@ -505,6 +665,23 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 			current.work.SessionID = result.SessionID
 			current.work.Directory = result.Directory
 			current.work.ProjectDirectory = result.ProjectDirectory
+			if current.work.scopeRevision != scopeRevision {
+				// Auto-archive reconciled this open ticket while it was loading;
+				// keep the reconciled archived/terminal state.
+				current.work.Archived = current.work.Archived || result.Archived
+				current.work.Completed = current.work.Completed || result.Completed
+				current.work.Cancelled = current.work.Cancelled || result.Cancelled
+			} else {
+				current.work.Archived = result.Archived
+				if err == nil {
+					current.work.Completed = result.Completed
+					current.work.Cancelled = result.Cancelled
+				} else if result.Completed {
+					current.work.Completed = true
+				} else if result.Cancelled {
+					current.work.Cancelled = true
+				}
+			}
 			if result.WorkspaceName != "" {
 				current.work.WorkspaceName = result.WorkspaceName
 			}
@@ -540,7 +717,7 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 					cur.deliverStartWorkPrompt(win, generation, sessionID, result.ModelKey, result.StartPrompt, entry.Term.Alive)
 				})
 			}
-			current.loadWorkTicket(window, generation, filename, w)
+			current.loadWorkTicket(window, generation, filename, w, current.work.Archived)
 			current.loadWorkDocs(window, generation, result.ProjectDirectory, w)
 			current.refreshWorkbench(window, generation)
 			if current.work.ActiveTab == "changeReview" {
@@ -562,16 +739,12 @@ func (s *appState) closeWorkTerminals() {
 
 // clearTicketSessionBinding removes only the work_session_id binding; the
 // OpenCode conversation is untouched and can still be found by session id.
-func clearTicketSessionBinding(dbPath, ticketRoot string, w workspace, filename, sessionID string) error {
+func clearTicketSessionBinding(dbPath, ticketRoot string, w workspace, filename, sessionID string, options workSessionOptions) error {
 	ws, ok := findWorkspace([]workspace{w}, w.ID)
 	if !ok {
 		return errors.New("Workspace not found")
 	}
-	if ws.Slug == "" || ws.Slug == "." || ws.Slug == ".." || strings.ContainsAny(ws.Slug, `/\\`) {
-		return errors.New("invalid Workspace ticket location")
-	}
-	directory := filepath.Join(ticketRoot, ws.Slug)
-	ticketPath, err := ticketfiles.CanonicalTicket(directory, filename)
+	ticketPath, err := ticketfiles.WorkspaceTicketPath(ticketRoot, ws.Slug, filename, options.Archived)
 	if err != nil {
 		return err
 	}
@@ -583,6 +756,9 @@ func clearTicketSessionBinding(dbPath, ticketRoot string, w workspace, filename,
 	bound, err := ticketfiles.TicketSessionID(current)
 	if err != nil {
 		return err
+	}
+	if bound == "" {
+		return nil
 	}
 	if bound != sessionID {
 		return fmt.Errorf("Ticket is bound to a different session than %s; no change was made.", truncatedID(sessionID))
@@ -612,13 +788,21 @@ func (s *appState) closeTicketSessionTab(window *gui.Window, sessionID string) {
 			s.work.ActionError = errors.New("Workspace not found")
 			return
 		}
-		if err := clearTicketSessionBinding(s.dataPath, s.ticketRoot, ws, s.work.TicketName, sessionID); err != nil {
-			s.work.ActionError = fmt.Errorf("Could not clear ticket session binding: %v", err)
+		if s.work.Completed || s.work.Cancelled {
+			// A done or cancelled ticket keeps its recorded session binding so
+			// its conversation can be resumed again after the terminal closes.
+			s.work.SessionID = ""
 			s.refreshTickets(window)
-			return
+		} else {
+			options := workSessionOptions{Archived: s.work.Archived}
+			if err := clearTicketSessionBinding(s.dataPath, s.ticketRoot, ws, s.work.TicketName, sessionID, options); err != nil {
+				s.work.ActionError = fmt.Errorf("Could not clear ticket session binding: %v", err)
+				s.refreshTickets(window)
+				return
+			}
+			s.work.SessionID = ""
+			s.refreshTickets(window)
 		}
-		s.work.SessionID = ""
-		s.refreshTickets(window)
 	}
 	s.closeOpenCodeTerminal(sessionID)
 	tabs := s.work.OpenSessions[:0]
@@ -650,6 +834,16 @@ func (s *appState) newTicketSession(window *gui.Window) {
 	if s.work.NewSessionBusy || s.work.Loading || s.work.Standalone {
 		return
 	}
+	if s.work.Completed {
+		s.work.ActionError = errors.New("Completed tickets cannot start a new session; resume the recorded session instead.")
+		window.InvalidateLayout()
+		return
+	}
+	if s.work.Cancelled {
+		s.work.ActionError = errors.New("Cancelled tickets cannot start a new session; resume the recorded session instead.")
+		window.InvalidateLayout()
+		return
+	}
 	ws, ok := findWorkspace(s.workspaces, s.work.WorkspaceID)
 	if !ok || s.work.TicketName == "" {
 		s.work.ActionError = errors.New("Workspace not found")
@@ -661,8 +855,9 @@ func (s *appState) newTicketSession(window *gui.Window) {
 	oldSession := s.work.SessionID
 	filename := s.work.TicketName
 	dbPath, ticketRoot := s.dataPath, s.ticketRoot
+	archived := s.work.Archived
 	go func() {
-		result, err := openWorkSession(dbPath, ticketRoot, ws, filename, false, true)
+		result, err := openWorkSessionForUI(dbPath, ticketRoot, ws, filename, workSessionOptions{ForceNew: true, Archived: archived})
 		window.QueueCommand(func(window *gui.Window) {
 			defer window.InvalidateLayout()
 			current := gui.State[appState](window)
@@ -671,9 +866,21 @@ func (s *appState) newTicketSession(window *gui.Window) {
 			}
 			current.work.NewSessionBusy = false
 			if err != nil {
+				if result.Completed {
+					current.work.Completed = true
+				}
+				if result.Cancelled {
+					current.work.Cancelled = true
+				}
+				if result.Archived {
+					current.work.Archived = true
+				}
 				current.work.ActionError = fmt.Errorf("Could not create a new session: %v", err)
 				return
 			}
+			current.work.Archived = result.Archived
+			current.work.Completed = result.Completed
+			current.work.Cancelled = result.Cancelled
 			current.work.Directory = result.Directory
 			if result.ProjectDirectory != "" {
 				current.work.ProjectDirectory = result.ProjectDirectory
