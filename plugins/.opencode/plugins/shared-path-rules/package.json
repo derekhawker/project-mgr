@@ -7,6 +7,6 @@
     "./tui": "./tui.js"
   },
   "scripts": {
-    "test": "node ../../../../app/scripts/test-safe.js default --plugin=shared-path-rules"
+    "test": "node ../../scripts/test-safe.mjs default"
   }
 }

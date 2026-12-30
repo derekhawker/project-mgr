@@ -6,8 +6,8 @@ Use this guidance when reviewing changes that affect application screens or shar
 
 - Review the change in its real screen and interaction context. Consider hierarchy, composition, typography, color, spacing, density, alignment, and visual rhythm; assess whether the result feels intentional and coherent, not only whether it preserves the prior layout.
 - Check whether standardizing a pattern clarifies the experience or erases a useful distinction. Prefer coherence over uniformity and preserve purposeful variation.
-- Inspect nearby views, `app/src/components/`, and `app/packages/ui-lib/` before flagging or recommending a new component. Keep product-neutral presentation primitives in the UI library and product-specific composition and behavior in application components.
-- Raise component-boundary concerns only when reuse, consistency, behavior, or readability is materially affected.
+- Inspect nearby views, application modules, and shared controls in `project-manager-go/internal/ui/` and the scoped component, modal, layout, sidebar, and loading rules in `.agents/rules/go/` before flagging or recommending a new component. Keep product-neutral presentation primitives reusable and product-specific composition and behavior in application modules.
+- Raise component-boundary concerns only when reuse, consistency, behavior, or readability are materially affected.
 
 ## Interaction and accessibility
 
@@ -17,10 +17,8 @@ Use this guidance when reviewing changes that affect application screens or shar
 
 ## Validation and ownership
 
-- Automated UI tests cover semantics and interaction, not CSS declarations or
-  layout measurements. Verify presentation with browser screenshots at relevant
-  sizes; use computed styles only to diagnose a visual mismatch.
+- Automated Go UI tests cover semantics, interaction, and deterministic headless `TestRender` layout-tree or chrome geometry assertions where the suite relies on them. Inspect widget-tree and state behavior through stable IDs and named actions; use headless `TestRender` layout trees or the F12 inspector before reaching for screenshots, and reserve screenshots at relevant sizes and native Wayland for actual visual appearance, fonts, wrapping, or platform-specific checks.
 - Follow `docs/ux/index.md` and the affected screen specification for UX requirements. Before reviewing product-behavior changes, consult `docs/application-workflows.md`.
-- Respect the application boundary: Rust owns application behavior, validation, state changes, persistence, and process ownership; frontend code presents the UI and adapts Tauri commands.
+- Respect the application boundary: Go owns application behavior, validation, state changes, persistence, and process ownership; the go-gui UI presents display state and dispatches named user actions through the owning workflows and adapters.
 
 For each issue, cite the relevant code and explain the user impact and why the behavior conflicts with the applicable requirement or pattern. Keep observations distinct from actionable findings.

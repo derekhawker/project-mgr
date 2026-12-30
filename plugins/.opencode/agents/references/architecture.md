@@ -1,8 +1,9 @@
 # Architecture reference
 
-- The desktop app is Tauri 2: SolidJS/Vite frontend, Rust backend, SQLite for app-owned structured state.
-- Frontend calls Rust through `app/src/services/commandContract.js`; keep command invocation isolated there. Put multi-command UI orchestration and user-facing result/error mapping in frontend application services, not view components.
-- Rust owns validation, application state changes, persistence, and process lifecycle. Rust integrates with SQLite, Git, the filesystem, and OpenCode's HTTP API/CLI. Treat each as a boundary with failure and compatibility behavior.
+- The desktop app is Go with go-gui under `project-manager-go/`. It has a thin `package main` entry point that wires configuration, app-data location, concrete dependencies, the window, and shutdown.
+- Application screens and UI-thread presentation state live in `project-manager-go/internal/ui`. Follow `docs/go-architecture.md` for UI composition, state, async work, and naming rules; keep display state, user-facing mapping, and named user actions in these UI modules.
+- GUI-free workflow, domain, and adapter packages live under `project-manager-go/internal/`: `app`, `changereview`, `gitcli`, `managementdb`, `opencode`, `ports`, `repositories`, and `ticketfiles`. Core packages must not import `internal/ui` or present product UI state.
+- Go owns validation, application state changes, persistence, and process ownership. Go integrates with SQLite, Git, the filesystem, and OpenCode's HTTP API/CLI. Treat each as a boundary with failure and compatibility behavior.
 - OpenCode owns conversation history; the app stores session associations and lifecycle state, not duplicate transcripts.
 
 ## Persistence compatibility

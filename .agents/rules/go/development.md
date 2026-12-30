@@ -10,7 +10,7 @@ paths:
   the task, before final verification and delivery.
 - Use the documented `make dev` loop for repeated edits. It restarts its own
   preview after successful builds; it is not state-preserving hot reload. Keep
-  only one preview process and preserve the Tauri runtime.
+  only one preview process.
 - Inspect UI with the F12 inspector or a headless `TestRender` layout tree
   before reaching for screenshots; reserve screenshots for visual/native
   appearance checks. See `docs/go-gui-testing-debugging.md` for headless,

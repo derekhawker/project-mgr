@@ -52,9 +52,7 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
   [development](project-manager-go/README.md#development) and
   [testing and debugging](docs/go-gui-testing-debugging.md).
 - Keep at most one Go app preview running. Stop the exact preview process you
-  started before launching a replacement; never stop the user's Tauri runtime.
-- Preserve the running Tauri runtime; do not restart it or its app unless
-  required, and explain why first.
+  started before launching a replacement.
 
 ## Ticket work, review, and delivery
 
@@ -86,9 +84,9 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 - Run only focused tests. Do not run lint manually; the commit hook runs it.
   Avoid full suites and end-to-end tests except where project delivery requires
   them.
-- **Never run `node --test` directly or through another shell command.** Use the
-  bounded runner: `npm test --prefix app -- <selected test files>`. For plugins,
-  use `npm test --prefix plugins/.opencode/plugins/<plugin> -- <test file>`.
+- **Never run `node --test` directly or through another shell command.** Run
+  plugin tests through the bounded runner:
+  `npm test --prefix plugins/.opencode/plugins/<plugin> -- <test file>`.
   Do not bypass a failed test limit.
 - Test UI behavior and semantics. For visual changes, inspect screenshots at
   relevant sizes and native Wayland for platform-specific appearance.

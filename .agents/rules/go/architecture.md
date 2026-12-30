@@ -20,9 +20,9 @@ paths:
   and storage helpers; put new persistent storage here instead of adding SQL to
   `internal/ui`. Some existing feature SQL in `internal/ui` is pending
   extraction. `internal/ticketfiles` owns ticket Markdown and frontmatter, safe
-  file moves, and ticket worktree resolution. Preserve Tauri-compatible formats
-  and unrelated fields; surface conflicts instead of overwriting concurrent
-  edits.
+  file moves, and ticket worktree resolution. Preserve existing persisted
+  formats and unrelated fields; surface conflicts instead of overwriting
+  concurrent edits.
 - `internal/opencode` owns OpenCode service discovery, protocol translation,
   HTTP models, and session requests. `internal/repositories` owns Git discovery,
   cloning, workspace provisioning, and repository tree models. `internal/ports`
