@@ -16,10 +16,17 @@ import (
 
 const ticketStatusPollInterval = 3 * time.Second
 
+type ticketSessionStatusSnapshot struct {
+	Status   string
+	Evidence string
+}
+
 // ticketStatusState holds live OpenCode session status keyed by exact session
 // ID. It is presentation state only and never writes ticket frontmatter.
 type ticketStatusState struct {
 	statuses  map[string]string
+	evidence  map[string]string
+	restarted map[string]string
 	signature string
 	stop      chan struct{}
 }
@@ -57,16 +64,16 @@ func collectTicketSessionIDs(ticketRoot string) []string {
 	return ids
 }
 
-func collectTicketSessionStatusesForIDs(ids []string, client *opencode.OpenCodeClient) map[string]string {
-	statuses := make(map[string]string, len(ids))
+func collectTicketSessionSnapshotsForIDs(ids []string, client *opencode.OpenCodeClient) map[string]ticketSessionStatusSnapshot {
+	snapshots := make(map[string]ticketSessionStatusSnapshot, len(ids))
 	if len(ids) == 0 {
-		return statuses
+		return snapshots
 	}
-	unavailable := func() map[string]string {
+	unavailable := func() map[string]ticketSessionStatusSnapshot {
 		for _, id := range ids {
-			statuses[id] = "reconnecting"
+			snapshots[id] = ticketSessionStatusSnapshot{Status: "reconnecting"}
 		}
-		return statuses
+		return snapshots
 	}
 	if client == nil {
 		return unavailable()
@@ -81,12 +88,21 @@ func collectTicketSessionStatusesForIDs(ids []string, client *opencode.OpenCodeC
 		if err != nil {
 			var statusErr *opencode.ApiStatusError
 			if errors.As(err, &statusErr) && statusErr.Code == http.StatusNotFound {
-				statuses[id] = "unknown"
+				snapshots[id] = ticketSessionStatusSnapshot{Status: "unknown"}
 			} else {
-				statuses[id] = "reconnecting"
+				snapshots[id] = ticketSessionStatusSnapshot{Status: "reconnecting"}
 			}
 			continue
 		}
+		snapshots[id] = ticketSessionStatusSnapshot{Status: snapshot.Status, Evidence: snapshot.Evidence}
+	}
+	return snapshots
+}
+
+func collectTicketSessionStatusesForIDs(ids []string, client *opencode.OpenCodeClient) map[string]string {
+	snapshots := collectTicketSessionSnapshotsForIDs(ids, client)
+	statuses := make(map[string]string, len(snapshots))
+	for id, snapshot := range snapshots {
 		statuses[id] = snapshot.Status
 	}
 	return statuses
@@ -123,14 +139,14 @@ func (s *appState) startTicketStatusPolling(window *gui.Window) {
 		poll := func() {
 			ids := collectTicketSessionIDs(ticketRoot)
 			if len(ids) == 0 {
-				applyTicketStatusPollResult(window, stop, map[string]string{})
+				applyTicketStatusPollResult(window, stop, map[string]ticketSessionStatusSnapshot{})
 				return
 			}
 			client, err := opencode.NewOpenCodeClient()
 			if err != nil {
 				client = nil
 			}
-			applyTicketStatusPollResult(window, stop, collectTicketSessionStatusesForIDs(ids, client))
+			applyTicketStatusPollResult(window, stop, collectTicketSessionSnapshotsForIDs(ids, client))
 		}
 		poll()
 		ticker := time.NewTicker(ticketStatusPollInterval)
@@ -146,14 +162,73 @@ func (s *appState) startTicketStatusPolling(window *gui.Window) {
 	}()
 }
 
+func ticketRestartEvidenceKey(evidence, status string) string {
+	if evidence != "" {
+		return "evidence:" + evidence
+	}
+	return "status:" + status
+}
+
+// clearTicketSessionWarning clears a visible OpenCode warning when its session
+// is explicitly restarted. The old failure evidence stays suppressed until
+// OpenCode reports new session evidence, so a poll cannot restore the warning.
+func clearTicketSessionWarning(window *gui.Window, sessionID string) {
+	if sessionID == "" {
+		return
+	}
+	current := gui.State[appState](window)
+	p := &current.ticketStatus
+	status := p.statuses[sessionID]
+	if status != "failed" && status != "reconnecting" && status != "unknown" {
+		return
+	}
+	if p.restarted == nil {
+		p.restarted = map[string]string{}
+	}
+	p.restarted[sessionID] = ticketRestartEvidenceKey(p.evidence[sessionID], status)
+	p.statuses[sessionID] = "starting"
+	p.signature = ticketStatusSignature(p.statuses)
+	window.InvalidateLayout()
+}
+
 // applyTicketStatusPollResult updates sidebar/list status state on the UI
 // thread. Queued results from a stopped or superseded poller are ignored.
-func applyTicketStatusPollResult(window *gui.Window, stop chan struct{}, statuses map[string]string) {
-	signature := ticketStatusSignature(statuses)
+func applyTicketStatusPollResult(window *gui.Window, stop chan struct{}, snapshots map[string]ticketSessionStatusSnapshot) {
 	window.QueueCommand(func(window *gui.Window) {
 		current := gui.State[appState](window)
 		p := &current.ticketStatus
-		if p.stop != stop || p.signature == signature {
+		if p.stop != stop {
+			return
+		}
+		statuses := make(map[string]string, len(snapshots))
+		evidence := make(map[string]string, len(snapshots))
+		for id, snapshot := range snapshots {
+			status := snapshot.Status
+			effectiveEvidence := snapshot.Evidence
+			if effectiveEvidence == "" {
+				// Transient reconnecting/unknown snapshots carry no evidence.
+				// Keep the last observed evidence so a restart during an outage
+				// still recognizes the stale failure when OpenCode recovers.
+				effectiveEvidence = p.evidence[id]
+			}
+			if restartKey, restarted := p.restarted[id]; restarted {
+				if restartKey != ticketRestartEvidenceKey(effectiveEvidence, snapshot.Status) {
+					delete(p.restarted, id)
+				} else {
+					status = "starting"
+				}
+			}
+			statuses[id] = status
+			evidence[id] = effectiveEvidence
+		}
+		for id := range p.restarted {
+			if _, exists := snapshots[id]; !exists {
+				delete(p.restarted, id)
+			}
+		}
+		signature := ticketStatusSignature(statuses)
+		p.evidence = evidence
+		if p.signature == signature {
 			return
 		}
 		p.statuses = statuses

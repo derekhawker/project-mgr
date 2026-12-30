@@ -36,6 +36,32 @@ func opencodeTestClient(t *testing.T, responses map[string]func(http.ResponseWri
 	return &OpenCodeClient{BaseURL: server.URL, Client: server.Client()}
 }
 
+func TestSessionStatusEvidenceChangesWithNewSessionActivity(t *testing.T) {
+	first := map[string]any{"outcome": "failed", "time": map[string]any{"updated": float64(100)}}
+	second := map[string]any{"outcome": "failed", "time": map[string]any{"updated": float64(200)}}
+	started := []any{map[string]any{
+		"type":    "session.execution.started",
+		"durable": map[string]any{"aggregateID": "ses_a", "seq": float64(2)},
+	}}
+	failed := []any{map[string]any{
+		"type":    "session.execution.failed",
+		"durable": map[string]any{"aggregateID": "ses_a", "seq": float64(1)},
+	}}
+	if SessionStatusEvidence(first, false, "failed", failed) != SessionStatusEvidence(first, false, "failed", failed) {
+		t.Fatal("evidence should be stable for unchanged session snapshots")
+	}
+	base := SessionStatusEvidence(first, false, "failed", failed)
+	if base == SessionStatusEvidence(second, false, "failed", failed) {
+		t.Fatal("evidence did not change for a newer session update")
+	}
+	if base == SessionStatusEvidence(first, false, "failed", started) {
+		t.Fatal("evidence did not change for a new durable execution event")
+	}
+	if base == SessionStatusEvidence(first, true, "failed", failed) {
+		t.Fatal("evidence did not change when the session became active")
+	}
+}
+
 func TestSessionStatusRefreshesActiveSnapshotForFailedOutcomeWithEmptyLog(t *testing.T) {
 	for _, outcome := range []string{"failed", "interrupted"} {
 		t.Run(outcome, func(t *testing.T) {

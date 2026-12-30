@@ -101,7 +101,9 @@ rules. Starting, running, and retrying sessions show no icon;
 show pause; and `failed`, `reconnecting`, or `unknown` show caution. Stale
 `opencode-status` frontmatter written earlier by Tauri is not runtime evidence,
 and the Go app does not write runtime status back to ticket Markdown. The same
-live status controls active-session Cancel availability.
+live status controls active-session Cancel availability. Restarting an OpenCode
+session clears its visible warning immediately and keeps the old failure
+evidence suppressed until OpenCode reports new session activity.
 
 The full Tauri Tickets view still has broader Workspace management, Tools,
 Docs, Change Review, interactive terminal, batch ticket creation, and other

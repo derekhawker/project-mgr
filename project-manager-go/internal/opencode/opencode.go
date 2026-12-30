@@ -854,6 +854,30 @@ type SessionStatusSnapshot struct {
 	Active      bool
 	Permissions []any
 	Forms       []any
+	Evidence    string
+}
+
+// SessionStatusEvidence identifies the status evidence observed for a session.
+// It changes when a new session turn starts or finishes, so a restart can
+// ignore stale failure evidence without hiding a fresh failure.
+func SessionStatusEvidence(session map[string]any, active bool, outcome string, events []any) string {
+	updated := ""
+	if timeObject, ok := session["time"].(map[string]any); ok {
+		updated = fmt.Sprint(timeObject["updated"])
+	}
+	eventIdentity := ""
+	for index := len(events) - 1; index >= 0; index-- {
+		kind := EventKind(events[index])
+		if kind == "" {
+			continue
+		}
+		eventIdentity = kind
+		if aggregate, seq, ok := DurableSequence(events[index]); ok {
+			eventIdentity += "@" + aggregate + ":" + strconv.FormatUint(seq, 10)
+		}
+		break
+	}
+	return fmt.Sprintf("outcome=%s;active=%t;updated=%s;event=%s", outcome, active, updated, eventIdentity)
 }
 
 // SessionStatus reconciles one exact session from OpenCode's independent
@@ -901,6 +925,7 @@ func (c *OpenCodeClient) SessionStatus(id string, active bool) (SessionStatusSna
 		Active:      active,
 		Permissions: permissions,
 		Forms:       forms,
+		Evidence:    SessionStatusEvidence(session, active, outcome, events),
 	}, nil
 }
 

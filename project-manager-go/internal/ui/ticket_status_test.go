@@ -238,7 +238,7 @@ func TestApplyTicketStatusPollResultUpdatesLiveAndIgnoresStalePoller(t *testing.
 	})
 	w.TestRender(nil)
 
-	applyTicketStatusPollResult(w, stop, map[string]string{"ses_a": "running"})
+	applyTicketStatusPollResult(w, stop, map[string]ticketSessionStatusSnapshot{"ses_a": {Status: "running", Evidence: "evidence-1"}})
 	waitFor := func(want string) {
 		t.Helper()
 		deadline := time.Now().Add(2 * time.Second)
@@ -259,7 +259,7 @@ func TestApplyTicketStatusPollResultUpdatesLiveAndIgnoresStalePoller(t *testing.
 	}
 
 	oldStop := make(chan struct{})
-	applyTicketStatusPollResult(w, oldStop, map[string]string{"ses_a": "failed"})
+	applyTicketStatusPollResult(w, oldStop, map[string]ticketSessionStatusSnapshot{"ses_a": {Status: "failed", Evidence: "evidence-2"}})
 	for i := 0; i < 5; i++ {
 		w.PumpFrame()
 		w.TestRender(nil)
@@ -269,6 +269,126 @@ func TestApplyTicketStatusPollResultUpdatesLiveAndIgnoresStalePoller(t *testing.
 		t.Fatalf("stale poll mutated state: %+v", updated.ticketStatus)
 	}
 
-	applyTicketStatusPollResult(w, stop, map[string]string{"ses_a": "idle"})
+	applyTicketStatusPollResult(w, stop, map[string]ticketSessionStatusSnapshot{"ses_a": {Status: "idle", Evidence: "evidence-3"}})
 	waitFor("ses_a=idle\n")
+}
+
+func TestClearTicketSessionWarningSuppressesOldEvidenceUntilNewActivity(t *testing.T) {
+	stop := make(chan struct{})
+	statuses := map[string]string{"ses_a": "failed", "ses_b": "failed"}
+	state := &appState{ticketStatus: ticketStatusState{
+		statuses:  statuses,
+		evidence:  map[string]string{"ses_a": "outcome=failed;updated=1", "ses_b": "outcome=failed;updated=1"},
+		signature: ticketStatusSignature(statuses),
+		stop:      stop,
+	}}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		State: state, Width: 200, Height: 100,
+		OnInit: func(w *gui.Window) {
+			w.SetView(func(w *gui.Window) gui.View {
+				return gui.Label(gui.State[appState](w).ticketStatus.signature, gui.TextStyle{})
+			})
+		},
+	})
+	w.TestRender(nil)
+	waitFor := func(want string) {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			w.PumpFrame()
+			w.TestRender(nil)
+			if gui.State[appState](w).ticketStatus.signature == want {
+				return
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		t.Fatalf("status signature = %q, want %q", gui.State[appState](w).ticketStatus.signature, want)
+	}
+	waitFor("ses_a=failed\nses_b=failed\n")
+
+	clearTicketSessionWarning(w, "ses_a")
+	waitFor("ses_a=starting\nses_b=failed\n")
+	if name, _, _ := ticketIndicator(ticketfiles.Ticket{HasWorkSession: true}, gui.State[appState](w).ticketStatus.statuses["ses_a"]); name != "" {
+		t.Fatalf("restarted warning indicator = %q, want none", name)
+	}
+
+	// The next poll still reports the old failure evidence; it must not
+	// restore the warning after the explicit restart.
+	applyTicketStatusPollResult(w, stop, map[string]ticketSessionStatusSnapshot{
+		"ses_a": {Status: "failed", Evidence: "outcome=failed;updated=1"},
+		"ses_b": {Status: "failed", Evidence: "outcome=failed;updated=1"},
+	})
+	for i := 0; i < 4; i++ {
+		w.PumpFrame()
+		w.TestRender(nil)
+	}
+	if got := gui.State[appState](w).ticketStatus.statuses["ses_a"]; got != "starting" {
+		t.Fatalf("old failed evidence restored warning status %q", got)
+	}
+	if got := gui.State[appState](w).ticketStatus.statuses["ses_b"]; got != "failed" {
+		t.Fatalf("unrelated warning cleared to %q", got)
+	}
+
+	// New session evidence is applied normally, including a new failure.
+	applyTicketStatusPollResult(w, stop, map[string]ticketSessionStatusSnapshot{
+		"ses_a": {Status: "failed", Evidence: "outcome=failed;updated=2"},
+		"ses_b": {Status: "failed", Evidence: "outcome=failed;updated=1"},
+	})
+	waitFor("ses_a=failed\nses_b=failed\n")
+}
+
+func TestClearTicketSessionWarningClearsReconnectingWarning(t *testing.T) {
+	stop := make(chan struct{})
+	state := &appState{
+		ticketStatus: ticketStatusState{
+			statuses: map[string]string{"ses_a": "reconnecting"},
+			evidence: map[string]string{"ses_a": "outcome=failed;updated=1"},
+			stop:     stop,
+		},
+	}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		State: state, Width: 200, Height: 100,
+		OnInit: func(w *gui.Window) {
+			w.SetView(func(w *gui.Window) gui.View {
+				return gui.Label(gui.State[appState](w).ticketStatus.signature, gui.TextStyle{})
+			})
+		},
+	})
+	w.TestRender(nil)
+	applyTicketStatusPollResult(w, stop, map[string]ticketSessionStatusSnapshot{
+		"ses_a": {Status: "reconnecting"},
+	})
+	for i := 0; i < 4; i++ {
+		w.PumpFrame()
+		w.TestRender(nil)
+	}
+	if got := gui.State[appState](w).ticketStatus.evidence["ses_a"]; got != "outcome=failed;updated=1" {
+		t.Fatalf("transient outage dropped last evidence: %q", got)
+	}
+	clearTicketSessionWarning(w, "ses_a")
+	if got := gui.State[appState](w).ticketStatus.statuses["ses_a"]; got != "starting" {
+		t.Fatalf("restarted warning status = %q, want starting", got)
+	}
+	applyTicketStatusPollResult(w, stop, map[string]ticketSessionStatusSnapshot{
+		"ses_a": {Status: "reconnecting"},
+	})
+	for i := 0; i < 4; i++ {
+		w.PumpFrame()
+		w.TestRender(nil)
+	}
+	if got := gui.State[appState](w).ticketStatus.statuses["ses_a"]; got != "starting" {
+		t.Fatalf("stale reconnecting status restored %q", got)
+	}
+	// Recovery reports the same old failure evidence; the restart must keep
+	// that warning suppressed rather than treating the recovery as new.
+	applyTicketStatusPollResult(w, stop, map[string]ticketSessionStatusSnapshot{
+		"ses_a": {Status: "failed", Evidence: "outcome=failed;updated=1"},
+	})
+	for i := 0; i < 4; i++ {
+		w.PumpFrame()
+		w.TestRender(nil)
+	}
+	if got := gui.State[appState](w).ticketStatus.statuses["ses_a"]; got != "starting" {
+		t.Fatalf("recovered stale failure restored %q", got)
+	}
 }

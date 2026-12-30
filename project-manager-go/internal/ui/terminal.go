@@ -294,6 +294,7 @@ func (s *appState) restartOpenCodeTerminalAsync(window *gui.Window, sessionID, d
 			return errors.New("The OpenCode terminal is still running.")
 		}
 	}
+	clearTicketSessionWarning(window, sessionID)
 	s.closeOpenCodeTerminal(sessionID)
 	s.launchOpenCodeTerminalAsync(window, sessionID, directory, done)
 	return nil
