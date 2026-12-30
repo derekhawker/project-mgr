@@ -59,7 +59,7 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 ## Ticket work, review, and delivery
 
 - Follow the ticket-management skill for exploration, checkpoints, and closeout.
-- Delegate bounded implementation to a cheaper subagent (prefer a Luna model).
+- Delegate bounded implementation to a subagent.
   Set the goalposts and how the result will be evaluated before delegating. Let
   the subagent investigate unclear requirements and explore design on its own,
   reporting material choices instead of pausing for approval on every detail.
