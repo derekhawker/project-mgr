@@ -115,7 +115,7 @@ func repoToolsTestAssertGrouped(t *testing.T, w *gui.Window, layout *gui.Layout,
 func TestRepoToolsPopoverIndentsAndColorCodesScriptGroups(t *testing.T) {
 	entries := []repoToolsMenuEntry{
 		{ID: "open-in-heading", Text: "Open in…", Kind: repoToolsSectionHeading},
-		{ID: "tools-shell", Text: "Open terminal"},
+		{ID: "tools-shell", Text: "Open in terminal"},
 		{ID: "package-heading", Text: "package.json scripts", Kind: repoToolsGroupHeading},
 		{ID: "npm-build", Text: "build", Source: repoToolsSourcePackageJSON},
 		{ID: "make-heading", Text: "Makefile targets", Kind: repoToolsGroupHeading},
@@ -129,7 +129,7 @@ func TestRepoToolsPopoverIndentsAndColorCodesScriptGroups(t *testing.T) {
 	// Script labels indent past their non-clickable group headings and ordinary
 	// menu actions, making the heading/child relationship clear.
 	openHeadingText := layoutByExactText(layout, "Open in…")
-	actionText := layoutByExactText(layout, "Open terminal")
+	actionText := layoutByExactText(layout, "Open in terminal")
 	packageHeadingText := layoutByExactText(layout, "package.json scripts")
 	packageScriptText := layoutByExactText(layout, "build")
 	makeHeadingText := layoutByExactText(layout, "Makefile targets")
@@ -187,12 +187,12 @@ func TestRepositoryToolsMenuRendersDistinctScriptGroups(t *testing.T) {
 		},
 	}
 	w, layout := repoToolsTestOpen(t, func(w *gui.Window) gui.View {
-		return repositoryToolsMenu(w, state, directory, "Alpha Workspace", "repo-id", true, nil, false)
+		return repositoryToolsMenu(w, state, directory, "Alpha Workspace", "repo-id", func(*gui.Window) {}, true, false)
 	}, "repo-tools-menu-button")
 	repoToolsTestAssertGrouped(t, w, layout,
 		"tools-package-heading", stableWidgetID("tools-npm", "\x00build"),
 		"tools-make-heading", stableWidgetID("tools-make", "\x00lint"))
-	if !portsTestHasText(layout, "Open in…") || !portsTestHasText(layout, "Open terminal") {
+	if !portsTestHasText(layout, "Open in…") || !portsTestHasText(layout, "Open in terminal") {
 		t.Fatal("repository Tools menu missing handoff section or action")
 	}
 	if portsTestHasText(layout, "Alpha Workspace") {

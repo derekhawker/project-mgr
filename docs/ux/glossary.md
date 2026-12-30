@@ -43,10 +43,16 @@ discussions. For workflow behavior beyond the UX vocabulary, see
 - **Interactive terminal:** The user's live interface to an OpenCode session or
   interactive tool process. Users watch progress and handle follow-ups,
   approvals, input, and changes there. The terminal is not an app-rendered
-  transcript or a background-only process.
+  transcript or a background-only process. Links open on Ctrl+click or
+  Cmd+click, including while a child program enables mouse reporting; non-link
+  Ctrl+click still reaches the child.
 - **Terminal tab:** The application entry for an attached interactive terminal.
-  Tabs belong to a Workspace, a temporary legacy Task record, or a Quick Request. Switching to another
-  destination keeps the tab and process open; closing the tab stops its process.
+  Tabs belong to a Workspace, a temporary legacy Task record, a ticket
+  workbench, a temporary Pull Request tool surface, or a Quick Request.
+  Switching to another destination keeps the tab and process open; closing the
+  tab stops its process. Non-OpenCode tool tabs auto-close when their process
+  exits and show no Restart or exited-state UI, while OpenCode session terminals
+  retain their Restart path.
 
 ## Screens and controls
 
@@ -111,7 +117,16 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   and review a new Workspace or Quick Request. It is distinct from the New Work
   Create menu that opens it.
 - **Workspace screen:** The main work area for a selected Workspace,
-  including its session tabs, terminal, and toolbar.
+  including its session tabs, terminal, and toolbar. Distinct from the
+  Workspace terminal page opened from browser Tools.
+- **Workspace terminal page:** The full-height page opened by Tools → **Open in
+  terminal** from the Workspace ticket browser. It owns closeable shell tabs
+  for its Workspace, keeps the full ticket sidebar and Tools menu, uses the
+  `Workspaces / <Workspace> / Tickets / Terminal` breadcrumb and stays
+  independent from the ticket workbench. Navigating away hides the page while
+  keeping its shells alive; Tools → **Open in terminal** reopens it. Switching
+  to another Workspace or deleting it closes its shells and clears the page;
+  closing or exiting the last shell returns to the ticket browser.
 - **Change Review:** The single name for the repository-diff destination. Use it
   in toolbar labels and prose. Change Review is separate from OpenCode's
   interactive terminal.
@@ -119,12 +134,15 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   Markdown or text files by source-relative paths. The ticket is a special
   read-only item outside the repository; Docs is not a general file browser or
   editor.
-- **Tools menu:** The menu opened by **Tools** in the Workspace Tickets view or
-  ticket-workbench toolbar. The Tickets-view menu works without a selected
-  ticket, offers external terminal/IntelliJ/folder actions only, and targets the
-  Workspace repository checkout. The ticket-workbench menu includes project
-  commands and uses the ticket worktree when recorded, otherwise the Workspace
-  checkout. Discovered commands are grouped under marker-free panel-grey
+- **Tools menu:** The menu opened by **Tools** in the Workspace Tickets view,
+  Workspace terminal page, or ticket-workbench toolbar. The Workspace menu
+  works without a selected ticket, offers **Open in terminal**, **Open in
+  external terminal**, **Open in IntelliJ**, and **Show in folder**, and targets
+  the Workspace repository checkout. **Open in terminal** launches an app-owned
+  shell on the Workspace terminal page. The ticket-workbench menu includes
+  project commands and uses the ticket worktree when recorded, otherwise the
+  Workspace checkout; its labels match the Workspace menu, including **Open in
+  terminal**. Discovered commands are grouped under marker-free panel-grey
   headings labeled **package.json scripts** and **Makefile targets**; script
   rows are indented under their heading with blue (package scripts) or ochre
   (Makefile targets) source markers, distinct from unmarked handoff actions.

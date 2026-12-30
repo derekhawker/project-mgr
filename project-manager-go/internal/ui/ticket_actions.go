@@ -343,7 +343,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 		))
 	}
 	for _, item := range state.toolTerminals {
-		if item.PullRequest {
+		if item.PullRequest || item.WorkspaceID != "" {
 			continue
 		}
 		tool := item
@@ -393,24 +393,9 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 		if selected == nil || selected.Term == nil {
 			return gui.Label("The tool terminal is unavailable.", gui.TextStyle{})
 		}
-		var items []gui.View
-		if selected.Exited {
-			items = append(items, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
-				gui.Label("Terminal exited.", gui.TextStyle{}),
-				appButton(gui.ButtonCfg{ID: "restart-tool-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
-					s := gui.State[appState](ctx.Window)
-					spec := selected.Spec
-					id := selected.ID
-					s.closeToolTerminal(id)
-					s.startTool(ctx.Window, spec)
-					ctx.Consume()
-				}}),
-			}}))
-		}
 		syncTerminalFocus(w, selected.Term)
-		items = append(items, selected.Term.View(w))
 		// No ID on terminal ancestors: go-term focus IDs are unscoped.
-		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: []gui.View{selected.Term.View(w)}})
 	}
 	sessionID := state.activeWorkSessionID()
 	if sessionID == "" {
@@ -508,15 +493,16 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 			}))
 		}
 		if work.ProjectDirectory != "" {
-			rightActions = append(rightActions, repositoryToolsMenu(w, state, work.ProjectDirectory, work.WorkspaceName, work.WorkspaceID, true, func(win *gui.Window) {
+			rightActions = append(rightActions, repositoryToolsMenu(w, state, work.ProjectDirectory, work.WorkspaceName, work.WorkspaceID, func(win *gui.Window) {
 				s := gui.State[appState](win)
 				spec, err := repoLaunchSpec(s.work.ProjectDirectory, "", "shell", "")
 				if err != nil {
 					s.work.ToolError = err
+					win.InvalidateLayout()
 					return
 				}
 				s.startTool(win, spec)
-			}, work.Loading))
+			}, true, work.Loading))
 		}
 	}
 	// Keep recoverable errors visible, but do not show routine session status

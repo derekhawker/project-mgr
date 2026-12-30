@@ -446,6 +446,9 @@ func (s *appState) submitWorkspaceRename(window *gui.Window) {
 				if current.work.WorkspaceID == w.ID {
 					current.work.WorkspaceName = updated.Name
 				}
+				if current.workspaceTerminal.WorkspaceID == w.ID {
+					current.workspaceTerminal.WorkspaceName = updated.Name
+				}
 			}
 			current.refreshTickets(window)
 			current.loadRecentTickets(window)
@@ -930,6 +933,7 @@ func (s *appState) confirmWorkspaceDeletion(window *gui.Window) {
 			}
 			if current.selectedWorkspace == w.ID {
 				current.closeWorkbench()
+				current.closeWorkspaceToolTerminals()
 				current.selectedWorkspace, current.workspace = "", ""
 				current.tickets, current.options, current.selected = nil, nil, nil
 				current.archived, current.loading, current.refreshing = false, false, false

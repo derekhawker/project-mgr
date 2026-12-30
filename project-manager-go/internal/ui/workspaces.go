@@ -45,6 +45,12 @@ func readWorkspaces(path string) ([]workspace, error) {
 func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	if s.selectedWorkspace != w.ID {
 		s.closeWorkbench()
+		s.closeWorkspaceToolTerminals()
+	} else {
+		// Selecting the Workspace returns to its ticket browser; its terminal
+		// page can be reopened from Tools without losing running shells.
+		s.workspaceTerminal.Visible = false
+		s.workspaceTerminal.Error = nil
 	}
 	// Leaving a Quick Request destination hides its terminal without stopping it.
 	s.activeQuickRequestID = ""

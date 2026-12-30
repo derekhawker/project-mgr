@@ -368,15 +368,6 @@ func pullRequestToolPage(w *gui.Window, state *appState) gui.View {
 			})},
 		}))
 	} else {
-		if entry.Exited {
-			items = append(items, gui.Row(gui.ContainerCfg{
-				ID: "pr-tool-exited", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
-				Content: []gui.View{gui.Text(gui.TextCfg{
-					ID: "pr-tool-exited-text", Text: "Terminal exited.", TextStyle: gui.CurrentTheme().TextStyleBodySmall,
-					Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true,
-				})},
-			}))
-		}
 		syncTerminalFocus(w, entry.Term)
 		items = append(items, entry.Term.View(w))
 	}

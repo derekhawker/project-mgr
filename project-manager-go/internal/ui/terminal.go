@@ -38,11 +38,25 @@ type toolTerminal struct {
 	Spec        toolTermSpec
 	InstallKey  string
 	PullRequest bool
+	// WorkspaceID marks a terminal owned by the Workspace ticket browser's
+	// terminal page. Empty means ticket-workbench or PR ownership (PR also sets
+	// PullRequest).
+	WorkspaceID string
 	Term        *term.Term
 	// Token guards late exit callbacks from a replaced terminal.
-	Token  uint64
-	Exited bool
-	Err    error
+	Token uint64
+	Err   error
+}
+
+// workspaceTerminalState owns the Workspace ticket browser's in-app terminal
+// page, independent of the ticket workbench. Tabs live in appState.toolTerminals
+// tagged with WorkspaceID so workbench and PR tool surfaces never see them.
+type workspaceTerminalState struct {
+	Visible       bool
+	WorkspaceID   string
+	WorkspaceName string
+	ActiveToolID  string
+	Error         error
 }
 
 // openCodeTerminalLaunch resolves the shared OpenCode service and builds the
@@ -333,10 +347,19 @@ func (s *appState) launchToolTerminal(window *gui.Window, spec toolTermSpec) (*t
 				current := gui.State[appState](window)
 				for _, item := range current.toolTerminals {
 					if item.ID == id && item.Token == token {
-						item.Exited = true
-						if item.InstallKey != "" {
-							delete(current.repoInstallStarted, item.InstallKey)
-							item.InstallKey = ""
+						workspaceOwned := item.WorkspaceID != ""
+						pullRequest := item.PullRequest
+						focused := item.Term != nil && window.FocusID() == item.Term.FocusID()
+						workspaceActive := workspaceOwned && current.workspaceTerminal.ActiveToolID == id && current.workspaceTerminalShown()
+						workActive := !workspaceOwned && !pullRequest && current.work.ActiveToolID == id && current.workTerminalSurfaceVisible()
+						current.closeToolTerminal(id)
+						// A natural background exit must not pull focus away from
+						// an open menu or other control; only replace focus when
+						// the exiting visible terminal already owned it.
+						if focused && workspaceActive {
+							current.focusActiveWorkspaceTerminal(window)
+						} else if focused && workActive {
+							current.focusActiveWorkTerminal(window)
 						}
 						window.InvalidateLayout()
 						return
@@ -354,17 +377,40 @@ func (s *appState) launchToolTerminal(window *gui.Window, spec toolTermSpec) (*t
 	return entry, nil
 }
 
+func (s *appState) releaseToolTerminalResources(item *toolTerminal) {
+	if item == nil {
+		return
+	}
+	if item.InstallKey != "" {
+		if s.repoInstallStarted != nil {
+			delete(s.repoInstallStarted, item.InstallKey)
+		}
+		item.InstallKey = ""
+	}
+	if item.Term != nil {
+		_ = item.Term.Close()
+	}
+}
+
 func (s *appState) closeToolTerminal(id string) {
 	for index, item := range s.toolTerminals {
 		if item.ID != id {
 			continue
 		}
-		s.toolTerminals = append(s.toolTerminals[:index], s.toolTerminals[index+1:]...)
-		if item.InstallKey != "" {
-			delete(s.repoInstallStarted, item.InstallKey)
+		workspaceID := item.WorkspaceID
+		workspacePosition := -1
+		if workspaceID != "" {
+			for i, tab := range s.workspaceToolTerminals(workspaceID) {
+				if tab.ID == id {
+					workspacePosition = i
+					break
+				}
+			}
 		}
-		if item.Term != nil {
-			_ = item.Term.Close()
+		s.toolTerminals = append(s.toolTerminals[:index], s.toolTerminals[index+1:]...)
+		s.releaseToolTerminalResources(item)
+		if workspaceID != "" {
+			s.afterWorkspaceToolTerminalClosed(item, workspacePosition)
 		}
 		if s.work.ActiveToolID == id {
 			s.work.ActiveToolID = ""
@@ -379,20 +425,59 @@ func (s *appState) closeToolTerminal(id string) {
 	}
 }
 
+// afterWorkspaceToolTerminalClosed chooses a neighboring workspace terminal
+// tab after a close/exit, or clears the terminal page when the last tab is gone.
+func (s *appState) afterWorkspaceToolTerminalClosed(closed *toolTerminal, position int) {
+	if s.workspaceTerminal.WorkspaceID != closed.WorkspaceID {
+		return
+	}
+	tabs := s.workspaceToolTerminals(closed.WorkspaceID)
+	if len(tabs) == 0 {
+		s.resetWorkspaceTerminalState()
+		return
+	}
+	if s.workspaceTerminal.ActiveToolID == closed.ID || s.workspaceTerminal.ActiveToolID == "" {
+		if position < 0 || position >= len(tabs) {
+			position = len(tabs) - 1
+		}
+		if position < 0 {
+			position = 0
+		}
+		s.workspaceTerminal.ActiveToolID = tabs[position].ID
+	}
+}
+
+func (s *appState) resetWorkspaceTerminalState() {
+	s.workspaceTerminal = workspaceTerminalState{}
+}
+
+// closeWorkspaceToolTerminals stops every Workspace-terminal-page shell and
+// clears its page state. Workbench and PR terminals are untouched.
+func (s *appState) closeWorkspaceToolTerminals() {
+	kept := s.toolTerminals[:0]
+	for _, item := range s.toolTerminals {
+		if item.WorkspaceID == "" {
+			kept = append(kept, item)
+			continue
+		}
+		s.releaseToolTerminalResources(item)
+	}
+	s.toolTerminals = kept
+	s.resetWorkspaceTerminalState()
+}
+
 func (s *appState) closeWorkToolTerminals() {
 	s.closePullRequestToolTerminal()
-	items := s.toolTerminals
-	s.toolTerminals = nil
-	s.work.ActiveToolID = ""
-	for _, item := range items {
-		if item.InstallKey != "" {
-			delete(s.repoInstallStarted, item.InstallKey)
-			item.InstallKey = ""
+	kept := s.toolTerminals[:0]
+	for _, item := range s.toolTerminals {
+		if item.WorkspaceID != "" {
+			kept = append(kept, item)
+			continue
 		}
-		if item.Term != nil {
-			_ = item.Term.Close()
-		}
+		s.releaseToolTerminalResources(item)
 	}
+	s.toolTerminals = kept
+	s.work.ActiveToolID = ""
 }
 
 // shutdownTerminals reaps app-owned PTY children on window close. The shared
@@ -407,6 +492,7 @@ func (s *appState) shutdownTerminals() {
 		}
 	}
 	s.closeWorkToolTerminals()
+	s.closeWorkspaceToolTerminals()
 }
 
 // defaultShell returns an absolute shell path for in-app tool terminals.

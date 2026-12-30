@@ -14,8 +14,8 @@ paths:
   **Ports**, and **Repositories**. Do not give a top-level page a second
   `Settings` / `Browse` / `All` / `Listening ports` level. Nested views add
   ancestors: `Quick Requests / <name>`, `Pull requests / Pull request review`,
-  `Workspaces / <name> / Tickets`, and `Workspaces / <name> / Tickets /
-  <ticket title>`. The top-level Tickets destination shows the Recent Tickets
+  `Workspaces / <name> / Tickets`, `Workspaces / <name> / Tickets / Terminal`,
+  and `Workspaces / <name> / Tickets / <ticket title>`. The top-level Tickets destination shows the Recent Tickets
   screen with title **Tickets**, while a Workspace's ticket browser keeps its
   clickable Workspace breadcrumb.
 - Top-level destination action rows share `pageActionBar(id, ...)`: a

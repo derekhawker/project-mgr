@@ -110,6 +110,9 @@ func (s *appState) selectDestination(id string, window *gui.Window) {
 	if id == destinationQuickRequests {
 		s.loadQuickRequests(window)
 	}
+	if id == destinationTickets {
+		s.focusActiveWorkspaceTerminal(window)
+	}
 }
 
 func (s *appState) navigationRailWidth() float32 {

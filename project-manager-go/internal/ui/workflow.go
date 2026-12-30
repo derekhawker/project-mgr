@@ -389,6 +389,7 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 	s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
 	s.showWorkspaces, s.showQuickRequests = false, false
 	if s.work.Active && s.work.Standalone && s.work.SessionID == sessionID && s.work.Error == nil {
+		s.workspaceTerminal.Visible = false
 		s.showWorkPage = true
 		s.resetTicketWorkSidebarForTab()
 		s.work.ActionError = nil
@@ -396,6 +397,7 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 		window.InvalidateLayout()
 		return
 	}
+	s.workspaceTerminal.Visible = false
 	s.cancelWorkbenchPoll()
 	if s.work.Active {
 		s.closeWorkTerminals()
@@ -435,12 +437,20 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 	}
 	// Returning to the same ticket keeps its live terminal, tabs, and session.
 	if s.work.Active && s.work.WorkspaceID == w.ID && s.work.TicketName == filename && s.work.Error == nil && s.work.SessionID != "" {
+		s.workspaceTerminal.Visible = false
 		s.showWorkPage = true
 		s.resetTicketWorkSidebarForTab()
 		s.selected = []string{filename}
 		s.work.ActionError = nil
 		s.focusActiveWorkTerminal(window)
 		return
+	}
+	if s.workspaceTerminal.WorkspaceID != "" && s.workspaceTerminal.WorkspaceID != w.ID {
+		s.closeWorkspaceToolTerminals()
+	} else if s.workspaceTerminal.WorkspaceID == w.ID {
+		// Opening the ticket workbench hides the Workspace terminal page without
+		// stopping its shells; Tools → Open in terminal reopens it later.
+		s.workspaceTerminal.Visible = false
 	}
 	s.cancelWorkbenchPoll()
 	if s.work.Active && (s.work.WorkspaceID != w.ID || s.work.TicketName != filename) {

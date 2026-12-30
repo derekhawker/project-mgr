@@ -80,18 +80,39 @@ ticket uses the saved model only when Rust creates a new session; a valid
 recorded session is resumed without model lookup or change. If the saved model
 is no longer available, the user must select an available model.
 
-The Tickets view's **Tools** menu is available even when no ticket is selected.
-It offers external-terminal, IntelliJ, and folder actions only, all targeting the
-Workspace's verified repository checkout; it has no app-managed terminal or
-project-command actions. In the ticket workbench, tools,
+The Workspace ticket browser's **Tools** menu is available even when no ticket is
+selected. Under **Open in…** it offers **Open in terminal**, **Open in external
+terminal**, **Open in IntelliJ**, and **Show in folder**, all targeting the
+Workspace's verified repository checkout; the browser and Workspace
+terminal-page menus have no project-command actions. **Open in terminal** validates the checkout and launches an app-owned interactive shell
+PTY in a full-height Workspace terminal page independent of the ticket
+workbench. In the ticket workbench, tools,
 Change Review, and repository documents in Docs use the selected ticket's
 verified worktree when one is recorded, falling back to the Workspace checkout
-only when the ticket has no worktree. Docs also lists the selected ticket as a
+only when the ticket has no worktree. The workbench Tools menu uses the same
+labels and also offers discovered repository commands. Docs also lists the
+selected ticket as a
 special read-only item above repository documents and reads its canonical
 Markdown from Workspace-owned ticket storage outside the repository, using the
 same application ticket-content component as the Workspace ticket reader.
 Nested project commands run from and show the directory containing their `package.json`
 or Makefile.
+
+The Workspace terminal page owns closeable shell tabs separately from ticket
+workbench and Pull Request tool terminals. It keeps the full ticket sidebar
+and Tools menu, disambiguates duplicate shell tab labels with numeric suffixes,
+and shows the `Workspaces / <Workspace> / Tickets / Terminal` breadcrumb. Its
+shells never appear in the ticket workbench tab strip, and opening the ticket
+workbench hides the page without stopping them; the **Tickets** breadcrumb
+also returns to the ticket browser, and Tools → **Open in terminal** reopens the
+page. Navigating to another rail destination or selecting the Workspace from
+the Workspaces page hides the page while keeping its shells alive; Tools →
+**Open in terminal** reopens the page with those shells. Switching to another Workspace or
+deleting it closes its Workspace terminals and clears the page. Closing a tab
+stops that shell and selects a neighboring tab; closing or exiting the last
+shell returns to the ticket browser without Restart or exited-state UI.
+Validation and launch failures are shown inline in the browser or terminal
+page.
 
 The Workspace Tickets toolbar groups ticket creation in one **Create…** menu
 offering **Create ticket…** and **Create multiple tickets…**. A danger-styled
@@ -384,7 +405,7 @@ closing the terminal or stopping its process.
 For an active regular Workspace or Task, the workspace screen Tools menu starts with
 OS handoff actions, regardless of repository count. Rust resolves the target
 from the selected owner's persisted home path and verifies it before use; the
-GUI does not provide a filesystem path. **Open terminal** starts a new
+GUI does not provide a filesystem path. **Open in terminal** starts a new
 app-owned interactive shell PTY in that home and adds a closeable terminal tab
 to the owner without changing or stopping other tabs. **Open in IntelliJ** and
 **Show in folder** launch the platform application with the same home path.
@@ -1198,10 +1219,18 @@ repository in its own interactive terminal. Selecting a Makefile target or
 package script starts `make <target>` or `npm run <script>` as separate argv
 elements (`make -- <target>` or `npm run -- <script>`), in a new app-owned PTY
 rooted at that repository checkout/worktree.
-No shell command string is accepted from the WebView. Terminal tabs belong to
-the selected Workspace or Task, remain open when navigating away, and stop only
-when their tab is closed or the application quits. Failures are shown in the
-interactive terminal output. An open tool terminal's exact directory remains in
+No shell command string is accepted from the WebView. Workbench tool terminals
+belong to the selected ticket workbench; Workspace terminal-page shells belong
+to their Workspace; Pull Request tool terminals are temporary. Switching
+presentation surfaces does not stop a running tool terminal, but a non-OpenCode
+tool terminal auto-closes its tab when its process exits: a workbench tab
+disappears, a Pull Request temporary terminal returns to the Pull Request review
+page, and a Workspace terminal page selects a neighboring tab or returns to the
+ticket browser. Exited tool terminals show no Restart or exited-state UI.
+Closing a tab or quitting the application stops its process. Failures before
+launch appear inline in the Workspace or workbench; failures after launch
+appear in the interactive terminal output. An open tool
+terminal's exact directory remains in
 active-worktree cleanup protection until its tab closes, although it has no
 OpenCode session or SQLite record; no command output is copied into application
 records.
@@ -1387,6 +1416,11 @@ The shared terminal runtime must provide these behaviors:
 - Register Tauri event listeners before enabling session actions.
 - Answer the xterm.js XTGETTCAP query with the supported DCS matcher.
 - Stream PTY bytes through the session-specific terminal view.
+- Open `http`, `https`, and `mailto` links on Ctrl+click or Cmd/Super+click,
+  including while a child program enables mouse reporting, while non-link
+  Ctrl+click still reaches the child with its Ctrl modifier bit.
 - Restore history without sending a new prompt.
 - Keep PTYs and server processes alive when a view or window is hidden.
+- Auto-close non-OpenCode tool terminals when their process exits without
+  Restart or exited-state UI; keep OpenCode session Restart behavior.
 - Stop and wait for app-owned children on full application quit.

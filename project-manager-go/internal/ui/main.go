@@ -49,6 +49,7 @@ type appState struct {
 	create                    createTicketState
 	terminals                 map[string]*opencodeTerminal
 	toolTerminals             []*toolTerminal
+	workspaceTerminal         workspaceTerminalState
 	termSeq                   uint64
 	toolSeq                   uint64
 	repoInstallStarted        map[string]bool
@@ -323,6 +324,9 @@ func workspacePageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.Vi
 	if state.showTicketsDestination || state.selectedWorkspace == "" {
 		return simplePageHeading(destinationTickets, "Tickets", nil), recentTicketsDestinationPage(w, state), false
 	}
+	if state.workspaceTerminalShown() {
+		return state.workspaceTerminalPageParts(w)
+	}
 	spec := workspaceTicketsHeadingSpec(destinationTickets, "Tickets", state.workspace, func(ctx gui.EventCtx) {
 		gui.State[appState](ctx.Window).selectDestination(destinationWorkspaces, ctx.Window)
 		ctx.Consume()
@@ -403,7 +407,9 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 		defaultModelControls(w, state),
 	)
 	if state.workspaceCheckout != "" {
-		headerItems = append(headerItems, repositoryToolsMenu(w, state, state.workspaceCheckout, state.workspace, state.selectedWorkspace, false, nil, state.loading))
+		headerItems = append(headerItems, repositoryToolsMenu(w, state, state.workspaceCheckout, state.workspace, state.selectedWorkspace, func(win *gui.Window) {
+			gui.State[appState](win).openWorkspaceTerminal(win)
+		}, false, state.loading))
 	}
 	topItems := []gui.View{gui.Wrap(gui.ContainerCfg{ID: "workspace-ticket-header", Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, Content: headerItems})}
 	if state.model.err != nil {

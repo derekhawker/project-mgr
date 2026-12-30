@@ -1,6 +1,8 @@
 ---
 paths:
   - "project-manager-go/internal/ui/**/*.go"
+  - "project-manager-go/third_party/go-term/**/*.go"
+  - "project-manager-go/go.mod"
 ---
 
 # Embedded terminals
@@ -32,3 +34,15 @@ paths:
   and click-count resets. Document and preserve this tradeoff rather than
   restoring a shared handler; if those signals become necessary, deliver them
   per widget or from the backend without `OnEvent`.
+- go-term is patched locally under `project-manager-go/third_party/go-term`
+  (wired with a `go.mod` replace) so Ctrl/Cmd hover and Ctrl/Cmd+click open
+  links even while the child enables mouse reporting; upstream go-term still
+  recognizes only Cmd/Super for hover and press interception. Preserve this
+  patch when editing or upgrading go-term, keep the replacement pinned to the
+  local copy, and run the focused link regression tests. See
+  `project-manager-go/third_party/go-term/README.md` for the deviation list.
+- Non-OpenCode tool terminals auto-close when their process exits: call
+  `closeToolTerminal`, clean install keys, and select the neighbor tab
+  (workspace page), return to review (PR), or fall back in the workbench. Do not
+  reintroduce exited-state or Restart UI for them; OpenCode session terminals
+  keep their exited/Restart flow.

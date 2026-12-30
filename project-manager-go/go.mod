@@ -11,6 +11,8 @@ require (
 	modernc.org/sqlite v1.47.0
 )
 
+replace github.com/go-gui-org/go-term => ./third_party/go-term
+
 require (
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect

@@ -119,6 +119,15 @@ unchecked pending user usability review and native visual checks:
   terminal loading skeleton while its session opens.
 - [ ] Open external tools and run discovered repository commands from the
   ticket browser and work page with matching labels.
+- [ ] Open an in-app terminal from Workspace Tools in a full-height
+  Workspace-owned terminal page with closeable disambiguated tabs, full ticket
+  sidebar, independent ticket-workbench state, shells that survive navigation
+  and hidden pages, and cleanup when switching or deleting the Workspace.
+- [ ] Open terminal links with Ctrl+click or Cmd+click while a child enables
+  mouse reporting, keeping non-link Ctrl+click with the child.
+- [ ] Auto-close exited non-OpenCode tool terminals without Restart or
+  exited-state UI, returning temporary Pull Request tool terminals to review
+  and keeping OpenCode Restart behavior.
 - [ ] Create multiple tickets from one idea with recoverable partial saves.
 - [ ] Edit a ticket's project label from ticket navigation.
 - [ ] Manage Workspace lifecycle actions, including rename and safe deletion.

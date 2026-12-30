@@ -159,12 +159,14 @@ current preview implements:
   OpenCode, tool terminals, Change Review, and Docs) with refresh, Retry, and
   Tools at the right. The Ticket tab is its own page and is no longer listed in Docs. The
   page embeds the ticket's exact OpenCode session in an interactive PTY
-  terminal (go-term v0.18.0) that receives keyboard focus for typing, with
-  closeable OpenCode and tool terminal tabs, Restart for exited terminals, and
-  one large terminal-shaped skeleton while opening. Routine session status
-  messages are not shown above the OpenCode terminal; recoverable errors stay
-  visible. Resumed sessions use OpenCode's session location directory, while
-  new sessions, Tools, and Docs use the ticket's validated worktree.
+  terminal (locally patched go-term v0.18.0) that receives keyboard focus for
+  typing, with closeable OpenCode and tool terminal tabs, Ctrl/Cmd+click links,
+  Restart for exited OpenCode terminals, and one large terminal-shaped skeleton
+  while opening. Non-OpenCode tool terminal tabs auto-close when their process
+  exits without Restart UI. Routine session status messages are not shown above
+  the OpenCode terminal; recoverable errors stay visible. Resumed sessions use
+  OpenCode's session location directory, while new sessions, Tools, and Docs
+  use the ticket's validated worktree.
   **Create and start work** attaches the visible terminal and waits for it to
   stay alive before setting the model and sending the starting prompt; a
   delivery failure keeps the session bound and recoverable in the terminal.
@@ -172,20 +174,27 @@ current preview implements:
   conversation; New session binds its replacement before closing the old
   terminal. The terminal page uses the flush page frame so the terminal reaches
   the right and bottom window edges without a gap.
-- **Tools and Docs:** the ticket browser and work page Tools menus are widened
-  (~300px) custom popovers offering OS handoffs; the work page adds an in-app
-  shell terminal and grouped discovered `package.json` scripts and `Makefile`
-  targets, each opening an independent tool terminal tab, with automatic
-  once-per-checkout `npm install` when `node_modules` is missing. Tools menus
-  use bold muted section headings and marker-free panel-grey group bands
-  labeled **package.json scripts** and **Makefile targets**; script rows indent
-  under the group heading and carry a 3px source marker (blue for package
-  scripts, ochre for Makefile targets), while ordinary actions stay unmarked at
-  the normal row inset; the repository Tools menu omits a redundant Workspace
-  name heading. Menu labels follow Tauri
-  tab titles (`<repo> · npm run <script>`, `<repo> · make <target>`, `<repo> ·
-  npm install`) without directory suffixes. Tools sits in the same header
-  location on the browser and ticket work page. The work page
+- **Tools and Docs:** the ticket browser, Workspace terminal page, and work page
+  Tools menus are widened (~300px) custom popovers starting with **Open in…**
+  and offering **Open in terminal**, **Open in external terminal**, **Open in
+  IntelliJ**, and **Show in folder**. From the ticket browser, **Open in
+  terminal** starts an app-owned shell in the Workspace checkout on a
+  full-height Workspace terminal page with closeable tabs, the full ticket
+  sidebar, a `Workspaces / <name> / Tickets / Terminal` breadcrumb, and state
+  independent from the ticket workbench; closing or exiting the last tab returns
+  to the ticket browser. The work page adds grouped discovered `package.json`
+  scripts and `Makefile` targets, each opening an independent tool terminal tab
+  that auto-closes on process exit, with automatic once-per-checkout `npm
+  install` when `node_modules` is missing. Tools menus use bold muted section
+  headings and marker-free panel-grey group bands labeled **package.json
+  scripts** and **Makefile targets**; script rows indent under the group heading
+  and carry a 3px source marker (blue for package scripts, ochre for Makefile
+  targets), while ordinary actions stay unmarked at the normal row inset; the
+  repository Tools menu omits a redundant Workspace name heading. Menu labels
+  follow Tauri tab titles (`<repo> · npm run <script>`, `<repo> · make
+  <target>`, `<repo> · npm install`) without directory suffixes. Tools sits in
+  the same header location on the browser, Workspace terminal page, and ticket
+  work page. The work page
   Docs tab discovers repository Markdown/text files in a collapsible
   source-relative tree beside a resizable rendered reader, with loading, empty,
   error, and disabled states; the ticket itself lives in its own tab.

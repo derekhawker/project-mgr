@@ -561,17 +561,15 @@ func (s *appState) startRepoInstall(window *gui.Window, directory, repoName, rep
 	}
 }
 
-func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoName, repoID string, includeShell bool, onShell func(*gui.Window), disabled bool) gui.View {
+func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoName, repoID string, onShell func(*gui.Window), discoverCommands bool, disabled bool) gui.View {
 	entries := []repoToolsMenuEntry{
 		{ID: "tools-open-in", Text: "Open in…", Kind: repoToolsSectionHeading},
 	}
-	if includeShell {
+	if onShell != nil {
 		entries = append(entries, repoToolsMenuEntry{
-			ID: "tools-shell", Text: "Open terminal",
+			ID: "tools-shell", Text: "Open in terminal",
 			OnActivate: func(ctx gui.EventCtx) {
-				if onShell != nil {
-					onShell(ctx.Window)
-				}
+				onShell(ctx.Window)
 			},
 		})
 	}
@@ -586,9 +584,10 @@ func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoNam
 			gui.State[appState](ctx.Window).runHandoff(ctx.Window, "folder", directory)
 		}},
 	)
-	// The browser menu only offers OS handoffs; the work page menu also
-	// discovers repository commands.
-	if !includeShell {
+	// Only the ticket-workbench Tools menu discovers repository commands; the
+	// Workspace browser and terminal-page menus offer the in-app terminal plus
+	// OS handoffs.
+	if !discoverCommands {
 		return repoToolsPopover(entries, disabled)
 	}
 	cacheKey := repoID + "\x00" + directory
