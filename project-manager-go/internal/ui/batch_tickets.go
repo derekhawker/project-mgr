@@ -690,16 +690,15 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 		}
 	} else {
 		body = append(body, gui.Label("Workspace: "+b.workspace.Name, small))
-		body = append(body, gui.Input(gui.InputCfg{
+		body = append(body, gui.Input(autoGrowMultilineInput(gui.InputCfg{
 			ID: "batch-ticket-idea", Label: "What would you like these tickets to capture?",
 			A11YCfg:     gui.A11YCfg{A11YLabel: "Describe the ticket ideas"},
 			Placeholder: "Describe the work or provide a source…",
-			Text:        b.idea, Mode: gui.InputMultiline, Height: 220, Scrollable: true, Sizing: gui.FillFit,
-			Disabled: busy,
+			Text:        b.idea, Disabled: busy,
 			OnTextChanged: func(value string, ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).batch.idea = value
 			},
-		}))
+		}, 140, 260)))
 	}
 	cfg.Body = body
 
@@ -902,10 +901,9 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 					ctx.Window.InvalidateLayout()
 				},
 			}),
-			gui.Input(gui.InputCfg{
+			gui.Input(autoGrowMultilineInput(gui.InputCfg{
 				ID: "batch-ticket-body", Label: "Markdown body", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket Markdown body"},
-				Text: draft.Body, Mode: gui.InputMultiline, Height: 210, Scrollable: true, Sizing: gui.FillFit,
-				Disabled: b.saving || b.generating,
+				Text: draft.Body, Disabled: b.saving || b.generating,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					st := gui.State[appState](ctx.Window)
 					if idx := batchSelectedDraftIndex(st.batch.selected); idx >= 0 && idx < len(st.batch.drafts) {
@@ -913,7 +911,7 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 					}
 					ctx.Window.InvalidateLayout()
 				},
-			}),
+			}, 140, 280)),
 			gui.Label("Status: draft", muted),
 			gui.Switch(gui.SwitchCfg{
 				ID: "batch-draft-start-work", Label: "Start work", Selected: draft.StartWork, Disabled: b.saving || b.generating,

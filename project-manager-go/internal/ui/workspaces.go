@@ -55,6 +55,7 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	s.closePullRequestToolTerminal()
 	s.leaveChangeReview(window)
 	s.showWorkPage = false
+	s.showTicketsDestination = false
 	s.showRepositories = false
 	s.showPullRequests = false
 	s.showWorkspaces = false

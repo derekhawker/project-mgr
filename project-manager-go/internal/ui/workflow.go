@@ -390,7 +390,7 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 	s.showWorkspaces, s.showQuickRequests = false, false
 	if s.work.Active && s.work.Standalone && s.work.SessionID == sessionID && s.work.Error == nil {
 		s.showWorkPage = true
-		s.ticketWorkSidebarExpanded = false
+		s.resetTicketWorkSidebarForTab()
 		s.work.ActionError = nil
 		s.focusActiveWorkTerminal(window)
 		window.InvalidateLayout()
@@ -402,7 +402,6 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 	}
 	s.work.generation++
 	s.showWorkPage = true
-	s.ticketWorkSidebarExpanded = false
 	s.work.Active = true
 	s.work.Standalone = true
 	s.work.WorkspaceID = ""
@@ -419,7 +418,7 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 	s.work.ActionError = nil
 	s.work.ToolError = nil
 	s.work.NewSessionBusy = false
-	s.work.ActiveTab = "terminal"
+	s.setTicketWorkActiveTab("terminal")
 	s.work.ActiveToolID = ""
 	s.work.ActiveSessionID = sessionID
 	s.work.OpenSessions = []workSessionTab{{SessionID: sessionID, Directory: directory, Label: "OpenCode"}}
@@ -437,7 +436,7 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 	// Returning to the same ticket keeps its live terminal, tabs, and session.
 	if s.work.Active && s.work.WorkspaceID == w.ID && s.work.TicketName == filename && s.work.Error == nil && s.work.SessionID != "" {
 		s.showWorkPage = true
-		s.ticketWorkSidebarExpanded = false
+		s.resetTicketWorkSidebarForTab()
 		s.selected = []string{filename}
 		s.work.ActionError = nil
 		s.focusActiveWorkTerminal(window)
@@ -450,7 +449,6 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 	s.work.generation++
 	generation := s.work.generation
 	s.showWorkPage = true
-	s.ticketWorkSidebarExpanded = false
 	s.selected = []string{filename}
 	ticketTitle := filename
 	for _, t := range s.tickets {
@@ -477,7 +475,7 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, s
 	s.work.HistoryError = nil
 	s.work.ActionError = nil
 	s.work.ToolError = nil
-	s.work.ActiveTab = "terminal"
+	s.setTicketWorkActiveTab("terminal")
 	s.work.ActiveToolID = ""
 	s.work.ActiveSessionID = ""
 	s.work.OpenSessions = nil
@@ -678,7 +676,7 @@ func (s *appState) newTicketSession(window *gui.Window) {
 			tab := workSessionTab{SessionID: result.SessionID, Directory: result.Directory, Label: "OpenCode"}
 			current.work.OpenSessions = append(current.work.OpenSessions, tab)
 			current.work.ActiveSessionID = result.SessionID
-			current.work.ActiveTab = "terminal"
+			current.setTicketWorkActiveTab("terminal")
 			current.work.ActiveToolID = ""
 			current.work.HistoryError = nil
 			current.refreshWorkbench(window, current.work.generation)
@@ -761,6 +759,7 @@ func (s *appState) closeWorkbench() {
 	s.closeWorkTerminals()
 	s.resetChangeReviewState()
 	s.showWorkPage = false
+	s.ticketWorkSidebarManual = false
 	s.ticketWorkSidebarExpanded = false
 	generation, pollToken := s.work.generation+1, s.work.pollToken
 	s.work = workbenchState{generation: generation, pollToken: pollToken}

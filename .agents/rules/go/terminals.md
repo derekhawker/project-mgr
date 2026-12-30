@@ -18,3 +18,17 @@ paths:
   (the navigation rail), and terminal keystrokes fail. Keep terminal ancestor
   containers ID-less and focus terminal surfaces explicitly with
   `focusTerminal` when starting, reopening, switching to, or clicking one.
+- Keep `term.Cfg.NoWindowHandler` true and leave `gui.WindowCfg.OnEvent` nil.
+  Multiple embedded terminals share one window, and a window `OnEvent` handler
+  disables go-gui idle pointer moves and brings back cursor flicker; go-term's
+  standalone mode would also chain itself onto `w.OnEvent`. Widget-level
+  terminal mouse, keyboard, copy, and scrollbar handlers stay active, but
+  window-level `Term.HandleWindowEvent` signals are not delivered: shell focus
+  reporting (`CSI I`/`CSI O`), go-term window-focus tracking
+  (`EventFocused`/`EventUnfocused`, which otherwise pauses cursor blinking and
+  gates long-running command notifications; `winFocused` stays true), momentum
+  cancellation on `EventMouseDown` and `EventScrollBegan` (widget click
+  handling does not cancel momentum), and lost mouse-up/resize drag recovery
+  and click-count resets. Document and preserve this tradeoff rather than
+  restoring a shared handler; if those signals become necessary, deliver them
+  per widget or from the backend without `OnEvent`.

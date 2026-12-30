@@ -252,15 +252,14 @@ func (s *appState) startTool(window *gui.Window, spec toolTermSpec) {
 	}
 	if s.work.Active && s.showWorkPage {
 		s.leaveChangeReview(window)
-		s.work.ActiveTab = "terminal"
+		s.setTicketWorkActiveTab("terminal")
 		s.work.ActiveToolID = entry.ID
 	} else {
 		// Browser-level tools still open an owner work terminal tab; switching
 		// to an active work page exposes it without stopping sessions.
 		s.showWorkPage = true
-		s.ticketWorkSidebarExpanded = false
 		s.work.Active = true
-		s.work.ActiveTab = "terminal"
+		s.setTicketWorkActiveTab("terminal")
 		s.work.ActiveToolID = entry.ID
 	}
 	s.focusActiveWorkTerminal(window)
@@ -328,10 +327,41 @@ func closeRepoToolsMenuByID(ctx gui.EventCtx, menuID string) {
 	}
 }
 
+type repoToolsEntryKind int
+
+const (
+	repoToolsAction repoToolsEntryKind = iota
+	repoToolsSubtitle
+	repoToolsSectionHeading
+	repoToolsGroupHeading
+)
+
+type repoToolsGroupSource int
+
+const (
+	repoToolsSourceNone repoToolsGroupSource = iota
+	repoToolsSourcePackageJSON
+	repoToolsSourceMakefile
+)
+
+func repoToolsSourceColor(source repoToolsGroupSource) gui.Color {
+	switch source {
+	case repoToolsSourcePackageJSON:
+		return c64GrayBridgeBlue
+	case repoToolsSourceMakefile:
+		return c64GrayBridgeOchre
+	default:
+		return c64GrayBridgeMuted
+	}
+}
+
 type repoToolsMenuEntry struct {
-	ID         string
-	Text       string
-	Subtitle   bool
+	ID   string
+	Text string
+	Kind repoToolsEntryKind
+	// Source tags discovered script rows so package.json scripts and Makefile
+	// targets stay visually distinct and indented under matching headings.
+	Source     repoToolsGroupSource
 	Separator  bool
 	Disabled   bool
 	OnActivate func(gui.EventCtx)
@@ -373,14 +403,48 @@ func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPop
 	}
 	theme := gui.CurrentTheme()
 	muted := theme.TextStyleBodySmall
-	muted.Color = mutedIconColor()
+	muted.Color = c64GrayBridgeMuted
+	sectionStyle := theme.TextStyleBodySmall.Bold()
+	sectionStyle.Size = 11
+	sectionStyle.Color = c64GrayBridgeMuted
+	sectionStyle.LetterSpacing = 0.3
+	groupStyle := theme.TextStyleBodySmall.Bold()
+	groupStyle.Color = c64GrayBridgeText
+	sourceMarker := func(source repoToolsGroupSource) gui.View {
+		return gui.Row(gui.ContainerCfg{
+			Sizing: gui.FixedFixed, Width: 3, Height: 12, Padding: gui.NoPadding,
+			SizeBorder: gui.NoBorder, Color: repoToolsSourceColor(source), Radius: gui.RadiusPx(1),
+		})
+	}
 	var rows []gui.View
 	for _, entry := range entries {
 		entry := entry
 		switch {
 		case entry.Separator:
 			rows = append(rows, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(4, 0, 4, 0)}))
-		case entry.Subtitle:
+		case entry.Kind == repoToolsSectionHeading:
+			rowCfg := gui.ContainerCfg{
+				ID: entry.ID, Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 3, 8),
+				A11YRole: gui.AccessRoleHeading, A11YCfg: gui.A11YCfg{A11YLabel: entry.Text},
+				Content: []gui.View{
+					gui.Text(gui.TextCfg{Text: entry.Text, TextStyle: sectionStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+				},
+			}
+			rows = append(rows, gui.Row(rowCfg))
+		case entry.Kind == repoToolsGroupHeading:
+			// Group headings are not clickable, so they stay marker-free
+			// like other section headings; script rows indent beneath them
+			// and carry the source marker instead.
+			rows = append(rows, gui.Row(gui.ContainerCfg{
+				ID: entry.ID, Sizing: gui.FillFit, Padding: gui.NewPadding(5, 8, 5, 8),
+				VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder,
+				Color: c64GrayBridgePanel, Radius: gui.RadiusPx(2),
+				A11YRole: gui.AccessRoleHeading, A11YCfg: gui.A11YCfg{A11YLabel: entry.Text},
+				Content: []gui.View{
+					gui.Text(gui.TextCfg{Text: entry.Text, TextStyle: groupStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+				},
+			}))
+		case entry.Kind == repoToolsSubtitle:
 			rowCfg := gui.ContainerCfg{
 				Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 2, 8), Content: []gui.View{
 					gui.Text(gui.TextCfg{Text: entry.Text, TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
@@ -391,9 +455,9 @@ func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPop
 			}
 			rows = append(rows, gui.Row(rowCfg))
 		default:
-			rows = append(rows, appButton(gui.ButtonCfg{
+			button := gui.ButtonCfg{
 				ID: entry.ID, A11YCfg: gui.A11YCfg{A11YLabel: entry.Text},
-				Label: entry.Text, Variant: gui.ButtonGhost, Sizing: gui.FillFit,
+				Variant: gui.ButtonGhost, Sizing: gui.FillFit,
 				Padding: gui.NewPadding(3, 8, 3, 8), HAlign: gui.Some(gui.HAlignStart),
 				SizeBorder: gui.NoBorder, Disabled: entry.Disabled,
 				OnClick: func(ctx gui.EventCtx) {
@@ -403,7 +467,21 @@ func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPop
 					}
 					ctx.Consume()
 				},
-			}))
+			}
+			if entry.Source != repoToolsSourceNone {
+				// Script rows indent beneath the marker-free group heading
+				// and carry the source marker so long lists stay scannable.
+				button.Content = []gui.View{gui.Row(gui.ContainerCfg{
+					Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8),
+					VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder, Content: []gui.View{
+						sourceMarker(entry.Source),
+						gui.Text(gui.TextCfg{Text: entry.Text, TextStyle: theme.TextStyleBody, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+					},
+				})}
+			} else {
+				button.Label = entry.Text
+			}
+			rows = append(rows, appButton(button))
 		}
 	}
 	if len(rows) == 0 {
@@ -485,7 +563,7 @@ func (s *appState) startRepoInstall(window *gui.Window, directory, repoName, rep
 
 func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoName, repoID string, includeShell bool, onShell func(*gui.Window), disabled bool) gui.View {
 	entries := []repoToolsMenuEntry{
-		{ID: "tools-open-in", Text: "Open in…", Subtitle: true},
+		{ID: "tools-open-in", Text: "Open in…", Kind: repoToolsSectionHeading},
 	}
 	if includeShell {
 		entries = append(entries, repoToolsMenuEntry{
@@ -531,22 +609,19 @@ func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoNam
 				win.InvalidateLayout()
 			})
 		}()
-		entries = append(entries, repoToolsMenuEntry{Separator: true}, repoToolsMenuEntry{Text: "Loading repository commands…", Subtitle: true})
+		entries = append(entries, repoToolsMenuEntry{Separator: true}, repoToolsMenuEntry{Text: "Loading repository commands…", Kind: repoToolsSubtitle})
 	} else if cache.loading || !cache.loaded {
-		entries = append(entries, repoToolsMenuEntry{Separator: true}, repoToolsMenuEntry{Text: "Loading repository commands…", Subtitle: true})
+		entries = append(entries, repoToolsMenuEntry{Separator: true}, repoToolsMenuEntry{Text: "Loading repository commands…", Kind: repoToolsSubtitle})
 	} else if cache.err != nil {
-		entries = append(entries, repoToolsMenuEntry{Text: cache.err.Error(), Subtitle: true})
+		entries = append(entries, repoToolsMenuEntry{Text: cache.err.Error(), Kind: repoToolsSubtitle})
 	} else {
 		group := cache.group
 		installKey := repoID + ":" + group.Path
 		installStarted := state.repoInstallStarted != nil && state.repoInstallStarted[installKey]
-		entries = append(entries,
-			repoToolsMenuEntry{Separator: true},
-			repoToolsMenuEntry{Text: group.Name, Subtitle: true},
-		)
+		entries = append(entries, repoToolsMenuEntry{Separator: true})
 		if group.InstallNeed {
 			if installStarted {
-				entries = append(entries, repoToolsMenuEntry{Text: "Dependencies missing · npm install is running.", Subtitle: true})
+				entries = append(entries, repoToolsMenuEntry{Text: "Dependencies missing · npm install is running.", Kind: repoToolsSubtitle})
 			} else {
 				entries = append(entries, repoToolsMenuEntry{
 					ID: "tools-npm-install", Text: "Run npm install",
@@ -557,11 +632,12 @@ func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoNam
 			}
 		}
 		if len(group.Package) > 0 {
-			entries = append(entries, repoToolsMenuEntry{Text: "package.json", Subtitle: true})
+			entries = append(entries, repoToolsMenuEntry{ID: "tools-package-heading", Text: "package.json scripts", Kind: repoToolsGroupHeading})
 			for _, entry := range group.Package {
 				entry := entry
 				entries = append(entries, repoToolsMenuEntry{
 					ID: stableWidgetID("tools-npm", entry.Directory+"\x00"+entry.Name), Text: entry.Name,
+					Source: repoToolsSourcePackageJSON,
 					OnActivate: func(ctx gui.EventCtx) {
 						s := gui.State[appState](ctx.Window)
 						spec, err := repoLaunchSpec(directory, entry.Directory, "npm_script", entry.Name)
@@ -579,11 +655,12 @@ func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoNam
 			}
 		}
 		if len(group.Make) > 0 {
-			entries = append(entries, repoToolsMenuEntry{Text: "Makefile", Subtitle: true})
+			entries = append(entries, repoToolsMenuEntry{ID: "tools-make-heading", Text: "Makefile targets", Kind: repoToolsGroupHeading})
 			for _, entry := range group.Make {
 				entry := entry
 				entries = append(entries, repoToolsMenuEntry{
 					ID: stableWidgetID("tools-make", entry.Directory+"\x00"+entry.Name), Text: entry.Name,
+					Source: repoToolsSourceMakefile,
 					OnActivate: func(ctx gui.EventCtx) {
 						s := gui.State[appState](ctx.Window)
 						spec, err := repoLaunchSpec(directory, entry.Directory, "make_target", entry.Name)
@@ -601,7 +678,7 @@ func repositoryToolsMenu(window *gui.Window, state *appState, directory, repoNam
 			}
 		}
 		if len(group.Package) == 0 && len(group.Make) == 0 && !group.InstallNeed {
-			entries = append(entries, repoToolsMenuEntry{Text: "No repository commands detected", Subtitle: true})
+			entries = append(entries, repoToolsMenuEntry{Text: "No repository commands detected", Kind: repoToolsSubtitle})
 		}
 		if group.InstallNeed && !installStarted && repoToolsMenuOpen(window) {
 			// Opening Tools starts dependency installation for repositories

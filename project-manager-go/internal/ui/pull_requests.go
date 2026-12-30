@@ -1623,10 +1623,9 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			}))
 		}
 	}
-	leftPane := gui.Column(gui.ContainerCfg{
-		ID: "pr-workspace-pane", Width: 300, Sizing: gui.FixedFill,
-		Padding: gui.NewPadding(6, 8, 6, 8), Spacing: gui.SpacingPx(6),
-		Color: theme.ColorPanel,
+	leftPane := secondSidebarPane(secondSidebarPaneConfig{
+		ID: "pr-workspace-pane", FixedWidth: true, Fill: theme.ColorPanel,
+		Padding: secondSidebarPadding, Spacing: 6,
 		Content: []gui.View{
 			scopeControl,
 			search,
@@ -1723,7 +1722,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(1),
 				Content: []gui.View{
 					gui.Text(gui.TextCfg{Text: row.Title, TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-					gui.Text(gui.TextCfg{Text: meta, TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true}),
+					gui.Text(gui.TextCfg{Text: meta, TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 				},
 			})},
 			Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(4, 6, 4, 6),
@@ -1759,10 +1758,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			}),
 		},
 	})
-	return pageLayout(destinationPullRequests, "Browse", []string{"Pull requests"}, gui.Row(gui.ContainerCfg{
-		ID: "pr-browser", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
-		Content: []gui.View{leftPane, rightPane},
-	}))
+	return pageLayout(destinationPullRequests, "Pull requests", nil, secondSidebarLayout("pr-browser", leftPane, rightPane))
 }
 
 func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {

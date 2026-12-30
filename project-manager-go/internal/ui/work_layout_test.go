@@ -69,8 +69,8 @@ func TestWorkspaceShellOwnsContentPaddingAndFlush(t *testing.T) {
 		wantRight float32
 		wantBot   float32
 	}{
-		{"padded", false, 291, 989, 689},
-		{"flush", true, 282, 998, 698},
+		{"padded", false, 297, 991, 691},
+		{"flush", true, 297, 999, 699},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := gui.NewTestWindow(t, gui.WindowCfg{
@@ -104,65 +104,7 @@ func TestWorkspaceShellOwnsContentPaddingAndFlush(t *testing.T) {
 	}
 }
 
-func TestTicketWorkCollapsesSidebarAndTicketsBreadcrumbRestoresIt(t *testing.T) {
-	state := navigationTestState(t)
-	state.selectedWorkspace = "alpha-id"
-	state.showWorkPage = true
-	state.work = workbenchState{
-		Active: true, WorkspaceID: "alpha-id", WorkspaceName: "Alpha",
-		TicketName: "ticket.md", TicketTitle: "Alpha ticket",
-		ActiveTab: "ticket", generation: 1,
-	}
-	state.workTicket.loaded = true
-	w := navigationTestWindow(t, state)
-
-	layout := w.TestRender(nil)
-	if len(w.ResolveID("ticket-sidebar")) != 0 || len(w.ResolveID("ticket-sidebar-tickets")) != 0 {
-		t.Fatalf("ticket work page should collapse the ticket sidebar: %v", w.EffectiveIDs())
-	}
-	gutterIDs := w.ResolveID("ticket-sidebar-gutter")
-	if len(gutterIDs) == 0 || len(w.ResolveID("ticket-work-sidebar-toggle")) == 0 {
-		t.Fatalf("collapsed ticket work page should keep a 24px gutter and toggle: %v", w.EffectiveIDs())
-	}
-	gutter := findChangeReviewTestLayout(layout, gutterIDs[0])
-	if gutter == nil || gutter.Shape == nil || gutter.Shape.Width != ticketWorkSidebarGutterWidth {
-		t.Fatalf("collapsed sidebar gutter = %+v, want width %.1f", gutter, ticketWorkSidebarGutterWidth)
-	}
-	if len(w.ResolveID("ticket-work-toolbar")) == 0 {
-		t.Fatal("ticket work toolbar missing while sidebar is collapsed")
-	}
-	workingWidth := navigatorContentWidth(w)
-	if want := float32(1100) - navigationRailWidthForWindow(w) - ticketWorkSidebarGutterWidth; workingWidth != want {
-		t.Fatalf("working navigator content width = %.1f, want %.1f with 24px gutter", workingWidth, want)
-	}
-	toolbar := findChangeReviewTestLayout(layout, "ticket-work-toolbar")
-	if toolbar == nil || toolbar.Shape == nil {
-		t.Fatal("ticket work toolbar layout missing")
-	}
-	railWidth := navigationRailWidthForWindow(w)
-	if toolbar.Shape.X > railWidth+ticketWorkSidebarGutterWidth+16 || toolbar.Shape.X+toolbar.Shape.Width < 1090 {
-		t.Fatalf("collapsed work content should span the workspace width beside the gutter: x=%.1f width=%.1f rail=%.1f",
-			toolbar.Shape.X, toolbar.Shape.Width, railWidth)
-	}
-
-	navigationTestClick(t, w, gui.ScopeID("page-heading", "crumb", "ancestor-2"))
-	if state.showWorkPage {
-		t.Fatal("clicking Tickets breadcrumb did not return to the ticket browser")
-	}
-	if state.activeQuickRequestID != "" || !state.work.Active {
-		t.Fatalf("Tickets breadcrumb should keep the ticket session active: quick=%q work=%+v", state.activeQuickRequestID, state.work)
-	}
-	w.TestRender(nil)
-	if len(w.ResolveID("ticket-sidebar")) == 0 {
-		t.Fatalf("returning to the ticket browser should restore the ticket sidebar: %v", w.EffectiveIDs())
-	}
-	wantDelta := workspaceSidebarWidth - ticketWorkSidebarGutterWidth
-	if after := navigatorContentWidth(w); workingWidth-after != wantDelta {
-		t.Fatalf("navigator width changed by %.1f after sidebar returned, want %.1f", workingWidth-after, wantDelta)
-	}
-}
-
-func TestTicketWorkSidebarGutterToggleAndDefaultCollapse(t *testing.T) {
+func TestTicketWorkSidebarAutoCollapsesOnlyOnChangeReview(t *testing.T) {
 	state := navigationTestState(t)
 	state.selectedWorkspace = "alpha-id"
 	state.showWorkPage = true
@@ -174,11 +116,130 @@ func TestTicketWorkSidebarGutterToggleAndDefaultCollapse(t *testing.T) {
 	state.workTicket.loaded = true
 	w := navigationTestWindow(t, state)
 
-	navigationTestClick(t, w, "ticket-work-sidebar-toggle")
-	if !state.ticketWorkSidebarExpanded {
-		t.Fatal("gutter toggle did not expand the ticket sidebar")
+	// Non-review tabs expand the sidebar automatically.
+	w.TestRender(nil)
+	if len(w.ResolveID("ticket-sidebar")) == 0 || len(w.ResolveID("ticket-sidebar-gutter")) != 0 {
+		t.Fatalf("ticket tab should auto-expand the ticket sidebar: %v", w.EffectiveIDs())
 	}
+	if got, want := navigatorContentWidth(w), float32(1100)-navigationRailWidthForWindow(w)-secondSidebarColumnWidth; got != want {
+		t.Fatalf("expanded navigator content width = %.1f, want %.1f", got, want)
+	}
+
+	// Change Review is the only tab that auto-collapses the sidebar.
+	state.setTicketWorkActiveTab("changeReview")
 	layout := w.TestRender(nil)
+	if len(w.ResolveID("ticket-sidebar")) != 0 || len(w.ResolveID("ticket-sidebar-tickets")) != 0 {
+		t.Fatalf("Change Review should collapse the ticket sidebar: %v", w.EffectiveIDs())
+	}
+	gutterIDs := w.ResolveID("ticket-sidebar-gutter")
+	if len(gutterIDs) == 0 || len(w.ResolveID("ticket-work-sidebar-toggle")) == 0 {
+		t.Fatalf("collapsed Change Review should keep a 24px gutter and toggle: %v", w.EffectiveIDs())
+	}
+	gutter := findChangeReviewTestLayout(layout, gutterIDs[0])
+	if gutter == nil || gutter.Shape == nil || gutter.Shape.Width != ticketWorkSidebarGutterWidth {
+		t.Fatalf("collapsed sidebar gutter = %+v, want width %.1f", gutter, ticketWorkSidebarGutterWidth)
+	}
+	if len(w.ResolveID("ticket-work-toolbar")) == 0 {
+		t.Fatal("ticket work toolbar missing while sidebar is collapsed")
+	}
+	workingWidth := navigatorContentWidth(w)
+	if want := float32(1100) - navigationRailWidthForWindow(w) - ticketWorkSidebarColumnWidth; workingWidth != want {
+		t.Fatalf("working navigator content width = %.1f, want %.1f with 24px gutter", workingWidth, want)
+	}
+	toolbar := findChangeReviewTestLayout(layout, "ticket-work-toolbar")
+	if toolbar == nil || toolbar.Shape == nil {
+		t.Fatal("ticket work toolbar layout missing")
+	}
+	railWidth := navigationRailWidthForWindow(w)
+	if toolbar.Shape.X < railWidth+ticketWorkSidebarColumnWidth || toolbar.Shape.X > railWidth+ticketWorkSidebarColumnWidth+16 || toolbar.Shape.X+toolbar.Shape.Width < 1090 {
+		t.Fatalf("collapsed work content should span the workspace width beside the gutter: x=%.1f width=%.1f rail=%.1f",
+			toolbar.Shape.X, toolbar.Shape.Width, railWidth)
+	}
+
+	// Clicking another tab returns to the expanded sidebar.
+	state.setTicketWorkActiveTab("docs")
+	w.TestRender(nil)
+	if len(w.ResolveID("ticket-sidebar")) == 0 || len(w.ResolveID("ticket-sidebar-gutter")) != 0 {
+		t.Fatalf("Docs tab should auto-expand the ticket sidebar: %v", w.EffectiveIDs())
+	}
+	state.setTicketWorkActiveTab("terminal")
+	w.TestRender(nil)
+	if len(w.ResolveID("ticket-sidebar")) == 0 || len(w.ResolveID("ticket-sidebar-gutter")) != 0 {
+		t.Fatalf("OpenCode terminal tab should auto-expand the ticket sidebar: %v", w.EffectiveIDs())
+	}
+
+	// The Tickets breadcrumb returns to the browser and restores the sidebar
+	// even when leaving the collapsed Change Review view.
+	state.setTicketWorkActiveTab("changeReview")
+	w.TestRender(nil)
+	navigationTestClick(t, w, gui.ScopeID("page-heading", "crumb", "ancestor-2"))
+	if state.showWorkPage {
+		t.Fatal("clicking Tickets breadcrumb did not return to the ticket browser")
+	}
+	if state.activeQuickRequestID != "" || !state.work.Active {
+		t.Fatalf("Tickets breadcrumb should keep the ticket session active: quick=%q work=%+v", state.activeQuickRequestID, state.work)
+	}
+	w.TestRender(nil)
+	if len(w.ResolveID("ticket-sidebar")) == 0 || len(w.ResolveID("ticket-sidebar-gutter")) != 0 {
+		t.Fatalf("returning to the ticket browser should restore the ticket sidebar: %v", w.EffectiveIDs())
+	}
+	wantDelta := workspaceSidebarWidth - ticketWorkSidebarGutterWidth
+	if after := navigatorContentWidth(w); workingWidth-after != wantDelta {
+		t.Fatalf("navigator width changed by %.1f after sidebar returned, want %.1f", workingWidth-after, wantDelta)
+	}
+}
+
+func TestTicketWorkSidebarToggleAndAutoState(t *testing.T) {
+	state := navigationTestState(t)
+	state.selectedWorkspace = "alpha-id"
+	state.showWorkPage = true
+	state.work = workbenchState{
+		Active: true, WorkspaceID: "alpha-id", WorkspaceName: "Alpha",
+		TicketName: "ticket.md", TicketTitle: "Alpha ticket",
+		ActiveTab: "ticket", SessionID: "ses_alpha", generation: 1,
+	}
+	state.workTicket.loaded = true
+	w := navigationTestWindow(t, state)
+
+	// Non-review tabs start expanded, but the manual toggle can still collapse them.
+	w.TestRender(nil)
+	navigationTestClick(t, w, "ticket-work-sidebar-toggle")
+	if !ticketWorkSidebarCollapsed(state) {
+		t.Fatal("sidebar toggle did not collapse the ticket sidebar")
+	}
+	w.TestRender(nil)
+	if len(w.ResolveID("ticket-sidebar-gutter")) == 0 || len(w.ResolveID("ticket-sidebar")) != 0 {
+		t.Fatalf("collapsed sidebar should show only the gutter: %v", w.EffectiveIDs())
+	}
+
+	// Clicking the already-selected tab keeps the manual override.
+	navigationTestClick(t, w, "work-tab-ticket")
+	if !ticketWorkSidebarCollapsed(state) || !state.ticketWorkSidebarManual {
+		t.Fatalf("clicking the selected tab should preserve the manual sidebar override: collapsed=%v manual=%v",
+			ticketWorkSidebarCollapsed(state), state.ticketWorkSidebarManual)
+	}
+
+	// Switching tabs restores the automatic state: non-review expands, while
+	// Change Review collapses.
+	state.setTicketWorkActiveTab("docs")
+	w.TestRender(nil)
+	if ticketWorkSidebarCollapsed(state) || len(w.ResolveID("ticket-sidebar")) == 0 {
+		t.Fatalf("switching to Docs should auto-expand the sidebar: collapsed=%v ids=%v",
+			ticketWorkSidebarCollapsed(state), w.EffectiveIDs())
+	}
+	state.setTicketWorkActiveTab("changeReview")
+	layout := w.TestRender(nil)
+	if !ticketWorkSidebarCollapsed(state) || len(w.ResolveID("ticket-sidebar-gutter")) == 0 {
+		t.Fatalf("switching to Change Review should auto-collapse the sidebar: collapsed=%v ids=%v",
+			ticketWorkSidebarCollapsed(state), w.EffectiveIDs())
+	}
+
+	// Manual expansion on Change Review remains possible until the next tab switch.
+	navigationTestClick(t, w, "ticket-work-sidebar-toggle")
+	layout = w.TestRender(nil)
+	if ticketWorkSidebarCollapsed(state) {
+		t.Fatal("gutter toggle did not expand the Change Review sidebar")
+	}
 	if len(w.ResolveID("ticket-sidebar-gutter")) != 0 {
 		t.Fatalf("expanded sidebar should replace the gutter: %v", w.EffectiveIDs())
 	}
@@ -190,45 +251,43 @@ func TestTicketWorkSidebarGutterToggleAndDefaultCollapse(t *testing.T) {
 	if sidebar == nil || sidebar.Shape == nil || sidebar.Shape.Width != workspaceSidebarWidth {
 		t.Fatalf("expanded work sidebar = %+v, want width %.1f", sidebar, workspaceSidebarWidth)
 	}
-	if got, want := navigatorContentWidth(w), float32(1100)-navigationRailWidthForWindow(w)-workspaceSidebarWidth; got != want {
-		t.Fatalf("expanded navigator content width = %.1f, want %.1f", got, want)
-	}
-	if len(w.ResolveID("ticket-work-sidebar-toggle")) == 0 {
-		t.Fatal("expanded work sidebar should keep the collapse toggle")
-	}
 	controls := findChangeReviewTestLayout(layout, "ticket-sidebar-controls")
 	toggle := findChangeReviewTestLayout(layout, "ticket-work-sidebar-toggle")
 	if controls == nil || controls.Shape == nil || toggle == nil || toggle.Shape == nil {
 		t.Fatal("expanded work sidebar controls missing")
 	}
-	if controls.Shape.Width < workspaceSidebarWidth-4 {
-		t.Fatalf("sidebar control row width = %.1f, want near %.1f", controls.Shape.Width, workspaceSidebarWidth)
+	if controls.Shape.Width < workspaceSidebarWidth-0.1 {
+		t.Fatalf("sidebar control row width = %.1f, want full sidebar width %.1f", controls.Shape.Width, workspaceSidebarWidth)
 	}
-	if toggle.Shape.X < controls.Shape.X+controls.Shape.Width-28 {
-		t.Fatalf("collapse toggle x=%.1f should sit at the sidebar's trailing edge", toggle.Shape.X)
+	wantToggleRight := controls.Shape.X + controls.Shape.Width - secondSidebarPadding
+	toggleRight := toggle.Shape.X + toggle.Shape.Width
+	if toggleRight < wantToggleRight-0.5 || toggleRight > wantToggleRight+0.5 {
+		t.Fatalf("collapse toggle right=%.1f, want shared pane padding inset %.1f", toggleRight, wantToggleRight)
 	}
 
 	navigationTestClick(t, w, "ticket-work-sidebar-toggle")
-	if state.ticketWorkSidebarExpanded {
-		t.Fatal("sidebar toggle did not collapse the ticket sidebar")
-	}
 	w.TestRender(nil)
 	if len(w.ResolveID("ticket-sidebar-gutter")) == 0 || len(w.ResolveID("ticket-sidebar")) != 0 {
-		t.Fatalf("collapsed sidebar should show only the gutter: %v", w.EffectiveIDs())
+		t.Fatalf("manual toggle should collapse the expanded sidebar: %v", w.EffectiveIDs())
 	}
 
-	// Reopening the ticket workbench always starts collapsed, even after the
-	// sidebar was expanded earlier.
-	state.ticketWorkSidebarExpanded = true
+	// Manual overrides reset on tab switch, and reopening work restores the
+	// automatic state for the current tab.
+	state.setTicketWorkActiveTab("terminal")
+	if ticketWorkSidebarCollapsed(state) {
+		t.Fatal("terminal tab should auto-expand the sidebar")
+	}
+	state.ticketWorkSidebarManual = true
+	state.ticketWorkSidebarExpanded = false
 	state.showWorkPage = false
 	state.startWork(w, state.workspaces[0], "ticket.md", false)
-	if !state.showWorkPage || state.ticketWorkSidebarExpanded {
-		t.Fatalf("reopening ticket work should start with a collapsed sidebar: show=%v expanded=%v",
-			state.showWorkPage, state.ticketWorkSidebarExpanded)
+	if !state.showWorkPage || ticketWorkSidebarCollapsed(state) {
+		t.Fatalf("reopening ticket work on the terminal tab should auto-expand the sidebar: show=%v collapsed=%v",
+			state.showWorkPage, ticketWorkSidebarCollapsed(state))
 	}
 	w.TestRender(nil)
-	if len(w.ResolveID("ticket-sidebar-gutter")) == 0 || len(w.ResolveID("ticket-sidebar")) != 0 {
-		t.Fatalf("reopened ticket work should render the collapsed gutter: %v", w.EffectiveIDs())
+	if len(w.ResolveID("ticket-sidebar")) == 0 || len(w.ResolveID("ticket-sidebar-gutter")) != 0 {
+		t.Fatalf("reopened ticket work should render the expanded sidebar: %v", w.EffectiveIDs())
 	}
 }
 
@@ -259,10 +318,68 @@ func TestTicketSidebarStaysVisibleOutsideTicketWork(t *testing.T) {
 			if len(w.ResolveID("ticket-sidebar")) == 0 {
 				t.Fatalf("%s should keep the persistent ticket sidebar: %v", tc.name, w.EffectiveIDs())
 			}
-			if got, want := navigatorContentWidth(w), float32(1100)-navigationRailWidthForWindow(w)-workspaceSidebarWidth; got != want {
+			if got, want := navigatorContentWidth(w), float32(1100)-navigationRailWidthForWindow(w)-secondSidebarColumnWidth; got != want {
 				t.Fatalf("navigator content width = %.1f, want %.1f with sidebar", got, want)
 			}
 		})
+	}
+}
+
+func TestDestinationPageActionBarsShareTopLeftOriginAndHeight(t *testing.T) {
+	type pageCase struct {
+		name      string
+		dest      string
+		buttonID  string
+		toolbarID string
+		rightOnly bool
+	}
+	cases := []pageCase{
+		{"workspaces", destinationWorkspaces, "new-workspace", "workspaces-toolbar", false},
+		{"repositories", destinationRepositories, "add-repository-directories", "repository-toolbar", false},
+		{"ports", destinationPorts, "ports-refresh", "ports-toolbar", false},
+		{"quick requests", destinationQuickRequests, "new-quick-request", "quick-request-controls", false},
+		{"tickets", destinationTickets, "recent-tickets-browse-workspaces", "recent-tickets-toolbar", true},
+	}
+	var baseX, baseY, baseH float32
+	for index, tc := range cases {
+		state := navigationTestState(t)
+		state.showTicketsDestination = tc.dest == destinationTickets
+		state.showWorkspaces = tc.dest == destinationWorkspaces
+		state.showRepositories = tc.dest == destinationRepositories
+		state.showPorts = tc.dest == destinationPorts
+		state.showQuickRequests = tc.dest == destinationQuickRequests
+		state.repositoryState.loaded = true
+		state.quickRequests.loaded = true
+		w := secondSidebarTestWindow(t, state, 1100)
+		layout := w.TestRender(nil)
+		button := findChangeReviewTestLayout(layout, tc.buttonID)
+		toolbar := findChangeReviewTestLayout(layout, tc.toolbarID)
+		if button == nil || button.Shape == nil || toolbar == nil || toolbar.Shape == nil {
+			t.Fatalf("%s page action bar or button missing", tc.name)
+		}
+		if toolbar.Shape.Height != 32 {
+			t.Fatalf("%s action bar height = %.1f, want shared 32", tc.name, toolbar.Shape.Height)
+		}
+		if index == 0 {
+			baseX, baseY, baseH = button.Shape.X, button.Shape.Y, button.Shape.Height
+		} else {
+			if button.Shape.Y != baseY || button.Shape.Height != baseH {
+				t.Fatalf("%s primary action at y=%.1f h=%.1f, want shared y=%.1f h=%.1f",
+					tc.name, button.Shape.Y, button.Shape.Height, baseY, baseH)
+			}
+			if tc.rightOnly {
+				if button.Shape.X <= 300 {
+					t.Fatalf("%s trailing action x=%.1f should sit in the right content pane", tc.name, button.Shape.X)
+				}
+			} else if button.Shape.X != baseX {
+				t.Fatalf("%s primary action x=%.1f, want shared left origin %.1f", tc.name, button.Shape.X, baseX)
+			}
+		}
+		if tc.dest == destinationQuickRequests {
+			if findChangeReviewTestLayout(layout, "quick-request-message") != nil {
+				t.Fatal("Quick Requests should not reserve an empty message row above its action bar")
+			}
+		}
 	}
 }
 

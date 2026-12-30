@@ -247,16 +247,12 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 			ctx.Consume()
 		},
 	})
-	toolbar := gui.Row(gui.ContainerCfg{
-		ID: "repository-toolbar", Sizing: gui.FillFit, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
-		Content: []gui.View{
-			scanButton,
-			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
-			search,
-			refreshButton,
-		},
-	})
+	toolbar := pageActionBar("repository-toolbar",
+		scanButton,
+		gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
+		search,
+		refreshButton,
+	)
 	var libraryContents []gui.View
 	libraryContents = append(libraryContents,
 		gui.Text(gui.TextCfg{
@@ -381,19 +377,14 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 			}))
 		}
 	}
-	var controlsContent []gui.View
-	controlsContent = append(controlsContent, toolbar, libraryForm, repositoryMessageLine(state))
+	content := []gui.View{toolbar, libraryForm, repositoryMessageLine(state)}
 	if len(bulkActions) > 0 {
-		controlsContent = append(controlsContent, gui.Column(gui.ContainerCfg{
+		content = append(content, gui.Column(gui.ContainerCfg{
 			ID: "repository-delete-panel", Sizing: gui.FillFit, Padding: gui.NoPadding,
 			Spacing: gui.SpacingPx(6), Content: bulkActions,
 		}))
 	}
-	controls := gui.Column(gui.ContainerCfg{
-		ID: "repository-controls", Sizing: gui.FillFit, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(8), Content: controlsContent,
-	})
-	content := []gui.View{controls, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(4, 0, 4, 0)})}
+	content = append(content, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(4, 0, 4, 0)}))
 	tree := repoops.BuildRepositoryDirectoryTree(state.directories)
 	visible := repoops.FilterRepositoryDirectoryTree(tree, state.search)
 	var rows []gui.View
@@ -426,5 +417,5 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 		results = loadingRows("Loading repositories…", 8)
 	}
 	content = append(content, results)
-	return pageLayout(destinationRepositories, "Repositories", []string{"Settings"}, gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), Content: content}))
+	return pageLayout(destinationRepositories, "Repositories", nil, gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: content}))
 }

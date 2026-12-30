@@ -102,7 +102,10 @@ func (spec pageHeadingSpec) masthead() gui.View {
 	heading := gui.Breadcrumb(gui.BreadcrumbCfg{
 		ID: "page-heading", Separator: "/", Padding: gui.NoPadding,
 		PaddingTrail: gui.NoPadding, PaddingCrumb: gui.NewPadding(1, 3, 1, 3),
-		TextStyle: small, TextStyleSelected: selectedStyle,
+		// Disabled ancestors keep the same small muted ancestor typography as
+		// enabled ancestor crumbs instead of falling back to the theme's
+		// different-sized disabled style.
+		TextStyle: small, TextStyleDisabled: small, TextStyleSelected: selectedStyle,
 		A11YCfg: gui.A11YCfg{A11YLabel: "Page location"}, Selected: spec.selected,
 		Focusable: spec.focusable, OnSelect: spec.onSelect, Items: spec.items,
 	})
@@ -132,8 +135,19 @@ func pageHeadingFrame(masthead gui.View) gui.View {
 // pageBodyInset is the shared padded body wrapper for non-flush pages.
 func pageBodyInset(content gui.View) gui.View {
 	return gui.Column(gui.ContainerCfg{
-		Sizing: gui.FillFill, Padding: gui.NewPadding(0, 8, 8, 8),
-		Content: []gui.View{content},
+		Sizing: gui.FillFill, Padding: gui.NewPadding(0, secondSidebarInset, secondSidebarInset, secondSidebarInset),
+		SizeBorder: gui.NoBorder, Content: []gui.View{content},
+	})
+}
+
+// pageActionBar is the shared top action row for destination pages. It sits
+// directly in the page body frame with no extra outer padding so primary page
+// actions line up at the same top-left origin across pages.
+func pageActionBar(id string, content ...gui.View) gui.View {
+	return gui.Row(gui.ContainerCfg{
+		ID: id, Sizing: gui.FillFixed, Height: 32, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder,
+		Content: content,
 	})
 }
 
@@ -160,15 +174,18 @@ func (spec pageHeadingSpec) layout(content gui.View, flush bool) gui.View {
 // pages keep the heading inset while the content reaches the right and bottom
 // window edges below it.
 func workspaceShellPageLayout(spec pageHeadingSpec, sidebar, content gui.View, flush bool) gui.View {
-	if !flush {
-		content = pageBodyInset(content)
-	}
 	body := content
 	if sidebar != nil {
-		body = gui.Row(gui.ContainerCfg{
-			Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
-			Content: []gui.View{sidebar, content},
-		})
+		if flush {
+			// Keep terminal content flush to the right and bottom window
+			// edges while the sidebar keeps the shared outer inset/gap.
+			body = secondSidebarLayout("", secondSidebarFlushSidebar(sidebar), content)
+		} else {
+			body = secondSidebarLayout("", sidebar, content)
+		}
+	}
+	if !flush {
+		body = pageBodyInset(body)
 	}
 	return pageFrame(spec.masthead(), body)
 }

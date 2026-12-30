@@ -240,8 +240,9 @@ resizable; Docs and Change Review share the remembered navigator width.
 
 ### Full list
 
-The chevron by the rail's Quick Requests heading opens **Quick Requests / All**
-in the right pane. This is a destination, not a modal or permanent split view.
+The chevron by the rail's Quick Requests heading opens the top-level
+**Quick Requests** destination in the right pane. This is a destination, not a
+modal or permanent split view.
 
 ![Full Quick Requests list](ui-audit-quick-requests.png)
 
@@ -259,7 +260,7 @@ in the right pane. This is a destination, not a modal or permanent split view.
 
 ### Dedicated Quick Request terminal
 
-Opening a Quick Request shows its `Quick Request / <name>` masthead and an
+Opening a Quick Request shows its `Quick Requests / <name>` masthead and an
 interactive terminal filling the remaining right-hand work area. The rail stays
 visible. This page deliberately has no Workspace tabs, ticket controls, Tools,
 or app-rendered conversation transcript. Navigating elsewhere hides but does not
@@ -313,7 +314,7 @@ silently import or attach every repository to a Workspace.
 
 ![Repositories settings and catalog](ui-audit-repositories.png)
 
-- The masthead is **Settings / Repositories**. The page offers **Add
+- The masthead is **Repositories**. The page offers **Add
   directories**, a **Repository library location** field with folder picker, and
   a searchable directory tree of discovered repositories.
 - Adding directories opens a native multi-folder picker in the real app; selected

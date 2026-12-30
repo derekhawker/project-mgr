@@ -414,11 +414,14 @@ User review of the running Go preview requested these corrections. They are
 implemented with focused headless/backend tests and remain unchecked pending
 user usability review and native visual checks.
 
-- [ ] **Consistent modal sizes and label editor:** Shared named modal sizes
-  (small 480 auto, medium 600 auto/default, large 760×600, extra large 880×680)
-  with optional height override; create ticket and create multiple tickets use
-  extra large. Ticket label editing shows only the first current label as a
-  disabled input instead of duplicating current-label displays.
+- [ ] **Consistent modal sizes and label editor:** Shared width-based named
+  modal sizes (small 480, medium 600 default, large 760, extra large 880) with
+  auto height that fits content and caps 24px inside the current window
+  viewport (recomputed on resize); explicit per-usage height overrides only
+  where needed (Workspace picker 500, clamped on shorter windows). Create
+  ticket and create multiple tickets use extra large. Ticket label editing
+  shows only the first current label as a disabled input instead of duplicating
+  current-label displays.
 - [ ] **Workspace ticket toolbar grouping:** Creation actions live in one
   **Create…** menu, followed by danger-styled **Delete workspace…** with a
   leading trash icon, then **Edit** with a pencil icon, with consistent 8px
@@ -490,9 +493,10 @@ checks.
   Tickets / <ticket title>` with all leading crumbs clickable; the Workspace
   name and **Tickets** return to the ticket browser without closing the work
   session. While a ticket work session occupies the work page, the ticket
-  sidebar collapses to a 24px gutter with an expand/collapse button, starting
-  collapsed each time the workbench opens; standalone sessions, Quick Request
-  pages, and browser tool terminals without a ticket identity keep it visible.
+  sidebar auto-collapses to a 24px gutter with an expand/collapse button only on
+  the Change Review subpage; all other workbench tabs auto-expand it, and
+  standalone sessions, Quick Request pages, and browser tool terminals without a
+  ticket identity keep it visible.
 - [ ] **Quick requests destination:** The full retained Quick Requests list is
   its own top-level destination with search, pin/unpin, Open, and bulk delete.
   The sidebar still shows recent Quick Requests without a link button; opening
@@ -503,8 +507,118 @@ checks.
   rail (**Tix**, **QRs**, **Wksp**, **PRs**, **Ports**, **Repo**), has an
   expand/collapse button at the top that adds icons and full labels, and
   persists the expanded state in presentation preferences. The **Create…** menu
-  moves to the bottom of the rail as a Popover, keeping a compact `+` trigger
-  when collapsed and a labeled **Create…** trigger when expanded; navigator
-  geometry accounts for the current rail width. Expanded rail icons stay on one
+  moves to the bottom of the rail as a Popover, keeping a full-width `+`
+  trigger when collapsed and a rail-filling labeled **Create…** trigger when
+  expanded; navigator geometry accounts for the current rail width. Expanded rail icons stay on one
   fixed left column; the **Workspaces toolbar** actions show tooltips, while
   rail destinations, Create, and the collapse/expand toggle show none.
+
+## Go UI issue fixes (implemented 2026-12-29, pending validation)
+
+UI review of the Go preview requested these corrections. They are implemented
+with focused headless/backend tests and native Wayland visual checks, and
+remain unchecked pending user final review.
+
+- [ ] **Create menu sizing:** Give the global **Create…** popover one explicit
+  shared width (`createMenuWidth`, 232px) with full-width item rows in both
+  rail states. Both triggers fill the rail's inner destination-item width while
+  keeping the icon on the fixed left column: the expanded **Create…** trigger
+  is 182px wide (matching destination items), and the collapsed trigger is a
+  full-width 62×28px raised `+` button. Sources:
+  `project-manager-go/internal/ui/newwork.go`, `navigation.go`, and
+  `navigation_test.go`.
+- [ ] **Cursor flicker fix:** Remove focusable text from inside clickable
+  controls (the port detail toggle summary/identity and Pull Request row
+  metadata) so hovering clickable text keeps the pointer cursor instead of
+  flickering to a text caret. Keep `gui.WindowCfg.OnEvent` nil: setting it
+  disables go-gui's idle pointer-move handling, so every interior move resets
+  the cursor to an arrow before the next frame restores the hover cursor,
+  flickering over buttons and selectable text alike. Modal Escape and Change
+  Review diff keyboard scrolling remain available through guarded non-global
+  `gui.Command`s registered in `window_commands.go` (unmodified Escape closes
+  the active modal; Change Review scroll commands activate only when the key
+  will actually scroll); embedded terminals keep widget-level handlers with
+  `NoWindowHandler` instead of a shared window handler, so window-level
+  terminal focus-report, window-focus tracking (cursor blink/command
+  notifications), mouse-down/scroll-began momentum cancellation, and
+  lost-release/resize drag recovery events are intentionally not delivered.
+  Standalone static detail and review text
+  remains selectable and copyable, and headless cursor tests verify interior
+  pointer moves over a button and selectable text do not reset the cursor.
+  Sources: `ports.go`, `pull_requests.go`, `window_commands.go`, `main.go`,
+  `terminal.go`, and `cursor_focus_test.go`.
+- [ ] **Consistent breadcrumbs:** Set an explicit muted `TextStyleDisabled`
+  equal to the ancestor style so disabled ancestors no longer fall back to a
+  mismatched theme disabled style, with one bold/dark selected title across
+  simple pages, `Workspaces / <name> / Tickets` browser headings, and the
+  `Workspaces / <name> / Tickets / <ticket title>` work page. Top-level
+  destination pages use single-level destination breadcrumbs (**Tickets**,
+  **Quick Requests**, **Workspaces**, **Pull requests**, **Ports**,
+  **Repositories**); nested views add ancestors such as
+  `Quick Requests / <name>` and `Pull requests / Pull request review`.
+  Sources: `page_layout.go`, `workspaces_page.go`, `repository_page.go`,
+  `ports.go`, `quick_requests.go`, `pull_requests.go`, `recent_tickets_page.go`,
+  and `breadcrumbs_test.go`.
+- [ ] **Recent Tickets destination:** Clicking **Tickets** in the navigation
+  rail always shows the top-level Recent Tickets screen across all Workspaces,
+  reusing session-backed `state.recent` entries in modification-time order with
+  title, Workspace, status/ticket indicators, modified time, Refresh (with
+  tooltip), Browse Workspaces (with tooltip), loading/empty/error states, and
+  Open/Resume row actions. Workspace database load errors remain visible on the
+  screen instead of masquerading as an empty list. Clicking Tickets leaves the
+  work-page display (`showWorkPage=false`) and Quick Request/review pages
+  without closing the active work session or terminal, while a Workspace's
+  browser and clickable **Tickets** breadcrumb continue to show that Workspace's
+  tickets. Sources: `recent_tickets_page.go`, `main.go`, `navigation.go`, and
+  `recent_tickets_page_test.go`.
+- [ ] **Pinned Create ticket modal controls and auto-growing multiline inputs:**
+  Extend the shared modal frame with optional `PinnedTop` and `PinnedBottom`
+  regions outside the scrollable body. Create ticket keeps progress/status,
+  steps, errors, and the Workspace label in the pinned top, its form in the
+  scrollable body, and the **Create and start work** switch in the pinned
+  bottom above the footer in both Description and Review steps. Multiline
+  inputs use the shared `autoGrowMultilineInput` helper (`FillFit`,
+  `Scrollable`, cleared `Height`, explicit minimum and maximum heights) across
+  Create ticket, Create multiple tickets, and New work modals so fields start
+  compact, grow with wrapped content, cap before scrolling internally, and
+  reset when cleared without moving pinned regions or the footer. Sources:
+  `modal_component.go`, `create_ticket.go`, `batch_tickets.go`, `newwork.go`,
+  and `modal_layout_test.go`.
+- [ ] **Consistent page action bars:** Top-level destination pages use the
+  shared borderless 32px-high `pageActionBar` directly at the page body frame
+  origin with no per-page top/left padding. Workspaces and Recent Tickets place
+  their toolbars above their single-pane panels; Repositories, Ports, and Quick
+  Requests align their primary actions on the same top-left origin, and Quick
+  Requests no longer reserves an empty message row above its action bar.
+  Sources: `page_layout.go`, `workspaces_page.go`, `repository_page.go`,
+  `ports.go`, `quick_requests.go`, `recent_tickets_page.go`, and
+  `work_layout_test.go`.
+- [ ] **Tools menu script hierarchy:** Repository and Pull Request Tools
+  menus use bold muted section headings and marker-free panel-grey group bands
+  labeled **package.json scripts** and **Makefile targets**. Script rows indent
+  under the group heading text and carry a distinct 3px source marker (blue
+  for package scripts, ochre for Makefile targets), while ordinary
+  handoff/install actions stay unmarked at the normal row inset. Omit the
+  redundant Workspace name heading from the repository Tools menu. Sources:
+  `repo_tools.go`, `pull_request_tools.go`,
+  `repo_tools_test.go`, and `.agents/rules/go/controls.md`.
+- [ ] **Change Review-only sidebar auto-collapse:** On a ticket work page, the
+  ticket sidebar auto-collapses to its 24px gutter only on the Change Review
+  subpage; Ticket, OpenCode/tool terminal, and Docs tabs auto-expand it. Manual
+  toggles remain available within the active tab but reset on tab switches, and
+  reopening the workbench restores the automatic state. Sources: `main.go`,
+  `ticket_actions.go`, `change_review_ui.go`, `terminal.go`, `repo_tools.go`,
+  `workflow.go`, and `work_layout_test.go`.
+- [ ] **Shared second-sidebar layout:** Add shared second-sidebar geometry and
+  components in `second_sidebar.go` (8px outer page frame/inset, 280px fixed
+  sidebar width, 8px pane padding, 8px sidebar/content gap, borderless
+  2px-radius panel treatment) and use them on Workspaces (full-width single
+  pane), Pull Requests, and the Tickets shell while preserving the 24px
+  collapsed ticket-work gutter, flush terminal pages, and panel-aware navigator
+  geometry. The Ticket page's page-grey outer sidebar column adds no padding of
+  its own; its stacked Quick Requests and Tickets panels span the full 280px
+  pane and use the same 8px pane padding as Pull Requests and Workspaces, so
+  panel edges and content inset align instead of compounding outer and inner
+  padding. Sources: `second_sidebar.go`, `page_layout.go`,
+  `workspaces_page.go`, `pull_requests.go`, `main.go`, `change_review_prefs.go`,
+  `second_sidebar_test.go`, and `work_layout_test.go`.

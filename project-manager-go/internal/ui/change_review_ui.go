@@ -586,7 +586,7 @@ func (s *appState) invalidateChangeReviewDiffPlan(window *gui.Window) {
 func (s *appState) leaveChangeReview(window *gui.Window) {
 	hadDialog := s.changeReview.rulesModalOpen || (s.changeReview.ruleEditor != nil && s.changeReview.ruleEditor.open)
 	if s.work.ActiveTab == "changeReview" {
-		s.work.ActiveTab = "terminal"
+		s.setTicketWorkActiveTab("terminal")
 	}
 	s.resetChangeReviewState()
 	if hadDialog && window != nil && window.DialogIsVisible() {
@@ -4631,62 +4631,105 @@ func (s *appState) reviewDiffNoticeViewFor(cr *changeReviewState, item *reviewDi
 
 // scrollChangeReviewDiffByKey applies a keyboard scroll key to the continuous
 // diff. It reports whether the key was handled. Available to the focused diff
-// host and, through handleChangeReviewWindowEvent, to focusable text labels
-// inside the diff pane whose own key handling leaves these keys unhandled.
+// host and, through the window fallback scroll commands, to focusable text
+// labels inside the diff pane whose own key handling leaves these keys
+// unhandled.
+func changeReviewDiffScrollList(window *gui.Window) (string, bool) {
+	if window == nil {
+		return "", false
+	}
+	ids := window.ResolveID("change-review-diff-scroll")
+	if len(ids) == 0 {
+		return "", false
+	}
+	return ids[0], true
+}
+
+func changeReviewScrollDelta(key gui.KeyCode) (float32, bool) {
+	theme := gui.CurrentTheme()
+	line := theme.ScrollDeltaLine * theme.ScrollMultiplier
+	page := theme.ScrollDeltaPage * theme.ScrollMultiplier
+	switch key {
+	case gui.KeyUp:
+		return line, true
+	case gui.KeyDown:
+		return -line, true
+	case gui.KeyPageUp:
+		return page, true
+	case gui.KeyPageDown:
+		return -page, true
+	}
+	return 0, false
+}
+
 func (s *appState) scrollChangeReviewDiffByKey(e *gui.Event, window *gui.Window) bool {
 	if e == nil || window == nil || e.Modifiers != gui.ModNone {
 		return false
 	}
-	ids := window.ResolveID("change-review-diff-scroll")
-	if len(ids) == 0 {
+	listID, ok := changeReviewDiffScrollList(window)
+	if !ok {
 		return false
 	}
-	listID := ids[0]
-	theme := gui.CurrentTheme()
-	line := theme.ScrollDeltaLine * theme.ScrollMultiplier
-	page := theme.ScrollDeltaPage * theme.ScrollMultiplier
-	switch e.KeyCode {
-	case gui.KeyUp, gui.KeyDown, gui.KeyPageUp, gui.KeyPageDown:
-		delta := line
-		switch e.KeyCode {
-		case gui.KeyDown:
-			delta = -line
-		case gui.KeyPageUp:
-			delta = page
-		case gui.KeyPageDown:
-			delta = -page
-		}
+	if delta, isDelta := changeReviewScrollDelta(e.KeyCode); isDelta {
 		before := window.ScrollVerticalOffset(listID)
 		window.ScrollVerticalBy(listID, delta)
 		if window.ScrollVerticalOffset(listID) == before {
 			return false
 		}
-	case gui.KeyHome:
-		window.ScrollVerticalTo(listID, 0)
-	case gui.KeyEnd:
-		window.ScrollToEnd(listID)
-	default:
-		return false
+	} else {
+		switch e.KeyCode {
+		case gui.KeyHome:
+			window.ScrollVerticalTo(listID, 0)
+		case gui.KeyEnd:
+			window.ScrollToEnd(listID)
+		default:
+			return false
+		}
 	}
 	s.activeReviewPanel().clearNavigationPin()
 	window.InvalidateLayout()
 	return true
 }
 
-// handleChangeReviewWindowEvent routes scroll keys pressed while focus sits on
-// selectable text or a control inside the Change Review diff pane, where the
-// focused widget does not consume those keys itself.
-func (s *appState) handleChangeReviewWindowEvent(e *gui.Event, window *gui.Window) {
-	if e == nil || window == nil || e.Type != gui.EventKeyDown || e.IsHandled ||
-		!s.activeReviewPanel().visible {
-		return
+// changeReviewScrollCommandAvailable mirrors the scroll helper's handled
+// result without mutating scroll state, so the fallback command's guard does
+// not claim boundary keys that scroll nothing.
+func (s *appState) changeReviewScrollCommandAvailable(key gui.KeyCode, window *gui.Window) bool {
+	if !s.changeReviewScrollKeysActive(window) {
+		return false
 	}
-	if !strings.Contains(window.FocusID(), "change-review-diff-pane:") {
-		return
+	listID, ok := changeReviewDiffScrollList(window)
+	if !ok {
+		return false
 	}
-	if s.scrollChangeReviewDiffByKey(e, window) {
-		e.IsHandled = true
+	if key == gui.KeyHome || key == gui.KeyEnd {
+		return true
 	}
+	delta, ok := changeReviewScrollDelta(key)
+	if !ok {
+		return false
+	}
+	overflow, ok := window.ScrollOverflowY(listID)
+	if !ok {
+		return false
+	}
+	offset := window.ScrollVerticalOffset(listID)
+	next := offset + delta
+	if next < -overflow {
+		next = -overflow
+	}
+	if next > 0 {
+		next = 0
+	}
+	return next != offset
+}
+
+// changeReviewScrollKeysActive reports whether scroll keys pressed while focus
+// sits on selectable text or a control inside the Change Review diff pane
+// should scroll the diff instead of being left unhandled.
+func (s *appState) changeReviewScrollKeysActive(window *gui.Window) bool {
+	return window != nil && s.activeReviewPanel().visible &&
+		strings.Contains(window.FocusID(), "change-review-diff-pane:")
 }
 
 func (s *appState) reviewPanelDiffPane(window *gui.Window, cr *changeReviewState) gui.View {
@@ -4941,7 +4984,8 @@ func (s *appState) reviewPanelDiffPane(window *gui.Window, cr *changeReviewState
 	// Keyboard scrolling works while the diff pane holds focus. The host owns
 	// focus and keys because the virtualized list itself opts out of focus and
 	// would navigate row indices instead of scrolling the viewport. Focusable
-	// text inside the pane forwards unhandled keys through handleChangeReviewWindowEvent.
+	// text inside the pane forwards unhandled keys through the window fallback
+	// scroll commands registered by registerAppWindowCommands.
 	keyboardScroll := func(ctx gui.EventCtx) {
 		if ctx.Window == nil || ctx.Event == nil {
 			return

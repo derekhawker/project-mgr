@@ -7,9 +7,11 @@ The navigation control keeps its visible **Repositories** label and uses the
 shared decorative SVG folder, not a Unicode menu symbol.
 
 Use the shared page masthead pattern: an opaque neutral-gray band containing
-only the destination type and current name separated by `/`. On this screen,
-show **Settings / Repositories**. Keep descriptions and page actions in the
-content area, not in the masthead. Keep the masthead on the neutral gray page
+only the destination type and current name separated by `/`. On this top-level
+screen, show the single destination breadcrumb **Repositories**. Keep
+descriptions and page actions in the content area, not in the masthead, and
+place the top action row on the shared `pageActionBar` origin with other
+destination pages. Keep the masthead on the neutral gray page
 background. Give the form and directory group cards a subtly raised gray surface
 with a shallow layered shadow instead of visible outlines. Separate content
 areas with spacing. Center the content cards and cap them at 1000px; keep the

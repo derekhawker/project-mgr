@@ -449,28 +449,20 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 		Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(2), VAlign: gui.VAlignMiddle,
 		Content: []gui.View{resetButton, resetHelp},
 	})
-	toolbar := gui.Row(gui.ContainerCfg{
-		ID: "ports-toolbar", Sizing: gui.FillFit, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(12), VAlign: gui.VAlignMiddle,
-		Content: []gui.View{
-			refreshButton,
-			allPorts,
-			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
-			gui.WithTooltip(w, gui.WithTooltipCfg{
-				ID: "ports-reset-tooltip", Text: "Default ports: " + formatPortSelectionForDisplay(defaultPortsSelection) + ".",
-				Delay: 600 * time.Millisecond, Content: []gui.View{resetAction},
-			}),
-		},
-	})
+	toolbar := pageActionBar("ports-toolbar",
+		refreshButton,
+		allPorts,
+		gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
+		gui.WithTooltip(w, gui.WithTooltipCfg{
+			ID: "ports-reset-tooltip", Text: "Default ports: " + formatPortSelectionForDisplay(defaultPortsSelection) + ".",
+			Delay: 600 * time.Millisecond, Content: []gui.View{resetAction},
+		}),
+	)
 	updated := "Not refreshed yet."
 	if p.updated != "" {
 		updated = "Last updated " + p.updated + "."
 	}
 	meta := gui.Text(gui.TextCfg{ID: "ports-updated", Text: updated, TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit})
-	toolbarSection := gui.Column(gui.ContainerCfg{
-		ID: "ports-toolbar-section", Sizing: gui.FillFit, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(2), Content: []gui.View{toolbar, meta},
-	})
 	selection := gui.Column(gui.ContainerCfg{
 		ID: "ports-selection", Sizing: gui.FillFit, Padding: gui.NoPadding,
 		Spacing: gui.SpacingPx(4), Content: []gui.View{portsSelectionEditor(w, p)},
@@ -518,13 +510,13 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 		ID: "ports-list", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
 		Padding: gui.NewPadding(4, 8, 8, 8), Spacing: gui.SpacingPx(6), Content: rows,
 	})
-	controls := []gui.View{toolbarSection, selection}
+	controls := []gui.View{toolbar, meta, selection}
 	controls = append(controls, messages...)
 	content := gui.Column(gui.ContainerCfg{
-		ID: "ports-page-content", Sizing: gui.FillFill, Padding: gui.NewPadding(4, 8, 4, 8),
-		Spacing: gui.SpacingPx(8), Content: append(controls, list),
+		ID: "ports-page-content", Sizing: gui.FillFill, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: append(controls, list),
 	})
-	return pageLayout(destinationPorts, "Listening ports", []string{"Ports"}, content)
+	return pageLayout(destinationPorts, "Ports", nil, content)
 }
 
 func portRowView(w *gui.Window, p *portsState, row portops.PortListener) gui.View {
@@ -562,11 +554,11 @@ func portRowView(w *gui.Window, p *portsState, row portops.PortListener) gui.Vie
 			Content: []gui.View{
 				gui.Text(gui.TextCfg{
 					Text: strings.Join(portTexts, ", "), TextStyle: theme.TextStyleBody.Bold(),
-					Mode: gui.TextModeWrap, Sizing: gui.FitFit, Focusable: true, FocusSkip: true,
+					Mode: gui.TextModeWrap, Sizing: gui.FitFit,
 				}),
 				gui.Text(gui.TextCfg{
 					Text: command, TextStyle: theme.TextStyleBody,
-					Mode: gui.TextModeWrap, Sizing: gui.FitFit, Focusable: true, FocusSkip: true,
+					Mode: gui.TextModeWrap, Sizing: gui.FitFit,
 				}),
 			},
 		}),
@@ -576,7 +568,6 @@ func portRowView(w *gui.Window, p *portsState, row portops.PortListener) gui.Vie
 			ID:        stableWidgetID("port-identity", key),
 			Text:      fallbackText(row.Name, "Unknown process") + " · PID " + strconv.Itoa(row.PID),
 			TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-			Focusable: true, FocusSkip: true,
 		}))
 	}
 	summary := gui.Column(gui.ContainerCfg{

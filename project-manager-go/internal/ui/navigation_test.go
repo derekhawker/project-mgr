@@ -485,3 +485,87 @@ func TestNavigationRailWidthAffectsNavigatorGeometry(t *testing.T) {
 		t.Fatalf("default destination = %q", state.currentDestination())
 	}
 }
+
+func TestCreateMenuUsesSharedWidthAndFillsRailInBothStates(t *testing.T) {
+	state := navigationTestState(t)
+	w := navigationTestWindow(t, state)
+	wantPopupWidth := createMenuWidth
+	wantItemWidth := createMenuWidth - 2*createMenuPadding
+	type measured struct {
+		popupWidth float32
+		itemWidth  float32
+		itemX      float32
+		popupX     float32
+	}
+	var measurements []measured
+
+	for _, expanded := range []bool{false, true} {
+		if state.navigationExpanded != expanded {
+			navigationTestClick(t, w, "navigation-toggle")
+		}
+		layout := w.TestRender(nil)
+		rail, railOK := layout.FindByID(w.ResolveID("app-navigation-rail")[0])
+		navItem, navOK := layout.FindByID(w.ResolveID("nav-workspaces")[0])
+		trigger, triggerOK := layout.FindByID(w.ResolveID("global-create-menu-toggle")[0])
+		if !railOK || !navOK || !triggerOK || rail.Shape == nil || navItem.Shape == nil || trigger.Shape == nil {
+			t.Fatalf("expanded=%v navigation layout missing", expanded)
+		}
+		if trigger.Shape.X < rail.Shape.X || trigger.Shape.X+trigger.Shape.Width > rail.Shape.X+rail.Shape.Width+0.5 {
+			t.Fatalf("expanded=%v Create trigger overflows rail: trigger right=%.1f rail right=%.1f",
+				expanded, trigger.Shape.X+trigger.Shape.Width, rail.Shape.X+rail.Shape.Width)
+		}
+		if trigger.Shape.Width != navItem.Shape.Width || trigger.Shape.X != navItem.Shape.X {
+			t.Fatalf("expanded=%v Create trigger x=%.1f width=%.1f, want nav item x=%.1f width=%.1f",
+				expanded, trigger.Shape.X, trigger.Shape.Width, navItem.Shape.X, navItem.Shape.Width)
+		}
+		wantTriggerWidth := collapsedCreateTriggerWidth
+		if expanded {
+			wantTriggerWidth = expandedCreateTriggerWidth
+		}
+		if trigger.Shape.Width != wantTriggerWidth {
+			t.Fatalf("expanded=%v Create trigger width = %.1f, want %.1f",
+				expanded, trigger.Shape.Width, wantTriggerWidth)
+		}
+		if !expanded && trigger.Shape.Height != appIconButtonDefaultSize {
+			t.Fatalf("collapsed Create trigger height = %.1f, want compact %.1f",
+				trigger.Shape.Height, appIconButtonDefaultSize)
+		}
+		iconX := navigationIconX(t, w, layout, "navigation-toggle")
+		if got := navigationIconX(t, w, layout, "global-create-menu-toggle"); got != iconX {
+			t.Fatalf("expanded=%v Create trigger icon x = %.1f, want shared rail icon column %.1f",
+				expanded, got, iconX)
+		}
+
+		navigationTestClick(t, w, "global-create-menu-toggle")
+		openLayout := w.TestRender(nil)
+		popupIDs := w.ResolveID("popup")
+		if len(popupIDs) == 0 {
+			t.Fatal("Create menu popup missing")
+		}
+		popup, popupOK := openLayout.FindByID(popupIDs[0])
+		item, itemOK := openLayout.FindByID(w.ResolveID("create-ticket")[0])
+		if !popupOK || !itemOK || popup.Shape == nil || item.Shape == nil {
+			t.Fatalf("expanded=%v Create menu layout missing", expanded)
+		}
+		if popup.Shape.Width != wantPopupWidth {
+			t.Fatalf("expanded=%v Create popover width = %.1f, want %.1f", expanded, popup.Shape.Width, wantPopupWidth)
+		}
+		if item.Shape.Width != wantItemWidth {
+			t.Fatalf("expanded=%v Create menu item width = %.1f, want %.1f", expanded, item.Shape.Width, wantItemWidth)
+		}
+		if item.Shape.X < popup.Shape.X+createMenuPadding-0.01 ||
+			item.Shape.X+item.Shape.Width > popup.Shape.X+popup.Shape.Width-createMenuPadding+0.01 {
+			t.Fatalf("expanded=%v Create menu item x=%.1f width=%.1f does not span popover inner width (popup x=%.1f width=%.1f)",
+				expanded, item.Shape.X, item.Shape.Width, popup.Shape.X, popup.Shape.Width)
+		}
+		measurements = append(measurements, measured{
+			popupWidth: popup.Shape.Width, itemWidth: item.Shape.Width,
+			itemX: item.Shape.X - popup.Shape.X, popupX: popup.Shape.X,
+		})
+		navigationTestClick(t, w, "global-create-menu-toggle")
+	}
+	if len(measurements) != 2 || measurements[0].popupWidth != measurements[1].popupWidth ||
+		measurements[0].itemWidth != measurements[1].itemWidth || measurements[0].itemX != measurements[1].itemX {
+		t.Fatalf("collapsed and expanded Create menu geometry differed: %+v", measurements)
+	}
+}

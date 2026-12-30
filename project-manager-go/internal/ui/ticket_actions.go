@@ -230,6 +230,7 @@ func ticketWorkPageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.V
 		current := gui.State[appState](ctx.Window)
 		current.leaveChangeReview(ctx.Window)
 		current.showWorkPage = false
+		current.showTicketsDestination = false
 		ctx.Consume()
 	})
 	return spec, workbenchView(w, state), true
@@ -287,7 +288,9 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 	openTicketTab := func(ctx gui.EventCtx) {
 		s := gui.State[appState](ctx.Window)
 		s.leaveChangeReview(ctx.Window)
-		s.work.ActiveTab = "ticket"
+		if s.work.ActiveTab != "ticket" {
+			s.setTicketWorkActiveTab("ticket")
+		}
 		ctx.Consume()
 	}
 	openChangeReviewTab := func(ctx gui.EventCtx) {
@@ -296,14 +299,18 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 			ctx.Consume()
 			return
 		}
-		s.work.ActiveTab = "changeReview"
+		if s.work.ActiveTab != "changeReview" {
+			s.setTicketWorkActiveTab("changeReview")
+		}
 		s.startChangeReviewVisit(ctx.Window)
 		ctx.Consume()
 	}
 	openDocsTab := func(ctx gui.EventCtx) {
 		s := gui.State[appState](ctx.Window)
 		s.leaveChangeReview(ctx.Window)
-		s.work.ActiveTab = "docs"
+		if s.work.ActiveTab != "docs" {
+			s.setTicketWorkActiveTab("docs")
+		}
 		ctx.Consume()
 	}
 	if !work.Standalone {
@@ -321,7 +328,9 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 			func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
 				s.leaveChangeReview(ctx.Window)
-				s.work.ActiveTab = "terminal"
+				if s.work.ActiveTab != "terminal" || s.work.ActiveToolID != "" || s.work.ActiveSessionID != sessionTab.SessionID {
+					s.setTicketWorkActiveTab("terminal")
+				}
 				s.work.ActiveToolID = ""
 				s.work.ActiveSessionID = sessionTab.SessionID
 				s.focusActiveWorkTerminal(ctx.Window)
@@ -344,7 +353,9 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 			func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
 				s.leaveChangeReview(ctx.Window)
-				s.work.ActiveTab = "terminal"
+				if s.work.ActiveTab != "terminal" || s.work.ActiveToolID != tool.ID {
+					s.setTicketWorkActiveTab("terminal")
+				}
 				s.work.ActiveToolID = tool.ID
 				s.focusActiveWorkTerminal(ctx.Window)
 				ctx.Consume()

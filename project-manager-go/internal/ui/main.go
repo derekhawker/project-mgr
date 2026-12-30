@@ -20,6 +20,7 @@ type appState struct {
 	selectedWorkspace         string
 	ticketRoot                string
 	showWorkspaces            bool
+	showTicketsDestination    bool
 	sidebarCollapsed          map[string]bool
 	loading                   bool
 	generation                uint64
@@ -41,6 +42,7 @@ type appState struct {
 	ticketSplitRatio          float32
 	showWorkPage              bool
 	ticketWorkSidebarExpanded bool
+	ticketWorkSidebarManual   bool
 	work                      workbenchState
 	model                     modelState
 	recent                    recentState
@@ -101,6 +103,9 @@ func Main() {
 		Title: "Project Manager", Width: 1100, Height: 720, State: state,
 		OnInit: func(window *gui.Window) {
 			window.SetView(ticketView)
+			if err := registerAppWindowCommands(window); err != nil {
+				fmt.Fprintf(os.Stderr, "Application window commands could not be registered: %v\n", err)
+			}
 			current := gui.State[appState](window)
 			current.terminals = map[string]*opencodeTerminal{}
 			current.preferenceSaves = make(chan preferenceSaveRequest, 64)
@@ -115,14 +120,6 @@ func Main() {
 			current.loadDefaultModel(window)
 			current.startPendingInputPolling(window)
 			current.startTicketStatusPolling(window)
-		},
-		OnEvent: func(e *gui.Event, window *gui.Window) {
-			state := gui.State[appState](window)
-			if e.Type == gui.EventKeyDown && e.KeyCode == gui.KeyEscape {
-				state.handleAppEscape(window)
-			}
-			state.handleChangeReviewWindowEvent(e, window)
-			state.handleTerminalWindowEvent(e)
 		},
 		OnCloseRequest: func(window *gui.Window) {
 			current := gui.State[appState](window)
@@ -206,19 +203,45 @@ func ticketWorkChromeActive(state *appState) bool {
 		state.work.TicketName != ""
 }
 
+func ticketWorkSidebarAutoExpanded(tab string) bool {
+	return tab != "changeReview"
+}
+
 func ticketWorkSidebarCollapsed(state *appState) bool {
-	return ticketWorkChromeActive(state) && !state.ticketWorkSidebarExpanded
+	if !ticketWorkChromeActive(state) {
+		return false
+	}
+	if !state.ticketWorkSidebarManual {
+		return !ticketWorkSidebarAutoExpanded(state.work.ActiveTab)
+	}
+	return !state.ticketWorkSidebarExpanded
+}
+
+// setTicketWorkActiveTab switches workbench tabs and restores the automatic
+// ticket-sidebar state: only Change Review collapses the sidebar, while every
+// other tab expands it.
+func (s *appState) setTicketWorkActiveTab(tab string) {
+	s.work.ActiveTab = tab
+	s.ticketWorkSidebarManual = false
+	s.ticketWorkSidebarExpanded = ticketWorkSidebarAutoExpanded(tab)
+}
+
+func (s *appState) resetTicketWorkSidebarForTab() {
+	s.ticketWorkSidebarManual = false
+	s.ticketWorkSidebarExpanded = ticketWorkSidebarAutoExpanded(s.work.ActiveTab)
 }
 
 func (s *appState) toggleTicketWorkSidebar(window *gui.Window) {
-	s.ticketWorkSidebarExpanded = !s.ticketWorkSidebarExpanded
+	collapsed := ticketWorkSidebarCollapsed(s)
+	s.ticketWorkSidebarManual = true
+	s.ticketWorkSidebarExpanded = collapsed
 	if window != nil {
 		window.InvalidateLayout()
 	}
 }
 
 func ticketWorkSidebarToggle(state *appState) gui.View {
-	expanded := state.ticketWorkSidebarExpanded
+	expanded := !ticketWorkSidebarCollapsed(state)
 	icon, label := "chevronRight", "Expand ticket sidebar"
 	var a11yState gui.AccessState
 	if expanded {
@@ -245,10 +268,9 @@ func ticketWorkSidebarGutter(state *appState) gui.View {
 }
 
 func workspaceSidebar(w *gui.Window, state *appState, controls ...gui.View) gui.View {
-	tickets := gui.Column(gui.ContainerCfg{
-		ID: "ticket-sidebar-tickets", Sizing: gui.FillFill,
-		Padding: gui.NewPadding(4, 4, 4, 4), Spacing: gui.SpacingPx(0),
-		Color: c64GrayBridgePanel, Radius: gui.RadiusPx(2),
+	tickets := secondSidebarPane(secondSidebarPaneConfig{
+		ID: "ticket-sidebar-tickets", FixedWidth: true,
+		Padding: secondSidebarPadding, Spacing: 0,
 		Content: []gui.View{
 			sidebarSectionHeading("ticket-sidebar-heading", "Tickets"),
 			recentTicketsPanel(w, state),
@@ -256,17 +278,20 @@ func workspaceSidebar(w *gui.Window, state *appState, controls ...gui.View) gui.
 	})
 	content := append([]gui.View{}, controls...)
 	content = append(content, state.quickRequestsRail(), tickets)
-	return gui.Column(gui.ContainerCfg{
-		ID: "ticket-sidebar", Width: workspaceSidebarWidth, Sizing: gui.FixedFill,
-		Padding: gui.NoPadding, Spacing: gui.SpacingPx(6),
-		Color: c64GrayBridgePage, Content: content,
+	// The outer ticket sidebar is a page-grey column, not a second inset
+	// surface: its panels sit flush with the shared 280px pane edges so their
+	// 8px internal padding matches Pull Requests and Workspaces.
+	return secondSidebarPane(secondSidebarPaneConfig{
+		ID: "ticket-sidebar", FixedWidth: true, Fill: c64GrayBridgePage,
+		Padding: 0, Spacing: 6, Content: content,
 	})
 }
 
 func ticketWorkSidebarControls(state *appState) gui.View {
 	return gui.Row(gui.ContainerCfg{
 		ID: "ticket-sidebar-controls", Sizing: gui.FillFit,
-		Padding: gui.NewPadding(4, 4, 0, 4), VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder,
+		Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, 0, secondSidebarPadding),
+		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder,
 		Content: []gui.View{
 			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, SizeBorder: gui.NoBorder}),
 			ticketWorkSidebarToggle(state),
@@ -277,7 +302,7 @@ func ticketWorkSidebarControls(state *appState) gui.View {
 func workspaceShell(w *gui.Window, state *appState) gui.View {
 	spec, content, flush := workspacePageParts(w, state)
 	if ticketWorkChromeActive(state) {
-		if state.ticketWorkSidebarExpanded {
+		if !ticketWorkSidebarCollapsed(state) {
 			return workspaceShellPageLayout(spec, workspaceSidebar(w, state, ticketWorkSidebarControls(state)), content, flush)
 		}
 		return workspaceShellPageLayout(spec, ticketWorkSidebarGutter(state), content, flush)
@@ -295,8 +320,8 @@ func workspacePageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.Vi
 	if state.work.Active && state.showWorkPage {
 		return ticketWorkPageParts(w, state)
 	}
-	if state.selectedWorkspace == "" {
-		return simplePageHeading(destinationTickets, "Tickets", nil), workspaceContent(w, state), false
+	if state.showTicketsDestination || state.selectedWorkspace == "" {
+		return simplePageHeading(destinationTickets, "Tickets", nil), recentTicketsDestinationPage(w, state), false
 	}
 	spec := workspaceTicketsHeadingSpec(destinationTickets, "Tickets", state.workspace, func(ctx gui.EventCtx) {
 		gui.State[appState](ctx.Window).selectDestination(destinationWorkspaces, ctx.Window)
@@ -308,24 +333,6 @@ func workspacePageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.Vi
 func workspaceContent(w *gui.Window, state *appState) gui.View {
 	if state.err != nil {
 		return gui.Label("Unable to load Workspace tickets: "+state.err.Error(), gui.TextStyle{})
-	}
-	if state.selectedWorkspace == "" {
-		return gui.Column(gui.ContainerCfg{
-			ID: "ticket-workspace-empty", Sizing: gui.FillFit,
-			Padding: gui.NewPadding(8, 8, 8, 8), Spacing: gui.SpacingPx(8),
-			Color: c64GrayBridgePanel, Radius: gui.RadiusPx(2),
-			Content: []gui.View{
-				gui.Label("Select a Workspace to view its tickets.", gui.TextStyle{}),
-				appButton(gui.ButtonCfg{
-					ID: "browse-workspaces", Label: "Browse Workspaces",
-					Padding: gui.NewPadding(3, 8, 3, 8),
-					OnClick: func(ctx gui.EventCtx) {
-						gui.State[appState](ctx.Window).selectDestination(destinationWorkspaces, ctx.Window)
-						ctx.Consume()
-					},
-				}),
-			},
-		})
 	}
 	var selected *ticket
 	for index := range state.tickets {

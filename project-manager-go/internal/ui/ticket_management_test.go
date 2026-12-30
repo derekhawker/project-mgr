@@ -548,8 +548,9 @@ func TestAppModalSizesAndLabelModalUsesDisabledCurrentInput(t *testing.T) {
 		{"small default", appModalOptions{Size: appModalSizeSmall}, 480, 0},
 		{"small fixed height", appModalOptions{Size: appModalSizeSmall, Height: 260}, 480, 260},
 		{"medium", appModalOptions{Size: appModalSizeMedium}, 600, 0},
-		{"large", appModalOptions{Size: appModalSizeLarge}, 760, 600},
-		{"extra large", appModalOptions{Size: appModalSizeExtraLarge}, 880, 680},
+		{"large", appModalOptions{Size: appModalSizeLarge}, 760, 0},
+		{"extra large", appModalOptions{Size: appModalSizeExtraLarge}, 880, 0},
+		{"large fixed height", appModalOptions{Size: appModalSizeLarge, Height: 520}, 760, 520},
 		{"unspecified fallback", appModalOptions{}, 600, 0},
 	} {
 		gotW, gotH := tc.options.dimensions()
@@ -557,8 +558,8 @@ func TestAppModalSizesAndLabelModalUsesDisabledCurrentInput(t *testing.T) {
 			t.Fatalf("%s: dimensions = %vx%v, want %vx%v", tc.name, gotW, gotH, tc.wantW, tc.wantH)
 		}
 	}
-	if appModalSizeExtraLarge.width <= appModalSizeLarge.width || appModalSizeExtraLarge.height <= appModalSizeLarge.height {
-		t.Fatal("extra-large modal should leave create workflows more room than large")
+	if appModalSizeExtraLarge.width <= appModalSizeLarge.width {
+		t.Fatal("extra-large modal should leave create workflows more horizontal room than large")
 	}
 
 	state := &appState{labelEditor: labelEditorState{open: true, current: "Initiative"}}

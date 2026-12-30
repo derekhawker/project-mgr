@@ -30,8 +30,10 @@ and control gaps. Verify appearance on Wayland.
 
 ## Full-list screen
 
-Use the shared title-only masthead **Quick Requests / All**. Keep page actions
-below it in the content area. Show all retained Quick Requests, including those
+Use the shared title-only masthead **Quick Requests**. Keep page actions
+directly below it in the content area on the shared `pageActionBar` origin;
+do not reserve an empty message row or add extra top/left padding above the
+action row. Show all retained Quick Requests, including those
 older than 24 hours, newest first. Group them into **Last 48 hours**, **Last 7
 days**, and **Older**. These are mutually exclusive rolling windows measured from
 the current time: 0–48 hours, over 48 hours through 7 days, and over 7 days.
@@ -93,7 +95,7 @@ shell. The persistent navigation returns to the list without closing the termina
 
 - Selecting a Quick Request opens its own page in the main work area. Keep the
   left navigation and app shell visible. Start with the shared title-only
-  masthead **Quick Request / <name>**. The terminal fills the remaining height
+  masthead **Quick Requests / <name>**. The terminal fills the remaining height
   in that work area, using the workspace terminal's sizing behavior. Keep the
   window chrome and left navigation visible.
 - The Quick Request page has no workspace/task toolbar, **+ Task**, session

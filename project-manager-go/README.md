@@ -41,10 +41,11 @@ current preview implements:
   destination accents, and a 2px maximum corner radius. Panels and sections step through the stacked greys instead of
   dark outline borders, and raised action buttons use an offset box shadow for
   depth rather than a heavy outline. A far-left `SidePanel` navigation rail sits beside the
-  ticket sidebar, which collapses to a 24px gutter with an expand/collapse
-  button while a ticket work session occupies the work page (default collapsed
-  each time the workbench opens) and returns in full when the user goes back to
-  the ticket browser. The rail defaults to 76px with short labels
+  ticket sidebar, which auto-collapses to a 24px gutter with an expand/collapse
+  button only on the Change Review subpage while a ticket work session occupies
+  the work page; every other workbench tab auto-expands it, manual toggles reset
+  on tab switches, and it returns in full when the user goes back to the ticket
+  browser. The rail defaults to 76px with short labels
   (**Tix**, **QRs**, **Wksp**, **PRs**, **Ports**, **Repo**) and no hover
   tooltips; its top toggle expands it to 196px with icons and full labels, and
   the expanded state is remembered in presentation preferences. It navigates
@@ -53,11 +54,20 @@ current preview implements:
   destination's C64 accent, the page heading kept flat on the page grey with a
   small accent vertical bar and standard dark title text (no colored title
   text), and no top heading padding. All destinations share the same heading
-  frame inset. Selected nav items stay flat, shadowless accent fills with the
+  frame inset; top-level destination landing pages use single-level destination
+  breadcrumbs (**Tickets**, **Quick Requests**, **Workspaces**, **Pull
+  requests**, **Ports**, **Repositories**) while nested views add ancestors.
+  Top-level page action rows share a borderless 32px `pageActionBar` at the
+  body frame origin so primary buttons align across pages. Selected nav items stay flat, shadowless accent fills with the
   outside focus glow instead of a white inset selection border; shadowed action
   buttons keep the theme's inset focus outline. **Create…** is a raised C64 blue
-  action pinned at the bottom (a compact `+` trigger when collapsed), with
-  expanded icons on a fixed left column with the toggle and Create.
+  action pinned at the bottom that fills the rail's inner row width in both
+  states: collapsed it is a 62×28px `+` button, expanded it is a labeled
+  **Create…** button, with icons on a fixed left column with the toggle and
+  Create; its popover uses one shared 232px width with full-width item rows in
+  both rail states. The final
+  destination rail item, **Tickets**, always opens the top-level Recent Tickets
+  screen.
 - **Workspaces destination:** a full page title **Workspaces** with a
   **Workspaces toolbar** holding **New workspace** and a refresh action for
   Workspace counts and recent tickets, both with tooltips, active-ticket count
@@ -66,9 +76,11 @@ current preview implements:
   opens its Tickets view. Its breadcrumb reads `Workspaces / <name> / Tickets`
   with **Workspaces** clickable back to the Workspaces page; the work page
   breadcrumb reads `Workspaces / <name> / Tickets / <ticket title>` with
-  **Workspaces**, the Workspace name, and **Tickets** clickable.
+  **Workspaces**, the Workspace name, and **Tickets** clickable. Breadcrumb
+  ancestors share one explicit muted style while the selected title stays bold
+  and dark.
 - **Ticket Sidebar:** the Quick Requests recent panel sits above a small gap
-  and a separate Tickets panel on the page-grey background without a dark frame;
+  and a separate Tickets panel inside the page-grey sidebar without a dark frame;
   the **Quick Requests** and **Tickets** section
   headings are screen-reader-only semantics, with no Recent/Workspaces tab bar
   and no sidebar button linking to the full Quick Requests page. Recent
@@ -77,12 +89,27 @@ current preview implements:
   non-adjacent. Group labels are non-clickable bold muted headings with
   breathing room; ticket rows use no per-ticket chevron arrows, have extra
   internal left padding, and adjacent rows are separated by a low-opacity
-  partial-width bottom rule rather than tree connectors. The Tickets page
-  heading uses the same shared page heading frame as other destinations and
-  spans above both the ticket sidebar and right-side content. Rows use compact
-  contextual-menu padding without a wasted wrapper inset. Selecting a ticket
-  enters the real Work/resume flow for its Workspace, collapsing the ticket
-  sidebar until the user returns to the ticket browser.
+  partial-width bottom rule rather than tree connectors. Workspaces, Pull
+  Requests, and the Tickets shell share one second-sidebar layout component
+  with an 8px outer page frame, 8px pane padding, 8px sidebar/content gap, and
+  borderless 2px-radius panel treatment; Pull Requests and the Tickets sidebar
+  use a fixed 280px sidebar pane while Workspaces uses one full-width
+  single pane. The ticket sidebar's outer page-grey column adds no padding of
+  its own: its Quick Requests and Tickets panels span the full 280px pane flush
+  with the shared frame, so their 8px pane padding and content inset match the
+  Pull Requests and Workspaces panes instead of stacking outer and inner
+  padding. The Tickets page heading uses the
+  same shared page heading frame as other destinations and spans above both the
+  ticket sidebar and right-side content. The top-level **Tickets** destination
+  shows the Recent Tickets screen: recently worked-on session-backed tickets
+  across all Workspaces in modification-time order with Refresh, Browse
+  Workspaces, loading/empty/error states, and Open/Resume row actions. Clicking
+  Tickets from a work page leaves the work-page display without closing the
+  active session or terminal; a Workspace's ticket browser and its clickable
+  **Tickets** breadcrumb remain separate. Rows use compact contextual-menu
+  padding without a wasted wrapper inset. Selecting a ticket enters the real
+  Work/resume flow for its Workspace; the ticket sidebar auto-collapses only on
+  Change Review and stays expanded on the other workbench tabs.
 - **Workspace tickets:** active and archived lists selected by an
   Active/Archived button-style switch in a compact aligned table with inline
   Work/Resume actions and a per-row hamburger menu for Change label and eligible
@@ -98,16 +125,21 @@ current preview implements:
   selectable and copies cleanly; an app-wide OpenCode default model selector;
   cancel and restore lifecycle actions that preserve ticket files; and a Create
   ticket wizard built on the shared application modal frame (compact padding,
-  shared numbered step indicator, progress panel directly under the heading,
-  fixed footer with quiet Cancel/Close left and Back + primary right,
-  scrollable body, in-place error/activity slot) with an OpenCode proposal,
-  review/edit step, exclusive draft save, and optional start-work switch in the
-  body. The Workspace toolbar groups ticket creation in a **Create…** menu,
+  shared numbered step indicator, progress/status, error slot, and Workspace
+  label pinned above the scrolling form, fixed footer with quiet Cancel/Close
+  left and Back + primary right, and optional **Create and start work** switch
+  pinned above the footer in both steps) with an OpenCode proposal, review/edit
+  step, and exclusive draft save. Multiline modal inputs grow with wrapped
+  content from compact minimum heights up to explicit caps, then scroll
+  internally. The Workspace toolbar
+  groups ticket creation in a **Create…** menu,
   then danger-styled **Delete workspace…** with a leading trash icon, then
-  **Edit** with a pencil icon. Ticket editing uses shared named modal sizes
-  (small, medium, large, extra large), with create flows getting extra large
-  room and the label editor showing only the first current label as a disabled
-  input. Unverifiable ticket or retained-session worktrees resume silently via
+  **Edit** with a pencil icon. Ticket editing uses shared width-based named
+  modal sizes (small, medium, large, extra large) with auto height that fits
+  content and caps 24px inside the current window viewport on resize (per-usage
+  height overrides only where needed and clamped on shorter windows), with
+  create flows getting extra large room and the label editor showing only the
+  first current label as a disabled input. Unverifiable ticket or retained-session worktrees resume silently via
   the recorded or fallback directory without a warning alert or metadata
   rewrite. The app watches `workspace-tickets/` recursively for Markdown file
   changes and, after coalescing bursts, refreshes the selected Workspace's
@@ -118,9 +150,10 @@ current preview implements:
   links, Recent rows, and Work/Resume. Its breadcrumb reads `Workspaces /
   <name> / Tickets / <ticket title>`; the Workspaces crumb opens the Workspaces
   page, while the Workspace name and Tickets return to that Workspace's ticket
-  browser without stopping the session or losing the selected ticket. The
-  ticket sidebar collapses to a 24px gutter with an expand/collapse button while
-  the work page is open and returns in full in the browser. A single compact
+  browser without stopping the session or losing the selected ticket. On the
+  work page the ticket sidebar auto-collapses to a 24px gutter with an
+  expand/collapse button only on Change Review, auto-expands on Ticket,
+  OpenCode, tool terminal, and Docs tabs, and returns in full in the browser. A single compact
   toolbar row combines an icon-only New
   session control left of sidebar-style underline tabs (Ticket first, then
   OpenCode, tool terminals, Change Review, and Docs) with refresh, Retry, and
@@ -143,10 +176,16 @@ current preview implements:
   (~300px) custom popovers offering OS handoffs; the work page adds an in-app
   shell terminal and grouped discovered `package.json` scripts and `Makefile`
   targets, each opening an independent tool terminal tab, with automatic
-  once-per-checkout `npm install` when `node_modules` is missing. Menu labels
-  follow Tauri tab titles (`<repo> · npm run <script>`, `<repo> · make
-  <target>`, `<repo> · npm install`) without directory suffixes. Tools sits in
-  the same header location on the browser and ticket work page. The work page
+  once-per-checkout `npm install` when `node_modules` is missing. Tools menus
+  use bold muted section headings and marker-free panel-grey group bands
+  labeled **package.json scripts** and **Makefile targets**; script rows indent
+  under the group heading and carry a 3px source marker (blue for package
+  scripts, ochre for Makefile targets), while ordinary actions stay unmarked at
+  the normal row inset; the repository Tools menu omits a redundant Workspace
+  name heading. Menu labels follow Tauri
+  tab titles (`<repo> · npm run <script>`, `<repo> · make <target>`, `<repo> ·
+  npm install`) without directory suffixes. Tools sits in the same header
+  location on the browser and ticket work page. The work page
   Docs tab discovers repository Markdown/text files in a collapsible
   source-relative tree beside a resizable rendered reader, with loading, empty,
   error, and disabled states; the ticket itself lives in its own tab.
@@ -175,9 +214,10 @@ current preview implements:
 - **Create menu and New work modals:** the bottom of the left navigation rail
   holds a raised C64 blue **Create…** menu offering Quick Request, Ticket,
   Ticket from current session, Multiple Tickets, and Create Workspace;
-  collapsed it keeps a `+` icon trigger that opens the same actions from a
-  compact popover, and the expanded labeled trigger keeps the Create icon on
-  the rail's shared icon column.
+  collapsed it is a full-width 62×28px `+` button that opens the same actions
+  from a shared 232px popover, and the expanded labeled trigger fills the 182px
+  inner width; both keep the Create icon on the rail's shared icon column and
+  popover item rows fill the menu width in both states.
   Workspace pickers focus their filter on open, rank up to 20 Workspaces with
   recent completed tickets first then sort the rest alphabetically, and support
   Arrow Up/Down, Home/End, Enter, and Escape. Wizard modals share a numbered
@@ -202,13 +242,18 @@ current preview implements:
   (not the original prompt); the top-level **Quick requests** destination
   provides the full retained-list page with literal title search, explicit
   Open, pin/unpin, and bulk delete with confirmation; group headings and
-  separators stay visible while filtering. The Quick Request terminal
-  breadcrumb returns to that page.
+  separators stay visible while filtering. The full-list page uses the
+  single-level **Quick Requests** breadcrumb, and a Quick Request terminal page
+  reads `Quick Requests / <name>` with the parent breadcrumb returning to that
+  page.
 - **Text selection:** static text in lists, readers, metadata, and Markdown is
   selectable and copyable with clean copied content (no invisible break
-  characters). Labels inside clickable controls such as buttons, menus, and
-  tabs remain non-selectable in the pinned go-gui widgets; that limitation is
-  documented in `.agents/rules/go/controls.md`.
+  characters). Text nested inside clickable controls (such as port summary
+  rows and Pull Request row metadata) is not focusable, keeping the pointer
+  cursor stable instead of flickering to a text caret; labels painted by
+  clickable controls such as buttons, menus, and tabs remain non-selectable in
+  the pinned go-gui widgets. That limitation is documented in
+  `.agents/rules/go/controls.md`.
 - **Repositories:** a directory tree grouped from saved scan directories with
   independent disclosure, aligned folder icons and row checkboxes at each
   nested level, search that retains ancestor folders, per-row enabled/disabled

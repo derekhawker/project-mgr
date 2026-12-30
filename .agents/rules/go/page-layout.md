@@ -8,22 +8,57 @@ paths:
 - Compose each Go page with a `pageHeadingSpec` (`masthead`, `layout`) or the
   `pageLayout` wrappers, supplying its destination id, title, and breadcrumb
   context. Keep the heading outside the page's loading, error, and content
-  branches so changes to those states do not remove or move it. The top-level
-  Workspaces page uses title **Workspaces**; the Tickets destination uses title
-  **Tickets**.
+  branches so changes to those states do not remove or move it. Top-level
+  destination landing pages use single-level destination breadcrumbs with no
+  ancestors: **Tickets**, **Quick Requests**, **Workspaces**, **Pull requests**,
+  **Ports**, and **Repositories**. Do not give a top-level page a second
+  `Settings` / `Browse` / `All` / `Listening ports` level. Nested views add
+  ancestors: `Quick Requests / <name>`, `Pull requests / Pull request review`,
+  `Workspaces / <name> / Tickets`, and `Workspaces / <name> / Tickets /
+  <ticket title>`. The top-level Tickets destination shows the Recent Tickets
+  screen with title **Tickets**, while a Workspace's ticket browser keeps its
+  clickable Workspace breadcrumb.
+- Top-level destination action rows share `pageActionBar(id, ...)`: a
+  borderless, fixed 32px-high row placed directly at the page body frame origin
+  with explicit `NoPadding`. Keep primary actions in `pageActionBar` rather than
+  adding per-page top/left margins or panel inset around the toolbar. Toolbar
+  panels such as `workspaces-page` and `recent-tickets-page` sit below the
+  action bar, not around it. Do not reserve an empty message row above an action
+  bar; show errors/notices below the controls when present. The primary button
+  shape should align on the same top-left origin across Workspaces, Repositories,
+  Ports, and Quick Requests; use `SizeBorder: gui.NoBorder` on the page body
+  wrapper and action row so default 1px container borders do not shift panel or
+  button origins.
+- Workspaces, Pull Requests, and Tickets share the second-sidebar geometry from
+  `second_sidebar.go`: `secondSidebarWidth` (280), `secondSidebarPadding` (8),
+  `secondSidebarGap` (8), and `secondSidebarInset` (8). Use
+  `secondSidebarPane`, `secondSidebarLayout`, and `secondSidebarSinglePane`
+  rather than hand-rolled width, padding, or gap values; `secondSidebarColumnWidth`
+  (296) is the frame + sidebar + gap consumed on split pages, and
+  `ticketWorkSidebarColumnWidth` (40) includes the collapsed 24px gutter in the
+  same frame/gap. The ticket sidebar's page-grey outer column has no padding;
+  its stacked Quick Requests/Tickets panels span the full 280px column width
+  and use `secondSidebarPadding` themselves, matching the Pull Requests pane
+  edge and content inset instead of compounding outer and inner padding.
 - For workspace-shell pages (`workspacePageParts` feeding
   `workspaceShellPageLayout`), place the heading across the full workspace width
   above both the 280px ticket sidebar and the right-side content. Do not put the
   Tickets/work page heading inside the right content column. Non-flush shell
-  content keeps its 8px right/bottom/left inset; flush terminal content reaches
-  the right and bottom window edges below the heading and right of the sidebar.
-  While a non-standalone ticket work session occupies the work page, collapse
-  the ticket sidebar to a 24px page-grey gutter with an expand/collapse toggle
-  (`ticket-sidebar-gutter`, `ticket-work-sidebar-toggle`) and default it to
-  collapsed every time the ticket workbench opens. Expanding restores the 280px
-  sidebar with its collapse control; returning to the ticket browser restores
-  the full sidebar. Standalone session pages, Quick Request pages, and browser
-  tool terminals without a ticket identity keep the full sidebar.
+  content keeps its 8px right/bottom/left inset through `pageBodyInset`; flush
+  terminal content reaches the right and bottom window edges below the heading
+  and right of the sidebar while `secondSidebarFlushSidebar` keeps the sidebar's
+  shared left/bottom 8px inset. While a non-standalone ticket work session
+  occupies the work page, the ticket sidebar collapses to a 24px page-grey
+  gutter with an expand/collapse toggle (`ticket-sidebar-gutter`,
+  `ticket-work-sidebar-toggle`) **only on the Change Review tab**; every other
+  workbench tab (Ticket, OpenCode/session terminals, tool terminals, Docs)
+  auto-expands the 280px sidebar. Centralize tab switches through
+  `setTicketWorkActiveTab` so the automatic state resets on each tab change,
+  and keep `ticketWorkSidebarManual` only for a user's in-tab toggle override;
+  reopening the ticket workbench resets to the automatic state for the current
+  tab. Returning to the ticket browser, standalone session pages, Quick Request
+  pages, and browser tool terminals without a ticket identity keep the full
+  sidebar.
 - The heading marker and active rail item use the destination accent's `Fill`
   (`appAccentForDestination`), while the selected title stays standard dark
   theme text (no destination-colored title text); the masthead stays flat on
@@ -44,18 +79,24 @@ paths:
   the ticket work session; **Workspaces** opens the Workspaces destination.
   Simple page headings disable ancestor crumbs but keep the selected title crumb
   enabled; Breadcrumb's disabled style wins over the selected style, so leaving
-  the whole trail disabled would hide the selected title styling.
+  the whole trail disabled would hide the selected title styling. Explicitly set
+  `TextStyleDisabled` to the same small muted ancestor style as `TextStyle` so
+  disabled ancestors do not fall back to the theme's differently sized disabled
+  style.
 - `pageLayout` keeps an 8px body frame around ordinary pages. Terminal-bearing
   pages use a flush `pageHeadingSpec.layout(content, true)` (or
   `workspaceShellPageLayout(..., true)`): keep the shared heading inset, but let
   the terminal surface reach the right and bottom window edges with no gap.
 - Keep navigator geometry panel-aware: subtract the current navigation rail
-  width in every helper; workspace Change Review and Docs subtract the ticket
-  sidebar width when visible, or the 24px gutter width while a ticket work page
-  has the sidebar collapsed, while standalone pages (including Pull Request
-  review) subtract only the rail and page content padding. Use the shared
-  `navigatorHandleWidth` (8px), `workspaceSidebarWidth`, and
-  `ticketWorkSidebarGutterWidth` constants rather than new literals.
+  width in every helper; workspace Change Review and Docs subtract
+  `secondSidebarColumnWidth` (296 = 8px frame + 280px sidebar + 8px gap) when
+  the sidebar is visible, or `ticketWorkSidebarColumnWidth` (40 = 8px frame +
+  24px gutter + 8px gap) while a ticket work page has the sidebar collapsed.
+  Standalone pages (including Pull Request review) subtract only the rail and
+  shared page content padding (`2 * secondSidebarInset`). Use the shared
+  `navigatorHandleWidth`, `secondSidebarWidth`, `secondSidebarInset`,
+  `secondSidebarGap`, `secondSidebarColumnWidth`, `ticketWorkSidebarGutterWidth`,
+  and `ticketWorkSidebarColumnWidth` constants rather than new literals.
 - Keep the shared Change Review/Pull Request navigator compact: directory rows
   use 1px vertical button padding and 11px chevron/folder icons; file rows omit
   sidebar `+N −M` stats and per-row Viewed checkboxes (the **Unviewed only**

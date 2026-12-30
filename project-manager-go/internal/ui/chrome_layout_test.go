@@ -157,8 +157,9 @@ func TestApplicationRailUsesChromeGreyWhileTicketSidebarUsesPageGrey(t *testing.
 	if !sidebar.Shape.Color.Eq(c64GrayBridgePage) {
 		t.Fatalf("ticket sidebar fill = %+v, want page grey %+v rather than a dark chrome border", sidebar.Shape.Color, c64GrayBridgePage)
 	}
-	if padding := sidebar.Shape.Padding; padding.Top != 0 || padding.Right != 0 || padding.Bottom != 0 || padding.Left != 0 {
-		t.Fatalf("ticket sidebar frame should be removed: padding=%+v", padding)
+	if padding := sidebar.Shape.Padding; padding.Top != 0 || padding.Right != 0 ||
+		padding.Bottom != 0 || padding.Left != 0 {
+		t.Fatalf("ticket sidebar outer column should have no extra inset beyond its panels: padding=%+v", padding)
 	}
 	if sidebar.Shape.Width != 280 {
 		t.Fatalf("ticket sidebar width = %v, want 280", sidebar.Shape.Width)
@@ -181,6 +182,14 @@ func TestApplicationRailUsesChromeGreyWhileTicketSidebarUsesPageGrey(t *testing.
 		}
 		if !panel.Shape.Color.Eq(c64GrayBridgePanel) {
 			t.Fatalf("%s fill = %+v, want stacked grey panel %+v", id, panel.Shape.Color, c64GrayBridgePanel)
+		}
+		if padding := panel.Shape.Padding; padding.Top != secondSidebarPadding || padding.Right != secondSidebarPadding ||
+			padding.Bottom != secondSidebarPadding || padding.Left != secondSidebarPadding {
+			t.Fatalf("%s should use the shared %.0fpx pane padding: padding=%+v", id, secondSidebarPadding, padding)
+		}
+		if panel.Shape.X != sidebar.Shape.X || panel.Shape.Width != sidebar.Shape.Width {
+			t.Fatalf("%s should align flush with the sidebar column: panel x=%.1f w=%.1f column x=%.1f w=%.1f",
+				id, panel.Shape.X, panel.Shape.Width, sidebar.Shape.X, sidebar.Shape.Width)
 		}
 		if panel.Shape.ColorBorder.A != 0 {
 			t.Fatalf("%s should separate by stacked grey tone, not visible border: %+v",

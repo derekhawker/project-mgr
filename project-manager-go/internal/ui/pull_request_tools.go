@@ -153,11 +153,11 @@ func pullRequestToolsMenu(state *appState, disabled bool) gui.View {
 	_, cache, known := state.reviewToolsCacheEntry()
 	switch {
 	case !known:
-		entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-unloaded", Text: pullRequestToolsUnloadedMessage, Subtitle: true})
+		entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-unloaded", Text: pullRequestToolsUnloadedMessage, Kind: repoToolsSubtitle})
 	case cache.loading || !cache.loaded:
-		entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-loading", Text: pullRequestToolsLoadingMessage, Subtitle: true})
+		entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-loading", Text: pullRequestToolsLoadingMessage, Kind: repoToolsSubtitle})
 	case cache.err != nil:
-		entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-error", Text: cache.err.Error(), Subtitle: true})
+		entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-error", Text: cache.err.Error(), Kind: repoToolsSubtitle})
 	default:
 		group := cache.group
 		start := func(kind, directory, name, actionLabel string) func(gui.EventCtx) {
@@ -172,29 +172,37 @@ func pullRequestToolsMenu(state *appState, disabled bool) gui.View {
 			})
 		}
 		if len(group.Package) > 0 {
-			entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-package-heading", Text: "package.json", Subtitle: true})
+			entries = append(entries, repoToolsMenuEntry{
+				ID: "pr-tools-package-heading", Text: "package.json scripts",
+				Kind: repoToolsGroupHeading,
+			})
 			for _, item := range group.Package {
 				item := item
 				entries = append(entries, repoToolsMenuEntry{
 					ID:         stableWidgetID("pr-tools-npm", item.Directory+"\x00"+item.Name),
 					Text:       pullRequestToolEntryLabel(item),
+					Source:     repoToolsSourcePackageJSON,
 					OnActivate: start("npm_script", item.Directory, item.Name, "npm run "+item.Name),
 				})
 			}
 		}
 		if len(group.Make) > 0 {
-			entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-make-heading", Text: "Makefile", Subtitle: true})
+			entries = append(entries, repoToolsMenuEntry{
+				ID: "pr-tools-make-heading", Text: "Makefile targets",
+				Kind: repoToolsGroupHeading,
+			})
 			for _, item := range group.Make {
 				item := item
 				entries = append(entries, repoToolsMenuEntry{
 					ID:         stableWidgetID("pr-tools-make", item.Directory+"\x00"+item.Name),
 					Text:       pullRequestToolEntryLabel(item),
+					Source:     repoToolsSourceMakefile,
 					OnActivate: start("make_target", item.Directory, item.Name, "make "+item.Name),
 				})
 			}
 		}
 		if !cache.installNeed && len(group.Package) == 0 && len(group.Make) == 0 {
-			entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-empty", Text: pullRequestToolsEmptyMessage, Subtitle: true})
+			entries = append(entries, repoToolsMenuEntry{ID: "pr-tools-empty", Text: pullRequestToolsEmptyMessage, Kind: repoToolsSubtitle})
 		}
 	}
 	return repoToolsPopoverWithOptions(entries, repoToolsPopoverOptions{

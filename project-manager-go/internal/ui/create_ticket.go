@@ -376,22 +376,23 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 	small := gui.CurrentTheme().TextStyleBodySmall
 	muted := small
 	muted.Color = mutedIconColor()
-	var bodyItems []gui.View
+	var pinnedTop []gui.View
 	if c.generating {
-		bodyItems = append(bodyItems, wizardProgressPanel("create-proposal-progress", "Preparing ticket proposal", proposalProgressRows(c.activity)))
+		pinnedTop = append(pinnedTop, wizardProgressPanel("create-proposal-progress", "Preparing ticket proposal", proposalProgressRows(c.activity)))
 	} else if c.saving {
-		bodyItems = append(bodyItems, wizardProgressPanel("create-proposal-progress", "Creating ticket", []wizardProgressRow{{Label: "Saving draft ticket", Status: "started"}}))
+		pinnedTop = append(pinnedTop, wizardProgressPanel("create-proposal-progress", "Creating ticket", []wizardProgressRow{{Label: "Saving draft ticket", Status: "started"}}))
 	}
-	bodyItems = append(bodyItems, createTicketStepIndicator(c.steps))
+	pinnedTop = append(pinnedTop, createTicketStepIndicator(c.steps))
 	if c.error != nil {
-		bodyItems = append(bodyItems, gui.Text(gui.TextCfg{
+		pinnedTop = append(pinnedTop, gui.Text(gui.TextCfg{
 			ID: "create-ticket-error", Text: c.error.Error(), TextStyle: gui.CurrentTheme().TextStyleError,
 			Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 		}))
 	}
 	if c.sourceSessionID == "" {
-		bodyItems = append(bodyItems, gui.Label("Workspace: "+c.workspace.Name, small))
+		pinnedTop = append(pinnedTop, gui.Label("Workspace: "+c.workspace.Name, small))
 	}
+	var bodyItems []gui.View
 	switch c.steps {
 	case "review":
 		if c.sourceSessionID != "" {
@@ -421,37 +422,37 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 					gui.State[appState](ctx.Window).create.title = value
 				},
 			}),
-			gui.Input(gui.InputCfg{
+			gui.Input(autoGrowMultilineInput(gui.InputCfg{
 				ID: "create-ticket-body", Label: "Markdown body", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket Markdown body"},
-				Text: c.body, Mode: gui.InputMultiline, Height: 230, Scrollable: true, Sizing: gui.FillFit, Disabled: c.saving,
+				Text: c.body, Disabled: c.saving,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).create.body = value
 				},
-			}),
+			}, 140, 320)),
 			gui.Label("The status is managed by the app. Your title and Markdown body are editable.", muted),
 		)
 	default:
 		bodyItems = append(bodyItems,
-			gui.Input(gui.InputCfg{
+			gui.Input(autoGrowMultilineInput(gui.InputCfg{
 				ID: "create-ticket-idea", Label: "Ticket idea", A11YCfg: gui.A11YCfg{A11YLabel: "Describe the ticket idea"},
 				Placeholder: "Describe the problem, desired outcome, or task…",
-				Text:        c.idea, Mode: gui.InputMultiline, Height: 180, Scrollable: true, Sizing: gui.FillFit,
-				Disabled: c.generating || c.saving,
+				Text:        c.idea, Disabled: c.generating || c.saving,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).create.idea = value
 				},
-			}),
-			gui.Switch(gui.SwitchCfg{
-				ID: "create-ticket-start-work", Label: "Create and start work", Selected: c.startWork,
-				Disabled: c.generating || c.saving,
-				OnClick: func(ctx gui.EventCtx) {
-					s := gui.State[appState](ctx.Window)
-					s.create.startWork = !s.create.startWork
-				},
-			}),
+			}, 120, 220)),
 		)
 	}
+	cfg.PinnedTop = pinnedTop
 	cfg.Body = bodyItems
+	cfg.PinnedBottom = []gui.View{gui.Switch(gui.SwitchCfg{
+		ID: "create-ticket-start-work", Label: "Create and start work", Selected: c.startWork,
+		Disabled: c.generating || c.saving,
+		OnClick: func(ctx gui.EventCtx) {
+			s := gui.State[appState](ctx.Window)
+			s.create.startWork = !s.create.startWork
+		},
+	})}
 	cfg.CloseDisabled = c.saving
 	cfg.OnClose = func(ctx gui.EventCtx) {
 		gui.State[appState](ctx.Window).closeCreateDialog(ctx.Window)

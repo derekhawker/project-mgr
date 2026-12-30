@@ -83,11 +83,16 @@ func (s *appState) selectDestination(id string, window *gui.Window) {
 	s.showPorts = id == destinationPorts
 	s.showWorkspaces = id == destinationWorkspaces
 	s.showQuickRequests = id == destinationQuickRequests
+	s.showTicketsDestination = id == destinationTickets
 	s.quickRequests.deleteMode = false
 	s.quickRequests.selectedDelete = nil
 	s.leaveQuickRequestPage(window)
-	if id != destinationTickets {
-		s.leaveChangeReview(window)
+	s.leaveChangeReview(window)
+	if id == destinationTickets {
+		// Leaving a work or review view keeps the active work session and
+		// terminal attached; the Tickets destination shows recent tickets.
+		s.showWorkPage = false
+		s.loadRecentTickets(window)
 	}
 	if id == destinationRepositories && !s.repositoryState.loaded && !s.repositoryState.loading {
 		s.loadRepositories(window)
@@ -164,7 +169,7 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 		})
 	})
 	bottomRow := gui.Row(gui.ContainerCfg{
-		ID: "navigation-rail-bottom", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 6, 8),
+		ID: "navigation-rail-bottom", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 4, 6, 4),
 		Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle,
 		Content: []gui.View{state.createMenuView(w, state)},
 	})

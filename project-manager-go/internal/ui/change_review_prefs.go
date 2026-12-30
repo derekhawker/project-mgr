@@ -437,8 +437,8 @@ func (s *appState) selectChangeReviewMode(mode string) {
 // ---- Shared navigator splitter geometry ----------------------------------
 
 const (
-	workspaceSidebarWidth   float32 = 280
-	workspaceContentPadding float32 = 16
+	workspaceSidebarWidth   float32 = secondSidebarWidth
+	workspaceContentPadding float32 = 2 * secondSidebarInset
 	navigatorHandleWidth    float32 = 8
 )
 
@@ -450,9 +450,9 @@ func navigatorContentWidth(window *gui.Window) float32 {
 	if windowWidth <= 0 {
 		windowWidth = 1100
 	}
-	sidebarWidth := workspaceSidebarWidth
+	sidebarWidth := secondSidebarColumnWidth
 	if window != nil && ticketWorkSidebarCollapsed(gui.State[appState](window)) {
-		sidebarWidth = ticketWorkSidebarGutterWidth
+		sidebarWidth = ticketWorkSidebarColumnWidth
 	}
 	// Ticket-work pages use the flush page frame, so the splitter fills the
 	// workspace pane right up to the sidebar border.

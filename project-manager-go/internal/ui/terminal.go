@@ -236,7 +236,10 @@ func (s *appState) launchOpenCodeTerminalAsync(window *gui.Window, sessionID, di
 }
 
 // newOpenCodeTerminal must run on the GUI thread; it creates the go-term
-// widget bound to the already-resolved launch contract.
+// widget bound to the already-resolved launch contract. Multiple terminals
+// share one window and the app keeps WindowCfg.OnEvent empty so go-gui idle
+// pointer moves stay enabled, so each term uses NoWindowHandler and relies on
+// its widget handlers rather than a shared window event handler.
 func (s *appState) newOpenCodeTerminal(window *gui.Window, sessionID, directory, executable string, args, env []string, token uint64) (*term.Term, error) {
 	var terminal *term.Term
 	created, err := term.New(window, term.Cfg{
@@ -366,7 +369,7 @@ func (s *appState) closeToolTerminal(id string) {
 		if s.work.ActiveToolID == id {
 			s.work.ActiveToolID = ""
 			if s.work.ActiveTab != "docs" && s.work.ActiveTab != "ticket" && s.work.ActiveTab != "changeReview" {
-				s.work.ActiveTab = "terminal"
+				s.setTicketWorkActiveTab("terminal")
 			}
 		}
 		if item.PullRequest && s.pullRequests.review.tools.terminalID == id {
@@ -389,42 +392,6 @@ func (s *appState) closeWorkToolTerminals() {
 		if item.Term != nil {
 			_ = item.Term.Close()
 		}
-	}
-}
-
-// handleTerminalWindowEvent routes window-level terminal events to the active
-// embedded terminal. go-term widgets use NoWindowHandler because multiple
-// terminals share one window and closing one must not detach another's handler.
-func (s *appState) handleTerminalWindowEvent(e *gui.Event) {
-	if e == nil {
-		return
-	}
-	if s.showPullRequests && s.pullRequests.review.open && s.pullRequests.review.tools.terminalID != "" {
-		if entry := s.pullRequestToolTerminal(); entry != nil && entry.Term != nil {
-			entry.Term.HandleWindowEvent(e)
-		}
-		return
-	}
-	if !s.showRepositories && !s.showPullRequests && !s.showPorts && !s.showWorkspaces && s.activeQuickRequestID != "" {
-		if entry := s.terminals[s.quickPage.SessionID]; entry != nil && entry.Term != nil {
-			entry.Term.HandleWindowEvent(e)
-		}
-		return
-	}
-	if !s.workTerminalSurfaceVisible() {
-		return
-	}
-	if s.work.ActiveToolID != "" {
-		for _, item := range s.toolTerminals {
-			if item.ID == s.work.ActiveToolID && item.Term != nil {
-				item.Term.HandleWindowEvent(e)
-				return
-			}
-		}
-		return
-	}
-	if entry := s.terminals[s.activeWorkSessionID()]; entry != nil && entry.Term != nil {
-		entry.Term.HandleWindowEvent(e)
 	}
 }
 

@@ -25,7 +25,8 @@ text and paths wrap rather than widening the dialog.
 The prompt-capture modal is compact and clearly labels the selected flow. The
 proposal/review modal uses a wider content-fitting layout only after Continue,
 when it must show extracted details and repository choices. Neither step has a
-fixed height. Workspace review has an optional editable
+fixed height; multiline prompt and description fields auto-grow from compact
+minimums to explicit caps, then scroll internally. Workspace review has an optional editable
 starting prompt; a blank value never skips required session setup.
 
 The modal does not reset the current destination or terminal. Cancel returns to
@@ -100,7 +101,7 @@ This is a two-step flow:
      attaches that session without revealing its terminal or reconciling owner
      evidence. Rust sends the original prompt unchanged. Only after prompt
      acceptance does the app reveal the Quick Request page with a
-     **Quick Request / <name>** masthead and reconcile session evidence.
+     **Quick Requests / <name>** masthead and reconcile session evidence.
 
 If attachment or prompt delivery fails after durable creation, keep the review
 modal open and replace its normal actions with **Retry startup**. Explain that

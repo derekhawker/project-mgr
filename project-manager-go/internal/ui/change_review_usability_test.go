@@ -74,9 +74,9 @@ func reviewUsabilityPanelWindow(t *testing.T, state *appState, width, height int
 				s := gui.State[appState](w)
 				return s.changeReviewPanel(w, s)
 			})
-		},
-		OnEvent: func(e *gui.Event, w *gui.Window) {
-			gui.State[appState](w).handleChangeReviewWindowEvent(e, w)
+			if err := registerAppWindowCommands(w); err != nil {
+				t.Fatalf("register window commands: %v", err)
+			}
 		},
 	})
 }
@@ -852,6 +852,14 @@ func TestChangeReviewKeyboardScrollingWorksAfterClickingHeaderText(t *testing.T)
 		t.Fatalf("header path text did not take focus: %q", focus)
 	}
 	before := w.ScrollVerticalOffset(listIDs[0])
+	up := gui.Event{Type: gui.EventKeyDown, KeyCode: gui.KeyUp, Modifiers: gui.ModNone}
+	w.EventFn(&up)
+	if up.IsHandled {
+		t.Fatal("Up at the top of the diff should not be claimed by the fallback command")
+	}
+	if after := w.ScrollVerticalOffset(listIDs[0]); after != before {
+		t.Fatalf("Up at the top of the diff changed offset: before=%v after=%v", before, after)
+	}
 	down := gui.Event{Type: gui.EventKeyDown, KeyCode: gui.KeyDown, Modifiers: gui.ModNone}
 	w.EventFn(&down)
 	w.TestRender(nil)

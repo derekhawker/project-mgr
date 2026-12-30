@@ -813,14 +813,13 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			}))
 		}
 		if p.repoChoice == emptyWorkspaceChoice {
-			body = append(body, gui.Input(gui.InputCfg{
+			body = append(body, gui.Input(autoGrowMultilineInput(gui.InputCfg{
 				ID: "workspace-create-description", Label: "Short description", A11YCfg: gui.A11YCfg{A11YLabel: "Short description"},
-				Placeholder: "What is this workspace for?", Text: p.workspaceDescription, Mode: gui.InputMultiline,
-				Height: 90, Scrollable: true, Sizing: gui.FillFit, Disabled: p.workspaceBusy,
+				Placeholder: "What is this workspace for?", Text: p.workspaceDescription, Disabled: p.workspaceBusy,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).newWork.workspaceDescription = value
 				},
-			}))
+			}, 72, 160)))
 		}
 		footer = modalFooterLayout(
 			[]gui.View{appButton(gui.ButtonCfg{ID: "workspace-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: s.newWorkCloseBlocked(), OnClick: func(ctx gui.EventCtx) {
@@ -865,14 +864,13 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 						ctx.Consume()
 					}}),
 				}}),
-				gui.Input(gui.InputCfg{
+				gui.Input(autoGrowMultilineInput(gui.InputCfg{
 					ID: "new-work-prompt", Label: "Original prompt", A11YCfg: gui.A11YCfg{A11YLabel: "Original prompt"},
-					Placeholder: "Describe what OpenCode should do…", Text: p.prompt, Mode: gui.InputMultiline,
-					Height: 220, Scrollable: true, Sizing: gui.FillFit, Disabled: p.busy,
+					Placeholder: "Describe what OpenCode should do…", Text: p.prompt, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).newWork.prompt = value
 					},
-				}),
+				}, 140, 280)),
 			)
 			footer = modalFooterLayout(
 				[]gui.View{appButton(gui.ButtonCfg{ID: "new-work-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: s.newWorkCloseBlocked(), OnClick: func(ctx gui.EventCtx) {
@@ -936,18 +934,18 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 				}),
 			}}))
 			if p.promptChoice == "original" {
-				body = append(body, gui.Input(gui.InputCfg{
+				body = append(body, gui.Input(autoGrowMultilineInput(gui.InputCfg{
 					ID: "quick-request-prompt-original", Label: "Original prompt", A11YCfg: gui.A11YCfg{A11YLabel: "Original prompt"},
-					Text: p.original, Mode: gui.InputMultiline, Height: 190, Scrollable: true, ReadOnly: true, Sizing: gui.FillFit,
-				}))
+					Text: p.original, ReadOnly: true,
+				}, 120, 240)))
 			} else {
-				body = append(body, gui.Input(gui.InputCfg{
+				body = append(body, gui.Input(autoGrowMultilineInput(gui.InputCfg{
 					ID: "quick-request-prompt-suggested", Label: "Suggested prompt to send", A11YCfg: gui.A11YCfg{A11YLabel: "Suggested prompt to send"},
-					Text: p.suggested, Mode: gui.InputMultiline, Height: 190, Scrollable: true, Sizing: gui.FillFit, Disabled: p.busy,
+					Text: p.suggested, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).newWork.suggested = value
 					},
-				}))
+				}, 120, 240)))
 			}
 			body = append(body,
 				gui.Input(gui.InputCfg{
@@ -1044,6 +1042,15 @@ func buttonVariantForSelected(selected bool) gui.ButtonVariant {
 
 // --- Global Create menu and Workspace picker -----------------------------
 
+// createMenuWidth is the shared explicit width for the global Create popover in
+// both collapsed and expanded navigation-rail states.
+const (
+	createMenuWidth             float32 = 232
+	createMenuPadding           float32 = 4
+	collapsedCreateTriggerWidth float32 = navigationRailCollapsedWidth - 14
+	expandedCreateTriggerWidth  float32 = navigationRailExpandedWidth - 14
+)
+
 func (s *appState) activeOpenCodeSessionID() string {
 	if s.activeQuickRequestID != "" {
 		return s.quickPage.SessionID
@@ -1118,31 +1125,39 @@ func (s *appState) createMenuView(w *gui.Window, state *appState) gui.View {
 	return gui.Popover(w, gui.PopoverCfg{
 		ID: "global-create-menu", OverlayCfg: gui.OverlayCfg{Placement: gui.PlacementTopStart},
 		A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
+		Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
 		Trigger: func(toggle func(gui.EventCtx)) gui.View {
 			onClick := func(ctx gui.EventCtx) {
 				toggle(ctx)
 				ctx.Consume()
 			}
+			// Both triggers fill the rail's inner width like destination rows.
+			// 9px start padding plus the reserved 2px action edge places the
+			// icon at x=19 on the rail's fixed icon column with the toggle.
 			if state.navigationExpanded {
-				// 5px start padding plus the reserved 2px action edge keeps
-				// the icon on the rail's fixed icon column.
 				return appButton(gui.ButtonCfg{
 					ID: "global-create-menu-toggle", Label: "Create…",
 					A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
-					Variant: gui.ButtonPrimary, Sizing: gui.FitFit,
+					Variant: gui.ButtonPrimary, Sizing: gui.FixedFit,
+					Width:   expandedCreateTriggerWidth,
 					Icon:    appIconCfg("plus", 14, appButtonIconColor(gui.ButtonPrimary)),
-					Padding: gui.NewPadding(4, 8, 4, 5), HAlign: gui.Some(gui.HAlignStart),
+					Padding: gui.NewPadding(4, 9, 4, 9), HAlign: gui.Some(gui.HAlignStart),
 					OnClick: onClick,
 				})
 			}
-			return appIconButton(appIconButtonConfig{
-				ID: "global-create-menu-toggle", Icon: "plus",
-				A11YLabel: "Create new work", Variant: gui.ButtonPrimary, OnClick: onClick,
+			return appButton(gui.ButtonCfg{
+				ID: "global-create-menu-toggle", A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
+				Variant: gui.ButtonPrimary, Sizing: gui.FixedFixed,
+				Width: collapsedCreateTriggerWidth, Height: appIconButtonDefaultSize,
+				Icon:    appIconCfg("plus", 14, appButtonIconColor(gui.ButtonPrimary)),
+				Padding: gui.NewPadding(4, 9, 4, 9), HAlign: gui.Some(gui.HAlignStart),
+				VAlign: gui.Some(gui.VAlignMiddle), OnClick: onClick,
 			})
 		},
 		Content: []gui.View{gui.Column(gui.ContainerCfg{
-			Sizing: gui.FillFit, MinWidth: 220, Padding: gui.NewPadding(4, 4, 4, 4),
-			Spacing: gui.SpacingPx(2), Color: c64GrayBridgeInterior,
+			Sizing: gui.FixedFit, Width: createMenuWidth,
+			Padding: gui.NewPadding(createMenuPadding, createMenuPadding, createMenuPadding, createMenuPadding),
+			Spacing: gui.SpacingPx(2), SizeBorder: gui.NoBorder, Color: c64GrayBridgeInterior,
 			Radius: gui.RadiusPx(2), Shadow: c64GrayBridgeShadowPopover, Content: content,
 		})},
 	})
