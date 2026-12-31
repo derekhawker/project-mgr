@@ -26,7 +26,10 @@ the branch and inspect changes before editing; if state is uncertain or missing,
 preserve it and report before editing. Start from the current project base (check
 remote divergence); new worktrees start detached. Move the session, then verify
 root, branch, and status. Preserve other changes; don't transfer them without
-asking. Install worktree dependencies; never symlink `node_modules`.
+asking. Install worktree dependencies; never symlink `node_modules`. If code
+navigation indexing is available, initialize the worktree's index for its
+languages before exploring code (for CodeSitter:
+`codesitter index --path . --force --lang <project languages>`).
 
 When work starts, set `in_progress`, add concise `## Tasks`, and record
 `worktree_path`, `worktree_branch`, and exact `work_session_id`. Update the
