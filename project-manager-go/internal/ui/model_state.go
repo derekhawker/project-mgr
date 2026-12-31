@@ -8,6 +8,13 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 )
 
+// Default model names are long, so the selector menu is about 2.5x its
+// trigger width and the usual dropdown height while the trigger stays compact.
+const (
+	defaultModelMenuWidth     float32 = 600
+	defaultModelMenuMaxHeight float32 = 550
+)
+
 type modelState struct {
 	catalog       []opencode.ModelCatalogEntry
 	current       string
@@ -138,14 +145,16 @@ func defaultModelControls(w *gui.Window, state *appState) gui.View {
 			options = append(options, gui.NewSelectOption(entry.Label(), entry.Reference().Key()))
 		}
 		options = sortedSelectOptions(options)
-		items = append(items, optionDropdown(
-			"default-model", "OpenCode default model for new sessions", options, p.current,
-			p.saving || p.loading, gui.NewPadding(3, 6, 3, 6), 240,
-			func(value string, ctx gui.EventCtx) {
+		items = append(items, optionDropdown(optionDropdownConfig{
+			ID: "default-model", A11YLabel: "OpenCode default model for new sessions",
+			Options: options, Selected: p.current, Disabled: p.saving || p.loading,
+			Padding: gui.NewPadding(3, 6, 3, 6), MinWidth: 240,
+			PaneWidth: defaultModelMenuWidth, MaxHeight: defaultModelMenuMaxHeight,
+			OnSelect: func(value string, ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).changeDefaultModel(ctx.Window, value)
 				ctx.Consume()
 			},
-		))
+		}))
 	}
 	if p.saving {
 		items = append(items, gui.Label("Saving…", gui.TextStyle{}))

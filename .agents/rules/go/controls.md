@@ -91,16 +91,16 @@ paths:
   for `AccessStateSelected`) under `appSelectedControlTheme`
   (`SizeFocusRing = 0`). `appSelectedButton` uses the flat control and defaults
   an unspecified face to the golden `torOSMenuHighlight` fill, so selected
-  rows, nav items, and tabs keep one stationary `#454541` outer edge with no
-  hover/press movement; explicit caller fills (for example the white selected
-  workbench tab) are preserved. Keep the golden/selected or subtle row fill
-  inside that border; an inner border or thinner selected outer edge is a
-  defect. Exception: selected ticket rows in the ticket sidebar and Workspace
-  ticket list are fill-only — route them through `appListRowButtonHighlight`
+  rows and nav items keep one stationary `#454541` outer edge with no
+  hover/press movement. Keep the golden/selected or subtle row fill inside
+  that border; an inner border or thinner selected outer edge is a defect.
+  Exceptions: selected ticket rows in the ticket sidebar and Workspace ticket
+  list are fill-only — route them through `appListRowButtonHighlight`
   (`appSelectedFillButton`) for the golden `torOSMenuHighlight` highlight with
-  no selected-state border; `appSelectedFillTheme` also clears `FocusRing` so
-  pointer or keyboard focus never paints an outside dark perimeter around the
-  fill. Menu rows use fill alone without the selected outer edge. Use `appMenuButton` for menu rows so they get the TorOS pale-yellow
+  no selected-state border; workbench tabs use ghost inactive buttons and a
+  white active tab with the shared 1px `torOSControlBorder` and 2px
+  `appButtonShadow` outset, with `appSelectedFillTheme` suppressing dark focus
+  perimeters. Menu rows use fill alone without the selected outer edge. Use `appMenuButton` for menu rows so they get the TorOS pale-yellow
   pane with a golden hover/focus/pressed treatment. All Popover menu triggers
   (Tools, global Create, Workspace Create, and dropdowns) use the shared
   `appPopoverMenuTrigger` helper: the same inline button face, label/icon, and
@@ -259,12 +259,15 @@ paths:
   Progress bars through `appProgressBar` for the grey track and light-blue
   hardware fill. Two-state exclusive scopes (Workspace ticket
   Active/Archived) use `appSegmentedControl` for the 156–176px (default
-  164×28px) recessed `#DDDDDD` track, 2px inner inset, and equal no-gap hit
-  areas; only the selected half rises with `#A0CDF0` face, 1px white top/left
-  highlight, 2px `#5668AC` bottom/right bevel, and bold ink label, while labels
-  keep their measured width in both states. Expose one named radio group, one
-  Tab stop, one selected value; Left/Right and Home/End select and update the
-  list, and the focused group shows the external accent ring.
+  164×28px) neutral `#DDDDDD` track with a 1px `torOSControlBorder` perimeter,
+  2px inner inset, and equal no-gap hit areas; the selected half uses the
+  shared white default button face with 1px `torOSControlBorder` and bold ink
+  label, while the inactive half is a ghost button with regular ink and
+  `torOSControlHover` hover—no blue face, recess bevel, or selection focus
+  border. Labels keep their measured width in both states. Expose one named
+  radio group, one Tab stop, one selected value; Left/Right and Home/End
+  select and update the list, and the keyboard-focused group shows the
+  external accent border.
 - **Inset vs outset border rule**: inset/recessed edges are darker on the
   **left/top** only (checkbox/radio recessed well, input recess, recessed
   hardware controls) using a 1px top/left recess backing or darker left/top

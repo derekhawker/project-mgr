@@ -449,11 +449,9 @@ type appSegmentedControlConfig struct {
 	OnSelect  func(value string, ctx gui.EventCtx)
 }
 
-// appSegmentedControl renders the TorOS recessed hardware selector: a
-// #DDDDDD track with a dark top/left recess, white bottom/right highlight,
-// 2px inner inset, and a raised light-blue selected segment with a white
-// top/left highlight and dark-blue bottom/right bevel. Labels stay stationary
-// and reserve their width in both states.
+// appSegmentedControl renders a quiet neutral toggle track. The selected
+// segment uses the shared white default button style; inactive segments stay
+// flat and pick up the standard hover/press fill.
 func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
 	width := cfg.Width
 	if width <= 0 {
@@ -482,70 +480,58 @@ func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
 		label := gui.Text(gui.TextCfg{
 			Text: option.Label, TextStyle: labelStyle, Sizing: gui.FitFit,
 		})
-		var face gui.View
-		if option.Selected {
-			face = gui.Column(gui.ContainerCfg{
-				Sizing: gui.FillFill, Padding: gui.NewPadding(0, 2, 2, 0),
-				Color: torOSPrimaryBorder, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
-				Content: []gui.View{gui.Column(gui.ContainerCfg{
-					Sizing: gui.FillFill, Padding: gui.NewPadding(1, 0, 0, 1),
-					Color: gui.White, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
-					Content: []gui.View{gui.Row(gui.ContainerCfg{
-						Sizing: gui.FillFill, Padding: gui.NoPadding, Color: torOSPrimaryFace,
-						SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
-						HAlign: gui.HAlignCenter, VAlign: gui.VAlignMiddle,
-						Content: []gui.View{label},
-					})},
-				})},
-			})
-		} else {
-			face = gui.Row(gui.ContainerCfg{
-				Sizing: gui.FillFill, Padding: gui.NoPadding, Color: gui.ColorTransparent,
-				SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
-				HAlign: gui.HAlignCenter, VAlign: gui.VAlignMiddle,
-				Content: []gui.View{label},
-			})
-		}
 		a11yState := gui.AccessStateNone
 		if option.Selected {
 			a11yState = gui.AccessStateSelected
 		}
-		colors := gui.ColorSet{
-			Base: gui.ColorTransparent, Hover: torOSRailHover, Click: torOSActive, Focus: gui.ColorTransparent,
-			Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+		onClick := func(ctx gui.EventCtx) {
+			if cfg.Disabled || cfg.OnSelect == nil {
+				ctx.Consume()
+				return
+			}
+			if option.Selected {
+				ctx.Consume()
+				return
+			}
+			cfg.OnSelect(option.Value, ctx)
+			ctx.Consume()
 		}
-		if option.Selected {
-			colors.Hover = gui.ColorTransparent
-			colors.Click = gui.ColorTransparent
-			colors.Focus = gui.ColorTransparent
-		}
-		segment := gui.Button(gui.ButtonCfg{
+		buttonCfg := gui.ButtonCfg{
 			ID: option.ID, A11YCfg: gui.A11YCfg{A11YLabel: option.Label},
 			A11YRole: gui.AccessRoleRadioButton, A11YState: a11yState,
-			Variant: gui.ButtonGhost, FocusDisabled: true, Disabled: cfg.Disabled,
+			FocusDisabled: true, Disabled: cfg.Disabled,
 			Sizing: gui.FixedFixed, Width: segmentWidth, Height: segmentHeight,
-			Padding: gui.NoPadding, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
-			Colors: colors, Content: []gui.View{face},
-			OnClick: appClickOnRelease(nil, func(ctx gui.EventCtx) {
-				if cfg.Disabled || cfg.OnSelect == nil {
-					ctx.Consume()
-					return
-				}
-				if option.Selected {
-					ctx.Consume()
-					return
-				}
-				cfg.OnSelect(option.Value, ctx)
-				ctx.Consume()
-			}),
-		})
+			Padding: gui.NoPadding, Radius: gui.RadiusPx(appButtonCornerRadius),
+			HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
+			Content: []gui.View{gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFill, Padding: gui.NoPadding,
+				HAlign: gui.HAlignCenter, VAlign: gui.VAlignMiddle,
+				Content: []gui.View{label},
+			})},
+			OnClick: onClick,
+		}
+		var segment gui.View
+		if option.Selected {
+			buttonCfg.Variant = gui.ButtonSecondary
+			buttonCfg.Shadow = appNoShadow
+			segment = appButton(buttonCfg)
+		} else {
+			buttonCfg.Colors = gui.ColorSet{
+				Base: gui.ColorTransparent, Hover: torOSControlHover, Click: torOSActive,
+				Focus: gui.ColorTransparent, Border: gui.ColorTransparent,
+				BorderFocus: gui.ColorTransparent,
+			}
+			segment = appFlatButton(buttonCfg)
+		}
 		segments = append(segments, segment)
 	}
 
 	track := gui.Row(gui.ContainerCfg{
 		ID: cfg.ID, Sizing: gui.FixedFixed, Width: width, Height: height,
-		Padding: gui.NoPadding, Spacing: gui.NoSpacing, VAlign: gui.VAlignMiddle,
-		Color: gui.White, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+		Padding: gui.NewPadding(inset, inset, inset, inset), Spacing: gui.NoSpacing,
+		VAlign: gui.VAlignMiddle, Color: torOSControlWell,
+		SizeBorder: gui.BorderThin, ColorBorder: torOSControlBorder,
+		Radius:    gui.RadiusPx(appButtonCornerRadius),
 		Focusable: !cfg.Disabled, Disabled: cfg.Disabled,
 		A11YRole: gui.AccessRoleRadioGroup, A11YCfg: gui.A11YCfg{A11YLabel: cfg.A11YLabel},
 		OnKeyDown: func(ctx gui.EventCtx) {
@@ -591,25 +577,9 @@ func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
 			}
 			if ctx.Window.IsFocus(ctx.EffID(cfg.ID)) {
 				ctx.Layout.Shape.ColorBorder = torOSAccent
-				ctx.Layout.Shape.SizeBorder = 1
 			}
 		},
-		Content: []gui.View{gui.Column(gui.ContainerCfg{
-			Sizing: gui.FillFill, Padding: gui.NewPadding(0, 1, 1, 0),
-			Color: gui.White, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
-			Content: []gui.View{gui.Column(gui.ContainerCfg{
-				Sizing: gui.FillFill, Padding: gui.NewPadding(1, 0, 0, 1),
-				Color: torOSControlRecess, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
-				Content: []gui.View{gui.Column(gui.ContainerCfg{
-					Sizing: gui.FillFill, Padding: gui.NewPadding(1, 1, 1, 1),
-					Color: torOSControlWell, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
-					Content: []gui.View{gui.Row(gui.ContainerCfg{
-						Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
-						SizeBorder: gui.NoBorder, Content: segments,
-					})},
-				})},
-			})},
-		})},
+		Content: segments,
 	})
 	return track
 }

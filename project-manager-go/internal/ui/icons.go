@@ -167,27 +167,37 @@ func sortedSelectOptions(options []gui.SelectOption) []gui.SelectOption {
 	return sorted
 }
 
-// optionDropdown uses a filterable combobox when a list is long enough that
-// scanning it becomes work, and a plain select otherwise.
-func optionDropdown(id string, a11yLabel string, options []gui.SelectOption, selected string, disabled bool, padding gui.Padding, minWidth float32, onSelect func(string, gui.EventCtx)) gui.View {
-	options = sortedSelectOptions(options)
-	if len(options) > 7 {
-		return appCombobox(gui.ComboboxCfg{
-			ID: id, A11YCfg: gui.A11YCfg{A11YLabel: a11yLabel},
-			Value: selected, Options: options, Padding: padding, MinWidth: minWidth,
-			Disabled: disabled, OnSelect: onSelect,
-		})
-	}
+type optionDropdownConfig struct {
+	ID        string
+	A11YLabel string
+	Options   []gui.SelectOption
+	Selected  string
+	Disabled  bool
+	Padding   gui.Padding
+	MinWidth  float32
+	PaneWidth float32
+	MaxHeight float32
+	OnSelect  func(string, gui.EventCtx)
+}
+
+// optionDropdown uses a filterable menu when a list is long enough that
+// scanning it becomes work, and a plain select otherwise. PaneWidth and
+// MaxHeight size the menu pane independently from the trigger.
+func optionDropdown(cfg optionDropdownConfig) gui.View {
+	options := sortedSelectOptions(cfg.Options)
 	var selectedValues []string
-	if selected != "" {
-		selectedValues = []string{selected}
+	if cfg.Selected != "" {
+		selectedValues = []string{cfg.Selected}
 	}
-	return appSelect(gui.SelectCfg{
-		ID: id, A11YCfg: gui.A11YCfg{A11YLabel: a11yLabel},
-		Options: options, Selected: selectedValues, Padding: padding, MinWidth: minWidth,
-		Disabled: disabled, OnSelect: func(values []string, ctx gui.EventCtx) {
-			if len(values) > 0 {
-				onSelect(values[0], ctx)
+	return appDropdown(appDropdownConfig{
+		ID: cfg.ID, A11YLabel: cfg.A11YLabel,
+		Options: options, Selected: selectedValues,
+		Filterable: len(options) > 7, Disabled: cfg.Disabled,
+		MinWidth: cfg.MinWidth, PaneWidth: cfg.PaneWidth, MaxHeight: cfg.MaxHeight,
+		Padding: cfg.Padding,
+		OnPick: func(values []string, ctx gui.EventCtx) {
+			if len(values) > 0 && cfg.OnSelect != nil {
+				cfg.OnSelect(values[0], ctx)
 			}
 		},
 	})
@@ -214,6 +224,7 @@ type appDropdownConfig struct {
 	Filterable  bool
 	Disabled    bool
 	MinWidth    float32
+	PaneWidth   float32
 	MaxHeight   float32
 	Padding     gui.Padding
 	OnPick      func(values []string, ctx gui.EventCtx)
@@ -250,7 +261,10 @@ func appDropdown(cfg appDropdownConfig) gui.View {
 	if !padding.IsSet() {
 		padding = gui.NewPadding(4, 8, 4, 8)
 	}
-	paneWidth := width
+	paneWidth := cfg.PaneWidth
+	if paneWidth <= 0 {
+		paneWidth = width
+	}
 	popoverID := cfg.ID + "-popover"
 	field := gui.Themed(appMenuTheme, func(win *gui.Window) gui.View {
 		if win == nil {

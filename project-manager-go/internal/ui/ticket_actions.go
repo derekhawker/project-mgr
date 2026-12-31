@@ -245,10 +245,10 @@ func ticketWorkPageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.V
 	return spec, workbenchView(w, state), true
 }
 
-// workbenchTab renders one tab inside the shared recessed workbench strip.
-// Inactive tabs stay flat; only the selected tab rises with a white face and
-// a single 2px dark outer edge. A closeable tab keeps its 20px close target
-// inside the same tab footprint without activating the tab.
+// workbenchTab renders one tab inside the shared neutral workbench strip.
+// Inactive tabs are ghost buttons; the selected tab uses the shared white
+// default button face and normal light border. A closeable tab keeps its 20px
+// close target inside the same tab footprint without activating the tab.
 func workbenchTab(w *gui.Window, id, label string, selected, closable bool, onClick func(gui.EventCtx), onClose func(gui.EventCtx)) gui.View {
 	labelStyle := gui.CurrentTheme().TextStyleBodySmall
 	labelStyle.Size = 12
@@ -262,21 +262,16 @@ func workbenchTab(w *gui.Window, id, label string, selected, closable bool, onCl
 	if selected {
 		labelStyle = boldStyle
 	}
-	tabColors := gui.ColorSet{
-		Base: gui.ColorTransparent, Hover: torOSRailHover, Click: torOSActive, Focus: gui.ColorTransparent,
-		Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
-	}
-	if selected {
-		tabColors = gui.ColorSet{
-			Base: gui.White, Hover: gui.White, Click: gui.White, Focus: gui.White,
-			Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
-		}
-	}
 	mainCfg := gui.ButtonCfg{
 		ID: id, A11YCfg: gui.A11YCfg{A11YLabel: "Open " + label},
 		Content: []gui.View{gui.Text(gui.TextCfg{Text: label, TextStyle: labelStyle, Sizing: gui.FitFit, MinWidth: minWidth})},
 		Sizing:  gui.FitFit, Padding: gui.NewPadding(2, 7, 2, 7),
-		Colors: tabColors, OnClick: onClick,
+		Colors: gui.ColorSet{
+			Base: gui.ColorTransparent, Hover: torOSControlHover, Click: torOSActive,
+			Focus: gui.ColorTransparent, Border: gui.ColorTransparent,
+			BorderFocus: gui.ColorTransparent,
+		},
+		OnClick: onClick,
 	}
 	if selected {
 		mainCfg.A11YState = gui.AccessStateSelected
@@ -289,25 +284,28 @@ func workbenchTab(w *gui.Window, id, label string, selected, closable bool, onCl
 			Padding: gui.NoPadding, HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
 			Content: []gui.View{appIcon("close", 10, torOSMenuInk)},
 			Colors: gui.ColorSet{
-				Base: gui.ColorTransparent, Hover: torOSRailHover, Click: torOSActive, Focus: gui.ColorTransparent,
-				Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+				Base: gui.ColorTransparent, Hover: torOSControlHover, Click: torOSActive,
+				Focus: gui.ColorTransparent, Border: gui.ColorTransparent,
+				BorderFocus: gui.ColorTransparent,
 			},
 			OnClick: onClose,
 		}))
 	}
 	borderColor := gui.ColorTransparent
-	if selected {
-		borderColor = torOSAccent
-	}
 	fill := gui.ColorTransparent
+	var shadow *gui.BoxShadow
 	if selected {
+		borderColor = torOSControlBorder
 		fill = gui.White
+		shadow = appButtonShadow
 	}
-	return gui.Row(gui.ContainerCfg{
-		Sizing: gui.FitFit, Height: 28, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
-		VAlign: gui.VAlignMiddle, HAlign: gui.HAlignCenter,
-		Color: fill, SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: borderColor,
-		Radius: gui.RadiusPx(appButtonCornerRadius), Content: parts,
+	return gui.Themed(appSelectedFillTheme, func(*gui.Window) gui.View {
+		return gui.Row(gui.ContainerCfg{
+			Sizing: gui.FitFit, Height: 28, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+			VAlign: gui.VAlignMiddle, HAlign: gui.HAlignCenter,
+			Color: fill, SizeBorder: gui.BorderThin, ColorBorder: borderColor,
+			Shadow: shadow, Radius: gui.RadiusPx(appButtonCornerRadius), Content: parts,
+		})
 	})
 }
 
@@ -474,22 +472,14 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
 }
 
-// workbenchStrip wraps tab lists in the shared shallow TorOS recessed well:
-// #DDDDDD face, 1px #7F7F7A top/left edge, white bottom/right highlight.
+// workbenchStrip wraps tab lists in one quiet neutral surface.
 func workbenchStrip(id string, content []gui.View) gui.View {
 	return gui.Row(gui.ContainerCfg{
-		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(0, 1, 1, 0),
-		Color: gui.White, SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2),
-		Content: []gui.View{gui.Row(gui.ContainerCfg{
-			Sizing: gui.FillFill, Padding: gui.NewPadding(1, 0, 0, 1),
-			Color: torOSControlRecess, SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2),
-			Content: []gui.View{gui.Row(gui.ContainerCfg{
-				Sizing: gui.FillFill, Padding: gui.NewPadding(2, 4, 2, 4),
-				Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
-				Color: torOSControlWell, SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2),
-				Content: content,
-			})},
-		})},
+		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4),
+		Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
+		Color: torOSControlWell, SizeBorder: gui.BorderThin,
+		ColorBorder: torOSControlBorder, Radius: gui.RadiusPx(appButtonCornerRadius),
+		Content: content,
 	})
 }
 

@@ -78,12 +78,14 @@ items remain pending user usability review and native visual checks:
   radios, switches, segmented choices, and ticket-row actions activate on
   mouse release inside the pressed control; press shows pressed feedback,
   release outside cancels, and keyboard/assistive activation stays immediate.
-  Selected buttons/tabs/rows use `appSelectedButton` for the golden fill plus
+  Selected buttons/rows use `appSelectedButton` for the golden fill plus
   one uniform 2px `#454541` outer edge inside the footprint with no label or
   icon shift; selected ticket rows in the ticket sidebar and Workspace ticket
   list use `appListRowButtonHighlight` for the golden highlight fill only with
   no selected-state border or focus perimeter (`appSelectedFillTheme` disables
-  the outside FocusRing); selected menu rows use fill alone. Modal Cancel uses the quiet
+  the outside FocusRing); workbench tabs use ghost inactive tabs and a white
+  active tab with 1px `torOSControlBorder` and the shared outset shadow with no
+  dark focus perimeter; selected menu rows use fill alone. Modal Cancel uses the quiet
   raised ghost shell. Menu and dropdown triggers use the shared raised default
   shell when closed and turn golden with the 1px blue outline and zero depth
   while open; Tools, global Create, and Workspace Create share one Popover
@@ -109,9 +111,13 @@ items remain pending user usability review and native visual checks:
   are subtle 12px labels on white with a 1px colored border, 4px radius, and
   contrasty colored ink (Draft `#858580`/`#454541`, In progress
   `#6E8FD0`/`#273E72`, Blocked `#B87266`/`#78352D`, Done `#6F9B57`/`#365D26`),
-  and Workspace Tickets uses one 164×28px recessed segmented Active/Archived
-  control with a raised light-blue selected half, one Tab stop, and Left/Right
-  switching that restores each scope's sort. Modal bodies are white with 12px
+  and Workspace Tickets uses one 164×28px neutral segmented Active/Archived
+  control with a white selected button face, ghost inactive half, one Tab stop,
+  and Left/Right switching that restores each scope's sort. The default model
+  selector keeps a compact trigger but opens a 600×550 menu pane for long model
+  names. Workbench tabs sit on one neutral strip with ghost inactive tabs and a
+  white active tab using the shared border and outset shadow, with no dark focus
+  perimeter. Modal bodies are white with 12px
   insets, grey `#F6F6F2` title/footer bars, and pinned regions; dialogs dim the
   window with the dark olive `torOSModalCurtain` scrim instead of a drop
   shadow, wizard steps are 36px soft-blue active circles connected by a 1px

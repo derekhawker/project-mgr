@@ -196,9 +196,10 @@ current preview implements:
   expand/collapse button only on Change Review, auto-expands on Ticket,
   OpenCode, tool terminal, and Docs tabs, and returns in full in the browser. A single compact
   toolbar row combines an icon-only New
-  session control left of sidebar-style underline tabs (Ticket first, then
-  OpenCode, tool terminals, Change Review, and Docs) with refresh, Retry, and
-  Tools at the right. The Ticket tab is its own page and is no longer listed in Docs. The
+  session control left of a neutral tab strip (Ticket first, then OpenCode,
+  tool terminals, Change Review, and Docs; ghost inactive tabs and a white
+  active default-button tab with border and outset shadow) with refresh, Retry,
+  and Tools at the right. The Ticket tab is its own page and is no longer listed in Docs. The
   page embeds the ticket's exact OpenCode session in an interactive PTY
   terminal (locally patched go-term v0.18.0) that receives keyboard focus for
   typing, with closeable OpenCode and tool terminal tabs, Ctrl/Cmd+click links,

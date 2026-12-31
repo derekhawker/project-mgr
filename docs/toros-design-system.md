@@ -197,25 +197,28 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
   `appClickOnRelease`; do not fire actions directly from press-time `OnClick`.
 - **Flat controls:** use dedicated row, tab, menu and rail treatments, never
   ghost action shells. `appListRowButton` keeps lists and trees flat. For
-  selected rows, nav items and tabs, `appSelectedButton` draws one uniform
-  2px `#454541` outer edge with the selected fill; reserve the edge inside
-  the footprint so labels stay put. Exception: selected ticket rows in the
-  ticket sidebar and Workspace ticket list use `appListRowButtonHighlight` /
-  `appSelectedFillButton` for the golden `#EBCB71` highlight fill only, with
-  no selected-state border; `appSelectedFillTheme` also disables the outside
-  focus ring so clicking or focusing one of those rows never draws a dark
-  perimeter around the fill. Menu items use fill alone.
+  selected rows and nav items, `appSelectedButton` draws one uniform 2px
+  `#454541` outer edge with the selected fill; reserve the edge inside the
+  footprint so labels stay put. Exceptions: selected ticket rows in the ticket
+  sidebar and Workspace ticket list use `appListRowButtonHighlight` /
+  `appSelectedFillButton` for the golden `#EBCB71` highlight fill only, with no
+  selected-state border; workbench tabs use the white default-button face with
+  a 1px `torOSControlBorder` and 2px outset (see below). `appSelectedFillTheme`
+  also disables the outside focus ring so clicking or focusing those controls
+  never draws a dark perimeter around the fill. Menu items use fill alone.
 
 ### Ticket workbench tabs
 
-- Put the tabs in one shallow `#DDDDDD` well with a 1px `#7F7F7A` top/left
-  recess and white bottom/right highlight. Center 28px tabs and toolbar
-  controls on the same line. Wrap whole tabs at narrow widths.
-- Inactive tabs are flat, regular weight, with a `#ECECE8` hover tint. Raise
-  only the selected tab: white face, bold label, single dark selection edge.
-  Size for the bold label in both states. Keep a 20–24px close target inside
-  each closeable tab, separate from activation. Closing an inactive terminal
-  must not select it. Ticket, Change Review and Docs have no close target.
+- Put the tabs in one shallow neutral `#DDDDDD` strip with a 1px
+  `torOSControlBorder` perimeter and no layered recess. Center 28px tabs and
+  toolbar controls on the same line. Wrap whole tabs at narrow widths.
+- Inactive tabs are flat ghost buttons with regular weight, `torOSControlHover`
+  hover, and pressed fill feedback. Raise only the selected tab: shared white
+  default-button face, 1px `torOSControlBorder`, hard 2px `#858580` right/bottom
+  outset shadow, and bold label—never a dark focus or selection border. Size
+  for the bold label in both states. Keep a 20–24px close target inside each
+  closeable tab, separate from activation. Closing an inactive terminal must
+  not select it. Ticket, Change Review and Docs have no close target.
 - Keep **New terminal** on the left, **Restart** (when available) and **Tools**
   on the right. Use tooltips and accessible names to distinguish New terminal
   from global Create and Restart from list Refresh. The dark terminal fills
@@ -237,17 +240,17 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
 
 ### Active / Archived ticket scope
 
-- Use one 164×28px segmented control (156–176px wide as needed). Recess the
-  `#DDDDDD` track with a 1px `#7F7F7A` top/left edge and white bottom/right
-  highlight. Inset the two equal hit areas 2px total from the outer bounds
-  (80×24px each at 164px). No gap, radio dots or separate button frames.
-- Only the selected half rises: `#A0CDF0` face, 1px white top/left highlight,
-  2px `#5668AC` bottom/right bevel and bold `#15150F` label. Center regular
-  dark text on the bare track for the other half; tint it `#ECECE8` on hover.
-  Move the bevel on selection without shifting labels or resizing the track.
+- Use one 164×28px segmented control (156–176px wide as needed) on a plain
+  `#DDDDDD` neutral track with a 1px `torOSControlBorder` perimeter. Inset the
+  two equal hit areas 2px total from the outer bounds (80×24px each at 164px).
+  No gap, recess, blue face, or separate button frames.
+- Only the selected half uses the shared white default button face, 1px
+  `torOSControlBorder`, and bold `#15150F` label. The other half stays a ghost
+  button with regular dark text and `torOSControlHover` on hover. Selection
+  never shifts labels, resizes the track, or adds a dark focus border.
 - Expose one named single-choice group, one Tab stop and one selected value.
-  Focus the group externally. Click either half or use Left/Right to select
-  and update the list. Restore each scope's own sort when switching back.
+  Click either half or use Left/Right to select and update the list. Restore
+  each scope's own sort when switching back.
 
 ## Menus, popovers, and context menus
 

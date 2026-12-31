@@ -415,14 +415,18 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 			s.loadRecentTickets(ctx.Window)
 			ctx.Consume()
 		}}),
-		optionDropdown("ticket-sort", "Sort tickets", sortOptions, sortValue, false, gui.NewPadding(3, 6, 3, 6), 120, func(value string, ctx gui.EventCtx) {
-			s := gui.State[appState](ctx.Window)
-			if s.archived {
-				s.archiveSort = value
-			} else {
-				s.activeSort = value
-			}
-			s.rebuildTicketOptions()
+		optionDropdown(optionDropdownConfig{
+			ID: "ticket-sort", A11YLabel: "Sort tickets", Options: sortOptions, Selected: sortValue,
+			Padding: gui.NewPadding(3, 6, 3, 6), MinWidth: 120,
+			OnSelect: func(value string, ctx gui.EventCtx) {
+				s := gui.State[appState](ctx.Window)
+				if s.archived {
+					s.archiveSort = value
+				} else {
+					s.activeSort = value
+				}
+				s.rebuildTicketOptions()
+			},
 		}),
 	}})
 	var headerItems []gui.View

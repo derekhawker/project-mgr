@@ -140,8 +140,10 @@ ancestors: a selected Workspace's browser reads
 Workspaces page. Ticket
 actions sit in each list row; the header row holds Create ticket and the default
 model control, while the list toolbar right-aligns the icon-only Refresh button
-and the sorted sort selection beside an Active/Archived button-style scope
-switch (Active first, Archived second). Shared icon-only buttons and compact
+and the sorted sort selection beside a neutral Active/Archived segmented switch
+(Active first, Archived second) with a white selected button value and ghost
+inactive value. The default model selector keeps a compact 240px trigger while
+its menu pane opens 600px wide and up to 550px tall for long model names. Shared icon-only buttons and compact
 labeled/icon actions live in `buttons.go`; fixed-size icon buttons center a
 glyph inside a stable square hit target, while labeled icon actions size to
 their content so icons never clip, and SVG icons use dark label ink for non-default
