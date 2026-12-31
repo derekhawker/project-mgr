@@ -352,17 +352,6 @@ const (
 	repoToolsSourceMakefile
 )
 
-func repoToolsSourceColor(source repoToolsGroupSource) gui.Color {
-	switch source {
-	case repoToolsSourcePackageJSON:
-		return c64GrayBridgeBlue
-	case repoToolsSourceMakefile:
-		return c64GrayBridgeOchre
-	default:
-		return c64GrayBridgeMuted
-	}
-}
-
 type repoToolsMenuEntry struct {
 	ID   string
 	Text string
@@ -419,28 +408,37 @@ func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPop
 	}
 	theme := gui.CurrentTheme()
 	muted := theme.TextStyleBodySmall
-	muted.Color = c64GrayBridgeMuted
+	muted.Color = torOSMuted
 	sectionStyle := theme.TextStyleBodySmall.Bold()
 	sectionStyle.Size = 11
-	sectionStyle.Color = c64GrayBridgeMuted
+	sectionStyle.Color = torOSMuted
 	sectionStyle.LetterSpacing = 0.3
 	groupStyle := theme.TextStyleBodySmall.Bold()
-	groupStyle.Color = c64GrayBridgeText
-	sourceMarker := func(source repoToolsGroupSource) gui.View {
+	groupStyle.Color = torOSText
+	const (
+		repoToolsPlayIconSize   float32 = 11
+		repoToolsPlayIconGap    float32 = 6
+		repoToolsScriptRowInset float32 = 12
+	)
+	playIcon := func() gui.View {
+		return appMenuIcon("play", repoToolsPlayIconSize)
+	}
+	scriptInset := func() gui.View {
 		return gui.Row(gui.ContainerCfg{
-			Sizing: gui.FixedFixed, Width: 3, Height: 12, Padding: gui.NoPadding,
-			SizeBorder: gui.NoBorder, Color: repoToolsSourceColor(source), Radius: gui.RadiusPx(1),
+			Sizing: gui.FixedFixed, Width: repoToolsScriptRowInset, Height: 1, Padding: gui.NoPadding,
+			SizeBorder: gui.NoBorder, Color: gui.ColorTransparent,
 		})
 	}
 	var rows []gui.View
-	for _, entry := range entries {
+	for index, entry := range entries {
 		entry := entry
 		switch {
 		case entry.Separator:
-			rows = append(rows, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(4, 0, 4, 0)}))
+			rows = append(rows, appMenuSeparator())
 		case entry.Kind == repoToolsSectionHeading:
 			rowCfg := gui.ContainerCfg{
 				ID: entry.ID, Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 3, 8),
+				Color: torOSMenuPanel, SizeBorder: gui.NoBorder,
 				A11YRole: gui.AccessRoleHeading, A11YCfg: gui.A11YCfg{A11YLabel: entry.Text},
 				Content: []gui.View{
 					gui.Text(gui.TextCfg{Text: entry.Text, TextStyle: sectionStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
@@ -448,13 +446,13 @@ func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPop
 			}
 			rows = append(rows, gui.Row(rowCfg))
 		case entry.Kind == repoToolsGroupHeading:
-			// Group headings are not clickable, so they stay marker-free
-			// like other section headings; script rows indent beneath them
-			// and carry the source marker instead.
+			// Group headings are not clickable and blend into the yellow
+			// menu pane; clickable rows carry the black menu-ink play icon
+			// and script rows carry a leading inset beneath their heading.
 			rows = append(rows, gui.Row(gui.ContainerCfg{
 				ID: entry.ID, Sizing: gui.FillFit, Padding: gui.NewPadding(5, 8, 5, 8),
 				VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder,
-				Color: c64GrayBridgePanel, Radius: gui.RadiusPx(2),
+				Color: torOSMenuPanel, Radius: gui.RadiusPx(2),
 				A11YRole: gui.AccessRoleHeading, A11YCfg: gui.A11YCfg{A11YLabel: entry.Text},
 				Content: []gui.View{
 					gui.Text(gui.TextCfg{Text: entry.Text, TextStyle: groupStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
@@ -474,7 +472,8 @@ func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPop
 			button := gui.ButtonCfg{
 				ID: entry.ID, A11YCfg: gui.A11YCfg{A11YLabel: entry.Text},
 				Variant: gui.ButtonGhost, Sizing: gui.FillFit,
-				Padding: gui.NewPadding(3, 8, 3, 8), HAlign: gui.Some(gui.HAlignStart),
+				Padding:    gui.NewPadding(4, secondSidebarPadding, 4, secondSidebarPadding),
+				HAlign:     gui.Some(gui.HAlignStart),
 				SizeBorder: gui.NoBorder, Disabled: entry.Disabled,
 				OnClick: func(ctx gui.EventCtx) {
 					closeRepoToolsMenuByID(ctx, opts.ID)
@@ -484,20 +483,25 @@ func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPop
 					ctx.Consume()
 				},
 			}
+			// Every clickable tool row carries a black right-facing play icon;
+			// script rows add a leading inset beneath their non-clickable group
+			// heading so package.json scripts and Makefile targets stay grouped.
+			rowContent := make([]gui.View, 0, 3)
 			if entry.Source != repoToolsSourceNone {
-				// Script rows indent beneath the marker-free group heading
-				// and carry the source marker so long lists stay scannable.
-				button.Content = []gui.View{gui.Row(gui.ContainerCfg{
-					Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8),
-					VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder, Content: []gui.View{
-						sourceMarker(entry.Source),
-						gui.Text(gui.TextCfg{Text: entry.Text, TextStyle: theme.TextStyleBody, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-					},
-				})}
-			} else {
-				button.Label = entry.Text
+				rowContent = append(rowContent, scriptInset())
 			}
-			rows = append(rows, appButton(button))
+			rowContent = append(rowContent,
+				playIcon(),
+				gui.Text(gui.TextCfg{Text: entry.Text, TextStyle: theme.TextStyleBody, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+			)
+			button.Content = []gui.View{gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(repoToolsPlayIconGap),
+				VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder, Content: rowContent,
+			})}
+			rows = append(rows, appMenuButton(button))
+			if index+1 < len(entries) && !entries[index+1].Separator && entries[index+1].Kind == repoToolsAction {
+				rows = append(rows, appMenuSeparator())
+			}
 		}
 	}
 	if len(rows) == 0 {
@@ -512,28 +516,17 @@ func repoToolsPopoverWithOptions(entries []repoToolsMenuEntry, opts repoToolsPop
 		Padding: gui.NewPadding(4, 4, 4, 4), Spacing: gui.SpacingPx(1), Content: rows,
 	})
 	disabled := opts.Disabled
-	return gui.Popover(nil, gui.PopoverCfg{
-		ID:      opts.ID,
-		Padding: gui.NoPadding,
+	return appPopover(nil, gui.PopoverCfg{
+		ID:         opts.ID,
+		Padding:    gui.NoPadding,
+		Colors:     appMenuPopoverColors(),
+		SizeBorder: gui.BorderThin,
+		Radius:     gui.RadiusPx(2),
 		Trigger: func(toggle func(gui.EventCtx)) gui.View {
-			return appButton(gui.ButtonCfg{
-				ID: opts.TriggerID, A11YCfg: gui.A11YCfg{A11YLabel: opts.A11YLabel},
-				Content: []gui.View{
-					gui.Text(gui.TextCfg{Text: "Tools", Sizing: gui.FitFit}),
-					appIcon("chevron", 12, appButtonIconColor(gui.ButtonSecondary)),
-				},
-				Padding: gui.NewPadding(3, 8, 3, 8), Disabled: disabled,
-				OnClick: func(ctx gui.EventCtx) {
-					if disabled {
-						return
-					}
-					if opts.OnOpen != nil {
-						opts.OnOpen(ctx)
-					}
-					toggle(ctx)
-					ctx.Consume()
-				},
-			})
+			return appPopoverMenuTrigger(opts.ID, appPopoverMenuTriggerConfig{
+				ID: opts.TriggerID, Label: "Tools", A11YLabel: opts.A11YLabel,
+				Disabled: disabled, OnOpen: opts.OnOpen,
+			}, toggle)
 		},
 		Content: []gui.View{panel},
 	})

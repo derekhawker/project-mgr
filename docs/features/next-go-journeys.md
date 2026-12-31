@@ -438,7 +438,7 @@ user usability review and native visual checks.
   action gaps.
 - [ ] **Compact ticket sidebar rows:** Remove extra contextual-menu wrapper
   padding from ticket sidebar rows while keeping seamless zero-spacing rows
-  with partial-width bottom separators within a group and extra internal left
+  with full-width bottom separators within a group and extra internal left
   padding on ticket rows.
 - [ ] **Repositories redesign:** Primary **Add directories** left, 260px search
   and labeled **Refresh** right, a library form card with inline error, a page
@@ -464,9 +464,10 @@ user usability review and native visual checks.
   Quick Request pages keep the heading inset while terminal content reaches the
   right and bottom window edges with no gap; ordinary pages retain their 8px
   frame.
-- [ ] **Variant-tinted button icons:** Button SVG icons copy their variant's
-  label hue at a quieter opacity (0.75) through `appButtonIconColor`, fixing
-  mismatched red/magenta icons on Workspace Create/Delete and other actions.
+- [ ] **Button icon ink:** Button SVG icons use dark label ink whenever the
+  button is a non-default variant or has text beside the icon; only icon-only
+  default buttons keep the quieter 0.75 opacity through `appButtonIconColor`.
+  Menu-list icons are always black `torOSMenuInk`.
 - [ ] **Ticket row hamburger menu:** Ticket rows keep Work/Resume inline and
   move Change label and eligible Cancel or Restore actions into a hamburger
   menu; active-session cancellation is unavailable with an explanatory menu
@@ -486,11 +487,12 @@ checks.
   **Tickets** section headings screen-reader-only, remove per-ticket chevron
   arrows and tree connectors, give non-clickable group labels bold muted
   spacing before their ticket rows, give ticket rows extra internal left
-  padding, and separate adjacent tickets with a low-opacity partial-width bottom
-  rule. Seat the sidebar panels on the page-grey background without a dark
-  frame. On workspace-shell pages, place the flat page-grey destination heading
-  (small accent vertical bar plus standard dark title text, zero
-  masthead top padding) on the same shared page-heading frame as other
+  padding, and separate adjacent tickets with a full-width 2px light-grey
+  bottom rule. Seat the pale-yellow framed sidebar panels on the darker-grey
+  seam outer column without a dark frame. On workspace-shell pages, place the
+  inline breadcrumb heading (transparent crumbs with colored icons and subtle
+  1px slanted separators, standard dark title text, zero masthead top padding)
+  on the white page background and the same shared page-heading frame as other
   destinations above both the ticket sidebar and right-side content.
 - [ ] **Workspaces destination:** Move Workspaces to a top-level destination
   alongside Ports and Repositories. The **Workspaces** page offers **New
@@ -534,8 +536,10 @@ remain unchecked pending user final review.
   rail states. Both triggers fill the rail's inner destination-item width while
   keeping the icon on the fixed left column: the expanded **Create…** trigger
   is 182px wide (matching destination items), and the collapsed trigger is a
-  full-width 62×28px raised `+` button. Sources:
-  `project-manager-go/internal/ui/newwork.go`, `navigation.go`, and
+  full-width 62×28px raised `+` button. The trigger uses the same shared
+  Popover chevron menu implementation as Tools and Workspace Create, with an
+  upward chevron because its menu opens above the button. Sources:
+  `project-manager-go/internal/ui/newwork.go`, `menus.go`, `navigation.go`, and
   `navigation_test.go`.
 - [ ] **Cursor flicker fix:** Remove focusable text from inside clickable
   controls (the port detail toggle summary/identity and Pull Request row
@@ -604,14 +608,25 @@ remain unchecked pending user final review.
   `ports.go`, `quick_requests.go`, `recent_tickets_page.go`, and
   `work_layout_test.go`.
 - [ ] **Tools menu script hierarchy:** Repository and Pull Request Tools
-  menus use bold muted section headings and marker-free panel-grey group bands
-  labeled **package.json scripts** and **Makefile targets**. Script rows indent
-  under the group heading text and carry a distinct 3px source marker (blue
-  for package scripts, ochre for Makefile targets), while ordinary
-  handoff/install actions stay unmarked at the normal row inset. Omit the
-  redundant Workspace name heading from the repository Tools menu. Sources:
-  `repo_tools.go`, `pull_request_tools.go`,
-  `repo_tools_test.go`, and `.agents/rules/go/controls.md`.
+  menus use bold muted section headings and group headings that blend into the
+  yellow menu background, labeled **package.json scripts** and **Makefile
+  targets**. Script rows indent under the group heading text and every
+  clickable row carries a black `torOSMenuInk` right-facing play icon, with no
+  source bars. Omit the redundant Workspace name heading from
+  the repository Tools menu. Sources: `repo_tools.go`,
+  `pull_request_tools.go`, `repo_tools_test.go`, and
+  `.agents/rules/go/controls.md`.
+- [ ] **TorOS control round 15:** Fix the scrollbar groove to run only between
+  the 20px arrow end zones on the white track, repeat the thumb ridges across
+  the entire 15px-thick blue button, remove the content-heading ribbing to the
+  right of breadcrumbs, keep radios circular with only a circular inset border
+  (documenting inset=left/top and outset=right/bottom borders), unify Create
+  and Tools menu triggers on the shared Popover chevron implementation (upward
+  chevron for main-nav Create), and add filled light-blue primary and muted
+  brick-red danger button variants with every delete/destructive action using
+  danger. Sources: `scrollbars.go`, `toros_controls.go`, `page_layout.go`,
+  `menus.go`, `repo_tools.go`, `ticket_actions.go`, `newwork.go`, `buttons.go`,
+  `theme.go`, and the TorOS design/rule docs.
 - [ ] **Change Review-only sidebar auto-collapse:** On a ticket work page, the
   ticket sidebar auto-collapses to its 24px gutter only on the Change Review
   subpage; Ticket, OpenCode/tool terminal, and Docs tabs auto-expand it. Manual
@@ -620,15 +635,16 @@ remain unchecked pending user final review.
   `ticket_actions.go`, `change_review_ui.go`, `terminal.go`, `repo_tools.go`,
   `workflow.go`, and `work_layout_test.go`.
 - [ ] **Shared second-sidebar layout:** Add shared second-sidebar geometry and
-  components in `second_sidebar.go` (8px outer page frame/inset, 280px fixed
-  sidebar width, 8px pane padding, 8px sidebar/content gap, borderless
-  2px-radius panel treatment) and use them on Workspaces (full-width single
-  pane), Pull Requests, and the Tickets shell while preserving the 24px
-  collapsed ticket-work gutter, flush terminal pages, and panel-aware navigator
-  geometry. The Ticket page's page-grey outer sidebar column adds no padding of
-  its own; its stacked Quick Requests and Tickets panels span the full 280px
-  pane and use the same 8px pane padding as Pull Requests and Workspaces, so
-  panel edges and content inset align instead of compounding outer and inner
-  padding. Sources: `second_sidebar.go`, `page_layout.go`,
-  `workspaces_page.go`, `pull_requests.go`, `main.go`, `change_review_prefs.go`,
+  components in `second_sidebar.go` (flush frame with no outer page inset, 280px
+  fixed sidebar width, 8px internal pane padding, no sidebar/content gap, and
+  pale-yellow panels framed by a 2px light-grey border plus the shared elevation
+  shadow) and use them on Workspaces (full-width single pane), Pull Requests,
+  and the Tickets shell while preserving the 24px collapsed ticket-work gutter,
+  flush terminal pages, and panel-aware navigator geometry. The Ticket page's
+  page-white outer sidebar column adds no padding of its own; its stacked Quick
+  Requests and Tickets panels span the full 280px pane and use the same 8px pane
+  padding as Pull Requests and Workspaces, so panel edges and content inset
+  align instead of compounding outer and inner padding. Sources:
+  `second_sidebar.go`, `page_layout.go`, `workspaces_page.go`,
+  `pull_requests.go`, `main.go`, `change_review_prefs.go`,
   `second_sidebar_test.go`, and `work_layout_test.go`.

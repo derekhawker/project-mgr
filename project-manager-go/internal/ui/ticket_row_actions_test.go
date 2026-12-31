@@ -74,7 +74,7 @@ func TestTicketRowActionsKeepWorkVisibleAndMoveOthersIntoMenu(t *testing.T) {
 	if !layoutHasResourceContaining(menuLayout, "M2.5 4.5h11") {
 		t.Fatal("ticket row menu button missing hamburger icon")
 	}
-	assertIconTint(t, menuLayout, gui.CurrentTheme().TextStyleDef.Color, "ticket row actions menu")
+	assertIconTint(t, menuLayout, appButtonTextColor(), "ticket row actions menu")
 
 	if err := w.TestClick(menuButton); err != nil {
 		t.Fatalf("open ticket row menu: %v", err)

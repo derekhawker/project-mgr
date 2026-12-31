@@ -25,9 +25,9 @@ type navigationDestination struct {
 }
 
 // appNavigationDestinations is the single source of truth for destination
-// labels, shortcuts, icons, and C64 accents. Page headings and the active
-// navigation item both derive their accent from the destination id, never
-// from user-written titles.
+// labels, shortcuts, icons, and accents. Page breadcrumb icons derive their
+// accent from the destination id, never from user-written titles; the active
+// navigation item uses the shared golden selection fill.
 var appNavigationDestinations = []navigationDestination{
 	{ID: destinationTickets, Accent: appAccentBlue, Short: "Tix", Label: "Tickets", Icon: "ticket"},
 	{ID: destinationQuickRequests, Accent: appAccentOchre, Short: "QRs", Label: "Quick requests", Icon: "list"},
@@ -146,20 +146,47 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 		toggleIcon, toggleLabel = "chevron", "Collapse navigation menu"
 		toggleState = gui.AccessStateExpanded
 	}
-	// Keep the toggle on the same left inset in both states so its icon
-	// stays on the rail's fixed icon column as the rail widens.
-	topRow := gui.Row(gui.ContainerCfg{
-		ID: "navigation-rail-top", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
-		VAlign: gui.VAlignMiddle, Content: []gui.View{
-			appIconButton(appIconButtonConfig{
-				ID: "navigation-toggle", Icon: toggleIcon, A11YLabel: toggleLabel,
-				Variant: gui.ButtonGhost, Size: 28, IconSize: 14, A11YState: toggleState,
-				OnClick: func(ctx gui.EventCtx) {
-					gui.State[appState](ctx.Window).toggleNavigationExpanded(ctx.Window)
-					ctx.Consume()
-				},
-			}),
-		},
+	// The rail header uses the TorOS window title treatment: a seamless white
+	// strip with bold title, ribbed field, and a square bevel toggle button.
+	// The tile sits directly on the white rail without an outer frame or inner
+	// separator. Keep the toggle on the same left inset in both states so its
+	// icon stays on the rail's fixed icon column as the rail widens.
+	titleText := "PM"
+	if expanded {
+		titleText = "Project Manager"
+	}
+	titleStyle := gui.CurrentTheme().TextStyleBody.Bold()
+	titleStyle.Size = 12
+	titleStyle.Color = torOSMenuInk
+	var titleContent []gui.View
+	titleContent = append(titleContent,
+		appBevelIconButton(appBevelButtonConfig{
+			ID: "navigation-toggle", Icon: toggleIcon, A11YLabel: toggleLabel,
+			Size: 28, IconSize: 14, A11YState: toggleState,
+			OnClick: func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).toggleNavigationExpanded(ctx.Window)
+				ctx.Consume()
+			},
+		}),
+		gui.Text(gui.TextCfg{Text: titleText, TextStyle: titleStyle, Sizing: gui.FitFit}),
+	)
+	if expanded {
+		titleContent = append(titleContent, torOSWindowTitleBarRibbing())
+	}
+	topRow := gui.Themed(appNavigationTheme, func(*gui.Window) gui.View {
+		return gui.Column(gui.ContainerCfg{
+			ID: "navigation-title-bar", Sizing: gui.FillFit, Padding: gui.NoPadding,
+			Color: torOSTitleBarFill, SizeBorder: gui.NoBorder, ColorBorder: gui.ColorTransparent,
+			Radius: gui.NoRadius,
+			Content: []gui.View{gui.Row(gui.ContainerCfg{
+				ID: "navigation-rail-top", Sizing: gui.FillFit,
+				// Adding the former 2px title-frame inset to the padding keeps
+				// the toggle on the shared rail icon column without a frame.
+				Padding: gui.NewPadding(4, 9, 4, 9), Spacing: gui.SpacingPx(4),
+				VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder, ColorBorder: gui.ColorTransparent,
+				Color: torOSTitleBarFill, Radius: gui.NoRadius, Content: titleContent,
+			})},
+		})
 	})
 	itemsColumn := gui.Themed(appNavigationTheme, func(w *gui.Window) gui.View {
 		items := make([]gui.View, 0, len(appNavigationDestinations))
@@ -185,9 +212,14 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 			bottomRow,
 		},
 	})
+	// The rail body uses the pure-white main-navigation treatment while the
+	// title bar keeps the white/blue TorOS window chrome and selected items
+	// keep the shared golden selection fill. A single 3px opaque black shadow
+	// on the right edge separates the rail from every page surface.
 	return gui.SidePanel(gui.SidePanelCfg{
 		ID: "app-navigation-rail", Open: true, Width: state.navigationRailWidth(),
-		Sizing: gui.FixedFill, Padding: gui.NoPadding, Color: c64GrayBridgeChrome,
+		Sizing: gui.FixedFill, Padding: gui.NoPadding, Color: torOSNavPanel,
+		Shadow:  torOSNavRailShadow,
 		Side:    gui.PanelSideStart,
 		A11YCfg: gui.A11YCfg{A11YLabel: "Application navigation"},
 		Content: []gui.View{content},
@@ -196,8 +228,7 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 
 func appNavigationItem(w *gui.Window, state *appState, destination navigationDestination, expanded bool) gui.View {
 	selected := state.currentDestination() == destination.ID
-	accent := destination.Accent
-	ink := c64GrayBridgeText
+	ink := torOSRailInk
 	cfg := gui.ButtonCfg{
 		ID: "nav-" + destination.ID, A11YCfg: gui.A11YCfg{A11YLabel: destination.Label},
 		Variant: gui.ButtonGhost, Sizing: gui.FillFit, Radius: gui.RadiusPx(2),
@@ -207,21 +238,27 @@ func appNavigationItem(w *gui.Window, state *appState, destination navigationDes
 			gui.State[appState](ctx.Window).selectDestination(destination.ID, ctx.Window)
 			ctx.Consume()
 		},
+		Colors: gui.ColorSet{
+			Base: gui.ColorTransparent, Hover: torOSRailHover, Click: torOSRailPressed, Focus: gui.ColorTransparent,
+			Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+		},
 	}
 	labelText := destination.Short
 	if expanded {
 		labelText = destination.Label
 	}
 	if selected {
-		// Keep the active item a flat ghost button: the destination accent
-		// paint comes from Colors, and the absence of an elevation shadow
-		// lets go-gui draw the outside focus glow on keyboard focus.
+		// Keep the active item a flat ghost button with the shared golden
+		// TorOS selection fill and the uniform 2px dark selected-state outer
+		// border; the absence of an elevation shadow lets go-gui draw the
+		// outside focus glow on keyboard focus without an inset border.
 		cfg.A11YState = gui.AccessStateSelected
+		cfg.SizeBorder = gui.BorderPx(torOSDividerWidth)
 		cfg.Colors = gui.ColorSet{
-			Base: accent.Fill, Hover: accent.Hover, Click: accent.Pressed, Focus: accent.Fill,
-			Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+			Base: torOSMenuHighlight, Hover: torOSMenuPressed, Click: torOSMenuPressed, Focus: torOSMenuHighlight,
+			Border: torOSAccent, BorderFocus: torOSAccent,
 		}
-		ink = accent.Ink
+		ink = torOSMenuInk
 	}
 	labelStyle := gui.CurrentTheme().TextStyleBody
 	labelStyle.Color = ink
@@ -229,19 +266,50 @@ func appNavigationItem(w *gui.Window, state *appState, destination navigationDes
 		labelStyle = labelStyle.Bold()
 	}
 	cfg.Content = []gui.View{gui.Text(gui.TextCfg{Text: labelText, TextStyle: labelStyle, Sizing: gui.FitFit})}
+	// Compensate for the selected item's 2px border versus the resting 1px
+	// border so selected and resting items keep content on the same column.
+	padX := float32(10)
+	if !expanded {
+		padX = 8
+	}
+	if selected {
+		padX--
+	}
 	if expanded {
 		// The 10px start padding places the icon on the rail's fixed icon
-		// column alongside the top toggle and bottom Create trigger.
-		cfg.Icon = appIconCfg(destination.Icon, 16, ink)
-		cfg.Padding = gui.NewPadding(4, 10, 4, 10)
-	} else {
-		cfg.Padding = gui.NewPadding(4, 8, 4, 8)
+		// column alongside the top toggle and bottom Create trigger. The
+		// destination accent colors the icon while the label stays dark ink.
+		iconColor := destination.Accent.Fill
+		if selected {
+			iconColor = destination.Accent.Pressed
+		}
+		cfg.Icon = appIconCfg(destination.Icon, 16, iconColor)
 	}
-	return appButton(cfg)
+	cfg.Padding = gui.NewPadding(4, padX, 4, padX)
+	return appFlatButton(cfg)
+}
+
+// torOSWindowTitleBarRibbing draws the vertical grey tick field that fills
+// the remaining space of the TorOS window title bar. The parent clips the
+// fixed tick run to the available width.
+func torOSWindowTitleBarRibbing() gui.View {
+	const ribCount = 36
+	ribs := make([]gui.View, 0, ribCount)
+	for range ribCount {
+		ribs = append(ribs, gui.Row(gui.ContainerCfg{
+			Sizing: gui.FixedFixed, Width: 1, Height: 10, Padding: gui.NoPadding,
+			SizeBorder: gui.NoBorder, Color: torOSRibLine,
+		}))
+	}
+	return gui.Row(gui.ContainerCfg{
+		Sizing: gui.FillFixed, Height: 12, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(2), VAlign: gui.VAlignMiddle, Clip: true,
+		SizeBorder: gui.NoBorder, Content: ribs,
+	})
 }
 
 // wrappedWithTooltip gives a compact control a hover description without
 // changing its accessible label or click target.
 func wrappedWithTooltip(w *gui.Window, id, text string, content gui.View) gui.View {
-	return gui.WithTooltip(w, gui.WithTooltipCfg{ID: id, Text: text, Content: []gui.View{content}})
+	return appTooltip(w, gui.WithTooltipCfg{ID: id, Text: text, Content: []gui.View{content}})
 }

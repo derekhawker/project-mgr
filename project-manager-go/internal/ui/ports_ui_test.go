@@ -116,8 +116,8 @@ func TestPortRowPlacesStopActionTrailingAndExpandsFromChevronSummary(t *testing.
 	if stopRight := stop.Shape.X + stop.Shape.Width; rowRight-stopRight > 16 {
 		t.Fatalf("stop action should align to the row trailing edge: rowRight=%.1f stopRight=%.1f", rowRight, stopRight)
 	}
-	if stop.Shape.Color != gui.CurrentTheme().ColorError {
-		t.Fatalf("stop button should remain danger colored: %+v", stop.Shape.Color)
+	if !stop.Shape.Color.Eq(torOSDangerFace) || !stop.Shape.ColorBorder.Eq(torOSDangerEdge) {
+		t.Fatalf("stop button should use the red danger face and border: fill=%+v border=%+v", stop.Shape.Color, stop.Shape.ColorBorder)
 	}
 	if !layoutHasResourceContaining(stop, "M4 4l8 8") {
 		t.Fatal("stop button missing close icon")

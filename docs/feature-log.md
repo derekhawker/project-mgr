@@ -49,28 +49,114 @@ items remain pending user usability review and native visual checks:
 
 ## Application shell and navigation
 
-- [ ] Use the stacked grey C64 gray-bridge theme (dark chrome rail, page-grey
-  ticket sidebar without a dark frame, page grey backgrounds, raised grey
-  interiors), C64 destination accent colors, raised
-  3D-style action buttons with offset box shadows instead of outlines, 2px
-  maximum radius, stacked-grey panel separation without dark section borders,
-  active nav items without a white selection border, and flat ghost navigation
-  and row controls; destination page headings stay flat on page grey with a
-  small accent vertical bar and standard dark title text (no colored title
-  text), zero top heading padding, and sit above the ticket sidebar plus
-  right-side content on workspace-shell pages using the shared page-heading
-  frame; navigation rail
-  items and Create show no hover tooltips; pending native visual review.
+- [ ] Use the TorOS-inspired look and feel documented in
+  [TorOS design system](toros-design-system.md): white page background, a
+  pure-white main navigation rail with dark ink, golden active selection, and
+  a single 3px opaque black right-edge shadow, a darker-grey ticket-sidebar
+  seam (`#BDBDBD`), pale-yellow sidebars/file panes and menus (`#F5F0D0`)
+  with golden selection (`#EBCB71`), light-grey chrome (`#DDDDDD`), 2px
+  light-grey element separators/borders, and the shared shadow border on
+  distinct features such as sidebar panes and workbench tabs. Blue stays a
+  small hardware/icon/menu accent, not a large UI surface. The rail title
+  strip is seamless white with no outer blue or inner grey frame, carrying the
+  bold PM/Project Manager title, ribbed expanded field, and square nested-bevel
+  toggle; expanded destination icons use colorful accents, and the active item
+  has a golden fill plus a uniformly 2px dark outer border. Sidebars and inputs
+  use the flush treatment: pale-yellow framed sidebar/file-tree panes without
+  excess outer padding, no right/bottom page padding around content, whitish
+  inputs with a 1px blue outline, dark recessed top/left borders, and 2px
+  corners. Buttons share one raised shell (26–28px height, 8–10px padding,
+  2px radius): default white face with 1px `#C8C8C4` perimeter and hard 2px
+  `#858580` right/bottom outset; ghost actions keep that raised shell with a
+  transparent face; primary uses `#A0CDF0` face, `#7999DA` perimeter, and
+  `#5668AC` outset; danger uses `#EDC3BA` face, `#CF9084` perimeter, and
+  `#8C3E34` outset, covering all delete/remove/discard/stop actions including
+  icons. Flat rows, tabs, menus, and rail items use dedicated flat controls
+  with no raised shell. Keyboard focus uses one external 2px `#454541` ring
+  and `ColorBorderFocus`, with no inset focus rectangle or yellow glow.
+  Buttons, menu rows, popover/dropdown triggers, breadcrumbs, checkboxes,
+  radios, switches, segmented choices, and ticket-row actions activate on
+  mouse release inside the pressed control; press shows pressed feedback,
+  release outside cancels, and keyboard/assistive activation stays immediate.
+  Selected buttons/tabs/rows use `appSelectedButton` for the golden fill plus
+  one uniform 2px `#454541` outer edge inside the footprint with no label or
+  icon shift; selected ticket rows in the ticket sidebar and Workspace ticket
+  list use `appListRowButtonHighlight` for the golden highlight fill only with
+  no selected-state border or focus perimeter (`appSelectedFillTheme` disables
+  the outside FocusRing); selected menu rows use fill alone. Modal Cancel uses the quiet
+  raised ghost shell. Menu and dropdown triggers use the shared raised default
+  shell when closed and turn golden with the 1px blue outline and zero depth
+  while open; Tools, global Create, and Workspace Create share one Popover
+  chevron trigger (upward chevron on main nav Create, downward on Tools/
+  Workspace Create) instead of native triangles, and open-state detection uses
+  `appPopoverIsOpen`. Menu-button chevrons rotate over 160ms: closed they point
+  toward where the menu will open, and open they point the opposite way. Button
+  icons match dark label ink for every non-default variant and whenever text
+  sits beside the icon, leaving only icon-only default buttons at 75% ink;
+  menu-list icons are always black `torOSMenuInk`, including Tools play icons
+  and dropdown options. Popover/menu panes animate open over 140ms with a 0→1
+  fade and 0.96→1 scale, and modal frames animate with a 180ms fade and scale.
+  Tooltips route through `appTooltip` for the yellow menu card. Every stacked
+  list uses full-width subtle `appListDivider` rules
+  touching both sides without padding. Menus and popovers use pale-yellow panes
+  with 1px blue outlines on custom panes, golden hover/focus/pressed rows, 1px
+  golden item separators, dark ink, and a hard 2px black right/bottom border;
+  selects and comboboxes share one custom `appDropdown` popover whose pane
+  scrolls through the shared scrollbar wrapper with no reserved right gutter
+  so menu dividers and list rules reach the right edge; overflowing dropdown
+  trigger labels truncate with an ellipsis before the chevron using
+  `appTruncateTextEnd`. Ticket status badges
+  are subtle 12px labels on white with a 1px colored border, 4px radius, and
+  contrasty colored ink (Draft `#858580`/`#454541`, In progress
+  `#6E8FD0`/`#273E72`, Blocked `#B87266`/`#78352D`, Done `#6F9B57`/`#365D26`),
+  and Workspace Tickets uses one 164×28px recessed segmented Active/Archived
+  control with a raised light-blue selected half, one Tab stop, and Left/Right
+  switching that restores each scope's sort. Modal bodies are white with 12px
+  insets, grey `#F6F6F2` title/footer bars, and pinned regions; dialogs dim the
+  window with the dark olive `torOSModalCurtain` scrim instead of a drop
+  shadow, wizard steps are 36px soft-blue active circles connected by a 1px
+  rule, and Choose a Workspace pins a 28px filter above 36–40px flat rows with
+  a golden selected row and 2px dark edge. Component-owned padding aligns
+  non-list content at 8px and Recent Tickets/row content at 12px. Scrollable
+  regions use a flush
+  15px white track with a centered 4px grey groove confined to the middle
+  between 20px arrow end zones, 3.8px grey arrow strokes, and an elevated
+  light-blue two-tone thumb (1px `#7999DA` top/left, 2px `#5668AC` right/bottom,
+  hard 2px shadow) with 1px ridges between 6px clear end bands, hiding idle
+  bars; every scroll surface including dropdown lists routes through
+  `appScrollable` with no content gutter. Checkboxes use recessed grey
+  `#DDDDDD` square wells, 1px blue `#5668AC` outlines, and a crisp 2px black
+  X; radios use a recessed grey circle with only a circular blue outline and
+  circular darker left/top inset edge (no square border), with a black
+  selection circle filling ~85% minus a 2px radius inset; inset borders darken
+  left/top only while outset borders darken right/bottom only; switches use a
+  custom 34×20px recessed control with a 1px blue inset pill outline, grey off
+  track, black on track, constant white thumb, 180ms track-color transition,
+  and no focus outline; progress bars use a grey track with a
+  light-blue fill; selected Workspace rows use a golden highlight plus the
+  shared 2px dark outer border, while selected ticket rows in the ticket
+  sidebar and Workspace ticket list use golden highlight fill only with no
+  border or focus perimeter; the current workbench ticket is marked
+  independently in the sidebar; Markdown readers use the soft warm-grey
+  `#EFECE4` surface; breadcrumbs are inline page content with colored icons,
+  subtle 1px slanted separators, and no tab fill/border/shadow, far-left
+  marker, or right-side ribbing; destination page headings stay flat on the
+  white page background with standard dark title text and zero top heading
+  padding; sidebar list padding is zero horizontally so dividers touch both
+  sides; the collapsed ticket work sidebar gutter, heading, and toggle use
+  pale yellow instead of page background; navigation rail items and Create
+  show no hover tooltips; pending native visual review.
 - [ ] Navigate between Tickets, Quick requests, Workspaces, Pull requests,
   Ports, and Repositories from a far-left short-label menu, expanded to icons
-  and full labels with a remembered toggle, with the active item and page
-  heading carrying each destination's C64 accent.
+  and full labels with a remembered toggle, with the active item on the golden
+  selection fill and the selected breadcrumb icon carrying each destination's
+  accent.
 - [ ] Open a Workspace from the Workspaces page and return to it from the
   clickable Workspaces breadcrumb.
 - [ ] Find session-backed tickets in the separate sidebar Tickets panel (with a
-  screen-reader-only heading) using low-opacity partial-width bottom separators
-  between rows, with non-clickable group labels spaced apart from ticket text,
-  and open their work sessions.
+  screen-reader-only heading) using full-width subtle 2px light-grey bottom
+  separators between rows, with non-clickable group labels spaced apart from
+  ticket text, and open their work sessions.
 - [ ] See each Workspace's outstanding ticket count on the Workspaces page.
 - [ ] Start new work using the Create menu at the bottom of the navigation.
 - [ ] Select and copy static text cleanly; labels inside clickable controls
@@ -183,7 +269,7 @@ usability review and native visual checks:
   Delete with a leading trash icon before Edit, and label Edit with a pencil
   icon.
 - [ ] Give ticket sidebar rows extra internal left padding while keeping
-  seamless zero-spacing rows with partial-width bottom separators within a
+  seamless zero-spacing rows with full-width bottom separators within a
   group.
 - [ ] Browse redesigned Repositories and Ports pages with consistent toolbar
   placement, rows, delete-mode actions, Ports editor header and trailing stop
@@ -197,9 +283,11 @@ usability review and native visual checks:
 - [ ] Extend ticket, standalone session, and Quick Request terminal pages to the
   right and bottom window edges without a gap.
 - [ ] Keep Work/Resume visible on ticket rows and move Change label and eligible
-  Cancel or Restore actions into a per-row hamburger menu.
-- [ ] Tint button SVG icons from each button variant's label hue at a quieter
-  opacity.
+  Cancel or Restore actions into a per-row flat-hamburger Popover menu with
+  golden separators and muted restriction subtitles.
+- [ ] Use dark label-ink button icons for every non-default variant and any
+  button with text beside its icon, keep icon-only default buttons at 75% ink,
+  and keep every menu-list icon black `torOSMenuInk`.
 
 ## Go navigation and sidebar follow-up (implemented, pending validation)
 
@@ -210,8 +298,8 @@ usability review and native visual checks:
 
 - [ ] Simplify the ticket sidebar: remove the Recent/Workspaces tab bar, stack
   a separate Quick Requests panel above a Tickets panel with screen-reader-only
-  section headings, use low-opacity partial-width bottom separators and spaced
-  non-clickable group labels instead of per-ticket arrows or tree connectors,
+  section headings, use full-width 2px light-grey bottom separators and
+  spaced non-clickable group labels instead of per-ticket arrows or tree connectors,
   and remove the sidebar button linking to the full Quick Requests page.
 - [ ] Move Workspaces to a top-level destination page, open a Workspace's
   Tickets view from it, and make the **Workspaces** breadcrumb clickable.
@@ -269,15 +357,17 @@ checks, and unchecked pending user final review:
   wrapped content from compact minimums up to explicit caps, then scroll
   internally without moving the pinned regions or footer.
 - [ ] Standardize the second sidebar across Workspaces, Pull Requests, and the
-  Tickets shell with one shared 8px outer page frame, 280px sidebar pane, 8px
-  pane padding, 8px sidebar/content gap, and borderless panel treatment while
-  preserving the 24px collapsed ticket-work gutter and flush terminal pages.
-  The Tickets page's page-grey outer sidebar adds no padding of its own: its
-  stacked Quick Requests and Tickets panels span the full 280px pane with the
-  same 8px pane padding and content inset as Pull Requests and Workspaces.
+  Tickets shell with one shared flush geometry (no outer page frame, 280px
+  sidebar pane, 8px internal pane padding, no sidebar/content gap) and framed
+  pale-yellow panel treatment (2px light-grey border plus the shared shadow
+  border) while preserving the 24px collapsed ticket-work gutter and flush
+  terminal pages. The Tickets page's white outer sidebar adds no padding of its
+  own: its stacked Quick Requests and Tickets panels span the full 280px pane
+  with the same 8px pane padding and content inset as Pull Requests and
+  Workspaces.
 - [ ] Give Tools menus clear script hierarchy: bold muted section headings and
-  marker-free panel-grey group bands labeled **package.json scripts** and
+  yellow-menu-blended group headings labeled **package.json scripts** and
   **Makefile targets**, with scripts indented under their heading text and
-  carrying blue (package scripts) or ochre (Makefile targets) source markers
-  while ordinary actions stay unmarked; omit the redundant Workspace name
-  heading from the repository Tools menu.
+  every clickable row carrying a black `torOSMenuInk` right-facing play icon,
+  without source bars; omit the redundant Workspace name heading from the
+  repository Tools menu.

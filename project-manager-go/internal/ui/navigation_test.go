@@ -186,10 +186,26 @@ func navigationIconX(t *testing.T, w *gui.Window, layout *gui.Layout, leaf strin
 	if !ok || node == nil || node.Shape == nil {
 		t.Fatalf("layout missing for %q", leaf)
 	}
-	if len(node.Children) == 0 || node.Children[0].Shape == nil {
-		t.Fatalf("icon missing for %q", leaf)
+	var findIconX func(*gui.Layout) (float32, bool)
+	findIconX = func(current *gui.Layout) (float32, bool) {
+		if current == nil {
+			return 0, false
+		}
+		if current.Shape != nil && strings.Contains(current.Shape.Resource, "<svg") {
+			return current.Shape.X, true
+		}
+		for index := range current.Children {
+			if x, ok := findIconX(&current.Children[index]); ok {
+				return x, true
+			}
+		}
+		return 0, false
 	}
-	return node.Children[0].Shape.X
+	if x, ok := findIconX(node); ok {
+		return x
+	}
+	t.Fatalf("icon missing for %q", leaf)
+	return 0
 }
 
 func navigationTestHoverShowsTooltip(t *testing.T, w *gui.Window, leaf, want string) {

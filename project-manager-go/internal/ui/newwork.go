@@ -745,7 +745,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			}
 			options = append(options, gui.NewSelectOption(repo.Name+" — "+repo.Path, repo.ID))
 		}
-		repoControl := gui.View(gui.Combobox(gui.ComboboxCfg{
+		repoControl := gui.View(appCombobox(gui.ComboboxCfg{
 			ID: "workspace-repository-select", A11YCfg: gui.A11YCfg{A11YLabel: "Repository"},
 			Placeholder: "Choose a repository or create one",
 			Options:     options, Value: p.repoChoice, Disabled: p.catalogLoading || p.workspaceBusy, Sizing: gui.FillFit,
@@ -782,7 +782,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 		}))
 		body = append(body, gui.Label("Repository", gui.CurrentTheme().TextStyleBodySmall), repoControl)
 		if p.repoChoice == repoops.CloneWorkspaceChoice {
-			body = append(body, gui.Input(gui.InputCfg{
+			body = append(body, appInput(gui.InputCfg{
 				ID: "workspace-repository-url", Label: "Repository URL", A11YCfg: gui.A11YCfg{A11YLabel: "Repository URL"},
 				Placeholder: "https://github.com/org/repo or git@github.com:org/repo.git",
 				Text:        p.repositoryURL, Sizing: gui.FillFit, Disabled: p.workspaceBusy,
@@ -804,7 +804,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			}))
 		}
 		if p.repoChoice != "" {
-			body = append(body, gui.Input(gui.InputCfg{
+			body = append(body, appInput(gui.InputCfg{
 				ID: "workspace-create-name", Label: "Workspace title", A11YCfg: gui.A11YCfg{A11YLabel: "Workspace title"},
 				Text: p.workspaceName, Sizing: gui.FillFit, Disabled: p.workspaceBusy,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -813,7 +813,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			}))
 		}
 		if p.repoChoice == emptyWorkspaceChoice {
-			body = append(body, gui.Input(autoGrowMultilineInput(gui.InputCfg{
+			body = append(body, appInput(autoGrowMultilineInput(gui.InputCfg{
 				ID: "workspace-create-description", Label: "Short description", A11YCfg: gui.A11YCfg{A11YLabel: "Short description"},
 				Placeholder: "What is this workspace for?", Text: p.workspaceDescription, Disabled: p.workspaceBusy,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -822,11 +822,11 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			}, 72, 160)))
 		}
 		footer = modalFooterLayout(
-			[]gui.View{appButton(gui.ButtonCfg{ID: "workspace-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: s.newWorkCloseBlocked(), OnClick: func(ctx gui.EventCtx) {
+			[]gui.View{appModalCancelButton(gui.ButtonCfg{ID: "workspace-cancel", Label: "Cancel", Disabled: s.newWorkCloseBlocked(), OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).closeNewWorkDialog(ctx.Window)
 				ctx.Consume()
 			}})},
-			[]gui.View{appButton(gui.ButtonCfg{ID: "workspace-create-submit", Label: "Create Workspace", Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: !workspaceCreateReady(p), Loading: p.workspaceBusy, OnClick: func(ctx gui.EventCtx) {
+			[]gui.View{appActionButton(gui.ButtonCfg{ID: "workspace-create-submit", Label: "Create Workspace", Icon: appActionIconCfg("plus", gui.ButtonPrimary), Variant: gui.ButtonPrimary, Disabled: !workspaceCreateReady(p), Loading: p.workspaceBusy, OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).submitWorkspaceCreation(ctx.Window)
 				ctx.Consume()
 			}})},
@@ -848,7 +848,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			body = append(body, wizardStepIndicator("quick-request-steps", activeStep, "Prompt", "Review"))
 			body = append(body, gui.Label("What do you want OpenCode to do?", gui.CurrentTheme().TextStyleBodySmall))
 			body = append(body,
-				gui.Input(gui.InputCfg{
+				appInput(gui.InputCfg{
 					ID: "quick-request-custom-directory", Label: "Working directory", A11YCfg: gui.A11YCfg{A11YLabel: "Working directory"},
 					Text: p.directory, Sizing: gui.FillFit, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -859,12 +859,12 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 					},
 				}),
 				gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), Content: []gui.View{
-					appButton(gui.ButtonCfg{ID: "quick-request-choose-directory", Label: "Choose folder", Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
+					appActionButton(gui.ButtonCfg{ID: "quick-request-choose-directory", Label: "Choose folder", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).chooseNewWorkDirectory(ctx.Window)
 						ctx.Consume()
 					}}),
 				}}),
-				gui.Input(autoGrowMultilineInput(gui.InputCfg{
+				appInput(autoGrowMultilineInput(gui.InputCfg{
 					ID: "new-work-prompt", Label: "Original prompt", A11YCfg: gui.A11YCfg{A11YLabel: "Original prompt"},
 					Placeholder: "Describe what OpenCode should do…", Text: p.prompt, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -873,11 +873,11 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 				}, 140, 280)),
 			)
 			footer = modalFooterLayout(
-				[]gui.View{appButton(gui.ButtonCfg{ID: "new-work-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: s.newWorkCloseBlocked(), OnClick: func(ctx gui.EventCtx) {
+				[]gui.View{appModalCancelButton(gui.ButtonCfg{ID: "new-work-cancel", Label: "Cancel", Disabled: s.newWorkCloseBlocked(), OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).closeNewWorkDialog(ctx.Window)
 					ctx.Consume()
 				}})},
-				[]gui.View{appButton(gui.ButtonCfg{ID: "new-work-continue", Label: "Continue", Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
+				[]gui.View{appActionButton(gui.ButtonCfg{ID: "new-work-continue", Label: "Continue", Icon: appActionIconCfg("chevronRight", gui.ButtonPrimary), Variant: gui.ButtonPrimary, Disabled: p.busy, Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).requestQuickRequestProposal(ctx.Window)
 					ctx.Consume()
 				}})},
@@ -894,7 +894,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 				gui.Label("Saved OpenCode working directory", gui.CurrentTheme().TextStyleBodySmall),
 				gui.Text(gui.TextCfg{Text: p.recovery.Directory, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 			)
-			footer = modalFooterLayout(nil, []gui.View{appButton(gui.ButtonCfg{ID: "quick-request-retry-startup", Label: "Retry startup", Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.recoveryBusy, Loading: p.recoveryBusy, OnClick: func(ctx gui.EventCtx) {
+			footer = modalFooterLayout(nil, []gui.View{appActionButton(gui.ButtonCfg{ID: "quick-request-retry-startup", Label: "Retry startup", Icon: appActionIconCfg("refresh", gui.ButtonPrimary), Variant: gui.ButtonPrimary, Disabled: p.recoveryBusy, Loading: p.recoveryBusy, OnClick: func(ctx gui.EventCtx) {
 				st := gui.State[appState](ctx.Window)
 				if st.newWork.recovery != nil {
 					st.startQuickRequestStartup(ctx.Window, *st.newWork.recovery, true)
@@ -910,7 +910,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			}
 			body = append(body, wizardStepIndicator("quick-request-steps", activeStep, "Prompt", "Review"))
 			body = append(body,
-				gui.Input(gui.InputCfg{
+				appInput(gui.InputCfg{
 					ID: "quick-request-title", Label: "Title", A11YCfg: gui.A11YCfg{A11YLabel: "Quick Request title"},
 					Text: p.summary, Sizing: gui.FillFit, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -918,28 +918,37 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 					},
 				}),
 			)
+			choosePrompt := func(value string) func(gui.EventCtx) {
+				return func(ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).newWork.promptChoice = value
+					ctx.Consume()
+				}
+			}
 			body = append(body, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
 				gui.Label("Prompt to send", gui.CurrentTheme().TextStyleBodySmall),
-				gui.SegmentedControl(gui.SegmentedControlCfg{
-					ID:      "quick-prompt-choice",
-					A11YCfg: gui.A11YCfg{A11YLabel: "Prompt to send"},
-					Options: []gui.SegmentOption{
-						gui.NewSegmentOption("Original", "original"),
-						gui.NewSegmentOption("Suggested", "suggested"),
-					},
-					Value: p.promptChoice, Disabled: p.busy,
-					OnSelect: func(value string, ctx gui.EventCtx) {
-						gui.State[appState](ctx.Window).newWork.promptChoice = value
+				gui.Row(gui.ContainerCfg{
+					ID: "quick-prompt-choice", Sizing: gui.FitFit, Padding: gui.NoPadding,
+					Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder,
+					A11YRole: gui.AccessRoleRadioGroup, A11YCfg: gui.A11YCfg{A11YLabel: "Prompt to send"},
+					Content: []gui.View{
+						appRadio(gui.RadioCfg{
+							ID: "quick-prompt-choice-original", Label: "Original",
+							Selected: p.promptChoice == "original", Disabled: p.busy, OnClick: choosePrompt("original"),
+						}),
+						appRadio(gui.RadioCfg{
+							ID: "quick-prompt-choice-suggested", Label: "Suggested",
+							Selected: p.promptChoice == "suggested", Disabled: p.busy, OnClick: choosePrompt("suggested"),
+						}),
 					},
 				}),
 			}}))
 			if p.promptChoice == "original" {
-				body = append(body, gui.Input(autoGrowMultilineInput(gui.InputCfg{
+				body = append(body, appInput(autoGrowMultilineInput(gui.InputCfg{
 					ID: "quick-request-prompt-original", Label: "Original prompt", A11YCfg: gui.A11YCfg{A11YLabel: "Original prompt"},
 					Text: p.original, ReadOnly: true,
 				}, 120, 240)))
 			} else {
-				body = append(body, gui.Input(autoGrowMultilineInput(gui.InputCfg{
+				body = append(body, appInput(autoGrowMultilineInput(gui.InputCfg{
 					ID: "quick-request-prompt-suggested", Label: "Suggested prompt to send", A11YCfg: gui.A11YCfg{A11YLabel: "Suggested prompt to send"},
 					Text: p.suggested, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -948,7 +957,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 				}, 120, 240)))
 			}
 			body = append(body,
-				gui.Input(gui.InputCfg{
+				appInput(gui.InputCfg{
 					ID: "quick-request-directory", Label: "OpenCode working directory", A11YCfg: gui.A11YCfg{A11YLabel: "OpenCode working directory"},
 					Text: p.directory, Sizing: gui.FillFit, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -959,11 +968,11 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 					},
 				}),
 				gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), Content: []gui.View{
-					appButton(gui.ButtonCfg{ID: "quick-request-review-choose-directory", Label: "Choose folder", Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
+					appActionButton(gui.ButtonCfg{ID: "quick-request-review-choose-directory", Label: "Choose folder", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).chooseNewWorkDirectory(ctx.Window)
 						ctx.Consume()
 					}}),
-					appButton(gui.ButtonCfg{ID: "quick-request-reset-directory", Label: "Reset to default", Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
+					appActionButton(gui.ButtonCfg{ID: "quick-request-reset-directory", Label: "Reset to default", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 						st := gui.State[appState](ctx.Window)
 						st.newWork.directory = st.newWork.defaultDirectory
 						st.newWork.directoryTouched = false
@@ -974,7 +983,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 				}}),
 			)
 			options := newWorkModelOptions(s, p.modelKey)
-			body = append(body, gui.Select(gui.SelectCfg{
+			body = append(body, appSelect(gui.SelectCfg{
 				ID: "proposal-model", A11YCfg: gui.A11YCfg{A11YLabel: "Model"},
 				Label: "Model", Options: options, Selected: selectedValue(p.modelKey), Sizing: gui.FillFit,
 				Disabled: p.busy || s.model.loading && !s.model.loaded,
@@ -985,19 +994,19 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 				},
 			}))
 			footer = modalFooterLayout(
-				[]gui.View{appButton(gui.ButtonCfg{ID: "proposal-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
+				[]gui.View{appModalCancelButton(gui.ButtonCfg{ID: "proposal-cancel", Label: "Cancel", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).closeNewWorkDialog(ctx.Window)
 					ctx.Consume()
 				}})},
 				[]gui.View{
-					appButton(gui.ButtonCfg{ID: "proposal-back", Label: "Back", Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
+					appActionButton(gui.ButtonCfg{ID: "proposal-back", Label: "Back", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 						st := gui.State[appState](ctx.Window)
 						st.newWork.step = "capture"
 						st.newWork.focusTarget = "new-work-prompt"
 						st.newWork.error = nil
 						ctx.Consume()
 					}}),
-					appButton(gui.ButtonCfg{ID: "proposal-create", Label: "Create Quick Request", Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
+					appActionButton(gui.ButtonCfg{ID: "proposal-create", Label: "Create Quick Request", Icon: appActionIconCfg("plus", gui.ButtonPrimary), Variant: gui.ButtonPrimary, Disabled: p.busy, Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).confirmQuickRequestCreation(ctx.Window)
 						ctx.Consume()
 					}}),
@@ -1047,6 +1056,7 @@ func buttonVariantForSelected(selected bool) gui.ButtonVariant {
 const (
 	createMenuWidth             float32 = 232
 	createMenuPadding           float32 = 4
+	createMenuBorderWidth       float32 = torOSMenuBorderWidth
 	collapsedCreateTriggerWidth float32 = navigationRailCollapsedWidth - 14
 	expandedCreateTriggerWidth  float32 = navigationRailExpandedWidth - 14
 )
@@ -1099,17 +1109,17 @@ func createMenuEntries(state *appState) []createMenuEntry {
 
 func (s *appState) createMenuView(w *gui.Window, state *appState) gui.View {
 	entries := createMenuEntries(state)
-	// The rail uses the same Popover menu in both states. In the collapsed
-	// short-label rail, MenuButton's disclosure arrow and default padding
-	// overflow the 76px width; using one trigger structure also keeps the
-	// expanded Create icon on the rail's shared icon column.
+	// The rail uses the same Popover menu and shared chevron trigger in both
+	// states so the expanded Create icon stays on the rail's shared icon
+	// column and the collapsed trigger fits the 76px rail without a native
+	// MenuButton disclosure triangle.
 	var content []gui.View
-	for _, entry := range entries {
+	for index, entry := range entries {
 		item := entry
-		content = append(content, appButton(gui.ButtonCfg{
+		content = append(content, appMenuButton(gui.ButtonCfg{
 			ID: item.ID, Label: item.Text, A11YCfg: gui.A11YCfg{A11YLabel: item.Text},
-			Variant: gui.ButtonGhost, Sizing: gui.FillFit,
-			Padding: gui.NewPadding(4, 8, 4, 8), HAlign: gui.Some(gui.HAlignStart),
+			Sizing: gui.FillFit, HAlign: gui.Some(gui.HAlignStart),
+			Padding: gui.NewPadding(4, 8, 4, 8),
 			OnClick: func(ctx gui.EventCtx) {
 				if ids := ctx.Window.ResolveID("global-create-menu"); len(ids) > 0 {
 					gui.PopoverDismiss(ids[0], ctx.Window)
@@ -1118,47 +1128,53 @@ func (s *appState) createMenuView(w *gui.Window, state *appState) gui.View {
 				ctx.Consume()
 			},
 		}))
-		if item.SeparatorAfter {
-			content = append(content, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}))
+		if index < len(entries)-1 {
+			content = append(content, appMenuSeparator())
 		}
 	}
-	return gui.Popover(w, gui.PopoverCfg{
+	return appPopover(w, gui.PopoverCfg{
 		ID: "global-create-menu", OverlayCfg: gui.OverlayCfg{Placement: gui.PlacementTopStart},
 		A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
-		Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
+		Padding: gui.NoPadding,
 		Trigger: func(toggle func(gui.EventCtx)) gui.View {
-			onClick := func(ctx gui.EventCtx) {
-				toggle(ctx)
-				ctx.Consume()
-			}
-			// Both triggers fill the rail's inner width like destination rows.
-			// 9px start padding plus the reserved 2px action edge places the
-			// icon at x=19 on the rail's fixed icon column with the toggle.
-			if state.navigationExpanded {
-				return appButton(gui.ButtonCfg{
-					ID: "global-create-menu-toggle", Label: "Create…",
-					A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
-					Variant: gui.ButtonPrimary, Sizing: gui.FixedFit,
-					Width:   expandedCreateTriggerWidth,
-					Icon:    appIconCfg("plus", 14, appButtonIconColor(gui.ButtonPrimary)),
-					Padding: gui.NewPadding(4, 9, 4, 9), HAlign: gui.Some(gui.HAlignStart),
-					OnClick: onClick,
-				})
-			}
-			return appButton(gui.ButtonCfg{
-				ID: "global-create-menu-toggle", A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
-				Variant: gui.ButtonPrimary, Sizing: gui.FixedFixed,
-				Width: collapsedCreateTriggerWidth, Height: appIconButtonDefaultSize,
-				Icon:    appIconCfg("plus", 14, appButtonIconColor(gui.ButtonPrimary)),
-				Padding: gui.NewPadding(4, 9, 4, 9), HAlign: gui.Some(gui.HAlignStart),
-				VAlign: gui.Some(gui.VAlignMiddle), OnClick: onClick,
+			// Both states fill the rail's inner width like destination rows.
+			// The shared popover menu trigger places the plus icon on the
+			// rail's fixed icon column and the upward chevron at the trailing
+			// edge because this menu opens above the button. Scope the trigger
+			// to the rail action theme without theming the yellow popup
+			// content beside it. While the pane is open, the trigger takes the
+			// same golden fill and blue menu outline as an open dropdown.
+			return gui.Themed(appNavigationActionTheme, func(win *gui.Window) gui.View {
+				if state.navigationExpanded {
+					return appPopoverMenuTrigger("global-create-menu", appPopoverMenuTriggerConfig{
+						ID: "global-create-menu-toggle", Label: "Create…",
+						A11YLabel:   "Create new work",
+						LeadingIcon: "plus",
+						ChevronUp:   true, ExpandChevron: true,
+						Sizing: gui.FixedFit, Width: expandedCreateTriggerWidth,
+						HAlign:  gui.Some(gui.HAlignStart),
+						Padding: gui.NewPadding(4, 10, 4, 10),
+					}, toggle)
+				}
+				return appPopoverMenuTrigger("global-create-menu", appPopoverMenuTriggerConfig{
+					ID:          "global-create-menu-toggle",
+					A11YLabel:   "Create new work",
+					LeadingIcon: "plus",
+					ChevronUp:   true, ExpandChevron: true,
+					Sizing: gui.FixedFixed, Width: collapsedCreateTriggerWidth, Height: appIconButtonDefaultSize,
+					HAlign: gui.Some(gui.HAlignStart), VAlign: gui.Some(gui.VAlignMiddle),
+					Padding: gui.NewPadding(4, 10, 4, 10),
+				}, toggle)
 			})
 		},
+		Colors:     appMenuPopoverColors(),
+		SizeBorder: gui.BorderPx(createMenuBorderWidth),
+		Radius:     gui.RadiusPx(2),
 		Content: []gui.View{gui.Column(gui.ContainerCfg{
-			Sizing: gui.FixedFit, Width: createMenuWidth,
-			Padding: gui.NewPadding(createMenuPadding, createMenuPadding, createMenuPadding, createMenuPadding),
-			Spacing: gui.SpacingPx(2), SizeBorder: gui.NoBorder, Color: c64GrayBridgeInterior,
-			Radius: gui.RadiusPx(2), Shadow: c64GrayBridgeShadowPopover, Content: content,
+			Sizing: gui.FixedFit, Width: createMenuWidth - 2*createMenuBorderWidth,
+			Padding: gui.NewPadding(createMenuPadding-createMenuBorderWidth, createMenuPadding-createMenuBorderWidth,
+				createMenuPadding-createMenuBorderWidth, createMenuPadding-createMenuBorderWidth),
+			Spacing: gui.SpacingPx(2), SizeBorder: gui.NoBorder, Content: content,
 		})},
 	})
 }
@@ -1302,9 +1318,10 @@ func workspacePickerModalConfig(window *gui.Window) appModalConfig {
 	if p.selectedIndex < 0 {
 		p.selectedIndex = 0
 	}
-	cfg.Body = append(cfg.Body, gui.Input(gui.InputCfg{
+	cfg.PinnedTop = append(cfg.PinnedTop, appInput(gui.InputCfg{
 		ID: "workspace-picker-filter", A11YCfg: gui.A11YCfg{A11YLabel: "Filter Workspaces"},
 		Placeholder: "Filter Workspaces…", Text: p.query, Sizing: gui.FillFit,
+		Padding: gui.NewPadding(3, 8, 3, 8),
 		OnTextChanged: func(value string, ctx gui.EventCtx) {
 			st := gui.State[appState](ctx.Window)
 			st.picker.query = value
@@ -1366,16 +1383,28 @@ func workspacePickerModalConfig(window *gui.Window) appModalConfig {
 				return
 			}
 			cfg.Body = append(cfg.Body, gui.Text(gui.TextCfg{Text: label, TextStyle: gui.CurrentTheme().TextStyleBodySmall.Bold(), Sizing: gui.FillFit}))
+			var groupRows []gui.View
 			for _, entry := range matching {
 				entry := entry
 				currentIndex := index
 				index++
 				selected := currentIndex == p.selectedIndex
-				button := appButton(gui.ButtonCfg{
+				rowColors := gui.ColorSet{
+					Base: gui.ColorTransparent, Hover: torOSRailHover, Click: torOSActive, Focus: gui.ColorTransparent,
+					Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+				}
+				if selected {
+					rowColors = gui.ColorSet{
+						Base: torOSMenuHighlight, Hover: torOSMenuHighlight, Click: torOSMenuPressed,
+						Focus: torOSMenuHighlight, Border: torOSAccent, BorderFocus: torOSAccent,
+					}
+				}
+				button := appListRowButton(gui.ButtonCfg{
 					ID: stableWidgetID("workspace-picker-row", entry.Workspace.ID), Label: entry.Workspace.Name,
 					A11YCfg: gui.A11YCfg{A11YLabel: "Choose Workspace " + entry.Workspace.Name},
-					Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 8, 3, 8),
-					HAlign: gui.Some(gui.HAlignStart),
+					Variant: gui.ButtonGhost, Sizing: gui.FillFit,
+					HAlign: gui.Some(gui.HAlignStart), Padding: gui.NewPadding(8, 12, 8, 12),
+					Colors: rowColors,
 					A11YState: func() gui.AccessState {
 						if selected {
 							return gui.AccessStateSelected
@@ -1388,16 +1417,14 @@ func workspacePickerModalConfig(window *gui.Window) appModalConfig {
 						ctx.Consume()
 					},
 				})
-				if selected {
-					button = gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Color: gui.CurrentTheme().ColorHover, Radius: gui.RadiusPx(2), Content: []gui.View{button}})
-				}
-				cfg.Body = append(cfg.Body, button)
+				groupRows = append(groupRows, button)
 			}
+			cfg.Body = append(cfg.Body, appJoinListDividers(groupRows)...)
 		}
 		addGroup("Most recently completed", p.recent)
 		addGroup("Other workspaces", p.other)
 	}
-	cfg.Footer = modalFooterLayout([]gui.View{appButton(gui.ButtonCfg{ID: "workspace-picker-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
+	cfg.Footer = modalFooterLayout([]gui.View{appModalCancelButton(gui.ButtonCfg{ID: "workspace-picker-cancel", Label: "Cancel", OnClick: func(ctx gui.EventCtx) {
 		gui.State[appState](ctx.Window).closeWorkspacePicker(ctx.Window)
 		ctx.Consume()
 	}})}, nil)

@@ -106,7 +106,7 @@ func TestBreadcrumbAncestorsShareExplicitDisabledStyleAcrossHeadingVariants(t *t
 			t.Fatalf("%s style %+v does not match enabled ancestor style %+v", item.name, item.style, base)
 		}
 	}
-	if simpleAncestor.Size != base.Size || simpleAncestor.Color.Eq(c64GrayBridgeText) {
+	if simpleAncestor.Size != base.Size || simpleAncestor.Color.Eq(torOSText) {
 		t.Fatalf("disabled ancestor should keep small muted ancestor typography: %+v vs %+v", simpleAncestor, base)
 	}
 	for _, item := range []struct {
@@ -117,7 +117,7 @@ func TestBreadcrumbAncestorsShareExplicitDisabledStyleAcrossHeadingVariants(t *t
 		{"browser title", browserTitle},
 		{"work title", workTitle},
 	} {
-		if item.style.Size != 13 || !item.style.Color.Eq(c64GrayBridgeText) {
+		if item.style.Size != 13 || !item.style.Color.Eq(torOSText) {
 			t.Fatalf("%s style = %+v, want 13px dark selected title", item.name, item.style)
 		}
 		if sameAncestorStyle(item.style, base) {

@@ -398,7 +398,7 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 		if c.sourceSessionID != "" {
 			bodyItems = append(bodyItems,
 				gui.Label("Workspace", muted),
-				gui.Combobox(gui.ComboboxCfg{
+				appCombobox(gui.ComboboxCfg{
 					ID: "create-ticket-workspace-select", A11YCfg: gui.A11YCfg{A11YLabel: "Workspace"},
 					Placeholder: "Choose a Workspace", Options: createTicketWorkspaceOptions(c.workspaceOptions),
 					Value: c.workspaceID, Disabled: c.saving, Sizing: gui.FillFit,
@@ -415,14 +415,14 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
 				Content: []gui.View{gui.Label("Status", muted), ticketStatusBadge("draft")},
 			}),
-			gui.Input(gui.InputCfg{
+			appInput(gui.InputCfg{
 				ID: "create-ticket-title", Label: "Title", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket title"},
 				Text: c.title, Sizing: gui.FillFit, Disabled: c.saving,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).create.title = value
 				},
 			}),
-			gui.Input(autoGrowMultilineInput(gui.InputCfg{
+			appInput(autoGrowMultilineInput(gui.InputCfg{
 				ID: "create-ticket-body", Label: "Markdown body", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket Markdown body"},
 				Text: c.body, Disabled: c.saving,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -433,7 +433,7 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 		)
 	default:
 		bodyItems = append(bodyItems,
-			gui.Input(autoGrowMultilineInput(gui.InputCfg{
+			appInput(autoGrowMultilineInput(gui.InputCfg{
 				ID: "create-ticket-idea", Label: "Ticket idea", A11YCfg: gui.A11YCfg{A11YLabel: "Describe the ticket idea"},
 				Placeholder: "Describe the problem, desired outcome, or task…",
 				Text:        c.idea, Disabled: c.generating || c.saving,
@@ -445,7 +445,7 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 	}
 	cfg.PinnedTop = pinnedTop
 	cfg.Body = bodyItems
-	cfg.PinnedBottom = []gui.View{gui.Switch(gui.SwitchCfg{
+	cfg.PinnedBottom = []gui.View{appSwitch(gui.SwitchCfg{
 		ID: "create-ticket-start-work", Label: "Create and start work", Selected: c.startWork,
 		Disabled: c.generating || c.saving,
 		OnClick: func(ctx gui.EventCtx) {
@@ -457,17 +457,17 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 	cfg.OnClose = func(ctx gui.EventCtx) {
 		gui.State[appState](ctx.Window).closeCreateDialog(ctx.Window)
 	}
-	cancel := appButton(gui.ButtonCfg{
-		ID: "create-ticket-cancel", Label: "Cancel", Variant: gui.ButtonGhost,
-		Padding: gui.NewPadding(3, 8, 3, 8), Disabled: c.saving,
+	cancel := appModalCancelButton(gui.ButtonCfg{
+		ID: "create-ticket-cancel", Label: "Cancel",
+		Disabled: c.saving,
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).closeCreateDialog(ctx.Window)
 			ctx.Consume()
 		},
 	})
 	if c.steps == "review" {
-		back := appButton(gui.ButtonCfg{
-			ID: "create-ticket-back", Label: "Back", Padding: gui.NewPadding(3, 8, 3, 8),
+		back := appActionButton(gui.ButtonCfg{
+			ID: "create-ticket-back", Label: "Back",
 			Disabled: c.saving,
 			OnClick: func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
@@ -476,9 +476,10 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 				ctx.Consume()
 			},
 		})
-		primary := appButton(gui.ButtonCfg{
+		primary := appActionButton(gui.ButtonCfg{
 			ID: "create-ticket-confirm", Label: map[bool]string{true: "Create and start work", false: "Create ticket"}[c.startWork],
-			Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8),
+			Icon:     appActionIconCfg("check", gui.ButtonPrimary),
+			Variant:  gui.ButtonPrimary,
 			Disabled: c.saving || (c.sourceSessionID != "" && c.workspaceID == ""), Loading: c.saving,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).confirmCreateTicket(ctx.Window)
@@ -487,9 +488,10 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 		})
 		cfg.Footer = modalFooterLayout([]gui.View{cancel}, []gui.View{back, primary})
 	} else {
-		primary := appButton(gui.ButtonCfg{
-			ID: "create-ticket-generate", Label: "Generate proposal", Variant: gui.ButtonPrimary,
-			Padding: gui.NewPadding(3, 8, 3, 8), Disabled: c.generating || c.saving, Loading: c.generating,
+		primary := appActionButton(gui.ButtonCfg{
+			ID: "create-ticket-generate", Label: "Generate proposal",
+			Icon:    appActionIconCfg("check", gui.ButtonPrimary),
+			Variant: gui.ButtonPrimary, Disabled: c.generating || c.saving, Loading: c.generating,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).requestTicketProposal(ctx.Window)
 				ctx.Consume()

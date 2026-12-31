@@ -359,10 +359,11 @@ func pendingInputsBannerView(_ *gui.Window, state *appState) gui.View {
 			ID: "pending-inputs-heading", Text: fmt.Sprintf("%d %s waiting for input", len(p.rows), plural(len(p.rows), "session", "sessions")),
 			TextStyle: theme.TextStyleBodySmall.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 		}))
+		var sessionRows []gui.View
 		for _, row := range p.rows {
 			row := row
 			label := row.Label + " · Input required · " + pendingInputRequestsText(row)
-			items = append(items, appButton(gui.ButtonCfg{
+			sessionRows = append(sessionRows, appListRowButton(gui.ButtonCfg{
 				ID:      stableWidgetID("pending-input-session", row.SessionID),
 				A11YCfg: gui.A11YCfg{A11YLabel: "Open session waiting for input: " + row.Label},
 				Label:   label, Variant: gui.ButtonGhost, Sizing: gui.FillFit,
@@ -373,10 +374,12 @@ func pendingInputsBannerView(_ *gui.Window, state *appState) gui.View {
 				},
 			}))
 		}
+		items = append(items, appJoinListDividers(sessionRows)...)
 	}
 	return gui.Column(gui.ContainerCfg{
 		ID: "pending-inputs-banner", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
-		Spacing: gui.SpacingPx(2), Color: theme.ColorPanel, Content: items,
+		Spacing: gui.SpacingPx(2), Color: theme.ColorPanel,
+		SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider, Content: items,
 	})
 }
 
@@ -409,6 +412,7 @@ func workPagePendingInputsView(state *appState) gui.View {
 	return gui.Column(gui.ContainerCfg{
 		ID: "work-pending-inputs", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
 		Spacing: gui.SpacingPx(2), Color: theme.ColorPanel,
+		SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
 		Content: append([]gui.View{gui.Text(gui.TextCfg{
 			Text: "This session is waiting for your input.", TextStyle: theme.TextStyleBodySmall.Bold(),
 			Mode: gui.TextModeWrap, Sizing: gui.FillFit,

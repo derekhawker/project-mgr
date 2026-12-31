@@ -1504,7 +1504,7 @@ func pullRequestCandidateLabel(candidate pullRequestCandidate) string {
 }
 
 func pullRequestFilterSelect(id, label string, options []gui.SelectOption, selected string, disabled bool, onSelect func(string, gui.EventCtx)) gui.View {
-	return gui.Select(gui.SelectCfg{
+	return appSelect(gui.SelectCfg{
 		ID: id, Label: label, A11YCfg: gui.A11YCfg{A11YLabel: label},
 		Options: options, Selected: []string{selected}, Disabled: disabled,
 		Padding: gui.NewPadding(3, 6, 3, 6), MinWidth: 120,
@@ -1533,7 +1533,7 @@ func pullRequestAuthorFilter(id, label string, p *pullRequestsState, disabled bo
 	for _, login := range authors {
 		options = append(options, gui.NewSelectOption(login, login))
 	}
-	return gui.Combobox(gui.ComboboxCfg{
+	return appCombobox(gui.ComboboxCfg{
 		ID: id, Label: label, A11YCfg: gui.A11YCfg{A11YLabel: label},
 		Value: p.filters.Author, Options: options, Disabled: disabled,
 		Padding: gui.NewPadding(3, 6, 3, 6), MinWidth: 150,
@@ -1556,7 +1556,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 		gui.NewSelectOption("Recent Workspaces", "recent"),
 		gui.NewSelectOption("All Workspaces", "all"),
 	}
-	scopeControl := gui.Select(gui.SelectCfg{
+	scopeControl := appSelect(gui.SelectCfg{
 		ID: "pr-workspace-scope", Label: "Scope", A11YCfg: gui.A11YCfg{A11YLabel: "Workspace scope"},
 		Options: scopeOptions, Selected: []string{p.scope}, Disabled: p.candidatesLoading,
 		Padding: gui.NewPadding(3, 6, 3, 6),
@@ -1566,7 +1566,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			}
 		},
 	})
-	search := gui.Input(gui.InputCfg{
+	search := appInput(gui.InputCfg{
 		ID: "pr-workspace-search", Label: "Search Workspaces", A11YCfg: gui.A11YCfg{A11YLabel: "Search Workspaces"},
 		Placeholder: "Search Workspaces…", Text: p.workspaceSearch, Sizing: gui.FillFit,
 		Disabled: p.candidatesLoading,
@@ -1593,7 +1593,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			if selected {
 				accessState = gui.AccessStateSelected
 			}
-			candidateRows = append(candidateRows, appButton(gui.ButtonCfg{
+			candidateRows = append(candidateRows, appListRowButton(gui.ButtonCfg{
 				ID:      stableWidgetID("pr-candidate", pullRequestCandidateKey(candidate)),
 				A11YCfg: gui.A11YCfg{A11YLabel: "Browse " + label}, A11YState: accessState,
 				Content: []gui.View{gui.Column(gui.ContainerCfg{
@@ -1624,16 +1624,18 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 		}
 	}
 	leftPane := secondSidebarPane(secondSidebarPaneConfig{
-		ID: "pr-workspace-pane", FixedWidth: true, Fill: theme.ColorPanel,
-		Padding: secondSidebarPadding, Spacing: 6,
+		ID: "pr-workspace-pane", FixedWidth: true, Fill: torOSSidebar,
+		Padding: 0, Spacing: 0,
 		Content: []gui.View{
-			scopeControl,
-			search,
 			gui.Column(gui.ContainerCfg{
-				ID: "pr-workspace-list", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-				Padding: gui.NoPadding, Spacing: gui.SpacingPx(2), Content: candidateRows,
-				AmendLayout: restorePullRequestScroll("pr-workspace-list"),
+				ID: "pr-workspace-controls", Sizing: gui.FillFit, Spacing: gui.SpacingPx(6),
+				Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, secondSidebarPadding, secondSidebarPadding),
+				Content: []gui.View{scopeControl, search},
 			}),
+			appScrollable(gui.ContainerCfg{
+				ID: "pr-workspace-list", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+				AmendLayout: restorePullRequestScroll("pr-workspace-list"),
+			}, gui.NewPadding(2, secondSidebarPadding, secondSidebarPadding, secondSidebarPadding), 0, appJoinListDividers(candidateRows)),
 		},
 	})
 
@@ -1669,8 +1671,8 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			pullRequestFilterSelect("pr-filter-sort", "Sort", sortOptions, p.filters.Sort, filtersDisabled, func(value string, ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).changePullRequestFilter(ctx.Window, "sort", value)
 			}),
-			appButton(gui.ButtonCfg{
-				ID: "pr-refresh", Label: "Refresh pull requests", Padding: gui.NewPadding(3, 8, 3, 8),
+			appActionButton(gui.ButtonCfg{
+				ID: "pr-refresh", Label: "Refresh pull requests",
 				Disabled: p.candidatesLoading || p.loading || selectedCandidate == nil, Loading: p.loading && selectedCandidate != nil,
 				OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).refreshPullRequests(ctx.Window)
@@ -1715,7 +1717,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			metaParts = append(metaParts, "Draft")
 		}
 		meta := strings.Join(metaParts, " · ")
-		rowViews = append(rowViews, appButton(gui.ButtonCfg{
+		rowViews = append(rowViews, appListRowButton(gui.ButtonCfg{
 			ID:      stableWidgetID("pr-row", fmt.Sprintf("%d", row.Number)),
 			A11YCfg: gui.A11YCfg{A11YLabel: fmt.Sprintf("Review pull request #%d %s", row.Number, row.Title)},
 			Content: []gui.View{gui.Column(gui.ContainerCfg{
@@ -1735,8 +1737,8 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 		}))
 	}
 	if p.hasMore {
-		rowViews = append(rowViews, appButton(gui.ButtonCfg{
-			ID: "pr-load-more", Label: "Load more", Padding: gui.NewPadding(3, 8, 3, 8),
+		rowViews = append(rowViews, appActionButton(gui.ButtonCfg{
+			ID: "pr-load-more", Label: "Load more",
 			Disabled: p.loading || p.stale, Loading: p.loading && len(p.rows) > 0,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).loadMorePullRequests(ctx.Window)
@@ -1745,17 +1747,22 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 		}))
 	}
 	rightPane := gui.Column(gui.ContainerCfg{
-		ID: "pr-list-pane", Sizing: gui.FillFill, Padding: gui.NewPadding(6, 10, 6, 10),
-		Spacing: gui.SpacingPx(8),
+		ID: "pr-list-pane", Sizing: gui.FillFill, Padding: gui.NoPadding,
+		Spacing: gui.SpacingPx(0),
 		Content: []gui.View{
-			gui.Text(gui.TextCfg{ID: "pr-list-heading", Text: headingLabel, TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-			filterBar,
-			gui.Column(gui.ContainerCfg{ID: "pr-status", Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(2), Content: statusViews}),
 			gui.Column(gui.ContainerCfg{
-				ID: "pr-list", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-				Padding: gui.NoPadding, Spacing: gui.SpacingPx(2), Content: rowViews,
-				AmendLayout: restorePullRequestScroll("pr-list"),
+				ID: "pr-list-controls", Sizing: gui.FillFit, Spacing: gui.SpacingPx(8),
+				Padding: gui.NewPadding(6, 10, 6, 10),
+				Content: []gui.View{
+					gui.Text(gui.TextCfg{ID: "pr-list-heading", Text: headingLabel, TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+					filterBar,
+					gui.Column(gui.ContainerCfg{ID: "pr-status", Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(2), Content: statusViews}),
+				},
 			}),
+			appScrollable(gui.ContainerCfg{
+				ID: "pr-list", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+				AmendLayout: restorePullRequestScroll("pr-list"),
+			}, gui.NewPadding(0, 10, 6, 10), 0, appJoinListDividers(rowViews)),
 		},
 	})
 	return pageLayout(destinationPullRequests, "Pull requests", nil, secondSidebarLayout("pr-browser", leftPane, rightPane))
@@ -1775,8 +1782,8 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 		ID: "pr-review-heading", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 0, 4, 0),
 		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
 		Content: []gui.View{
-			appButton(gui.ButtonCfg{
-				ID: "pr-review-back", Label: "Back to pull requests", Padding: gui.NewPadding(3, 8, 3, 8),
+			appActionButton(gui.ButtonCfg{
+				ID: "pr-review-back", Label: "Back to pull requests",
 				OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).backToPullRequests(ctx.Window)
 					ctx.Consume()
@@ -1785,8 +1792,8 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 			gui.Text(gui.TextCfg{ID: "pr-review-title", Text: title, TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true}),
 			gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
 			pullRequestToolsMenu(state, toolsDisabled),
-			appButton(gui.ButtonCfg{
-				ID: "pr-review-refresh", Label: "Refresh changes", Padding: gui.NewPadding(3, 8, 3, 8),
+			appActionButton(gui.ButtonCfg{
+				ID: "pr-review-refresh", Label: "Refresh changes",
 				Disabled: r.loading || r.refreshing || r.tools.busy, Loading: r.refreshing,
 				OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).refreshPullRequestReview(ctx.Window)
@@ -1822,7 +1829,10 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 	// Pull request review reuses the same read-only Change Review panel:
 	// shared navigator, layers, search, local Viewed state, split diff,
 	// virtualized continuous diff and full-file context.
-	contentItems := append([]gui.View{header}, notices...)
+	contentItems := []gui.View{pageContentInset(header)}
+	for _, notice := range notices {
+		contentItems = append(contentItems, pageContentInset(notice))
+	}
 	if r.panel.loaded {
 		contentItems = append(contentItems, state.reviewPanelView(w, &r.panel))
 	}

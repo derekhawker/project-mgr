@@ -101,18 +101,25 @@ func appModalView(cfg appModalConfig) gui.View {
 // when the window is shorter); otherwise the root sizes to its content up to
 // maxHeight, leaving the scrollable body to absorb overflow.
 func appModalViewWithHeight(cfg appModalConfig, fixedHeight, maxHeight float32) gui.View {
+	return appModalViewWithMotion(cfg, fixedHeight, maxHeight, nil)
+}
+
+// appModalViewWithMotion builds the shared modal frame with an optional open
+// animation. Direct callers and layout tests pass nil for an immediately
+// settled frame; openAppModal passes the tweened state for fade + scale in.
+func appModalViewWithMotion(cfg appModalConfig, fixedHeight, maxHeight float32, motion *appMotionState) gui.View {
 	id := cfg.ID
 	if id == "" {
 		id = "app-modal"
 	}
 	header := gui.Row(gui.ContainerCfg{
-		ID: id + "-header", Sizing: gui.FillFit, Padding: gui.NewPadding(8, 10, 8, 10),
-		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
+		ID: id + "-header", Sizing: gui.FillFit, Padding: gui.NewPadding(8, 12, 8, 12),
+		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, Color: torOSPanel,
 		Content: []gui.View{
 			gui.Text(gui.TextCfg{ID: id + "-title", Text: cfg.Title, TextStyle: gui.CurrentTheme().TextStyleTitleSmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-			appIconButton(appIconButtonConfig{
+			appModalCloseButton(appIconButtonConfig{
 				ID: id + "-close", Icon: "close", A11YLabel: "Close dialog",
-				Variant: gui.ButtonGhost, Size: 24, IconSize: 14, Disabled: cfg.CloseDisabled,
+				Size: 24, IconSize: 14, Disabled: cfg.CloseDisabled,
 				OnClick: func(ctx gui.EventCtx) {
 					if cfg.OnClose != nil {
 						cfg.OnClose(ctx)
@@ -122,34 +129,46 @@ func appModalViewWithHeight(cfg appModalConfig, fixedHeight, maxHeight float32) 
 			}),
 		},
 	})
-	body := gui.Column(gui.ContainerCfg{
-		ID: id + "-body", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NewPadding(4, 10, 8, 10), Spacing: gui.SpacingPx(8),
-		Content: cfg.Body,
-	})
+	body := appScrollable(gui.ContainerCfg{
+		ID: id + "-body", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly, Color: torOSPage,
+	}, gui.NewPadding(12, 12, 12, 12), 8, cfg.Body)
 	content := []gui.View{header, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding})}
 	if len(cfg.PinnedTop) > 0 {
 		content = append(content, gui.Column(gui.ContainerCfg{
-			ID: id + "-pinned-top", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 10, 2, 10),
-			Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: cfg.PinnedTop,
+			ID: id + "-pinned-top", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 12, 2, 12),
+			Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Color: torOSPage, Content: cfg.PinnedTop,
 		}))
 	}
 	content = append(content, body)
 	if len(cfg.PinnedBottom) > 0 {
 		content = append(content, gui.Column(gui.ContainerCfg{
-			ID: id + "-pinned-bottom", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 10, 6, 10),
-			Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: cfg.PinnedBottom,
+			ID: id + "-pinned-bottom", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 12, 6, 12),
+			Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Color: torOSPage, Content: cfg.PinnedBottom,
 		}))
 	}
 	if len(cfg.Footer) > 0 {
 		footer := gui.Row(gui.ContainerCfg{
-			ID: id + "-footer", Sizing: gui.FillFit, Padding: gui.NewPadding(8, 10, 8, 10),
-			Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, Content: cfg.Footer,
+			ID: id + "-footer", Sizing: gui.FillFit, Padding: gui.NewPadding(8, 12, 8, 12),
+			Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, Color: torOSPanel, Content: cfg.Footer,
 		})
 		content = append(content, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), footer)
 	}
 	root := gui.ContainerCfg{
-		ID: id, Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: content,
+		ID: id, Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
+		Color: torOSPage, ColorBorder: torOSBorder,
+		SizeBorder: gui.BorderPx(torOSMenuBorderWidth),
+		Radius:     gui.RadiusPx(appButtonCornerRadius),
+		Content:    content,
+	}
+	if motion != nil {
+		motion.initialized = true
+		root.Transform = gui.Scale(appMotionScale(motion.value, appModalOpenScale))
+		root.TransformFn = func() gui.Transform {
+			return gui.Scale(appMotionScale(motion.value, appModalOpenScale))
+		}
+		root.AmendLayout = func(ctx gui.EventCtx) {
+			appApplySubtreeOpacity(ctx.Layout, motion.value)
+		}
 	}
 	if maxHeight > 0 {
 		root.MaxHeight = maxHeight
@@ -170,14 +189,28 @@ func appModalViewWithHeight(cfg appModalConfig, fixedHeight, maxHeight float32) 
 // handleAppEscape so modal close guards cannot be bypassed.
 func openAppModal(window *gui.Window, options appModalOptions, build func(*gui.Window) appModalConfig) {
 	width, height := options.dimensions()
+	modalKey := options.ID
+	if modalKey == "" {
+		modalKey = "app-modal"
+	}
+	motion := appMotionFor(window, appModalMotionNamespace, modalKey)
+	motion.initialized = true
+	motion.open = true
+	motion.value = 0
+	appStartMotionTween(window, appMotionAnimID("app-modal-", modalKey),
+		motion, 0, 1, appModalOpenDuration)
 	// Height stays auto on DialogCfg so the modal root can apply the current
-	// viewport cap every frame, including after the window is resized.
+	// viewport cap every frame, including after the window is resized. The
+	// outer dialog is transparent and borderless; appModalViewWithMotion
+	// paints the animated TorOS frame inside it.
 	window.Dialog(gui.DialogCfg{
 		ID: options.ID, DialogType: gui.DialogCustom, Title: "", Padding: gui.NoPadding,
-		Width: width, EscapeDisabled: true,
+		Color: gui.ColorTransparent, ColorBorder: gui.ColorTransparent,
+		SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+		Width: width, EscapeDisabled: true, CurtainColor: torOSModalCurtain,
 		OnCancelNo: options.OnCancel,
 		CustomView: func(window *gui.Window) gui.View {
-			return appModalViewWithHeight(build(window), height, appModalMaxHeight(window))
+			return appModalViewWithMotion(build(window), height, appModalMaxHeight(window), motion)
 		},
 	})
 }

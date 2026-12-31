@@ -48,8 +48,11 @@ func TestPageHeadingAccentFollowsDestinationNotTitleText(t *testing.T) {
 			})
 			layout := w.TestRender(nil)
 			heading := findChangeReviewTestLayout(layout, "page-heading")
-			if heading == nil || heading.Parent == nil || len(heading.Parent.Children) < 2 || heading.Parent.Children[0].Shape == nil {
-				t.Fatalf("page heading accent marker missing for %s: %+v", tc.name, heading)
+			if heading == nil || heading.Parent == nil || len(heading.Parent.Children) < 2 {
+				t.Fatalf("page heading tabs missing for %s: %+v", tc.name, heading)
+			}
+			if &heading.Parent.Children[0] != heading {
+				t.Fatalf("%s page heading should start with the breadcrumb tabs, not a far-left marker", tc.name)
 			}
 			if padding := heading.Parent.Shape.Padding; padding.Top != 0 {
 				t.Fatalf("%s heading masthead should have no top padding, got %+v", tc.name, padding)
@@ -58,17 +61,16 @@ func TestPageHeadingAccentFollowsDestinationNotTitleText(t *testing.T) {
 				t.Fatalf("%s heading masthead should stay flat page grey without background band, got %+v",
 					tc.name, bg)
 			}
-			marker := heading.Parent.Children[0].Shape
-			if !marker.Color.Eq(tc.want.Fill) {
-				t.Fatalf("%s heading accent bar = %+v, want destination accent %+v", tc.name, marker.Color, tc.want.Fill)
+			if _, iconColor := pageBreadcrumbIcon(gui.BreadcrumbItemCfg{ID: "title", Label: tc.title}, tc.destination, true); !iconColor.Eq(tc.want.Fill) {
+				t.Fatalf("%s selected breadcrumb icon color = %+v, want destination accent %+v", tc.name, iconColor, tc.want.Fill)
 			}
 			titleNode := layoutByExactText(layout, tc.title)
 			if titleNode == nil || titleNode.Shape == nil || titleNode.Shape.TC == nil || titleNode.Shape.TC.TextStyle == nil {
 				t.Fatalf("%s heading title text missing: %+v", tc.name, titleNode)
 			}
-			if !titleNode.Shape.TC.TextStyle.Color.Eq(c64GrayBridgeText) {
+			if !titleNode.Shape.TC.TextStyle.Color.Eq(torOSText) {
 				t.Fatalf("%s heading title color = %+v, want standard dark text %+v",
-					tc.name, titleNode.Shape.TC.TextStyle.Color, c64GrayBridgeText)
+					tc.name, titleNode.Shape.TC.TextStyle.Color, torOSText)
 			}
 			if titleNode.Shape.TC.TextStyle.Color.Eq(tc.want.Fill) {
 				t.Fatalf("%s heading title color = %+v, must not reuse destination accent %+v",
@@ -109,7 +111,7 @@ func TestTicketsPageHeadingSpansAboveSidebarAndContent(t *testing.T) {
 	}
 }
 
-func TestNavigationRailActiveItemUsesDestinationAccent(t *testing.T) {
+func TestNavigationRailActiveItemUsesGoldenSelection(t *testing.T) {
 	state := navigationTestState(t)
 	w := navigationTestWindow(t, state)
 	navigationTestClick(t, w, "nav-workspaces")
@@ -122,19 +124,19 @@ func TestNavigationRailActiveItemUsesDestinationAccent(t *testing.T) {
 	if !ok || item.Shape == nil {
 		t.Fatal("Workspaces nav item layout missing")
 	}
-	if !item.Shape.Color.Eq(appAccentGreen.Fill) {
-		t.Fatalf("active Workspaces nav fill = %+v, want destination accent %+v", item.Shape.Color, appAccentGreen.Fill)
+	if !item.Shape.Color.Eq(torOSMenuHighlight) {
+		t.Fatalf("active Workspaces nav fill = %+v, want golden selection %+v", item.Shape.Color, torOSMenuHighlight)
 	}
-	if item.Shape.SizeBorder > appButtonEdgeWidth || item.Shape.Radius != appButtonCornerRadius {
-		t.Fatalf("active Workspaces nav chrome = edge %g radius %g, want edge capped at %g and radius %g",
-			item.Shape.SizeBorder, item.Shape.Radius, appButtonEdgeWidth, appButtonCornerRadius)
+	if item.Shape.SizeBorder != torOSDividerWidth || item.Shape.Radius != appButtonCornerRadius {
+		t.Fatalf("active Workspaces nav chrome = edge %g radius %g, want uniformly %gpx selected border and radius %g",
+			item.Shape.SizeBorder, item.Shape.Radius, torOSDividerWidth, appButtonCornerRadius)
 	}
-	if item.Shape.ColorBorder.A != 0 {
-		t.Fatalf("active Workspaces nav border = %+v, want transparent shadow-driven chrome", item.Shape.ColorBorder)
+	if !item.Shape.ColorBorder.Eq(torOSAccent) {
+		t.Fatalf("active Workspaces nav border = %+v, want dark selected-state border %+v", item.Shape.ColorBorder, torOSAccent)
 	}
 }
 
-func TestApplicationRailUsesChromeGreyWhileTicketSidebarUsesPageGrey(t *testing.T) {
+func TestApplicationRailUsesWhiteSidebarWithFramedTicketPanels(t *testing.T) {
 	state := navigationTestState(t)
 	w := navigationTestWindow(t, state)
 	layout := w.TestRender(nil)
@@ -151,11 +153,11 @@ func TestApplicationRailUsesChromeGreyWhileTicketSidebarUsesPageGrey(t *testing.
 	if !ok || sidebar.Shape == nil {
 		t.Fatal("ticket sidebar layout missing")
 	}
-	if !rail.Shape.Color.Eq(c64GrayBridgeChrome) {
-		t.Fatalf("rail fill = %+v, want chrome grey %+v", rail.Shape.Color, c64GrayBridgeChrome)
+	if !rail.Shape.Color.Eq(torOSNavPanel) {
+		t.Fatalf("rail fill = %+v, want TorOS white navigation rail %+v", rail.Shape.Color, torOSNavPanel)
 	}
-	if !sidebar.Shape.Color.Eq(c64GrayBridgePage) {
-		t.Fatalf("ticket sidebar fill = %+v, want page grey %+v rather than a dark chrome border", sidebar.Shape.Color, c64GrayBridgePage)
+	if !sidebar.Shape.Color.Eq(torOSSidebarSeam) {
+		t.Fatalf("ticket sidebar fill = %+v, want darker-grey sidebar seam %+v", sidebar.Shape.Color, torOSSidebarSeam)
 	}
 	if padding := sidebar.Shape.Padding; padding.Top != 0 || padding.Right != 0 ||
 		padding.Bottom != 0 || padding.Left != 0 {
@@ -164,8 +166,8 @@ func TestApplicationRailUsesChromeGreyWhileTicketSidebarUsesPageGrey(t *testing.
 	if sidebar.Shape.Width != 280 {
 		t.Fatalf("ticket sidebar width = %v, want 280", sidebar.Shape.Width)
 	}
-	if !c64GrayBridgeChrome.Eq(gui.Hex(0x959595)) || c64GrayBridgeChrome.Eq(gui.White) {
-		t.Fatalf("chrome grey token = %+v, want stacked grey #959595 rather than white", c64GrayBridgeChrome)
+	if !torOSSidebar.Eq(gui.Hex(0xF5F0D0)) {
+		t.Fatalf("sidebar token = %+v, want TorOS pale yellow #F5F0D0", torOSSidebar)
 	}
 	if rail.Shape.ColorBorder.A != 0 || sidebar.Shape.ColorBorder.A != 0 {
 		t.Fatalf("rail/sidebar should separate by stacked grey fill, not dark border: rail=%+v sidebar=%+v",
@@ -180,25 +182,25 @@ func TestApplicationRailUsesChromeGreyWhileTicketSidebarUsesPageGrey(t *testing.
 		if !ok || panel.Shape == nil {
 			t.Fatalf("%s panel layout missing", id)
 		}
-		if !panel.Shape.Color.Eq(c64GrayBridgePanel) {
-			t.Fatalf("%s fill = %+v, want stacked grey panel %+v", id, panel.Shape.Color, c64GrayBridgePanel)
+		if !panel.Shape.Color.Eq(torOSSidebar) {
+			t.Fatalf("%s fill = %+v, want sidebar yellow %+v", id, panel.Shape.Color, torOSSidebar)
 		}
-		if padding := panel.Shape.Padding; padding.Top != secondSidebarPadding || padding.Right != secondSidebarPadding ||
-			padding.Bottom != secondSidebarPadding || padding.Left != secondSidebarPadding {
-			t.Fatalf("%s should use the shared %.0fpx pane padding: padding=%+v", id, secondSidebarPadding, padding)
+		if padding := panel.Shape.Padding; padding.Top != 0 || padding.Right != 0 ||
+			padding.Bottom != 0 || padding.Left != 0 {
+			t.Fatalf("%s should be a full-bleed pane wrapper with zero outer padding: padding=%+v", id, padding)
 		}
 		if panel.Shape.X != sidebar.Shape.X || panel.Shape.Width != sidebar.Shape.Width {
 			t.Fatalf("%s should align flush with the sidebar column: panel x=%.1f w=%.1f column x=%.1f w=%.1f",
 				id, panel.Shape.X, panel.Shape.Width, sidebar.Shape.X, sidebar.Shape.Width)
 		}
-		if panel.Shape.ColorBorder.A != 0 {
-			t.Fatalf("%s should separate by stacked grey tone, not visible border: %+v",
-				id, panel.Shape.ColorBorder)
+		if panel.Shape.SizeBorder != torOSDividerWidth || !panel.Shape.ColorBorder.Eq(torOSDivider) {
+			t.Fatalf("%s should carry the shared 2px light-grey border: width=%g border=%+v",
+				id, panel.Shape.SizeBorder, panel.Shape.ColorBorder)
 		}
 	}
 }
 
-func TestWorkspacesPageUsesStackedGreyWithoutSectionBorder(t *testing.T) {
+func TestWorkspacesPageUsesWhiteFramedPane(t *testing.T) {
 	state := navigationTestState(t)
 	w := navigationTestWindow(t, state)
 	navigationTestClick(t, w, "nav-workspaces")
@@ -211,12 +213,12 @@ func TestWorkspacesPageUsesStackedGreyWithoutSectionBorder(t *testing.T) {
 	if !ok || page.Shape == nil {
 		t.Fatal("workspaces page layout missing")
 	}
-	if !page.Shape.Color.Eq(c64GrayBridgePanel) {
-		t.Fatalf("workspaces page fill = %+v, want stacked grey panel %+v", page.Shape.Color, c64GrayBridgePanel)
+	if !page.Shape.Color.Eq(torOSPage) {
+		t.Fatalf("workspaces page fill = %+v, want white page %+v", page.Shape.Color, torOSPage)
 	}
-	if page.Shape.ColorBorder.A != 0 {
-		t.Fatalf("workspaces page should separate by stacked grey tone, not visible border: %+v",
-			page.Shape.ColorBorder)
+	if page.Shape.SizeBorder != torOSDividerWidth || !page.Shape.ColorBorder.Eq(torOSDivider) {
+		t.Fatalf("workspaces page should carry the shared 2px light-grey border: width=%g border=%+v",
+			page.Shape.SizeBorder, page.Shape.ColorBorder)
 	}
 }
 
@@ -289,9 +291,9 @@ func TestFocusedSelectedNavigationItemStaysFlatWithFocusGlow(t *testing.T) {
 	if !ok || item.Shape == nil {
 		t.Fatal("Tickets nav item layout missing")
 	}
-	if !item.Shape.Color.Eq(appAccentBlue.Fill) {
-		t.Fatalf("focused selected nav fill = %+v, want flat destination accent %+v",
-			item.Shape.Color, appAccentBlue.Fill)
+	if !item.Shape.Color.Eq(torOSMenuHighlight) {
+		t.Fatalf("focused selected nav fill = %+v, want flat golden selection %+v",
+			item.Shape.Color, torOSMenuHighlight)
 	}
 	hasGlow := false
 	for _, cmd := range w.Renderers() {
@@ -301,7 +303,7 @@ func TestFocusedSelectedNavigationItemStaysFlatWithFocusGlow(t *testing.T) {
 				t.Fatalf("focused selected nav item painted a white inset focus border: %+v", cmd)
 			case cmd.Kind == gui.RenderShadow && cmd.Color.Eq(appButtonShadow.Color):
 				t.Fatalf("selected nav item painted an action elevation shadow: %+v", cmd)
-			case cmd.Kind == gui.RenderShadow && cmd.Color.Eq(c64GrayBridgeFocusTint):
+			case cmd.Kind == gui.RenderShadow && cmd.Color.Eq(torOSAccent):
 				hasGlow = true
 			}
 		}

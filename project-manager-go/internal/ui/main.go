@@ -88,6 +88,7 @@ type appState struct {
 	ticketArchive             ticketAutoArchiveState
 	workspaceLoading          bool
 	pendingTicketRefresh      bool
+	dropdownQueries           map[string]string
 }
 
 func Main() {
@@ -268,9 +269,15 @@ func ticketWorkSidebarToggle(state *appState) gui.View {
 		icon, label = "chevronLeft", "Collapse ticket sidebar"
 		a11yState = gui.AccessStateExpanded
 	}
-	return appIconButton(appIconButtonConfig{
-		ID: "ticket-work-sidebar-toggle", Icon: icon, A11YLabel: label,
-		Variant: gui.ButtonGhost, Size: 24, IconSize: 13, A11YState: a11yState,
+	return appFlatButton(gui.ButtonCfg{
+		ID: "ticket-work-sidebar-toggle", A11YCfg: gui.A11YCfg{A11YLabel: label},
+		A11YState: a11yState, Sizing: gui.FixedFixed, Width: 24, Height: 24,
+		Padding: gui.NoPadding, HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
+		Content: []gui.View{appIcon(icon, 13, torOSRailInk)},
+		Colors: gui.ColorSet{
+			Base: gui.ColorTransparent, Hover: torOSMenuHighlight, Click: torOSMenuPressed, Focus: gui.ColorTransparent,
+			Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+		},
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).toggleTicketWorkSidebar(ctx.Window)
 			ctx.Consume()
@@ -282,7 +289,7 @@ func ticketWorkSidebarGutter(state *appState) gui.View {
 	return gui.Column(gui.ContainerCfg{
 		ID: "ticket-sidebar-gutter", Width: ticketWorkSidebarGutterWidth, Sizing: gui.FixedFill,
 		Padding: gui.NewPadding(4, 0, 0, 0), Spacing: gui.SpacingPx(0),
-		Color:   c64GrayBridgePage,
+		Color:   torOSSidebar,
 		Content: []gui.View{ticketWorkSidebarToggle(state)},
 	})
 }
@@ -290,7 +297,7 @@ func ticketWorkSidebarGutter(state *appState) gui.View {
 func workspaceSidebar(w *gui.Window, state *appState, controls ...gui.View) gui.View {
 	tickets := secondSidebarPane(secondSidebarPaneConfig{
 		ID: "ticket-sidebar-tickets", FixedWidth: true,
-		Padding: secondSidebarPadding, Spacing: 0,
+		Padding: 0, Spacing: 0,
 		Content: []gui.View{
 			sidebarSectionHeading("ticket-sidebar-heading", "Tickets"),
 			recentTicketsPanel(w, state),
@@ -298,12 +305,12 @@ func workspaceSidebar(w *gui.Window, state *appState, controls ...gui.View) gui.
 	})
 	content := append([]gui.View{}, controls...)
 	content = append(content, state.quickRequestsRail(), tickets)
-	// The outer ticket sidebar is a page-grey column, not a second inset
-	// surface: its panels sit flush with the shared 280px pane edges so their
-	// 8px internal padding matches Pull Requests and Workspaces.
+	// The outer ticket sidebar is a darker-grey seam column: its panels sit
+	// flush with the shared 280px pane edges, and the exposed seam replaces
+	// the old white gap between stacked panels.
 	return secondSidebarPane(secondSidebarPaneConfig{
-		ID: "ticket-sidebar", FixedWidth: true, Fill: c64GrayBridgePage,
-		Padding: 0, Spacing: 6, Content: content,
+		ID: "ticket-sidebar", FixedWidth: true, Fill: torOSSidebarSeam,
+		Padding: 0, Spacing: 6, Unframed: true, Content: content,
 	})
 }
 
@@ -311,9 +318,9 @@ func ticketWorkSidebarControls(state *appState) gui.View {
 	return gui.Row(gui.ContainerCfg{
 		ID: "ticket-sidebar-controls", Sizing: gui.FillFit,
 		Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, 0, secondSidebarPadding),
-		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder,
+		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder, Color: torOSSidebar,
 		Content: []gui.View{
-			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, SizeBorder: gui.NoBorder}),
+			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, SizeBorder: gui.NoBorder, Color: torOSSidebar}),
 			ticketWorkSidebarToggle(state),
 		},
 	})
@@ -355,7 +362,7 @@ func workspacePageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.Vi
 
 func workspaceContent(w *gui.Window, state *appState) gui.View {
 	if state.err != nil {
-		return gui.Label("Unable to load Workspace tickets: "+state.err.Error(), gui.TextStyle{})
+		return pageContentInset(gui.Label("Unable to load Workspace tickets: "+state.err.Error(), gui.TextStyle{}))
 	}
 	var selected *ticket
 	for index := range state.tickets {
@@ -374,32 +381,33 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 	if state.archived {
 		sortOptions = []gui.SelectOption{gui.NewSelectOption("Archive time", "archived"), gui.NewSelectOption("Status", "status"), gui.NewSelectOption("Title", "title")}
 	}
-	scope := "active"
-	if state.archived {
-		scope = "archived"
+	scopeDisabled := state.loading || state.refreshing
+	selectScope := func(archived bool) func(gui.EventCtx) {
+		return func(ctx gui.EventCtx) {
+			s := gui.State[appState](ctx.Window)
+			if s.archived == archived {
+				ctx.Consume()
+				return
+			}
+			s.archived = archived
+			s.selected, s.tickets, s.options = nil, nil, nil
+			s.loading = true
+			s.refreshTickets(ctx.Window)
+			ctx.Consume()
+		}
 	}
-	toolbar := gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
-		gui.SegmentedControl(gui.SegmentedControlCfg{
-			ID:      "ticket-archive-scope",
-			A11YCfg: gui.A11YCfg{A11YLabel: "Ticket scope"},
-			Options: []gui.SegmentOption{
-				gui.NewSegmentOption("Active", "active"),
-				gui.NewSegmentOption("Archived", "archived"),
+	toolbar := gui.Row(gui.ContainerCfg{ID: "workspace-ticket-toolbar", Sizing: gui.FillFit, Padding: gui.NewPadding(2, 8, 2, 8), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
+		appSegmentedControl(appSegmentedControlConfig{
+			ID: "ticket-archive-scope", A11YLabel: "Ticket scope", Disabled: scopeDisabled,
+			Options: []appSegmentOption{
+				{ID: "ticket-archive-active", Label: "Active", Value: "active", Selected: !state.archived},
+				{ID: "ticket-archive-archived", Label: "Archived", Value: "archived", Selected: state.archived},
 			},
-			Value: scope, Disabled: state.loading || state.refreshing,
 			OnSelect: func(value string, ctx gui.EventCtx) {
-				s := gui.State[appState](ctx.Window)
-				archived := value == "archived"
-				if s.archived == archived {
-					return
-				}
-				s.archived = archived
-				s.selected, s.tickets, s.options = nil, nil, nil
-				s.loading = true
-				s.refreshTickets(ctx.Window)
+				selectScope(value == "archived")(ctx)
 			},
 		}),
-		gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
+		gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
 		appIconButton(appIconButtonConfig{ID: "refresh-tickets", Icon: "refresh", A11YLabel: "Refresh tickets", Disabled: state.loading || state.refreshing, Loading: state.refreshing && !state.loading, OnClick: func(ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)
 			s.refreshTickets(ctx.Window)
@@ -407,7 +415,7 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 			s.loadRecentTickets(ctx.Window)
 			ctx.Consume()
 		}}),
-		optionDropdown("ticket-sort", "Sort tickets", sortOptions, sortValue, false, gui.NewPadding(3, 6, 3, 6), 0, func(value string, ctx gui.EventCtx) {
+		optionDropdown("ticket-sort", "Sort tickets", sortOptions, sortValue, false, gui.NewPadding(3, 6, 3, 6), 120, func(value string, ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)
 			if s.archived {
 				s.archiveSort = value
@@ -447,7 +455,10 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 	top := gui.Column(gui.ContainerCfg{ID: "workspace-ticket-controls", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(4), Content: topItems})
 	listContent := []gui.View{toolbar}
 	if state.listError != nil {
-		listContent = append(listContent, gui.Label("Unable to refresh tickets: "+state.listError.Error(), gui.TextStyle{}))
+		listContent = append(listContent, pageMessageInsetWide(gui.Label("Unable to refresh tickets: "+state.listError.Error(), gui.TextStyle{})))
+	}
+	if state.loading {
+		list = pageMessageInsetWide(loadingRows("Loading tickets…", 6))
 	}
 	listContent = append(listContent, list)
 	reader := []gui.View{gui.Label("Select a ticket to read it.", gui.TextStyle{})}
@@ -459,10 +470,10 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 		ratio = 0.56
 	}
 	listPaneCfg := gui.ContainerCfg{ID: "ticket-list-pane", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: listContent}
-	readerPaneCfg := gui.ContainerCfg{
-		ID: "ticket-reader", Sizing: gui.FillFill, Scrollable: true, Spacing: gui.SpacingPx(0),
-		Padding: gui.NewPadding(4, 8, 4, 8), Content: []gui.View{ticketReaderColumn(reader)},
-	}
+	readerPane := appScrollable(gui.ContainerCfg{
+		ID: "ticket-reader", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+		Color: torOSMarkdownSurface,
+	}, gui.NewPadding(4, 8, 4, 8), 0, []gui.View{ticketReaderColumn(reader)})
 	// Narrow windows stack the list above the reader rather than squeezing
 	// row actions and metadata into unreadable columns (matching the
 	// reference app's stacked narrow layout).
@@ -473,14 +484,14 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 		panes = gui.Column(gui.ContainerCfg{ID: "ticket-narrow-columns", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: []gui.View{
 			gui.Column(listPaneCfg),
 			gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(0, 4, 0, 4)}),
-			gui.Column(readerPaneCfg),
+			readerPane,
 		}})
 	} else {
 		panes = gui.Splitter(gui.SplitterCfg{
 			ID: "ticket-workspace-splitter", Sizing: gui.FillFill, Ratio: gui.SomeF(ratio),
-			HandleSize: gui.SomeF(1), ColorHandle: gui.CurrentTheme().ColorBorder,
+			HandleSize: gui.SomeF(torOSDividerWidth), ColorHandle: torOSDivider,
 			First:  gui.SplitterPaneCfg{MinSize: 224, MaxSize: 800, Content: []gui.View{gui.Column(listPaneCfg)}},
-			Second: gui.SplitterPaneCfg{MinSize: 280, Content: []gui.View{gui.Column(readerPaneCfg)}},
+			Second: gui.SplitterPaneCfg{MinSize: 280, Content: []gui.View{readerPane}},
 			OnChange: func(ratio float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).ticketSplitRatio = ratio
 			},

@@ -76,8 +76,8 @@ func TestRepositoryPageToolbarPlacesPrimaryActionAndUtilitiesConsistently(t *tes
 	if !portsTestHasText(refresh, "Refresh") || !layoutHasResourceContaining(refresh, "M13 5.5A5.5") {
 		t.Fatalf("refresh button should carry refresh icon and label")
 	}
-	if add.Shape.Color != gui.CurrentTheme().ColorAccent {
-		t.Fatalf("add directories should remain the primary action: fill=%+v", add.Shape.Color)
+	if !add.Shape.Color.Eq(torOSPrimaryFace) || !add.Shape.ColorBorder.Eq(torOSPrimaryEdge) {
+		t.Fatalf("add directories should use the shared blue primary face: fill=%+v border=%+v", add.Shape.Color, add.Shape.ColorBorder)
 	}
 	// The refresh action should sit at the trailing edge of the toolbar.
 	if right := refresh.Shape.X + refresh.Shape.Width; right < 940 {
@@ -150,8 +150,8 @@ func TestRepositoryPageRowsAlignTrailingActionsAndPreserveMultiDelete(t *testing
 	if deleteButton.Shape.X <= name.Shape.X+name.Shape.Width {
 		t.Fatal("delete action should follow the repository label")
 	}
-	if deleteButton.Shape.Color == gui.CurrentTheme().ColorError {
-		t.Fatal("row delete icon should stay quiet until delete mode")
+	if !deleteButton.Shape.Color.Eq(torOSDangerFace) || !deleteButton.Shape.ColorBorder.Eq(torOSDangerEdge) {
+		t.Fatalf("row delete icon should use the danger face: fill=%+v border=%+v", deleteButton.Shape.Color, deleteButton.Shape.ColorBorder)
 	}
 
 	// Entering delete mode preselects the source repository and preserves
@@ -168,8 +168,8 @@ func TestRepositoryPageRowsAlignTrailingActionsAndPreserveMultiDelete(t *testing
 		t.Fatal("delete action bar should have consistent inset")
 	}
 	bar := repositoryTestLayoutByLeaf(t, w, layout, "repository-delete-selected")
-	if bar.Shape.Color != gui.CurrentTheme().ColorError {
-		t.Fatalf("delete selected button should use danger color: %+v", bar.Shape.Color)
+	if !bar.Shape.Color.Eq(torOSDangerFace) {
+		t.Fatalf("delete selected button should use the danger face: %+v", bar.Shape.Color)
 	}
 	if !portsTestHasText(bar, "Delete selected (1)") || !layoutHasResourceContaining(bar, "M3 4h10") {
 		t.Fatal("delete selected button should show count and trash icon")
@@ -197,8 +197,8 @@ func TestRepositoryPageRowsAlignTrailingActionsAndPreserveMultiDelete(t *testing
 		t.Fatal("confirmation does not state selected count")
 	}
 	confirmButton := repositoryTestLayoutByLeaf(t, w, layout, "repository-delete-confirm-button")
-	if confirmButton.Shape.Color != gui.CurrentTheme().ColorError || !layoutHasResourceContaining(confirmButton, "M3 4h10") {
-		t.Fatal("confirm delete should use danger color and trash icon")
+	if !confirmButton.Shape.Color.Eq(torOSDangerFace) || !layoutHasResourceContaining(confirmButton, "M3 4h10") {
+		t.Fatal("confirm delete should use the danger face and trash icon")
 	}
 	if err := w.TestClick(repositoryTestResolve(t, w, "repository-delete-confirm-cancel")); err != nil {
 		t.Fatal(err)

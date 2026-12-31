@@ -33,7 +33,7 @@ func repositoryRowView(w *gui.Window, state *repositoryPageState, repo repositor
 	var trailing gui.View
 	if state.deleteMode {
 		selected := state.selectedDelete[repo.ID]
-		checkbox = gui.Checkbox(gui.CheckboxCfg{
+		checkbox = appCheckbox(gui.CheckboxCfg{
 			ID:       stableWidgetID("repository-select-delete", repo.ID),
 			A11YCfg:  gui.A11YCfg{A11YLabel: "Select repository " + repo.Name + " for deletion"},
 			Selected: selected, Disabled: state.deleting,
@@ -52,7 +52,7 @@ func repositoryRowView(w *gui.Window, state *repositoryPageState, repo repositor
 			Focusable: true, FocusSkip: true,
 		})
 	} else {
-		checkbox = gui.Checkbox(gui.CheckboxCfg{
+		checkbox = appCheckbox(gui.CheckboxCfg{
 			ID:       stableWidgetID("repository-enabled", repo.ID),
 			A11YCfg:  gui.A11YCfg{A11YLabel: "Enable repository " + repo.Name},
 			Selected: repo.Enabled, Disabled: checkboxDisabled,
@@ -64,7 +64,7 @@ func repositoryRowView(w *gui.Window, state *repositoryPageState, repo repositor
 		trailing = appIconButton(appIconButtonConfig{
 			ID: stableWidgetID("repository-delete", repo.ID), Icon: "trash",
 			A11YLabel: "Delete repository " + repo.Name + " from catalog",
-			Variant:   gui.ButtonGhost, Size: 26, IconSize: 13, Disabled: checkboxDisabled,
+			Variant:   gui.ButtonDanger, Size: 26, IconSize: 13, Disabled: checkboxDisabled,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).startRepositoryDeleteMode(repo.ID)
 				ctx.Consume()
@@ -108,14 +108,14 @@ func repositoryFolderRow(id string, label string, a11yLabel string, expanded boo
 	if expanded {
 		chevron, folder = "chevron", "folderOpen"
 	}
-	return appButton(gui.ButtonCfg{
+	return appListRowButton(gui.ButtonCfg{
 		ID:      id,
 		A11YCfg: gui.A11YCfg{A11YLabel: a11yLabel + ", " + map[bool]string{true: "expanded", false: "collapsed"}[expanded]},
 		Content: []gui.View{gui.Row(gui.ContainerCfg{
 			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle,
 			Content: []gui.View{
 				appIcon(chevron, repositoryTreeChevronSize, appButtonIconColor(gui.ButtonGhost)),
-				repositoryTreeIconSlot(appIcon(folder, 14, appButtonIconColor(gui.ButtonGhost))),
+				repositoryTreeIconSlot(appDecorativeIcon(folder, 14)),
 				gui.Text(gui.TextCfg{Text: label, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 			},
 		})},
@@ -232,7 +232,7 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 			ctx.Consume()
 		},
 	})
-	search := gui.Input(gui.InputCfg{
+	search := appInput(gui.InputCfg{
 		ID: "repository-search", A11YCfg: gui.A11YCfg{A11YLabel: "Search repositories by name or path"},
 		Placeholder: "Search repositories…", Text: state.search, Width: 260,
 		OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -261,7 +261,7 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 			Focusable: true, FocusSkip: true,
 		}),
 		gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, Content: []gui.View{
-			gui.Input(gui.InputCfg{
+			appInput(gui.InputCfg{
 				ID: "repository-library-path", A11YCfg: gui.A11YCfg{A11YLabel: "Repository library location"},
 				Text: state.libraryPath, Sizing: gui.FillFit, Disabled: state.librarySaving || state.loading,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -298,7 +298,8 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 	}
 	libraryForm := gui.Column(gui.ContainerCfg{
 		ID: "repository-library-form", Sizing: gui.FillFit, Padding: gui.NewPadding(8, 10, 8, 10),
-		Spacing: gui.SpacingPx(4), Color: theme.ColorPanel, Radius: gui.RadiusPx(2), Content: libraryContents,
+		Spacing: gui.SpacingPx(4), Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
+		SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider, Content: libraryContents,
 	})
 	var bulkActions []gui.View
 	if state.deleteMode {
@@ -332,13 +333,14 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 			ID: "repository-delete-actions", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 6, 8),
 			Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
 			Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
+			SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
 			Content: []gui.View{
 				gui.Text(gui.TextCfg{
 					ID: "repository-delete-selection", Text: selectionText,
 					TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFill,
 					Focusable: true, FocusSkip: true,
 				}),
-				appButton(gui.ButtonCfg{ID: "repository-delete-cancel", Label: "Cancel", Padding: buttonPadding, Disabled: state.deleting, OnClick: func(ctx gui.EventCtx) {
+				appModalCancelButton(gui.ButtonCfg{ID: "repository-delete-cancel", Label: "Cancel", Padding: buttonPadding, Disabled: state.deleting, OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).cancelRepositoryDeleteMode()
 					ctx.Consume()
 				}}),
@@ -349,6 +351,7 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 			bulkActions = append(bulkActions, gui.Column(gui.ContainerCfg{
 				ID: "repository-delete-confirm-panel", Sizing: gui.FillFit, Padding: gui.NewPadding(8, 10, 8, 10),
 				Spacing: gui.SpacingPx(6), Color: theme.ColorErrorSubtle, Radius: gui.RadiusPx(2),
+				SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
 				Content: []gui.View{
 					gui.Text(gui.TextCfg{
 						ID: "repository-delete-confirm", Mode: gui.TextModeWrap, Sizing: gui.FillFit,
@@ -357,7 +360,7 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 					}),
 					gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, Content: []gui.View{
 						gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
-						appButton(gui.ButtonCfg{ID: "repository-delete-confirm-cancel", Label: "Cancel", Padding: buttonPadding, Disabled: state.deleting, OnClick: func(ctx gui.EventCtx) {
+						appModalCancelButton(gui.ButtonCfg{ID: "repository-delete-confirm-cancel", Label: "Cancel", Padding: buttonPadding, Disabled: state.deleting, OnClick: func(ctx gui.EventCtx) {
 							p := &gui.State[appState](ctx.Window).repositoryState
 							p.deleteConfirm = false
 							ctx.Window.InvalidateLayout()
@@ -377,12 +380,12 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 			}))
 		}
 	}
-	content := []gui.View{toolbar, libraryForm, repositoryMessageLine(state)}
+	content := []gui.View{toolbar, pageContentInset(libraryForm), pageContentInset(repositoryMessageLine(state))}
 	if len(bulkActions) > 0 {
-		content = append(content, gui.Column(gui.ContainerCfg{
+		content = append(content, pageContentInset(gui.Column(gui.ContainerCfg{
 			ID: "repository-delete-panel", Sizing: gui.FillFit, Padding: gui.NoPadding,
 			Spacing: gui.SpacingPx(6), Content: bulkActions,
-		}))
+		})))
 	}
 	content = append(content, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(4, 0, 4, 0)}))
 	tree := repoops.BuildRepositoryDirectoryTree(state.directories)
@@ -410,11 +413,13 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 		} else if len(state.directories) > 0 {
 			message = "No repositories saved yet."
 		}
-		rows = append(rows, gui.Label(message, theme.TextStyleBodySmall))
+		rows = append(rows, pageMessageInset(gui.Label(message, theme.TextStyleBodySmall)))
 	}
-	results := gui.View(gui.Column(gui.ContainerCfg{ID: "repository-list", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NoPadding, Spacing: gui.SpacingPx(3), Content: rows}))
+	results := gui.View(appScrollable(gui.ContainerCfg{
+		ID: "repository-list", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NoPadding, 0, appJoinListDividers(rows)))
 	if state.loading && !state.hasSnapshot {
-		results = loadingRows("Loading repositories…", 8)
+		results = pageMessageInset(loadingRows("Loading repositories…", 8))
 	}
 	content = append(content, results)
 	return pageLayout(destinationRepositories, "Repositories", nil, gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: content}))

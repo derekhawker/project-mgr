@@ -675,7 +675,7 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 			}
 		}
 		if len(b.drafts) > 0 || len(b.saved) > 0 {
-			body = append(body, gui.Switch(gui.SwitchCfg{
+			body = append(body, appSwitch(gui.SwitchCfg{
 				ID: "batch-start-all", Label: "Start all tickets", Selected: allStart, Disabled: busy,
 				OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).batchToggleAllStart(ctx.Window, !allStart)
@@ -690,7 +690,7 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 		}
 	} else {
 		body = append(body, gui.Label("Workspace: "+b.workspace.Name, small))
-		body = append(body, gui.Input(autoGrowMultilineInput(gui.InputCfg{
+		body = append(body, appInput(autoGrowMultilineInput(gui.InputCfg{
 			ID: "batch-ticket-idea", Label: "What would you like these tickets to capture?",
 			A11YCfg:     gui.A11YCfg{A11YLabel: "Describe the ticket ideas"},
 			Placeholder: "Describe the work or provide a source…",
@@ -704,11 +704,11 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 
 	if b.confirmDiscard {
 		cfg.Footer = modalFooterLayout(
-			[]gui.View{appButton(gui.ButtonCfg{ID: "batch-keep-proposals", Label: "Keep proposals", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: busy, OnClick: func(ctx gui.EventCtx) {
+			[]gui.View{appActionButton(gui.ButtonCfg{ID: "batch-keep-proposals", Label: "Keep proposals", Disabled: busy, OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).batch.confirmDiscard = false
 				ctx.Consume()
 			}})},
-			[]gui.View{appButton(gui.ButtonCfg{ID: "batch-confirm-discard", Label: "Confirm discard", Padding: gui.NewPadding(3, 8, 3, 8), Disabled: busy, OnClick: func(ctx gui.EventCtx) {
+			[]gui.View{appDangerButton(gui.ButtonCfg{ID: "batch-confirm-discard", Label: "Confirm discard", Disabled: busy, OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).batchDiscardUnsaved(ctx.Window)
 				ctx.Consume()
 			}})},
@@ -720,8 +720,8 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 	if len(b.saved) > 0 {
 		closeLabel = "Close"
 	}
-	left := []gui.View{appButton(gui.ButtonCfg{
-		ID: "batch-close", Label: closeLabel, Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8),
+	left := []gui.View{appModalCancelButton(gui.ButtonCfg{
+		ID: "batch-close", Label: closeLabel,
 		Disabled: b.saving || b.incompleteFilename != "",
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).closeBatchDialog(ctx.Window)
@@ -729,8 +729,8 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 		},
 	})}
 	if (len(b.saved) > 0 && len(b.drafts) > 0) || b.incompleteFilename != "" || b.recovering {
-		left = append(left, appButton(gui.ButtonCfg{
-			ID: "batch-discard", Label: "Discard unsaved proposals…", Padding: gui.NewPadding(3, 8, 3, 8), Disabled: busy,
+		left = append(left, appDangerButton(gui.ButtonCfg{
+			ID: "batch-discard", Label: "Discard unsaved proposals…", Disabled: busy,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).batch.confirmDiscard = true
 				ctx.Consume()
@@ -739,8 +739,8 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 	}
 	var right []gui.View
 	if b.step == "review" && len(b.saved) == 0 && b.incompleteFilename == "" && !b.recovering {
-		right = append(right, appButton(gui.ButtonCfg{
-			ID: "batch-back", Label: "Back", Padding: gui.NewPadding(3, 8, 3, 8), Disabled: busy,
+		right = append(right, appActionButton(gui.ButtonCfg{
+			ID: "batch-back", Label: "Back", Disabled: busy,
 			OnClick: func(ctx gui.EventCtx) {
 				st := gui.State[appState](ctx.Window)
 				st.batch.step = "idea"
@@ -750,18 +750,20 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 		}))
 	}
 	if b.step == "idea" {
-		right = append(right, appButton(gui.ButtonCfg{
-			ID: "batch-generate", Label: "Generate proposals", Variant: gui.ButtonPrimary,
-			Padding: gui.NewPadding(3, 8, 3, 8), Disabled: busy || strings.TrimSpace(b.idea) == "", Loading: b.generating,
+		right = append(right, appActionButton(gui.ButtonCfg{
+			ID: "batch-generate", Label: "Generate proposals",
+			Icon:    appActionIconCfg("check", gui.ButtonPrimary),
+			Variant: gui.ButtonPrimary, Disabled: busy || strings.TrimSpace(b.idea) == "", Loading: b.generating,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).batchRequestProposal(ctx.Window)
 				ctx.Consume()
 			},
 		}))
 	} else if len(b.drafts) > 0 {
-		right = append(right, appButton(gui.ButtonCfg{
-			ID: "batch-create", Label: "Create tickets", Variant: gui.ButtonPrimary,
-			Padding: gui.NewPadding(3, 8, 3, 8), Disabled: busy || b.incompleteFilename != "" || !batchAllDraftsValid(b.drafts), Loading: b.saving,
+		right = append(right, appActionButton(gui.ButtonCfg{
+			ID: "batch-create", Label: "Create tickets",
+			Icon:    appActionIconCfg("check", gui.ButtonPrimary),
+			Variant: gui.ButtonPrimary, Disabled: busy || b.incompleteFilename != "" || !batchAllDraftsValid(b.drafts), Loading: b.saving,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).batchConfirmCreate(ctx.Window)
 				ctx.Consume()
@@ -802,7 +804,7 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 			label = entry.Filename
 		}
 		label += " (saved)"
-		row := appButton(gui.ButtonCfg{
+		row := appListRowButton(gui.ButtonCfg{
 			ID: stableWidgetID("batch-saved-row", entry.Filename), Label: label,
 			A11YCfg: gui.A11YCfg{A11YLabel: "Review saved ticket: " + label},
 			Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
@@ -818,9 +820,6 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 				ctx.Consume()
 			},
 		})
-		if selected {
-			row = gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Color: gui.CurrentTheme().ColorHover, Radius: gui.RadiusPx(2), Content: []gui.View{row}})
-		}
 		listRows = append(listRows, row)
 	}
 	for index, draft := range b.drafts {
@@ -833,7 +832,7 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 		if batchDraftNeedsAttention(draft) {
 			label += " (Needs attention)"
 		}
-		row := appButton(gui.ButtonCfg{
+		row := appListRowButton(gui.ButtonCfg{
 			ID: stableWidgetID("batch-draft-row", fmt.Sprint(idx)), Label: label,
 			A11YCfg: gui.A11YCfg{A11YLabel: "Review ticket: " + label},
 			Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
@@ -849,19 +848,14 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 				ctx.Consume()
 			},
 		})
-		if selected {
-			row = gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Color: gui.CurrentTheme().ColorHover, Radius: gui.RadiusPx(2), Content: []gui.View{row}})
-		}
 		listRows = append(listRows, row)
 	}
 	if len(listRows) == 0 {
 		listRows = append(listRows, gui.Label("No tickets.", muted))
 	}
-	list := gui.Column(gui.ContainerCfg{
-		ID: "batch-ticket-list", Width: 230, Sizing: gui.FixedFill, Scrollable: true,
-		ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NewPadding(4, 4, 4, 4),
-		Spacing: gui.SpacingPx(1), Content: listRows,
-	})
+	list := appScrollable(gui.ContainerCfg{
+		ID: "batch-ticket-list", Width: 230, Sizing: gui.FixedFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(4, 4, 4, 4), 0, appJoinListDividers(listRows))
 	var detailItems []gui.View
 	if savedIndex >= 0 && savedIndex < len(b.saved) {
 		entry := &b.saved[savedIndex]
@@ -874,8 +868,12 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 				gui.Text(gui.TextCfg{ID: "batch-saved-title", Text: title, TextStyle: gui.CurrentTheme().TextStyleTitleSmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit, Focusable: true, FocusSkip: true}),
 				ticketStatusBadge("draft"),
 			}}),
-			window.Markdown(gui.MarkdownCfg{ID: "batch-saved-markdown", Source: entry.Content, Style: gui.DefaultMarkdownStyle(), DisableExternalAPIs: true, Focusable: true}),
-			gui.Switch(gui.SwitchCfg{
+			gui.Column(gui.ContainerCfg{
+				Sizing: gui.FillFit, Padding: gui.NewPadding(8, 8, 8, 8), Radius: gui.RadiusPx(2),
+				Color: torOSMarkdownSurface, SizeBorder: gui.NoBorder,
+				Content: []gui.View{window.Markdown(gui.MarkdownCfg{ID: "batch-saved-markdown", Source: entry.Content, Style: gui.DefaultMarkdownStyle(), DisableExternalAPIs: true, Focusable: true})},
+			}),
+			appSwitch(gui.SwitchCfg{
 				ID: "batch-saved-start-work", Label: "Start work", Selected: entry.StartWork, Disabled: b.saving || b.generating,
 				OnClick: func(ctx gui.EventCtx) {
 					st := gui.State[appState](ctx.Window)
@@ -890,7 +888,7 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 		idx := draftIndex
 		draft := &b.drafts[idx]
 		detailItems = append(detailItems,
-			gui.Input(gui.InputCfg{
+			appInput(gui.InputCfg{
 				ID: "batch-ticket-title", Label: "Title", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket title"},
 				Text: draft.Title, Sizing: gui.FillFit, Disabled: b.saving || b.generating,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -901,7 +899,7 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 					ctx.Window.InvalidateLayout()
 				},
 			}),
-			gui.Input(autoGrowMultilineInput(gui.InputCfg{
+			appInput(autoGrowMultilineInput(gui.InputCfg{
 				ID: "batch-ticket-body", Label: "Markdown body", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket Markdown body"},
 				Text: draft.Body, Disabled: b.saving || b.generating,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -913,7 +911,7 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 				},
 			}, 140, 280)),
 			gui.Label("Status: draft", muted),
-			gui.Switch(gui.SwitchCfg{
+			appSwitch(gui.SwitchCfg{
 				ID: "batch-draft-start-work", Label: "Start work", Selected: draft.StartWork, Disabled: b.saving || b.generating,
 				OnClick: func(ctx gui.EventCtx) {
 					st := gui.State[appState](ctx.Window)
@@ -925,10 +923,9 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 			}),
 		)
 	}
-	detail := gui.Column(gui.ContainerCfg{
-		ID: "batch-ticket-detail", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NewPadding(6, 8, 6, 8), Spacing: gui.SpacingPx(6), Content: detailItems,
-	})
+	detail := appScrollable(gui.ContainerCfg{
+		ID: "batch-ticket-detail", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(6, 8, 6, 8), 6, detailItems)
 	return gui.Row(gui.ContainerCfg{
 		ID: "batch-review-panes", Sizing: gui.FillFit, Height: 360, Padding: gui.NoPadding,
 		Spacing: gui.SpacingPx(1), Color: gui.CurrentTheme().ColorBorder,

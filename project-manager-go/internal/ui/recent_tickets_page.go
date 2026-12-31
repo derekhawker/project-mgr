@@ -16,70 +16,88 @@ func recentTicketsDestinationPage(w *gui.Window, state *appState) gui.View {
 	muted := small
 	muted.Color = mutedIconColor()
 
-	toolbar := pageActionBar("recent-tickets-toolbar",
-		gui.Text(gui.TextCfg{
-			ID: "recent-tickets-heading", Text: "Recently worked-on tickets",
-			TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-			Focusable: true, FocusSkip: true,
-		}),
-		gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
-		wrappedWithTooltip(w, "refresh-recent-tickets-tooltip", "Refresh recent tickets", appIconButton(appIconButtonConfig{
-			ID: "refresh-recent-tickets", Icon: "refresh", A11YLabel: "Refresh recent tickets",
-			Variant: gui.ButtonGhost, Loading: recent.loading && recent.loaded,
-			OnClick: func(ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).loadRecentTickets(ctx.Window)
-				ctx.Consume()
-			},
-		})),
-		wrappedWithTooltip(w, "recent-tickets-browse-workspaces-tooltip", "Browse Workspaces", appButton(gui.ButtonCfg{
-			ID: "recent-tickets-browse-workspaces", Label: "Browse Workspaces",
-			Padding: gui.NewPadding(3, 8, 3, 8),
-			OnClick: func(ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).selectDestination(destinationWorkspaces, ctx.Window)
-				ctx.Consume()
-			},
-		})),
-	)
+	toolbar := gui.Row(gui.ContainerCfg{
+		ID: "recent-tickets-toolbar", Sizing: gui.FillFixed, Height: 32, MinHeight: 32,
+		Padding: gui.NewPadding(0, 12, 0, 12), Spacing: gui.SpacingPx(8),
+		VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder,
+		Content: []gui.View{
+			gui.Text(gui.TextCfg{
+				ID: "recent-tickets-heading", Text: "Recently worked-on tickets",
+				TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+				Focusable: true, FocusSkip: true,
+			}),
+			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
+			wrappedWithTooltip(w, "refresh-recent-tickets-tooltip", "Refresh recent tickets", appIconButton(appIconButtonConfig{
+				ID: "refresh-recent-tickets", Icon: "refresh", A11YLabel: "Refresh recent tickets",
+				Variant: gui.ButtonGhost, Loading: recent.loading && recent.loaded,
+				OnClick: func(ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).loadRecentTickets(ctx.Window)
+					ctx.Consume()
+				},
+			})),
+			wrappedWithTooltip(w, "recent-tickets-browse-workspaces-tooltip", "Browse Workspaces", appActionButton(gui.ButtonCfg{
+				ID: "recent-tickets-browse-workspaces", Label: "Browse Workspaces",
+				OnClick: func(ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).selectDestination(destinationWorkspaces, ctx.Window)
+					ctx.Consume()
+				},
+			})),
+		},
+	})
 
 	var rows []gui.View
 	if recent.loading && len(recent.entries) > 0 {
-		rows = append(rows, gui.Text(gui.TextCfg{
+		rows = append(rows, pageMessageInsetWide(gui.Text(gui.TextCfg{
 			ID: "recent-tickets-refreshing", Text: "Refreshing recent tickets…",
 			TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-		}))
+		})))
 	}
 	if state.err != nil {
-		rows = append(rows, gui.Text(gui.TextCfg{
+		rows = append(rows, pageMessageInsetWide(gui.Text(gui.TextCfg{
 			ID: "recent-tickets-workspace-error", Text: "Unable to load Workspace tickets: " + state.err.Error(),
 			TextStyle: theme.TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 			Focusable: true, FocusSkip: true,
-		}))
+		})))
 	}
 	if recent.err != nil {
-		rows = append(rows, gui.Text(gui.TextCfg{
+		rows = append(rows, pageMessageInsetWide(gui.Text(gui.TextCfg{
 			ID: "recent-tickets-error", Text: "Unable to load recent tickets: " + recent.err.Error(),
 			TextStyle: theme.TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 			Focusable: true, FocusSkip: true,
-		}))
+		})))
 	}
 	if recent.loading && len(recent.entries) == 0 {
-		rows = append(rows, loadingRows("Loading recent tickets…", 6))
+		rows = append(rows, pageMessageInsetWide(loadingRows("Loading recent tickets…", 6)))
 	} else if len(recent.entries) == 0 && recent.err == nil && state.err == nil && !recent.loading {
-		rows = append(rows, gui.Text(gui.TextCfg{
-			ID: "recent-tickets-empty", Text: "No recently worked-on tickets across your Workspaces.",
-			TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-			Focusable: true, FocusSkip: true,
-		}))
+		rows = append(rows, pageMessageInsetWide(gui.Column(gui.ContainerCfg{
+			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8),
+			Content: []gui.View{
+				gui.Text(gui.TextCfg{
+					ID: "recent-tickets-empty", Text: "No recently worked-on tickets across your Workspaces.",
+					TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+					Focusable: true, FocusSkip: true,
+				}),
+				appPrimaryButton(gui.ButtonCfg{
+					ID: "recent-tickets-create-ticket", Label: "Create ticket",
+					Icon: appPrimaryIconCfg("plus"),
+					OnClick: func(ctx gui.EventCtx) {
+						gui.State[appState](ctx.Window).openWorkspacePicker(ctx.Window, "ticket")
+						ctx.Consume()
+					},
+				}),
+			},
+		})))
 	} else {
+		destinationRows := make([]gui.View, 0, len(recent.entries))
 		for _, entry := range recent.entries {
-			rows = append(rows, recentTicketDestinationRow(state, entry))
+			destinationRows = append(destinationRows, recentTicketDestinationRow(state, entry))
 		}
+		rows = append(rows, appJoinListDividers(destinationRows)...)
 	}
 
-	list := gui.Column(gui.ContainerCfg{
-		ID: "recent-tickets-page-list", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NoPadding, Spacing: gui.SpacingPx(2), Content: rows,
-	})
+	list := appScrollable(gui.ContainerCfg{
+		ID: "recent-tickets-page-list", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(secondSidebarPadding, 0, secondSidebarPadding, 0), 2, rows)
 	panel := secondSidebarSinglePane("recent-tickets-page", list)
 	return gui.Column(gui.ContainerCfg{
 		Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(secondSidebarGap),
@@ -137,13 +155,13 @@ func recentTicketDestinationRow(state *appState, entry recentTicketEntry) gui.Vi
 			gui.Label(action, small),
 		},
 	})
-	return appButton(gui.ButtonCfg{
+	return appListRowButton(gui.ButtonCfg{
 		ID: stableWidgetID("recent-ticket-page-row", key),
 		A11YCfg: gui.A11YCfg{
 			A11YLabel: action + " ticket: " + e.Ticket.Title + " in " + e.Workspace.Name,
 		},
 		Content: []gui.View{content},
-		Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
+		Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(8, 12, 8, 12),
 		SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).openTicketForWork(ctx.Window, e.Workspace, e.Ticket.Name)

@@ -19,36 +19,58 @@ paths:
   screen with title **Tickets**, while a Workspace's ticket browser keeps its
   clickable Workspace breadcrumb.
 - Top-level destination action rows share `pageActionBar(id, ...)`: a
-  borderless, fixed 32px-high row placed directly at the page body frame origin
-  with explicit `NoPadding`. Keep primary actions in `pageActionBar` rather than
-  adding per-page top/left margins or panel inset around the toolbar. Toolbar
-  panels such as `workspaces-page` and `recent-tickets-page` sit below the
-  action bar, not around it. Do not reserve an empty message row above an action
-  bar; show errors/notices below the controls when present. The primary button
-  shape should align on the same top-left origin across Workspaces, Repositories,
-  Ports, and Quick Requests; use `SizeBorder: gui.NoBorder` on the page body
-  wrapper and action row so default 1px container borders do not shift panel or
-  button origins.
-- Workspaces, Pull Requests, and Tickets share the second-sidebar geometry from
-  `second_sidebar.go`: `secondSidebarWidth` (280), `secondSidebarPadding` (8),
-  `secondSidebarGap` (8), and `secondSidebarInset` (8). Use
-  `secondSidebarPane`, `secondSidebarLayout`, and `secondSidebarSinglePane`
-  rather than hand-rolled width, padding, or gap values; `secondSidebarColumnWidth`
-  (296) is the frame + sidebar + gap consumed on split pages, and
-  `ticketWorkSidebarColumnWidth` (40) includes the collapsed 24px gutter in the
-  same frame/gap. The ticket sidebar's page-grey outer column has no padding;
-  its stacked Quick Requests/Tickets panels span the full 280px column width
-  and use `secondSidebarPadding` themselves, matching the Pull Requests pane
-  edge and content inset instead of compounding outer and inner padding.
+  borderless, 32px minimum-height row with the shared 8px horizontal inset
+  (`pageContentPadding`), centered vertically. Keep primary actions in
+  `pageActionBar`; do not add per-page margins or panel inset around the
+  toolbar. Toolbar panels such as `workspaces-page` and `recent-tickets-page`
+  sit below the action bar, not around it. Do not reserve an empty message row
+  above an action bar; show errors/notices below the controls when present.
+  The primary button shape aligns on the same inset across Workspaces,
+  Repositories, Ports, and Quick Requests; use `SizeBorder: gui.NoBorder` on the
+  page body wrapper and action row so default 1px container borders do not
+  shift panel or button origins.
+- Component-owned padding: outer panes, terminal surfaces, list backgrounds,
+  row highlights and dividers stay full-width with zero padding. Forms, text,
+  toolbars inside panels, loading/empty/error messages, and page content apply
+  their inset **once** through the shared helpers in `page_layout.go`:
+  `pageContentInset` and `pageMessageInset` use 8px all sides/left-right, and
+  `pageMessageInsetWide` aligns messages to a 12px row inset. Do not stack pane,
+  scroll, and row padding. Main ticket rows carry 8px vertical and 12px
+  horizontal padding; the toolbar keeps 2/8 padding. Recent Tickets aligns its
+  heading, toolbar, empty/error messages, and row content at 12px from the
+  pane's inner edge (and the same trailing inset for Browse Workspaces), with
+  subtle 12px status badges on a white face, 1px colored border, 4px radius,
+  and 1px/4px vertical/horizontal padding (see `ticketStatusBadge` and the
+  status palette in `controls.md`).
+- Workspaces, Pull Requests, and Tickets share the flush second-sidebar geometry
+  from `second_sidebar.go`: `secondSidebarWidth` (280),
+  `secondSidebarPadding` (8, internal content inset), `secondSidebarGap` (0),
+  and `secondSidebarInset` (0, no outer page frame). Use `secondSidebarPane`,
+  `secondSidebarLayout`, and `secondSidebarSinglePane` rather than hand-rolled
+  width, padding, or gap values; `secondSidebarColumnWidth` (280) is the
+  sidebar consumed on split pages, and `ticketWorkSidebarColumnWidth` (24)
+  includes the collapsed 24px gutter in the same flush geometry. Distinct
+  panes carry their own 2px light-grey border and shared
+  `torOSElevationShadow` so they separate without loose outer margins. The
+  ticket sidebar's darker-grey seam outer column has no padding; its stacked
+  Quick Requests/Tickets panels span the full 280px column width. Panel
+  wrappers are full-bleed (`Padding: 0`) so scrollbars sit flush with the pane
+  edge, and their scrollable content columns carry vertical
+  `secondSidebarPadding` with zero horizontal sidebar padding through
+  `appScrollable`, matching the Pull Requests pane edge and full-width
+  dividers instead of compounding outer and inner padding. The Recent Tickets
+  page list uses the same zero horizontal padding so its dividers reach both
+  panel edges.
 - For workspace-shell pages (`workspacePageParts` feeding
   `workspaceShellPageLayout`), place the heading across the full workspace width
   above both the 280px ticket sidebar and the right-side content. Do not put the
-  Tickets/work page heading inside the right content column. Non-flush shell
-  content keeps its 8px right/bottom/left inset through `pageBodyInset`; flush
-  terminal content reaches the right and bottom window edges below the heading
-  and right of the sidebar while `secondSidebarFlushSidebar` keeps the sidebar's
-  shared left/bottom 8px inset. While a non-standalone ticket work session
-  occupies the work page, the ticket sidebar collapses to a 24px page-grey
+  Tickets/work page heading inside the right content column. With
+  `secondSidebarInset` zero, `pageBodyInset` adds no outer padding: non-flush
+  shell content and flush terminal content both reach the right and bottom
+  window edges below the heading and right of the sidebar, while
+  `secondSidebarFlushSidebar` keeps the sidebar aligned with the shared flush
+  frame. While a non-standalone ticket work session
+  occupies the work page, the ticket sidebar collapses to a 24px page-background
   gutter with an expand/collapse toggle (`ticket-sidebar-gutter`,
   `ticket-work-sidebar-toggle`) **only on the Change Review tab**; every other
   workbench tab (Ticket, OpenCode/session terminals, tool terminals, Docs)
@@ -59,19 +81,29 @@ paths:
   tab. Returning to the ticket browser, standalone session pages, Quick Request
   pages, and browser tool terminals without a ticket identity keep the full
   sidebar.
-- The heading marker and active rail item use the destination accent's `Fill`
-  (`appAccentForDestination`), while the selected title stays standard dark
-  theme text (no destination-colored title text); the masthead stays flat on
-  the page grey with no background band, tint, border, or shadow. Keep the
-  masthead row's top padding at zero with compact horizontal padding. All pages
-  share `pageHeadingFrame`/`pageBodyInset`/`pageFrame` from `page_layout.go`;
-  do not hand-roll a shell heading wrapper. The shared frame gives every
-  destination heading the same 8px top and side inset (zero bottom inset),
-  including workspace-shell pages whose heading spans the sidebar and content.
-  Marker colors come from the supplied destination id, never from user-written
-  title or breadcrumb text. Destination accents are Tickets blue, Quick
-  requests ochre, Workspaces green, Pull requests lavender, Ports cyan, and
-  Repositories purple.
+- Keep the page-heading masthead transparent, with no far-left accent marker,
+  and leave the space to the right of the breadcrumb empty: do not add
+  ribbing, stripes, rails, end caps, or other decoration there. Render the
+  trail as inline page content, not buttons or raised tabs: each crumb is
+  transparent with no fill, border, radius, or shadow; small colored icons;
+  subtle 1px `torOSDivider` slanted separators; muted ancestors; and a
+  standard dark bold selected title with the destination-accent icon. Keep
+  the `page-heading` root and `page-heading:crumb:<id>` scoped crumb IDs.
+- The destination accent's `Fill` (`appAccentForDestination`) colors the
+  selected breadcrumb icon, while the active rail item uses the shared golden
+  `torOSMenuHighlight` selection fill and a uniformly 2px dark selected outer
+  border. The selected title stays standard dark theme text (no
+  destination-colored title text); the masthead stays flat on the white page
+  background with no background band, tint, border, or shadow.
+  Keep the masthead row's top padding at zero with compact horizontal padding.
+  All pages share `pageHeadingFrame`/`pageBodyInset`/`pageFrame` from
+  `page_layout.go`; do not hand-roll a shell heading wrapper. The shared frame
+  gives every destination heading the same 8px top and side inset (zero bottom
+  inset), including workspace-shell pages whose heading spans the sidebar and
+  content. Accent colors come from the supplied destination id, never from
+  user-written title or breadcrumb text. Destination accents are Tickets blue,
+  Quick requests ochre, Workspaces green, Pull requests lavender, Ports cyan,
+  and Repositories purple.
 - Use `workspaceTicketsHeadingSpec` for a Workspace's ticket browser and
   `workPageHeadingSpec` for its ticket work page so the **Workspaces**,
   Workspace name, and **Tickets** crumbs stay clickable. On the work page the
@@ -101,7 +133,7 @@ paths:
   use 1px vertical button padding and 11px chevron/folder icons; file rows omit
   sidebar `+N −M` stats and per-row Viewed checkboxes (the **Unviewed only**
   filter, summary totals, and diff-header Viewed toggle remain). Render one
-  subtle full-height 1px `c64GrayBridgeTreeLine` guide per ancestor level
+  subtle full-height 1px `torOSTreeLine` guide per ancestor level
   through the shared `reviewTreeRow`/`reviewTreeGuides` helpers so file and
   folder rows stay aligned.
 - Treat horizontal space in the shared Change Review/Pull Request navigator as

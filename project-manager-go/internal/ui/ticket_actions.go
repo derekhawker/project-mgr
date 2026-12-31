@@ -154,17 +154,38 @@ func workspaceTicketToolbar(window *gui.Window, state *appState) gui.View {
 			},
 		})
 	}
-	create := appRaisedMenuFrame(gui.MenuButton(window, gui.MenuButtonCfg{
-		ID: "workspace-create-menu", Label: "Create…", A11YCfg: gui.A11YCfg{A11YLabel: "Create ticket or tickets in this Workspace"},
-		Icon:     appIconCfg("plus", 13, appButtonIconColor(gui.ButtonPrimary)),
-		Variant:  gui.ButtonPrimary,
-		Disabled: len(createItems) == 0,
-		Items:    createItems,
-	}))
+	var createRows []gui.View
+	for index, item := range createItems {
+		createRows = append(createRows, appPopoverActionRow("workspace-create-menu", item))
+		if index < len(createItems)-1 {
+			createRows = append(createRows, appMenuSeparator())
+		}
+	}
+	create := appPopover(window, gui.PopoverCfg{
+		ID:         "workspace-create-menu",
+		OverlayCfg: gui.OverlayCfg{Placement: gui.PlacementBottomStart},
+		A11YCfg:    gui.A11YCfg{A11YLabel: "Create ticket or tickets in this Workspace"},
+		Padding:    gui.NoPadding,
+		Colors:     appMenuPopoverColors(),
+		SizeBorder: gui.BorderThin, Radius: gui.RadiusPx(appButtonCornerRadius),
+		Trigger: func(toggle func(gui.EventCtx)) gui.View {
+			return appPopoverMenuTrigger("workspace-create-menu", appPopoverMenuTriggerConfig{
+				ID: "workspace-create-menu-button", Label: "Create…",
+				A11YLabel:        "Create ticket or tickets in this Workspace",
+				LeadingIcon:      "plus",
+				LeadingIconColor: appButtonIconColor(gui.ButtonPrimary),
+				Variant:          gui.ButtonPrimary,
+				Disabled:         len(createItems) == 0,
+			}, toggle)
+		},
+		Content: []gui.View{gui.Column(gui.ContainerCfg{
+			Sizing: gui.FitFit, Padding: gui.NewPadding(4, 4, 4, 4),
+			Spacing: gui.SpacingPx(1), SizeBorder: gui.NoBorder, Content: createRows,
+		})},
+	})
 	deleteButton := appLabeledIconButton(appLabeledIconButtonConfig{
 		ID: "delete-workspace", Icon: "trash", Label: "Delete workspace…",
 		A11YLabel: "Delete workspace", Variant: gui.ButtonDanger,
-		Padding:  gui.NewPadding(3, 8, 3, 8),
 		Disabled: state.workspaceDelete.open,
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).openWorkspaceDelete(ctx.Window)
@@ -173,7 +194,7 @@ func workspaceTicketToolbar(window *gui.Window, state *appState) gui.View {
 	})
 	rename := appLabeledIconButton(appLabeledIconButtonConfig{
 		ID: "rename-workspace", Icon: "pencil", Label: "Edit", A11YLabel: "Edit workspace name",
-		Padding: gui.NewPadding(3, 8, 3, 8), Disabled: state.workspaceRename.open,
+		Disabled: state.workspaceRename.open,
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).openWorkspaceRename(ctx.Window)
 			ctx.Consume()
@@ -185,21 +206,6 @@ func workspaceTicketToolbar(window *gui.Window, state *appState) gui.View {
 		Sizing: gui.FitFit, Padding: gui.NoPadding,
 		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
 		Content: []gui.View{create, deleteButton, rename},
-	})
-}
-
-// appRaisedMenuFrame wraps a go-gui MenuButton in the shared raised action
-// chrome so its trigger matches neighboring appButton actions while the
-// MenuButton keeps its menu role, arrow-key navigation, and focus handling.
-// The wrapper is ID-less on purpose: the MenuButton's own IDs remain intact.
-func appRaisedMenuFrame(menu gui.View) gui.View {
-	return gui.Column(gui.ContainerCfg{
-		Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
-		SizeBorder:  gui.BorderPx(appButtonEdgeWidth),
-		Radius:      gui.RadiusPx(appButtonCornerRadius),
-		ColorBorder: gui.ColorTransparent,
-		Shadow:      appButtonShadow,
-		Content:     []gui.View{menu},
 	})
 }
 
@@ -239,49 +245,69 @@ func ticketWorkPageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.V
 	return spec, workbenchView(w, state), true
 }
 
-// workbenchTab renders one inline tab in the sidebar-like underline style:
-// a quiet ghost label with optional close button over a bottom accent line.
-func workbenchTab(id, label string, selected, closable bool, onClick func(gui.EventCtx), onClose func(gui.EventCtx)) gui.View {
+// workbenchTab renders one tab inside the shared recessed workbench strip.
+// Inactive tabs stay flat; only the selected tab rises with a white face and
+// a single 2px dark outer edge. A closeable tab keeps its 20px close target
+// inside the same tab footprint without activating the tab.
+func workbenchTab(w *gui.Window, id, label string, selected, closable bool, onClick func(gui.EventCtx), onClose func(gui.EventCtx)) gui.View {
 	labelStyle := gui.CurrentTheme().TextStyleBodySmall
-	if selected {
-		labelStyle = labelStyle.Bold()
+	labelStyle.Size = 12
+	boldStyle := labelStyle.Bold()
+	// Reserve the bold label width in both states so selecting a tab never
+	// shifts adjacent tabs or the close target.
+	minWidth := float32(0)
+	if w != nil {
+		minWidth = w.TextWidth(label, boldStyle)
 	}
-	btn := appButton(gui.ButtonCfg{
-		ID:      id,
-		A11YCfg: gui.A11YCfg{A11YLabel: "Open " + label},
-		Content: []gui.View{gui.Text(gui.TextCfg{Text: label, TextStyle: labelStyle, Sizing: gui.FitFit})},
-		Variant: gui.ButtonGhost,
-		Padding: gui.NewPadding(4, 6, 4, 6),
-		A11YState: func() gui.AccessState {
-			if selected {
-				return gui.AccessStateSelected
-			}
-			return 0
-		}(),
-		OnClick: onClick,
-	})
-	parts := []gui.View{btn}
+	if selected {
+		labelStyle = boldStyle
+	}
+	tabColors := gui.ColorSet{
+		Base: gui.ColorTransparent, Hover: torOSRailHover, Click: torOSActive, Focus: gui.ColorTransparent,
+		Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+	}
+	if selected {
+		tabColors = gui.ColorSet{
+			Base: gui.White, Hover: gui.White, Click: gui.White, Focus: gui.White,
+			Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+		}
+	}
+	mainCfg := gui.ButtonCfg{
+		ID: id, A11YCfg: gui.A11YCfg{A11YLabel: "Open " + label},
+		Content: []gui.View{gui.Text(gui.TextCfg{Text: label, TextStyle: labelStyle, Sizing: gui.FitFit, MinWidth: minWidth})},
+		Sizing:  gui.FitFit, Padding: gui.NewPadding(2, 7, 2, 7),
+		Colors: tabColors, OnClick: onClick,
+	}
+	if selected {
+		mainCfg.A11YState = gui.AccessStateSelected
+	}
+	parts := []gui.View{appFlatButton(mainCfg)}
 	if closable {
-		parts = append(parts, appIconButton(appIconButtonConfig{
-			ID: stableWidgetID("close-tab", id), Icon: "close", A11YLabel: "Close " + label,
-			Variant: gui.ButtonGhost, Size: 20, IconSize: 11,
+		parts = append(parts, appFlatButton(gui.ButtonCfg{
+			ID: stableWidgetID("close-tab", id), A11YCfg: gui.A11YCfg{A11YLabel: "Close " + label},
+			Sizing: gui.FixedFixed, Width: 20, Height: 20,
+			Padding: gui.NoPadding, HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
+			Content: []gui.View{appIcon("close", 10, torOSMenuInk)},
+			Colors: gui.ColorSet{
+				Base: gui.ColorTransparent, Hover: torOSRailHover, Click: torOSActive, Focus: gui.ColorTransparent,
+				Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+			},
 			OnClick: onClose,
 		}))
 	}
-	underlineColor := gui.ColorTransparent
+	borderColor := gui.ColorTransparent
 	if selected {
-		underlineColor = gui.CurrentTheme().ColorSelect
+		borderColor = torOSAccent
 	}
-	underline := gui.Row(gui.ContainerCfg{
-		Sizing: gui.FillFixed, Height: 2, Color: underlineColor, Padding: gui.NoPadding,
-		SizeBorder: gui.NoBorder,
-	})
-	return gui.Column(gui.ContainerCfg{
-		Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
-		Content: []gui.View{
-			gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), VAlign: gui.VAlignMiddle, Content: parts}),
-			underline,
-		},
+	fill := gui.ColorTransparent
+	if selected {
+		fill = gui.White
+	}
+	return gui.Row(gui.ContainerCfg{
+		Sizing: gui.FitFit, Height: 28, Padding: gui.NoPadding, Spacing: gui.NoSpacing,
+		VAlign: gui.VAlignMiddle, HAlign: gui.HAlignCenter,
+		Color: fill, SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: borderColor,
+		Radius: gui.RadiusPx(appButtonCornerRadius), Content: parts,
 	})
 }
 
@@ -318,7 +344,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 		ctx.Consume()
 	}
 	if !work.Standalone {
-		tabs = append(tabs, workbenchTab("work-tab-ticket", "Ticket", work.ActiveTab == "ticket", false, openTicketTab, nil))
+		tabs = append(tabs, workbenchTab(w, "work-tab-ticket", "Ticket", work.ActiveTab == "ticket", false, openTicketTab, nil))
 	}
 	for index, tab := range work.OpenSessions {
 		label := "OpenCode"
@@ -328,7 +354,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 		sessionTab := tab
 		selected := work.ActiveTab == "terminal" && work.ActiveToolID == "" && work.ActiveSessionID == sessionTab.SessionID
 		tabs = append(tabs, workbenchTab(
-			stableWidgetID("work-tab-opencode", sessionTab.SessionID), label, selected, true,
+			w, stableWidgetID("work-tab-opencode", sessionTab.SessionID), label, selected, true,
 			func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
 				s.leaveChangeReview(ctx.Window)
@@ -353,7 +379,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 		tool := item
 		selected := work.ActiveTab == "terminal" && work.ActiveToolID == tool.ID
 		tabs = append(tabs, workbenchTab(
-			stableWidgetID("work-tab-tool", tool.ID), tool.Spec.Label, selected, true,
+			w, stableWidgetID("work-tab-tool", tool.ID), tool.Spec.Label, selected, true,
 			func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
 				s.leaveChangeReview(ctx.Window)
@@ -373,12 +399,12 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 		))
 	}
 	if !work.Standalone {
-		tabs = append(tabs, workbenchTab("work-tab-change-review", "Change Review", work.ActiveTab == "changeReview", false, openChangeReviewTab, nil))
+		tabs = append(tabs, workbenchTab(w, "work-tab-change-review", "Change Review", work.ActiveTab == "changeReview", false, openChangeReviewTab, nil))
 		docsDisabled := !state.docs.loading && state.docs.loaded && len(state.docs.files) == 0 && state.docs.err == nil
 		if docsDisabled {
 			tabs = append(tabs, gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NewPadding(4, 8, 4, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: "Docs", TextStyle: gui.CurrentTheme().TextStyleDisabled, Sizing: gui.FitFit})}}))
 		} else {
-			tabs = append(tabs, workbenchTab("work-tab-docs", "Docs", work.ActiveTab == "docs", false, openDocsTab, nil))
+			tabs = append(tabs, workbenchTab(w, "work-tab-docs", "Docs", work.ActiveTab == "docs", false, openDocsTab, nil))
 		}
 	}
 	return tabs
@@ -426,7 +452,7 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 		}
 		return gui.Column(gui.ContainerCfg{ID: "work-opencode-terminal", Sizing: gui.FillFill, Padding: gui.NewPadding(12, 12, 12, 12), Spacing: gui.SpacingPx(8), Content: []gui.View{
 			gui.Label(message, gui.TextStyle{}),
-			appButton(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
+			appActionButton(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).restartWorkTerminal(ctx.Window, sessionID, directory)
 				ctx.Consume()
 			}}),
@@ -436,7 +462,7 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 	if entry.Exited {
 		items = append(items, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
 			gui.Label("Terminal exited. Restart reuses the same OpenCode session.", gui.TextStyle{}),
-			appButton(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
+			appActionButton(gui.ButtonCfg{ID: "restart-work-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).restartWorkTerminal(ctx.Window, sessionID, directory)
 				ctx.Consume()
 			}}),
@@ -446,6 +472,25 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 	items = append(items, entry.Term.View(w))
 	// No ID on terminal ancestors: go-term focus IDs are unscoped.
 	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
+}
+
+// workbenchStrip wraps tab lists in the shared shallow TorOS recessed well:
+// #DDDDDD face, 1px #7F7F7A top/left edge, white bottom/right highlight.
+func workbenchStrip(id string, content []gui.View) gui.View {
+	return gui.Row(gui.ContainerCfg{
+		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(0, 1, 1, 0),
+		Color: gui.White, SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2),
+		Content: []gui.View{gui.Row(gui.ContainerCfg{
+			Sizing: gui.FillFill, Padding: gui.NewPadding(1, 0, 0, 1),
+			Color: torOSControlRecess, SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2),
+			Content: []gui.View{gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFill, Padding: gui.NewPadding(2, 4, 2, 4),
+				Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
+				Color: torOSControlWell, SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2),
+				Content: content,
+			})},
+		})},
+	})
 }
 
 func workbenchView(w *gui.Window, state *appState) gui.View {
@@ -534,14 +579,7 @@ func workbenchView(w *gui.Window, state *appState) gui.View {
 	if len(rightActions) > 0 {
 		toolbarContent = append(toolbarContent, gui.Row(gui.ContainerCfg{Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: rightActions}))
 	}
-	items := []gui.View{
-		gui.Row(gui.ContainerCfg{
-			ID: "ticket-work-toolbar", Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4),
-			Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
-			Content: toolbarContent,
-		}),
-		gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(2, 0, 2, 0)}),
-	}
+	items := []gui.View{workbenchStrip("ticket-work-toolbar", toolbarContent)}
 	if statusLine != "" {
 		items = append(items, gui.Column(gui.ContainerCfg{ID: "work-status-line", Sizing: gui.FillFit, Padding: gui.NewPadding(0, 8, 0, 8), Content: []gui.View{gui.Text(gui.TextCfg{Text: statusLine, TextStyle: gui.CurrentTheme().TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit})}}))
 	}

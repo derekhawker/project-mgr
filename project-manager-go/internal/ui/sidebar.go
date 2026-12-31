@@ -148,7 +148,7 @@ func buildWorkspaceSidebarGroups(entries []recentTicketEntry, workspaces []works
 func sidebarGroupHeading(id, label string) gui.View {
 	style := gui.CurrentTheme().TextStyleBodySmall.Bold()
 	style.Size = 11
-	style.Color = c64GrayBridgeMuted
+	style.Color = torOSMuted
 	style.LetterSpacing = 0.3
 	return gui.Row(gui.ContainerCfg{
 		Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 5, 8), SizeBorder: gui.NoBorder,
@@ -178,25 +178,17 @@ func sidebarGroupBlock(content ...gui.View) gui.View {
 }
 
 const (
-	sidebarRowDividerHeight     = 1
-	sidebarRowDividerInset      = 8
+	sidebarRowDividerHeight     = torOSDividerWidth
+	sidebarRowDividerInset      = 0
 	sidebarTicketRowLeftPadding = 16
 	sidebarTicketRowRightPad    = 8
 )
 
-// sidebarRowDivider is the low-opacity partial bottom rule between adjacent
-// tickets in a group. It spans the row minus horizontal insets so it reads as
-// a soft separator rather than a full-width box edge.
+// sidebarRowDivider is the full-width bottom rule between adjacent tickets in
+// a group. It routes through the shared list divider so every list uses the
+// same subtle TorOS separator geometry: flush to both sides, no padding.
 func sidebarRowDivider(id string) gui.View {
-	return gui.Row(gui.ContainerCfg{
-		ID: id, Sizing: gui.FillFixed, Height: sidebarRowDividerHeight,
-		Padding:    gui.NewPadding(0, sidebarRowDividerInset, 0, sidebarRowDividerInset),
-		SizeBorder: gui.NoBorder, Color: gui.ColorTransparent,
-		Content: []gui.View{gui.Row(gui.ContainerCfg{
-			Sizing: gui.FillFill, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
-			Color: c64GrayBridgeRowLine,
-		})},
-	})
+	return appListDivider(id)
 }
 
 func sidebarTicketRow(w *gui.Window, state *appState, entry recentTicketEntry, showWorkspace, last bool, idPrefix string) gui.View {
@@ -224,7 +216,7 @@ func sidebarTicketRow(w *gui.Window, state *appState, entry recentTicketEntry, s
 	}
 	content = append(content, gui.Text(gui.TextCfg{Text: e.Ticket.Title, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
 	ticketKey := e.Workspace.ID + "\x00" + e.Ticket.Name
-	button := appButton(gui.ButtonCfg{
+	cfg := gui.ButtonCfg{
 		ID:      stableWidgetID(idPrefix, ticketKey),
 		A11YCfg: gui.A11YCfg{A11YLabel: a11yLabel},
 		Content: []gui.View{gui.Row(gui.ContainerCfg{
@@ -245,10 +237,20 @@ func sidebarTicketRow(w *gui.Window, state *appState, entry recentTicketEntry, s
 			s.openTicketForWork(ctx.Window, e.Workspace, e.Ticket.Name)
 			ctx.Consume()
 		},
-	})
+	}
+	if state.work.Active && !state.work.Standalone && state.showWorkPage &&
+		state.work.WorkspaceID == e.Workspace.ID && state.work.TicketName == e.Ticket.Name {
+		cfg.A11YState = gui.AccessStateSelected
+		cfg.Colors = gui.ColorSet{
+			Base: torOSMenuHighlight, Hover: torOSMenuHighlight, Click: torOSMenuPressed,
+			Focus: torOSMenuHighlight,
+		}
+	}
+	button := appListRowButtonHighlight(cfg)
 	menuID := stableWidgetID("ticket-row-label-menu", e.Workspace.ID+"\x00"+e.Ticket.Name)
-	menu := gui.ContextMenu(w, gui.ContextMenuCfg{
+	menu := appContextMenu(w, gui.ContextMenuCfg{
 		ID: menuID, Sizing: gui.FillFit, Padding: gui.NoPadding,
+		Colors: appMenuPopoverColors(), ColorSelect: torOSMenuHighlight, ColorTextOnSelect: torOSMenuInk,
 		Items: []gui.MenuItemCfg{{
 			ID:   stableWidgetID("ticket-row-change-label", e.Workspace.ID+"\x00"+e.Ticket.Name),
 			Text: "Change label…",
@@ -272,25 +274,26 @@ func recentTicketsPanel(w *gui.Window, state *appState) gui.View {
 	recent := &state.recent
 	var rows []gui.View
 	if recent.err != nil {
-		rows = append(rows, gui.Label("Unable to load recent tickets: "+recent.err.Error(), gui.TextStyle{}))
+		rows = append(rows, pageMessageInset(gui.Label("Unable to load recent tickets: "+recent.err.Error(), gui.TextStyle{})))
 	}
 	if recent.loading && !recent.loaded {
-		rows = append(rows, loadingRows("Loading recent tickets…", 4))
+		rows = append(rows, pageMessageInset(loadingRows("Loading recent tickets…", 4)))
 	} else if len(recent.entries) == 0 && recent.err == nil {
-		rows = append(rows, gui.Label("No recent ticket sessions.", gui.TextStyle{}))
+		rows = append(rows, pageMessageInset(gui.Label("No recent ticket sessions.", gui.TextStyle{})))
 	} else {
+		var groupBlocks []gui.View
 		for index, group := range groupRecentTickets(recent.entries) {
 			content := []gui.View{sidebarGroupHeading(fmt.Sprintf("recent-group-%d", index), group.Label)}
 			for i, entry := range group.Entries {
 				content = append(content, sidebarTicketRow(w, state, entry, false, i == len(group.Entries)-1, "recent-ticket"))
 			}
-			rows = append(rows, sidebarGroupBlock(content...))
+			groupBlocks = append(groupBlocks, sidebarGroupBlock(content...))
 		}
+		rows = append(rows, appJoinListDividers(groupBlocks)...)
 	}
-	return gui.Column(gui.ContainerCfg{
-		ID: "recent-tickets", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NewPadding(2, 2, 2, 2), Spacing: gui.SpacingPx(0), Content: rows,
-	})
+	return appScrollable(gui.ContainerCfg{
+		ID: "recent-tickets", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(secondSidebarPadding, 0, secondSidebarPadding, 0), 0, rows)
 }
 
 func workspaceSidebarRow(window *gui.Window, state *appState, w workspace, entries []sidebarWorkspaceTicket) gui.View {
@@ -321,12 +324,16 @@ func workspaceSidebarRow(window *gui.Window, state *appState, w workspace, entri
 			s.loadWorkspace(ctx.Window, w)
 		},
 	}
+	var rowButton gui.View
 	if state.selectedWorkspace == w.ID {
-		selected := c64GrayBridgeInterior
+		selected := torOSMenuHighlight
 		row.Colors = gui.ColorSet{Base: selected, Hover: selected, Click: selected, Focus: selected}
 		row.A11YState = gui.AccessStateSelected
+		rowButton = appSelectedButton(row)
+	} else {
+		rowButton = appFlatButton(row)
 	}
-	content := []gui.View{gui.Button(row)}
+	content := []gui.View{rowButton}
 	if len(entries) > 0 {
 		expanded := !state.sidebarCollapsed[w.ID]
 		icon := "chevronRight"
@@ -339,7 +346,7 @@ func workspaceSidebarRow(window *gui.Window, state *appState, w workspace, entri
 		}
 		content = append(content, appIconButton(appIconButtonConfig{
 			ID: stableWidgetID("workspace-disclosure", w.ID), Icon: icon,
-			A11YLabel: a11yAction + w.Name + " tickets", Variant: gui.ButtonGhost,
+			A11YLabel: a11yAction + w.Name + " tickets", Variant: gui.ButtonGhost, Flat: true,
 			Size: 24, IconSize: 14, A11YState: a11yState,
 			OnClick: func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
@@ -360,21 +367,22 @@ func workspaceSidebarRow(window *gui.Window, state *appState, w workspace, entri
 func workspaceSidebarPanel(w *gui.Window, state *appState) gui.View {
 	var rows []gui.View
 	if state.recent.err != nil {
-		rows = append(rows, gui.Label("Unable to load Workspace tickets: "+state.recent.err.Error(), gui.TextStyle{}))
+		rows = append(rows, pageMessageInset(gui.Label("Unable to load Workspace tickets: "+state.recent.err.Error(), gui.TextStyle{})))
 	}
 	if state.recent.loading && !state.recent.loaded {
-		rows = append(rows, loadingRows("Loading Workspace tickets…", 4))
+		rows = append(rows, pageMessageInset(loadingRows("Loading Workspace tickets…", 4)))
 	} else {
 		sharedGroups, workspaceGroups := buildWorkspaceSidebarGroups(state.recent.entries, state.workspaces)
 		if len(state.workspaces) == 0 && state.err == nil {
-			rows = append(rows, gui.Label("No workspaces yet.", gui.TextStyle{}))
+			rows = append(rows, pageMessageInset(gui.Label("No workspaces yet.", gui.TextStyle{})))
 		}
+		var groupBlocks []gui.View
 		for index, group := range sharedGroups {
 			content := []gui.View{sidebarGroupHeading(fmt.Sprintf("workspace-group-%d", index), group.Label)}
 			for i, entry := range group.Entries {
 				content = append(content, sidebarTicketRow(w, state, entry, true, i == len(group.Entries)-1, "workspace-sidebar-ticket"))
 			}
-			rows = append(rows, sidebarGroupBlock(content...))
+			groupBlocks = append(groupBlocks, sidebarGroupBlock(content...))
 		}
 		for _, group := range workspaceGroups {
 			content := []gui.View{workspaceSidebarRow(w, state, group.Workspace, group.Entries)}
@@ -388,11 +396,11 @@ func workspaceSidebarPanel(w *gui.Window, state *appState) gui.View {
 					Spacing: gui.SpacingPx(0), Content: treeRows,
 				}))
 			}
-			rows = append(rows, sidebarGroupBlock(content...))
+			groupBlocks = append(groupBlocks, sidebarGroupBlock(content...))
 		}
+		rows = append(rows, appJoinListDividers(groupBlocks)...)
 	}
-	return gui.Column(gui.ContainerCfg{
-		ID: "workspace-list", Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: rows,
-	})
+	return appScrollable(gui.ContainerCfg{
+		ID: "workspace-list", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(secondSidebarPadding, 0, secondSidebarPadding, 0), 0, rows)
 }

@@ -12,7 +12,6 @@ func workspacesPage(w *gui.Window, state *appState) gui.View {
 		wrappedWithTooltip(w, "new-workspace-tooltip", "Create a new Workspace", appLabeledIconButton(appLabeledIconButtonConfig{
 			ID: "new-workspace", Label: "New workspace", Icon: "plus",
 			A11YLabel: "Create a new Workspace", Variant: gui.ButtonPrimary,
-			Padding: gui.NewPadding(3, 8, 3, 8),
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).openNewWorkWorkspace(ctx.Window)
 				ctx.Consume()

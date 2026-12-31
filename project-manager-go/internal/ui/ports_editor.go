@@ -352,7 +352,7 @@ func portsEditorEntryView(spec struct {
 		SizeBorder:       gui.BorderPx(1),
 		Radius:           gui.RadiusPx(2),
 		Color:            theme.ColorBackground,
-		ColorBorder:      theme.ColorBorder,
+		ColorBorder:      torOSInputBorder,
 		VAlign:           gui.VAlignMiddle,
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()
@@ -639,6 +639,7 @@ func portsEditorTagsView(w *gui.Window, p *portsState) gui.View {
 			children = append(children, gui.Row(gui.ContainerCfg{
 				Sizing: gui.FitFit, Padding: gui.NewPadding(2, 6, 2, 6), Spacing: gui.SpacingPx(5),
 				VAlign: gui.VAlignMiddle, Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
+				SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
 				Content: []gui.View{func() gui.View {
 					if p.rangeMode {
 						return portsEditorRangeView(w, p, i)
@@ -655,8 +656,9 @@ func portsEditorTagsView(w *gui.Window, p *portsState) gui.View {
 		children = append(children, gui.Row(gui.ContainerCfg{
 			Sizing: gui.FitFit, Padding: gui.NewPadding(2, 6, 2, 6), Spacing: gui.SpacingPx(5),
 			VAlign: gui.VAlignMiddle, Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
+			SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
 			Content: []gui.View{
-				appButton(gui.ButtonCfg{
+				appFlatButton(gui.ButtonCfg{
 					ID:      stableWidgetID("ports-tag-edit", strconv.Itoa(i)+":"+token),
 					A11YCfg: gui.A11YCfg{A11YLabel: "Edit " + token},
 					Label:   display, Variant: gui.ButtonGhost, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
@@ -668,7 +670,7 @@ func portsEditorTagsView(w *gui.Window, p *portsState) gui.View {
 				}),
 				appIconButton(appIconButtonConfig{
 					ID:   stableWidgetID("ports-tag-remove", strconv.Itoa(i)+":"+token),
-					Icon: "close", A11YLabel: "Remove " + token, Variant: gui.ButtonGhost, Size: 18, IconSize: 10,
+					Icon: "close", A11YLabel: "Remove " + token, Variant: gui.ButtonGhost, Flat: true, Size: 18, IconSize: 10,
 					OnClick: func(ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).removePortToken(ctx.Window, i)
 						ctx.Consume()
@@ -704,7 +706,7 @@ func portsEditorValidationView(p *portsState) gui.View {
 func portsSelectionEditor(w *gui.Window, p *portsState) gui.View {
 	var body []gui.View
 	if p.plainText {
-		body = append(body, gui.Input(gui.InputCfg{
+		body = append(body, appInput(gui.InputCfg{
 			ID: "ports-plain-input", Label: "Ports", A11YCfg: gui.A11YCfg{A11YLabel: "Plain-text port selection"},
 			Mode: gui.InputMultiline, Text: p.selection, Sizing: gui.FillFit,
 			Placeholder: defaultPortsSelection, Disabled: p.busy,
@@ -722,8 +724,8 @@ func portsSelectionEditor(w *gui.Window, p *portsState) gui.View {
 	if p.plainText {
 		toggleLabel = "Use port tags"
 	}
-	toggle := appButton(gui.ButtonCfg{
-		ID: "ports-mode-toggle", Label: toggleLabel, Variant: gui.ButtonGhost,
+	toggle := appActionButton(gui.ButtonCfg{
+		ID: "ports-mode-toggle", Label: toggleLabel,
 		Padding: gui.NewPadding(2, 6, 2, 6), Sizing: gui.FitFit,
 		OnClick: func(ctx gui.EventCtx) {
 			current := gui.State[appState](ctx.Window)

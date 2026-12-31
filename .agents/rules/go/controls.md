@@ -9,60 +9,291 @@ paths:
   modal close, and disclosure toggles. Supply an accessible `A11YLabel` and
   keep the square control size fixed so loading and disabled states do not jump
   or clip the glyph. Exception: the collapsed navigation-rail Create trigger is
-  a full-width 62×28px raised `+` button built with `appButton` as specified in
+  a full-width 62×28px white inline `+` button built with `appButton` as specified in
   `sidebar.md`; do not shrink it to the square icon-button helper.
 - Use `appLabeledIconButton` for compact text actions with an icon. Let the
   button fit its label and icon (`FitFit`) with an optional `MinWidth` for
   row alignment; never pin a fixed `Width` that can clip the icon or label.
 - Prefer a shared icon glyph from `appIconPaths` rather than ad hoc text or
   platform symbols. Loading icon buttons replace the glyph with the theme
-  spinner inside the same footprint.
-- Tint button SVG icons from the button variant with `appButtonIconColor`
-  (or set `IconCfg.Color` explicitly). go-gui SVG icons keep their own colors
-  and `currentColor` otherwise renders as the parser's magenta sentinel; the
-  app helper keeps the label hue at a quieter opacity so icons on Primary and
-  Danger buttons match their labels.
-- Use `appButton` for action controls: non-ghost buttons reserve a 2px
-  transparent edge, cap the radius at 2px, and gain depth from the shared
-  offset `BoxShadow` (`appButtonShadow`) rather than a dark outline border;
-  primary actions use C64 blue and destructive actions C64 red. Reserve
-  `ButtonGhost` for flat navigation, tab, list, and menu rows. Standalone
-  toolbar triggers such as Tools, Rules, and Show effective rules use raised
-  buttons; quiet row triggers that only enter a delete mode stay ghost until
-  the destructive confirmation. The raised `MenuButton` frame
-  (`appRaisedMenuFrame`) uses the same transparent edge, radius, and shadow so
-  it matches neighboring actions. The active nav item is a flat, shadowless
-  ghost button painted from its destination accent `Colors`; destination nav
-  items render under the scoped `appNavigationTheme` with
-  `ThemeCfg.SizeFocusRing = 0`, so keyboard focus uses only the outside
-  `FocusRing` glow and never paints go-gui's hard inset label-colored (white)
-  selection border. Shadowed action buttons outside the rail keep the default
-  inset focus outline because their elevation shadow suppresses the outside
-  glow.
-- Cap every corner radius at 2px: theme radii and explicit `gui.RadiusPx(...)`
-  values are 2 or less, including circles and badges. Use the stacked grey
-  surfaces (darker chrome for the rail, page background, panel, raised
-  interior controls) instead of white cards; separate panels and sections with
-  those tone steps and spacing rather than dark border outlines, and keep
-  embedded terminals dark. Destination page headings stay on the page/panel grey
-  with a small `accent.Fill` vertical marker and standard dark title text (no
-  colored title text, background band, or tint); reserve `accent.Fill` for
-  markers, filled controls, and active navigation.
+  spinner inside the same footprint. Use `appDecorativeIcon` /
+  `appDecorativeIconColor` for non-button folder, file, status, and tab icons
+  so they carry the colorful TorOS hardware accents (golden folders, blue
+  files/tickets, green terminal/check, lavender branches, cyan ports, ochre
+  list/caution/pause, red trash/errors, purple pencil); structural chevrons
+  stay muted.
+- Button SVG icons match the dark label ink whenever the button is not the
+  default (`ButtonSecondary`) variant or puts text beside the icon; use
+  `appButtonTextColor`/`appActionIconCfg` so icon and label match, or
+  `appButtonIconColor` for icon-only controls. Only an icon-only default
+  button keeps its icon at 75% opacity. go-gui SVG icons keep their own colors
+  and `currentColor` otherwise renders as the parser's magenta sentinel; always
+  set a color. Menu-list icons are always black `torOSMenuInk` through
+  `appMenuIcon`/`appMenuIconColor`; `appMenuButtonCfg`, dropdown options, and
+  Tools play icons force the same ink. Primary fills use the scrollbar blue
+  face (`torOSPrimaryFace` `#A0CDF0`) with a dark blue outline; danger fills
+  use the muted brick-red `torOSDangerFace` `#EDC3BA` with the dark red
+  `torOSDangerBorder` `#8C3E34` outline.
+- Follow [the TorOS design system](../../../docs/toros-design-system.md) for
+  the palette, elevation, geometry, and control treatments.
+- Pointer activation is release-gated: buttons, flat/menu rows, popover and
+  dropdown triggers, breadcrumbs, checkboxes, radios, switches, segmented
+  choices, and ticket-row actions show pressed feedback on mouse press and
+  activate only when the left-button release lands inside the pressed shape;
+  releasing outside cancels. `appClickOnRelease` gates go-gui's press-time
+  `OnClick`; do not wire a new pointer control directly to a press-time action.
+  Keyboard and assistive activation still run immediately. Popover triggers use
+  `appPopoverTriggerHandlers` so only a real release consumes recorded press
+  state and a canceled press cannot leak into later keyboard activation.
+- Use the high-level button wrappers instead of restating ad hoc button
+  styles: `appActionButton` for ordinary inline actions (it applies the shared
+  compact padding when no deliberate footprint is set and preserves the
+  caller's variant), `appPrimaryButton` for primary actions,
+  `appDangerButton` for destructive actions,
+  `appModalCancelButton` / `appModalCloseButton` for every modal footer cancel
+  (quiet ghost style) and header close (compact default face),
+  `appListRowButton` for flat list/sidebar/tree/menu rows,
+  `appGhostButton` for raised quiet ghost actions (Cancel and similar),
+  `appFlatButton` for other flat row/tab/menu/navigation controls, and
+  `appSelectedButton` for selected clickable buttons/tabs/rows. Never pass
+  `ButtonGhost` to `appActionButton`; use the explicit flat or raised ghost
+  wrapper. The icon-only `appIconButton` accepts `Flat: true` for in-row,
+  tree, and disclosure controls so they skip the raised shell. Use
+  `appActionIconCfg` (or the primary/danger helpers) for shared 13px action
+  icons matching the label ink. Default (`ButtonSecondary`) is a raised white
+  control with 2px radius, a 1px light perimeter border (`torOSControlBorder`
+  `#C8C8C4`), and the shared hard 2px darker right/bottom outset edge
+  (`appButtonShadow` using `torOSControlOutset` `#858580`). While pressed it
+  darkens, removes the outset depth, and shifts its content one pixel toward
+  the bottom-right. **Ghost** buttons (`ButtonGhost` / `appGhostButton`) use
+  the same raised shell and outset depth with a transparent parent-surface
+  face. **Primary** actions use the light-blue face (`torOSPrimaryFace`
+  `#A0CDF0`), 1px light-blue perimeter (`torOSPrimaryEdge` `#7999DA`), 2px
+  dark-blue outset (`torOSPrimaryBorder` `#5668AC`), and dark ink label.
+  **Danger** actions use a muted brick-red face (`torOSDangerFace` `#EDC3BA`),
+  1px light-red perimeter (`torOSDangerEdge` `#CF9084`), and 2px dark-red
+  outset (`torOSDangerBorder` `#8C3E34`). Primary and danger icons use the
+  same dark label ink as their labels through `appButtonTextColor` /
+  `appActionIconCfg`; do not recolor them blue/red. Font and geometry stay
+  shared across
+  variants (26–28px height, 8–10px horizontal padding, 13–14px icons, 5–6px
+  icon gap). Every delete or destructive action (Delete workspace/tickets/
+  Quick Requests/repositories, Remove, Discard, port stop) must use the danger
+  variant (or `appDangerButton`), including delete icon buttons; do not leave
+  delete/remove actions default or ghost. Flat navigation, tab, list, and menu
+  rows must not use raised `ButtonGhost`: use `appFlatButton`,
+  `appListRowButton`, `appMenuButton`, or `appSelectedButton` so they stay
+  fill-only with no perimeter or shadow; `ButtonGhost` is now the raised quiet
+  ghost shell (for example modal Cancel).
+  Selected buttons, tabs, and list/tree rows must show one uniformly 2px dark
+  `torOSAccent` outer border with no go-gui inset focus outline: route through
+  `appSelectedButton` (or `appListRowButton`, which selects it automatically
+  for `AccessStateSelected`) under `appSelectedControlTheme`
+  (`SizeFocusRing = 0`). `appSelectedButton` uses the flat control and defaults
+  an unspecified face to the golden `torOSMenuHighlight` fill, so selected
+  rows, nav items, and tabs keep one stationary `#454541` outer edge with no
+  hover/press movement; explicit caller fills (for example the white selected
+  workbench tab) are preserved. Keep the golden/selected or subtle row fill
+  inside that border; an inner border or thinner selected outer edge is a
+  defect. Exception: selected ticket rows in the ticket sidebar and Workspace
+  ticket list are fill-only — route them through `appListRowButtonHighlight`
+  (`appSelectedFillButton`) for the golden `torOSMenuHighlight` highlight with
+  no selected-state border; `appSelectedFillTheme` also clears `FocusRing` so
+  pointer or keyboard focus never paints an outside dark perimeter around the
+  fill. Menu rows use fill alone without the selected outer edge. Use `appMenuButton` for menu rows so they get the TorOS pale-yellow
+  pane with a golden hover/focus/pressed treatment. All Popover menu triggers
+  (Tools, global Create, Workspace Create, and dropdowns) use the shared
+  `appPopoverMenuTrigger` helper: the same inline button face, label/icon, and
+  a real SVG chevron at the trailing edge rendered through `appChevronIcon`.
+  Closed chevrons point toward where the menu will open (down for below menus,
+  up for the main-nav Create trigger opening above); while open they rotate
+  over 160ms to point the opposite way. Do not use native `MenuButton`
+  triggers; convert menus to `appPopover` with `appPopoverActionRow` rows.
+  Ticket-row actions use `appPopover` with a flat 28×28 hamburger trigger,
+  `appMenuSeparator` dividers, and muted static subtitle rows rather than a
+  native `MenuButton`.
+  Open-state detection goes through `appPopoverIsOpen` (checks `EffID` and
+  `ResolveID`) so scoped popovers report open before their ID scope is active.
+  Custom popovers use
+  `appPopover`, and `ContextMenu` call sites use `appContextMenu`; all render
+  under the scoped `appMenuTheme` so menus get the yellow `torOSMenuPanel`
+  fill, golden selected rows and 1px golden item rules (`appMenuSeparator` /
+  `appMenuSeparatedItems`), and the hard 2px black right/bottom
+  `torOSMenuShadow`. Custom popovers and dropdown panes add the 1px blue
+  `torOSMenuBorder` outline. Popover/menu panes animate open over 140ms with a
+  0→1 fade and 0.96→1 scale: `appPopover` keeps the go-gui host transparent,
+  borderless, and unpadded under `appPopoverHostTheme`, while the animated
+  inner pane owns the fill, outline, shadow, padding, and radius. Native menu
+  separators share the pane
+  border color, so native menus/context menus use the golden rule color as
+  their border while keeping the hard black shadow. The active nav item is a
+  flat, shadowless ghost button painted with the golden `torOSMenuHighlight`
+  selection fill, dark `torOSMenuInk`, and a uniformly 2px `torOSAccent` outer
+  border; rail body uses pure-white `torOSNavPanel` with dark `torOSRailInk`
+  ink. Rail destination items and the top toggle render under the scoped
+  `appNavigationTheme` with dark rail ink, light-grey `torOSRailHover` /
+  `torOSRailPressed` hover/press tones, `ThemeCfg.SizeFocusRing = 0`, and the
+  shared 2px external `torOSAccent` `FocusRing` (Spread 2, no inset ring), so
+  keyboard focus never paints go-gui's hard inset label-colored selection
+  border. Everywhere in the app keyboard focus uses that single outside 2px
+  `#454541` accent ring plus `ColorBorderFocus = torOSAccent`; never restore
+  the inset focus rectangle or a yellow focus glow. Compensate the selected
+  item's 2px border with one less pixel of horizontal padding so
+  selected/resting content stays on the same column. The Create action uses
+  `appNavigationActionTheme` (white rail palette, dark rail ink, shared
+  accent FocusRing); its trigger uses the raised default shell when closed
+  and turns golden with the blue menu outline and no depth while its popover
+  is open. The global Create popover trigger detects open state through
+  `appPopoverIsOpen` and uses the same open yellow/blue palette as dropdowns.
+  The rail title strip is
+  seamless: `navigation-title-bar` and `navigation-rail-top` have
+  `SizeBorder: gui.NoBorder` and transparent border colors (no blue outer frame
+  or grey inner bevel); add the former 2px inset to the horizontal/vertical
+  padding (`4,9`) so the bevel toggle stays on the shared rail icon column
+  alongside destination icons and the Create trigger.
+- Route every text field through `appInput` (`inputs.go`) so inputs are
+  whitish (`torOSInputFill`, white) with a 1px blue-grey outline
+  (`torOSInputBorder` `#5668AC`), a darker recessed top/left border
+  (`torOSInputRecess` `#5A5A55`), subtle hover/pressed fills, a dark focus
+  border, and crisp 2px corners. Keep caller labels, sizing, validation, and
+  handlers; do not call `gui.Input` directly for new fields. Route selects and
+  comboboxes through `appSelect` / `appCombobox` (`icons.go`); both convert
+  into the one shared `appDropdown` Popover primitive. The closed trigger
+  uses the shared raised default shell (`ButtonSecondary`: white face, 1px
+  `torOSControlBorder` `#C8C8C4`, 2px darker outset, 2px radius) and is the
+  default variant for repository and workspace pickers; while open it turns
+  golden yellow with the 1px blue `torOSMenuBorder` outline and removes its
+  outset depth (`appNoShadow`). The pane is pale yellow with a 1px blue outline,
+  full-width golden `appMenuSeparator` item rules, golden highlighted selected
+  rows, hard 2px black right/bottom shadow, and a shared `appScrollable` option
+  list with arrows. Comboboxes add a filter input above the options. The
+  trigger reserves its padding, border, chevron, and row spacing, then fits
+  the selected label into the remaining width with `appTruncateTextEnd` so
+  overflowing text ends in an ellipsis instead of spilling past the field. Do
+  not call `gui.Select` or `gui.Combobox` directly for new fields.
+- Cap rectangular control corner radii at 2px: theme radii and explicit
+  `gui.RadiusPx(...)` values are 2 or less, except status badges (4px),
+  circular controls (`gui.Circle`), and pill-shaped tracks or controls whose
+  radius is half their height. Use the TorOS-inspired
+  palette: a white default page/window background (`torOSPage`), a pure-white
+  main navigation rail (`torOSNavPanel`, dark `torOSRailInk`), a darker-grey
+  ticket-sidebar seam (`torOSSidebarSeam` `#BDBDBD`),
+  pale-yellow sidebars and file panes (`torOSSidebar` `#F5F0D0`,
+  `torOSMenuPanel`), a
+  near-white raised panel surface (`torOSPanel` `#F6F6F2`), light-grey chrome
+  (`torOSChrome` `#DDDDDD`) with 2px light-grey separators/borders
+  (`torOSDivider` `#DDDDDD`, `SizeSeparator = 2`), and golden selection
+  (`torOSMenuHighlight` `#EBCB71`). Distinct raised surfaces such as sidebar
+  panes and ticket workbench tabs carry the shared 2px light-grey border plus
+  `torOSElevationShadow` shadow border; the white navigation rail carries a
+  single 3px opaque black right-edge shadow (`torOSNavRailShadow`, no blur and
+  no second pane shadow), and ordinary element separation uses the 2px
+  light-grey border rather than dark outlines. Blue stays a small
+  hardware/icon accent, never a large UI surface. Ticket status badges use
+  `ticketStatusBadge`: subtle 12px labels on a white `torOSPage` face with a
+  1px colored border, 4px radius, 1px vertical / 4px horizontal padding, and
+  no shadow or fade. Draft `#858580` border / `#454541` ink, In progress
+  `#6E8FD0` / `#273E72`, Blocked `#B87266` / `#78352D`, Done `#6F9B57` /
+  `#365D26`; cancelled reuses blocked. Keep status ink at 4.5:1 contrast in
+  every row state.
+  Keep embedded terminals dark. Destination page headings stay on the white
+  page background as an inline breadcrumb trail: transparent crumbs with no
+  fill, border, radius, or shadow, colored icons, subtle 1px `torOSDivider`
+  slanted separators, muted ancestors, and a dark bold selected title (no
+  colored title text, background band, or tint); reserve `accent.Fill` for the
+  selected breadcrumb icon and filled controls, not for navigation fills.
+  Markdown readers use the soft warm-grey `torOSMarkdownSurface` (`#EFECE4`).
+- Apply the shared TorOS scrollbar treatment to every scrollable container by
+  wrapping it with `appScrollable` (which sets `ScrollbarCfgX/Y` to
+  `appScrollbarStyle`, keeps caller padding and spacing on an inner column,
+  adds no right gutter reserve so dividers/rows reach the edge, hides the
+  excluded axis, and hides bar visuals when content fits via `AmendLayout`).
+  The bar overlays the surface's trailing edge and runs full height: a 15px
+  white `#FFFFFF` track (`torOSScrollbarSize`; 25% thicker than the old 12px
+  bar) with a centered 4px `#AAAAAA` groove (`torOSScrollGrooveWidth`) that
+  runs **only between** the 20px arrow end zones — the end zones keep white
+  track behind the arrows, never the groove. The 20px arrow end zones
+  (`torOSScrollbarArrowSize`) draw 10px grey groove-colored arrows
+  (`torOSScrollbarArrowGlyph`) with a shaft plus arrowhead (`->` / `↑` style)
+  in `torOSScrollGroove`. The elevated light-blue `#A0CDF0` thumb button is
+  also 15px thick with a two-tone blue edge (`#7999DA` 1px top/left, `#5668AC`
+  2px right/bottom), a hard 2px right/bottom `torOSScrollThumbShadow`, and
+  1px `#7999DA` ridges between 6px clear end bands
+  (`torOSScrollThumbEndClearance`) repeated across the visible blue face
+  (horizontal ridges on a vertical thumb, vertical ridges on a horizontal
+  thumb, 2px gap) rather than three centered marks. Reserve the 20px arrow
+  bands with hidden thumb padding so the visible button ends before the
+  arrows and never reaches the track edge; minimum thumb size is 44px. Arrow
+  strokes are 3.8px (2px thicker than the original thin glyphs) without
+  enlarging the 20px end zones (10px glyph). These colors stay constant across
+  hover and press so the hardware matches the reference exactly.
+  `appScrollbarThumb`/`appScrollbarTrack` are the shared hook views; do not
+  add raw `Scrollable: true` containers or go-gui's thin default bar, and route
+  dropdown/combobox option lists through `appScrollable` so their scrollbars
+  match every other surface and full-width menu dividers reach the right edge.
+- Every stacked list uses the shared full-width dividers in `components.go`:
+  `appListDivider` for one rule and `appJoinListDividers` between adjacent
+  items. Rules are subtle 2px `torOSRowLine`, touch both sides, and carry no
+  horizontal padding or inset. `sidebarRowDivider` delegates to the shared
+  helper. Menus use the golden `appMenuSeparator` rules instead.
+  Menus and popovers use the pale-yellow `torOSMenuPanel` surface with dark
+  `torOSMenuInk` text, golden hover/focus/selected rows, 1px golden
+  `torOSMenuSeparator` item rules, and the hard 2px black right/bottom
+  `torOSMenuShadow`; custom popover and dropdown panes carry a 1px blue
+  `torOSMenuBorder` outline. Keep contrast at or above 4.5:1 for menu labels
+  and 3:1 for borders/focus.
+- Render checkboxes through `appCheckbox` so they keep the TorOS hardware well:
+  14px square `#DDDDDD` (`torOSControlWell`) fill, 1px blue `torOSControlBlue`
+  (`#5668AC`) outline, radius 0, a 1px darker `torOSControlRecess` left/top
+  recessed edge, and a crisp 2px black **X** SVG mark (`stroke-width="2"`) when
+  selected. Render radios through `appRadio` for the 14px recessed grey
+  **circle** with only a circular 1px blue outline and circular darker
+  left/top inset edge — never a square backing/border around the circle — and
+  a black selection circle filling ~85% minus the 2px radius inset
+  (`torOSRadioInnerRadiusInset`) when selected. Switches render through
+  `appSwitch` as 34×20px custom rows with a recessed `torOSControlRecess`
+  backing, inner pill with 1px `torOSControlBlue` border, grey `#DDDDDD` off
+  track, black `#000000` on track, a constant 13px white `#FFFFFF` thumb, and
+  a 180ms track-color transition. Focus must not paint an outline around the
+  switch; Space/Enter toggle it and pointer clicks activate on release.
+  Progress bars through `appProgressBar` for the grey track and light-blue
+  hardware fill. Two-state exclusive scopes (Workspace ticket
+  Active/Archived) use `appSegmentedControl` for the 156–176px (default
+  164×28px) recessed `#DDDDDD` track, 2px inner inset, and equal no-gap hit
+  areas; only the selected half rises with `#A0CDF0` face, 1px white top/left
+  highlight, 2px `#5668AC` bottom/right bevel, and bold ink label, while labels
+  keep their measured width in both states. Expose one named radio group, one
+  Tab stop, one selected value; Left/Right and Home/End select and update the
+  list, and the focused group shows the external accent ring.
+- **Inset vs outset border rule**: inset/recessed edges are darker on the
+  **left/top** only (checkbox/radio recessed well, input recess, recessed
+  hardware controls) using a 1px top/left recess backing or darker left/top
+  rule. Outset/raised edges are darker on the **right/bottom** only (button
+  bottom shadow, hard 2px black right/bottom menu shadow, scrollbar thumb
+  shadow, elevation borders). Do not put the recessed edge on all four sides
+  or draw a square backing behind a circular control. Selected Workspace rows
+  and the active navigation rail item use the golden `torOSMenuHighlight`,
+  matching TorOS text/list selection, with the shared 2px dark selected outer
+  border; selected ticket rows in the ticket sidebar and Workspace ticket list
+  use the golden highlight fill only (`appListRowButtonHighlight`) with no
+  selected-state border.
 - Keep a ticket row's primary **Work/Resume** action inline and put secondary
   row actions (**Change label…**, **Cancel ticket**, or archived **Restore
-  ticket**) in the row's hamburger `MenuButton`. Omit unavailable actions and
-  explain an active-session cancellation restriction with a menu subtitle.
+  ticket**) in the row's hamburger `appPopover` menu (flat 28×28 trigger,
+  `appMenuSeparator` dividers, muted static subtitle rows). Omit unavailable
+  actions and explain an active-session cancellation restriction with a muted
+  `__subtitle__` menu row.
 - Render repository **Tools** menus through `repoToolsPopoverWithOptions`
   entries instead of one-off rows. Use `repoToolsSectionHeading` for visible
   group titles (for example **Open in…**), `repoToolsSubtitle` only for muted
-  notes/loading/empty/error messages, and
-  `repoToolsGroupHeading` with a `Source` for discovered command groups.
-  Group headings use a distinct panel-grey band and heading semantics but no
-  source marker because they are not clickable. Indent their script rows under
-  the heading text and give those rows the 3×12 source marker (C64 blue for
-  `package.json scripts`, C64 ochre for `Makefile targets`), while ordinary
-  actions stay unmarked and start at the normal row inset. Keep the heading
-  wording explicit about scripts vs targets so long menus stay scannable.
+  notes/loading/empty/error messages, and `repoToolsGroupHeading` with a
+  `Source` for discovered command groups. Section and group headings blend
+  into the yellow menu pane (`torOSMenuPanel`), with heading semantics and no
+  white `torOSPanel` band or clickable icons. Every clickable row carries a
+  black `torOSMenuInk` right-facing `play` icon (`appMenuIcon`); menu-list
+  icons never use source colors. Script rows add a leading inset under
+  their group heading; do not use 3×12 source bars. Keep the heading wording
+  explicit about scripts vs targets so long menus stay scannable.
 - Static content text (lists, readers, metadata, Markdown) should be selectable
   and copyable: use focusable `gui.Text`/`w.Markdown` with stable IDs and
   `FocusSkip: true` for non-tab-stop labels. Keep copied text clean; never
@@ -73,7 +304,7 @@ paths:
   shape and flickers the cursor/selection. Keep standalone static values such
   as port detail fields focusable, outside the row/action button.
 - Multiline modal text fields should grow with content instead of pinning one
-  fixed height: build them with `autoGrowMultilineInput` in
+  fixed height: build them with `appInput(autoGrowMultilineInput(...))` in
   `modal_component.go` (`Mode: gui.InputMultiline`, `Scrollable: true`,
   `Sizing: gui.FillFit`, cleared `Height`, explicit `MinHeight`/`MaxHeight`), so
   the field starts compact, expands as wrapped text is added, and caps before
@@ -97,14 +328,17 @@ paths:
   pinned go-gui version. Do not try to force selection there; document the
   limitation when a user expects to copy a control label. Put copyable values
   in adjacent static text instead.
-- Tooltips use `gui.WithTooltip`, whose card caps at 300px and wraps at word
-  boundaries. Format long comma-separated or unbroken values with visible
-  spaces (for example `", "` and spaced ranges) before passing them as tooltip
-  text, and verify the card fits; do not rely on a single unspaced token run or
-  add zero-width break characters.
+- Tooltips route through `appTooltip` or `wrappedWithTooltip` (never call
+  `gui.WithTooltip` directly): `appTooltip` scopes the card to the yellow
+  `torOSMenuPanel` menu background, dark ink, and menu shadow, while the card
+  still caps at 300px and wraps at word boundaries. Format long comma-separated
+  or unbroken values with visible spaces (for example `", "` and spaced ranges)
+  before passing them as tooltip text, and verify the card fits; do not rely on
+  a single unspaced token run or add zero-width break characters.
 - Give icon-only controls and compact toolbar actions a hover tooltip matching
   their action, without replacing their `A11YLabel`. The Workspaces toolbar
-  actions use `wrappedWithTooltip`; destination rail items, the Create trigger,
-  and the rail collapse/expand toggle intentionally have no tooltip.
+  actions use `wrappedWithTooltip` and the Ports reset action uses `appTooltip`;
+  destination rail items, the Create trigger, and the rail collapse/expand
+  toggle intentionally have no tooltip.
 - Prefer inspecting layout via the F12 inspector or a headless `TestRender`
   layout tree; use screenshots sparingly for native appearance questions.

@@ -1012,13 +1012,13 @@ func (s *appState) openDeleteConfirmation(window *gui.Window, ids []string) {
 			Body: []gui.View{gui.Text(gui.TextCfg{Text: message, Mode: gui.TextModeWrap, Sizing: gui.FillFit})},
 			Footer: []gui.View{
 				gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
-				appButton(gui.ButtonCfg{ID: "delete-quick-requests-cancel", Label: "Cancel", Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
+				appModalCancelButton(gui.ButtonCfg{ID: "delete-quick-requests-cancel", Label: "Cancel", OnClick: func(ctx gui.EventCtx) {
 					current := gui.State[appState](ctx.Window)
 					current.quickRequests.confirmDelete = nil
 					ctx.Window.DialogDismiss()
 					ctx.Consume()
 				}}),
-				appButton(gui.ButtonCfg{ID: "delete-quick-requests-confirm", Label: "Delete", Variant: gui.ButtonDanger, Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
+				appDangerButton(gui.ButtonCfg{ID: "delete-quick-requests-confirm", Label: "Delete", Icon: appActionIconCfg("trash", gui.ButtonDanger), OnClick: func(ctx gui.EventCtx) {
 					current := gui.State[appState](ctx.Window)
 					ids := append([]string(nil), current.quickRequests.confirmDelete...)
 					current.quickRequests.confirmDelete = nil
@@ -1080,15 +1080,16 @@ func (s *appState) quickRequestsRail() gui.View {
 	} else if len(p.recent) == 0 && p.err == nil {
 		rows = append(rows, gui.Text(gui.TextCfg{Text: "No recent Quick Requests.", TextStyle: mutedStyle(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
 	}
+	var recentRows []gui.View
 	for _, record := range p.recent {
 		rec := record
-		row := appButton(gui.ButtonCfg{
+		row := appListRowButton(gui.ButtonCfg{
 			ID:      stableWidgetID("quick-request-recent", rec.TaskID),
 			A11YCfg: gui.A11YCfg{A11YLabel: "Open Quick Request: " + quickRequestTitle(rec)},
 			Content: []gui.View{
 				gui.Text(gui.TextCfg{Text: quickRequestTitle(rec), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 			},
-			Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 8, 3, 8),
+			Variant: gui.ButtonGhost, Sizing: gui.FillFit,
 			SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
 			A11YState: func() gui.AccessState {
 				if s.activeQuickRequestID == rec.TaskID {
@@ -1102,18 +1103,20 @@ func (s *appState) quickRequestsRail() gui.View {
 				ctx.Consume()
 			},
 		})
-		rows = append(rows, row)
+		recentRows = append(recentRows, row)
+	}
+	if len(recentRows) > 0 {
+		rows = append(rows, appJoinListDividers(recentRows)...)
 	}
 	return secondSidebarPane(secondSidebarPaneConfig{
 		ID: "quick-requests-rail", FixedWidth: true, FitHeight: true,
-		Padding: secondSidebarPadding, Spacing: 0,
+		Padding: 0, Spacing: 0,
 		Content: []gui.View{
 			heading,
-			gui.Column(gui.ContainerCfg{
+			appScrollable(gui.ContainerCfg{
 				ID: "quick-requests-recent-list", Sizing: gui.FillFit, MaxHeight: 150,
-				Scrollable: true, ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NoPadding,
-				Spacing: gui.SpacingPx(2), Content: rows,
-			}),
+				ScrollMode: gui.ScrollVerticalOnly,
+			}, gui.NewPadding(secondSidebarPadding, 0, secondSidebarPadding, 0), 0, rows),
 		},
 	})
 }
@@ -1127,12 +1130,12 @@ func mutedStyle() gui.TextStyle {
 func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 	p := &s.quickRequests
 	topItems := []gui.View{pageActionBar("quick-request-controls",
-		appButton(gui.ButtonCfg{ID: "new-quick-request", Label: "New Quick Request", Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
+		appActionButton(gui.ButtonCfg{ID: "new-quick-request", Label: "New Quick Request", Icon: appActionIconCfg("plus", gui.ButtonPrimary), Variant: gui.ButtonPrimary, OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).openNewWorkQuickRequest(ctx.Window)
 			ctx.Consume()
 		}}),
 		gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
-		gui.Input(gui.InputCfg{
+		appInput(gui.InputCfg{
 			ID: "quick-request-search", A11YCfg: gui.A11YCfg{A11YLabel: "Search Quick Request titles"},
 			Placeholder: "Search Quick Request titles…", Text: p.query, Sizing: gui.FillFill,
 			OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -1147,18 +1150,18 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 		message = p.notice
 	}
 	if message != "" {
-		topItems = append(topItems, gui.Column(gui.ContainerCfg{ID: "quick-request-message", Sizing: gui.FillFit, Padding: gui.NoPadding, Content: []gui.View{gui.Text(gui.TextCfg{Text: message, Mode: gui.TextModeWrap, Sizing: gui.FillFit})}}))
+		topItems = append(topItems, pageContentInset(gui.Column(gui.ContainerCfg{ID: "quick-request-message", Sizing: gui.FillFit, Padding: gui.NoPadding, Content: []gui.View{gui.Text(gui.TextCfg{Text: message, Mode: gui.TextModeWrap, Sizing: gui.FillFit})}})))
 	}
 	if p.deleteMode {
 		count := len(p.selectedDelete)
-		topItems = append(topItems, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), Content: []gui.View{
-			appButton(gui.ButtonCfg{ID: "quick-delete-cancel", Label: "Cancel", Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
+		topItems = append(topItems, pageContentInset(gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), Content: []gui.View{
+			appModalCancelButton(gui.ButtonCfg{ID: "quick-delete-cancel", Label: "Cancel", OnClick: func(ctx gui.EventCtx) {
 				cur := gui.State[appState](ctx.Window)
 				cur.quickRequests.deleteMode = false
 				cur.quickRequests.selectedDelete = nil
 				ctx.Consume()
 			}}),
-			appButton(gui.ButtonCfg{ID: "quick-delete-selected", Label: fmt.Sprintf("Delete selected (%d)", count), Variant: gui.ButtonDanger, Disabled: count == 0, Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
+			appDangerButton(gui.ButtonCfg{ID: "quick-delete-selected", Label: fmt.Sprintf("Delete selected (%d)", count), Icon: appActionIconCfg("trash", gui.ButtonDanger), Disabled: count == 0, OnClick: func(ctx gui.EventCtx) {
 				cur := gui.State[appState](ctx.Window)
 				var ids []string
 				for _, rec := range cur.quickRequests.all {
@@ -1169,7 +1172,7 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 				cur.openDeleteConfirmation(ctx.Window, ids)
 				ctx.Consume()
 			}}),
-		}}))
+		}})))
 	}
 	var groups []string
 	grouped := map[string][]quickRequestRecord{}
@@ -1195,24 +1198,27 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 	}
 	var listItems []gui.View
 	if p.loading && !p.loaded {
-		listItems = append(listItems, loadingRows("Loading Quick Requests…", 6))
+		listItems = append(listItems, pageMessageInset(loadingRows("Loading Quick Requests…", 6)))
 	} else if p.err != nil {
-		listItems = append(listItems, gui.Label("Unable to load Quick Requests: "+p.err.Error(), gui.TextStyle{}))
+		listItems = append(listItems, pageMessageInset(gui.Label("Unable to load Quick Requests: "+p.err.Error(), gui.TextStyle{})))
 	} else if len(p.all) == 0 && strings.TrimSpace(p.query) == "" {
-		listItems = append(listItems, gui.Label("No Quick Requests yet.", gui.TextStyle{}))
+		listItems = append(listItems, pageMessageInset(gui.Label("No Quick Requests yet.", gui.TextStyle{})))
 	} else {
 		matched := 0
 		for _, label := range []string{"Last 48 hours", "Last 7 days", "Older"} {
 			records := grouped[label]
-			listItems = append(listItems, gui.Text(gui.TextCfg{Text: label, TextStyle: gui.CurrentTheme().TextStyleTitleSmall, Sizing: gui.FillFit}))
-			for _, record := range records {
+			listItems = append(listItems, gui.Column(gui.ContainerCfg{
+				Sizing: gui.FillFit, Padding: gui.NewPadding(6, 10, 4, 10),
+				Content: []gui.View{gui.Text(gui.TextCfg{Text: label, TextStyle: gui.CurrentTheme().TextStyleTitleSmall, Sizing: gui.FillFit})},
+			}))
+			for recordIndex, record := range records {
 				matched++
 				rec := record
 				title := quickRequestTitle(rec)
 				var rowContent []gui.View
 				if p.deleteMode {
 					selected := p.selectedDelete[rec.TaskID]
-					rowContent = append(rowContent, gui.Checkbox(gui.CheckboxCfg{
+					rowContent = append(rowContent, appCheckbox(gui.CheckboxCfg{
 						ID:       stableWidgetID("quick-delete-check", rec.TaskID),
 						A11YCfg:  gui.A11YCfg{A11YLabel: "Select Quick Request for deletion: " + title},
 						Selected: selected,
@@ -1234,7 +1240,7 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 					}
 					rowContent = append(rowContent, appIconButton(appIconButtonConfig{
 						ID: stableWidgetID("quick-pin", rec.TaskID), Icon: icon, A11YLabel: pinLabel,
-						Variant: gui.ButtonGhost, Size: 24, IconSize: 13,
+						Variant: gui.ButtonGhost, Flat: true, Size: 24, IconSize: 13,
 						Disabled: p.pendingPinID != "",
 						OnClick: func(ctx gui.EventCtx) {
 							gui.State[appState](ctx.Window).toggleQuickRequestPinned(ctx.Window, rec)
@@ -1249,15 +1255,15 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 					}}),
 				)
 				if !p.deleteMode {
-					rowContent = append(rowContent, appButton(gui.ButtonCfg{
+					rowContent = append(rowContent, appActionButton(gui.ButtonCfg{
 						ID: stableWidgetID("quick-open", rec.TaskID), Label: "Open", Padding: gui.NewPadding(2, 8, 2, 8),
 						OnClick: func(ctx gui.EventCtx) {
 							cur := gui.State[appState](ctx.Window)
 							cur.openQuickRequestPage(ctx.Window, rec)
 							ctx.Consume()
 						},
-					}), appButton(gui.ButtonCfg{
-						ID: stableWidgetID("quick-delete", rec.TaskID), Label: "Delete", Variant: gui.ButtonGhost, Padding: gui.NewPadding(2, 8, 2, 8),
+					}), appDangerButton(gui.ButtonCfg{
+						ID: stableWidgetID("quick-delete", rec.TaskID), Label: "Delete", Icon: appDangerIconCfg("trash"), Padding: gui.NewPadding(2, 8, 2, 8),
 						OnClick: func(ctx gui.EventCtx) {
 							cur := gui.State[appState](ctx.Window)
 							cur.quickRequests.deleteMode = true
@@ -1268,19 +1274,24 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 				}
 				listItems = append(listItems, gui.Row(gui.ContainerCfg{
 					ID: stableWidgetID("quick-row", rec.TaskID), Sizing: gui.FillFit,
-					Padding: gui.NewPadding(4, 6, 4, 6), Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
-					Color: gui.CurrentTheme().ColorPanel, Radius: gui.RadiusPx(2), Content: rowContent,
+					Padding: gui.NewPadding(6, 10, 6, 10), Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
+					Content: rowContent,
 				}))
+				if recordIndex < len(records)-1 {
+					listItems = append(listItems, appListDivider(stableWidgetID("quick-row-divider", rec.TaskID)))
+				}
 			}
-			listItems = append(listItems, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}))
+			listItems = append(listItems, appListDivider(""))
 		}
 		if strings.TrimSpace(p.query) != "" && matched == 0 {
-			listItems = append(listItems, gui.Label("No Quick Requests match your search.", gui.TextStyle{}))
+			listItems = append(listItems, pageMessageInset(gui.Label("No Quick Requests match your search.", gui.TextStyle{})))
 		}
 	}
 	content := append(append([]gui.View{}, topItems...), listItems...)
-	items := gui.ContainerCfg{ID: "quick-requests-fill", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), SizeBorder: gui.NoBorder, Content: content}
-	return pageLayout(destinationQuickRequests, "Quick Requests", nil, gui.Column(items))
+	items := appScrollable(gui.ContainerCfg{
+		ID: "quick-requests-fill", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NoPadding, 0, content)
+	return pageLayout(destinationQuickRequests, "Quick Requests", nil, items)
 }
 
 // quickRequestPageParts returns the masthead and full-bleed terminal body for
@@ -1290,14 +1301,22 @@ func (s *appState) quickRequestPageParts(w *gui.Window) (pageHeadingSpec, gui.Vi
 	q := &s.quickPage
 	items := []gui.View{}
 	if q.Error != nil {
-		items = append(items, gui.Label(q.Error.Error(), gui.CurrentTheme().TextStyleError))
-		if q.SessionID != "" {
-			items = append(items, appButton(gui.ButtonCfg{ID: "retry-quick-request-terminal", Label: "Retry", Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
-				cur := gui.State[appState](ctx.Window)
-				cur.attachQuickRequestTerminal(ctx.Window, q.TaskID, q.SessionID, q.Directory, q.generation)
-				ctx.Consume()
-			}}))
-		}
+		items = append(items, pageContentInset(gui.Column(gui.ContainerCfg{
+			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6),
+			Content: []gui.View{
+				gui.Label(q.Error.Error(), gui.CurrentTheme().TextStyleError),
+				func() gui.View {
+					if q.SessionID == "" {
+						return nil
+					}
+					return appActionButton(gui.ButtonCfg{ID: "retry-quick-request-terminal", Label: "Retry", OnClick: func(ctx gui.EventCtx) {
+						cur := gui.State[appState](ctx.Window)
+						cur.attachQuickRequestTerminal(ctx.Window, q.TaskID, q.SessionID, q.Directory, q.generation)
+						ctx.Consume()
+					}})
+				}(),
+			},
+		})))
 	}
 	if q.Loading {
 		items = append(items, terminalLoadingSkeleton("Opening Quick Request…"))
@@ -1307,7 +1326,7 @@ func (s *appState) quickRequestPageParts(w *gui.Window) (pageHeadingSpec, gui.Vi
 		if entry.Exited {
 			items = append(items, gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8), Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Content: []gui.View{
 				gui.Label("Terminal exited.", gui.TextStyle{}),
-				appButton(gui.ButtonCfg{ID: "restart-quick-request-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
+				appActionButton(gui.ButtonCfg{ID: "restart-quick-request-terminal", Label: "Restart", Padding: gui.NewPadding(2, 8, 2, 8), OnClick: func(ctx gui.EventCtx) {
 					cur := gui.State[appState](ctx.Window)
 					q := &cur.quickPage
 					sessionID, directory, generation := q.SessionID, q.Directory, q.generation

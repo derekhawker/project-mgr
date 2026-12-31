@@ -21,14 +21,14 @@ func repoToolsTestNode(t *testing.T, w *gui.Window, layout *gui.Layout, id strin
 	return node
 }
 
-func repoToolsTestSourceMarkers(layout *gui.Layout) []gui.Color {
+func repoToolsTestPlayIcons(layout *gui.Layout) []gui.Color {
 	var colors []gui.Color
 	var walk func(*gui.Layout)
 	walk = func(node *gui.Layout) {
 		if node == nil {
 			return
 		}
-		if node.Shape != nil && node.Shape.Width == 3 && node.Shape.Height == 12 && node.Shape.Color.A != 0 {
+		if node.Shape != nil && strings.Contains(node.Shape.Resource, appIconPaths["play"]) && node.Shape.Color.A != 0 {
 			colors = append(colors, node.Shape.Color)
 		}
 		for index := range node.Children {
@@ -81,27 +81,27 @@ func repoToolsTestAssertGrouped(t *testing.T, w *gui.Window, layout *gui.Layout,
 		if surface.A == 0 {
 			t.Fatal("group heading popover surface color missing")
 		}
-		if heading.Shape.Color.Eq(surface) {
-			t.Fatalf("group heading band = %+v must contrast with popover surface %+v", heading.Shape.Color, surface)
+		if !heading.Shape.Color.Eq(torOSMenuPanel) {
+			t.Fatalf("group heading fill = %+v, want yellow menu background %+v", heading.Shape.Color, torOSMenuPanel)
 		}
-		if !heading.Shape.Color.Eq(c64GrayBridgePanel) {
-			t.Fatalf("group heading fill = %+v, want distinct panel-grey band %+v", heading.Shape.Color, c64GrayBridgePanel)
+		if !heading.Shape.Color.Eq(surface) {
+			t.Fatalf("group heading band = %+v must match popover menu background %+v", heading.Shape.Color, surface)
 		}
-		if markers := repoToolsTestSourceMarkers(heading); len(markers) != 0 {
-			t.Fatalf("non-clickable group heading should not carry clickable-style markers: %v", markers)
+		if markers := repoToolsTestPlayIcons(heading); len(markers) != 0 {
+			t.Fatalf("non-clickable group heading should not carry play icons: %v", markers)
 		}
 	}
 	for _, tc := range []struct {
 		id    string
 		color gui.Color
 	}{
-		{packageRowID, c64GrayBridgeBlue},
-		{makeRowID, c64GrayBridgeOchre},
+		{packageRowID, torOSMenuInk},
+		{makeRowID, torOSMenuInk},
 	} {
 		row := repoToolsTestNode(t, w, layout, tc.id)
-		rowMarkers := repoToolsTestSourceMarkers(row)
-		if len(rowMarkers) != 1 || !rowMarkers[0].Eq(tc.color) {
-			t.Fatalf("%s row markers = %v, want source marker %+v", tc.id, rowMarkers, tc.color)
+		rowIcons := repoToolsTestPlayIcons(row)
+		if len(rowIcons) != 1 || !rowIcons[0].Eq(tc.color) {
+			t.Fatalf("%s row play icons = %v, want black menu icon %+v", tc.id, rowIcons, tc.color)
 		}
 		if row.Shape.A11YRole != gui.AccessRoleButton {
 			t.Fatalf("%s row role = %v, want button", tc.id, row.Shape.A11YRole)
@@ -163,8 +163,8 @@ func TestRepoToolsPopoverIndentsAndColorCodesScriptGroups(t *testing.T) {
 			packageScriptText.Shape.X, makeScriptText.Shape.X)
 	}
 	shell := repoToolsTestNode(t, w, layout, "tools-shell")
-	if markers := repoToolsTestSourceMarkers(shell); len(markers) != 0 {
-		t.Fatalf("ordinary tool action should not carry a script source marker: %v", markers)
+	if icons := repoToolsTestPlayIcons(shell); len(icons) != 1 || !icons[0].Eq(torOSMenuInk) {
+		t.Fatalf("ordinary tool action play icons = %v, want one black menu icon %+v", icons, torOSMenuInk)
 	}
 	openHeading := repoToolsTestNode(t, w, layout, "open-in-heading")
 	if openHeading.Shape.A11YRole != gui.AccessRoleHeading {

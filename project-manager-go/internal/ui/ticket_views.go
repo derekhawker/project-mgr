@@ -26,11 +26,27 @@ func ticketStatusLabel(status string) string {
 }
 
 func ticketStatusBadge(status string) gui.View {
-	return gui.Badge(gui.BadgeCfg{
-		Label:     ticketStatusLabel(status),
-		TextStyle: gui.TextStyle{Size: 11},
-		Padding:   gui.NewPadding(1, 5, 1, 5),
-		A11YCfg:   gui.A11YCfg{A11YLabel: "Status: " + ticketStatusLabel(status)},
+	border, ink := torOSStatusDraftBorder, torOSStatusDraftInk
+	switch status {
+	case "blocked":
+		border, ink = torOSStatusBlockedBorder, torOSStatusBlockedInk
+	case "in_progress":
+		border, ink = torOSStatusProgressBorder, torOSStatusProgressInk
+	case "done":
+		border, ink = torOSStatusDoneBorder, torOSStatusDoneInk
+	case "cancelled":
+		border, ink = torOSStatusBlockedBorder, torOSStatusBlockedInk
+	}
+	label := ticketStatusLabel(status)
+	return gui.Row(gui.ContainerCfg{
+		Sizing: gui.FitFit, Padding: gui.NewPadding(1, 4, 1, 4), Color: torOSPage,
+		ColorBorder: border, SizeBorder: gui.BorderThin,
+		Radius:   gui.RadiusPx(4),
+		A11YRole: gui.AccessRoleStaticText,
+		A11YCfg:  gui.A11YCfg{A11YLabel: "Status: " + label},
+		Content: []gui.View{gui.Text(gui.TextCfg{
+			Text: label, TextStyle: gui.TextStyle{Size: 12, Color: ink}, Sizing: gui.FitFit,
+		})},
 	})
 }
 
@@ -52,9 +68,9 @@ func ticketIndicator(t ticketfiles.Ticket, opencodeStatus string) (string, strin
 	}
 	switch opencodeStatus {
 	case "waiting_for_input":
-		return "questionBubble", "OpenCode is waiting for your input", defaultColor
+		return "questionBubble", "OpenCode is waiting for your input", torOSBlue
 	case "idle", "ready_for_review":
-		return "pause", "OpenCode session is paused", defaultColor
+		return "pause", "OpenCode session is paused", torOSOchre
 	case "failed", "reconnecting", "unknown":
 		return "caution", "OpenCode session needs attention: " + strings.ReplaceAll(opencodeStatus, "_", " "), gui.CurrentTheme().TextStyleWarning.Color
 	}
@@ -74,7 +90,7 @@ func ticketBlockedIndicator(t ticketfiles.Ticket, size float32) gui.View {
 	if t.Status != "blocked" {
 		return nil
 	}
-	return appIcon("circleX", size, mutedIconColor())
+	return appIcon("circleX", size, torOSRed)
 }
 
 func ticketRowActiveSession(t ticketfiles.Ticket, opencodeStatus string) bool {
@@ -123,13 +139,73 @@ func ticketListIndicatorCell(t ticketfiles.Ticket, opencodeStatus string) gui.Vi
 }
 
 func ticketRowActionsMenu(w *gui.Window, t ticketfiles.Ticket, disabled bool, items []gui.MenuItemCfg) gui.View {
-	return gui.MenuButton(w, gui.MenuButtonCfg{
-		ID:       stableWidgetID("ticket-actions-menu", t.Name),
-		A11YCfg:  gui.A11YCfg{A11YLabel: "Ticket actions for: " + t.Title},
-		Icon:     appIconCfg("menu", 14, appButtonIconColor(gui.ButtonGhost)),
-		Variant:  gui.ButtonGhost,
-		Disabled: disabled,
-		Items:    items,
+	menuID := stableWidgetID("ticket-actions-menu", t.Name)
+	var rows []gui.View
+	for _, item := range appMenuSeparatedItems(items) {
+		switch {
+		case item.Separator:
+			rows = append(rows, appMenuSeparator())
+		case item.ID == "__subtitle__":
+			muted := gui.CurrentTheme().TextStyleBodySmall
+			muted.Color = mutedIconColor()
+			rows = append(rows, gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
+				SizeBorder: gui.NoBorder, A11YRole: gui.AccessRoleStaticText,
+				A11YCfg: gui.A11YCfg{A11YLabel: item.Text},
+				Content: []gui.View{gui.Text(gui.TextCfg{
+					Text: item.Text, TextStyle: muted, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+				})},
+			}))
+		default:
+			item := item
+			rows = append(rows, appMenuButton(gui.ButtonCfg{
+				ID: item.ID, Label: item.Text, A11YCfg: gui.A11YCfg{A11YLabel: item.Text},
+				Sizing: gui.FillFit, HAlign: gui.Some(gui.HAlignStart),
+				Padding: gui.NewPadding(4, 8, 4, 8),
+				OnClick: func(ctx gui.EventCtx) {
+					for _, id := range ctx.Window.ResolveID(menuID) {
+						gui.PopoverDismiss(id, ctx.Window)
+					}
+					if item.Action != nil {
+						item.Action(&item, ctx)
+					}
+					ctx.Consume()
+				},
+			}))
+		}
+	}
+	return appPopover(w, gui.PopoverCfg{
+		ID: menuID, A11YCfg: gui.A11YCfg{A11YLabel: "Ticket actions for: " + t.Title},
+		Padding: gui.NoPadding, Colors: appMenuPopoverColors(),
+		SizeBorder: gui.BorderThin, Radius: gui.RadiusPx(appButtonCornerRadius),
+		Trigger: func(toggle func(gui.EventCtx)) gui.View {
+			return gui.ViewFunc(func(win *gui.Window) gui.View {
+				open := appPopoverIsOpen(win, menuID)
+				state := gui.AccessStateNone
+				if open {
+					state = gui.AccessStateExpanded
+				}
+				onPress, onClick := appPopoverTriggerHandlers(menuID, toggle, nil)
+				if disabled {
+					onPress, onClick = nil, nil
+				}
+				buttonCfg := gui.ButtonCfg{
+					ID:        "button",
+					A11YCfg:   gui.A11YCfg{A11YLabel: "Ticket actions for: " + t.Title},
+					A11YState: state,
+					Content:   []gui.View{appIcon("menu", 14, appButtonIconColor(gui.ButtonGhost))},
+					Variant:   gui.ButtonGhost,
+					Sizing:    gui.FixedFixed, Width: 28, Height: 28,
+					Padding: gui.NoPadding, HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
+					Disabled: disabled, OnClick: onClick,
+				}
+				return appFlatButtonWithPress(buttonCfg, onPress)
+			})
+		},
+		Content: []gui.View{gui.Column(gui.ContainerCfg{
+			Sizing: gui.FitFit, Padding: gui.NewPadding(4, 4, 4, 4),
+			Spacing: gui.SpacingPx(1), SizeBorder: gui.NoBorder, Content: rows,
+		})},
 	})
 }
 
@@ -141,25 +217,27 @@ func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui
 		ticketListIndicatorCell(t, opencodeStatus),
 		gui.Text(gui.TextCfg{Text: t.Title, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 	}
-	selectButton := appButton(gui.ButtonCfg{
+	selectCfg := gui.ButtonCfg{
 		ID:      stableWidgetID("ticket-select", t.Name),
 		A11YCfg: gui.A11YCfg{A11YLabel: "Select ticket: " + t.Title},
 		Content: []gui.View{gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle, Content: columns})},
-		Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
+		Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(8, 12, 8, 12),
 		SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
-		A11YState: func() gui.AccessState {
-			if selected {
-				return gui.AccessStateSelected
-			}
-			return 0
-		}(),
 		OnClick: func(ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)
 			s.selected = []string{t.Name}
 			s.ticketActionError, s.ticketActionNotice = nil, ""
 			ctx.Consume()
 		},
-	})
+	}
+	if selected {
+		selectCfg.A11YState = gui.AccessStateSelected
+		selectCfg.Colors = gui.ColorSet{
+			Base: torOSMenuHighlight, Hover: torOSMenuHighlight, Click: torOSMenuPressed,
+			Focus: torOSMenuHighlight,
+		}
+	}
+	selectButton := appListRowButtonHighlight(selectCfg)
 	var actions []gui.View
 	ws, hasWorkspace := findWorkspace(state.workspaces, state.selectedWorkspace)
 	var menuItems []gui.MenuItemCfg
@@ -252,7 +330,7 @@ func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui
 	}
 	rowColor := gui.Color{}
 	if selected {
-		rowColor = gui.CurrentTheme().ColorHover
+		rowColor = torOSMenuHighlight
 	}
 	return gui.Row(gui.ContainerCfg{
 		ID: stableWidgetID("ticket-row", t.Name), Sizing: gui.FillFit, Color: rowColor,
@@ -392,5 +470,7 @@ func ticketListRowsView(w *gui.Window, state *appState) gui.View {
 		}
 		rows = append(rows, gui.Label(empty, gui.TextStyle{}))
 	}
-	return gui.Column(gui.ContainerCfg{ID: "tickets", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NewPadding(2, 10, 2, 2), Spacing: gui.SpacingPx(1), Content: rows})
+	return appScrollable(gui.ContainerCfg{
+		ID: "tickets", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(2, 10, 2, 2), 1, appJoinListDividers(rows))
 }

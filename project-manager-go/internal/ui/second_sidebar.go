@@ -3,13 +3,15 @@ package ui
 import "github.com/go-gui-org/go-gui/gui"
 
 // Shared second-sidebar geometry. Workspaces, Pull Requests, and Tickets use
-// the same outer 8px page frame, 280px sidebar pane, 8px internal panel
-// padding, and 8px gap between the sidebar and content pane.
+// the same flush page frame (no outer margin), 280px sidebar pane, 8px
+// internal panel padding, and flush edge between the sidebar and content pane.
+// Distinct panes separate with their own 2px border and elevation shadow
+// rather than loose outer whitespace.
 const (
 	secondSidebarWidth   float32 = 280
 	secondSidebarPadding float32 = 8
-	secondSidebarGap     float32 = 8
-	secondSidebarInset   float32 = 8
+	secondSidebarGap     float32 = 0
+	secondSidebarInset   float32 = 0
 
 	// secondSidebarColumnWidth is the horizontal space consumed by the
 	// padded sidebar pane and the gap before content on flush pages.
@@ -28,29 +30,42 @@ type secondSidebarPaneConfig struct {
 	Fill      gui.Color
 	Padding   float32
 	Spacing   float32
-	Content   []gui.View
+	// Unframed omits the 2px light-grey border and shadow border for pure
+	// layout/background wrappers such as the outer ticket-sidebar column.
+	Unframed bool
+	Content  []gui.View
 }
 
 // secondSidebarPane is the shared panel surface for a second sidebar or a
-// single-pane destination list. It has panel fill/radius, no visible border,
-// and caller-supplied padding and spacing (use secondSidebarPadding for the
+// single-pane destination list. Sidebars use the pale-yellow TorOS file-pane
+// fill; framed panes carry the shared 2px light-grey border and shadow border,
+// with caller-supplied padding and spacing (use secondSidebarPadding for the
 // standard 8px inset).
 func secondSidebarPane(cfg secondSidebarPaneConfig) gui.View {
 	padding := cfg.Padding
 	spacing := cfg.Spacing
 	fill := cfg.Fill
 	if !fill.IsSet() {
-		fill = c64GrayBridgePanel
+		fill = torOSSidebar
 	}
 	paddingCfg := gui.NoPadding
 	if padding > 0 {
 		paddingCfg = gui.NewPadding(padding, padding, padding, padding)
 	}
+	sizeBorder := gui.NoBorder
+	colorBorder := gui.ColorTransparent
+	var shadow *gui.BoxShadow
+	if !cfg.Unframed {
+		sizeBorder = gui.BorderPx(torOSDividerWidth)
+		colorBorder = torOSDivider
+		shadow = torOSElevationShadow
+	}
 	container := gui.ContainerCfg{
 		ID: cfg.ID, Sizing: gui.FillFill,
 		Padding: paddingCfg,
 		Spacing: gui.SpacingPx(spacing), Color: fill, Radius: gui.RadiusPx(2),
-		SizeBorder: gui.NoBorder, Content: cfg.Content,
+		SizeBorder: sizeBorder, ColorBorder: colorBorder, Shadow: shadow,
+		Content: cfg.Content,
 	}
 	if cfg.FixedWidth {
 		container.Width = secondSidebarWidth
@@ -66,8 +81,8 @@ func secondSidebarPane(cfg secondSidebarPaneConfig) gui.View {
 }
 
 // secondSidebarLayout places a fixed-width sidebar beside its content pane
-// with the shared 8px gap. The ID may be empty for shell containers that wrap
-// terminals, because go-term focus IDs are unscoped.
+// with the shared flush edge. The ID may be empty for shell containers that
+// wrap terminals, because go-term focus IDs are unscoped.
 func secondSidebarLayout(id string, sidebar, content gui.View) gui.View {
 	items := make([]gui.View, 0, 2)
 	if sidebar != nil {
@@ -83,9 +98,9 @@ func secondSidebarLayout(id string, sidebar, content gui.View) gui.View {
 	})
 }
 
-// secondSidebarFlushSidebar gives a sidebar on a flush terminal page the same
-// outer left/bottom inset as the shared pageBodyInset frame while leaving the
-// content flush to the right and bottom window edges.
+// secondSidebarFlushSidebar keeps a sidebar on a flush terminal page aligned
+// with the shared pageBodyInset frame while leaving the content flush to the
+// right and bottom window edges.
 func secondSidebarFlushSidebar(sidebar gui.View) gui.View {
 	if sidebar == nil {
 		return nil
@@ -101,8 +116,11 @@ func secondSidebarFlushSidebar(sidebar gui.View) gui.View {
 // secondSidebarSinglePane wraps a single-pane destination in the same shared
 // pane treatment, filling the available body width.
 func secondSidebarSinglePane(id string, content ...gui.View) gui.View {
+	// Single-pane destinations are full-bleed scrollable panels: their
+	// scrollbar sits flush at the panel edge while the scroll content carries
+	// the shared secondSidebarPadding inset.
 	return secondSidebarPane(secondSidebarPaneConfig{
-		ID: id, Fill: c64GrayBridgePanel, Padding: secondSidebarPadding,
-		Spacing: 6, Content: content,
+		ID: id, Fill: torOSPage, Padding: 0,
+		Spacing: 0, Content: content,
 	})
 }

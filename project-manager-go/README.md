@@ -36,39 +36,65 @@ inspector, clipboard-emulation, and accessibility-tree notes.
 This is a developing partial replacement, not full application parity. The
 current preview implements:
 
-- **Application shell and navigation:** a stacked C64 gray-bridge theme with
-  dark chrome for the rail, a page-grey ticket sidebar without a dark frame,
-  page grey behind ordinary pages, raised grey interior controls, C64
-  destination accents, and a 2px maximum corner radius. Panels and sections step through the stacked greys instead of
-  dark outline borders, and raised action buttons use an offset box shadow for
-  depth rather than a heavy outline. A far-left `SidePanel` navigation rail sits beside the
-  ticket sidebar, which auto-collapses to a 24px gutter with an expand/collapse
-  button only on the Change Review subpage while a ticket work session occupies
-  the work page; every other workbench tab auto-expands it, manual toggles reset
-  on tab switches, and it returns in full when the user goes back to the ticket
-  browser. The rail defaults to 76px with short labels
-  (**Tix**, **QRs**, **Wksp**, **PRs**, **Ports**, **Repo**) and no hover
-  tooltips; its top toggle expands it to 196px with icons and full labels, and
-  the expanded state is remembered in presentation preferences. It navigates
-  between Tickets, Quick requests, Workspaces, Pull requests, Ports, and
-  Repositories, with the active item and page-heading marker sharing that
-  destination's C64 accent, the page heading kept flat on the page grey with a
-  small accent vertical bar and standard dark title text (no colored title
-  text), and no top heading padding. All destinations share the same heading
-  frame inset; top-level destination landing pages use single-level destination
-  breadcrumbs (**Tickets**, **Quick Requests**, **Workspaces**, **Pull
-  requests**, **Ports**, **Repositories**) while nested views add ancestors.
-  Top-level page action rows share a borderless 32px `pageActionBar` at the
-  body frame origin so primary buttons align across pages. Selected nav items stay flat, shadowless accent fills with the
-  outside focus glow instead of a white inset selection border; shadowed action
-  buttons keep the theme's inset focus outline. **Create…** is a raised C64 blue
-  action pinned at the bottom that fills the rail's inner row width in both
-  states: collapsed it is a 62×28px `+` button, expanded it is a labeled
-  **Create…** button, with icons on a fixed left column with the toggle and
-  Create; its popover uses one shared 232px width with full-width item rows in
-  both rail states. The final
-  destination rail item, **Tickets**, always opens the top-level Recent Tickets
-  screen.
+- **Application shell and navigation:** the [TorOS design
+  system](../docs/toros-design-system.md): a white page background,
+  pale-yellow sidebars/file-tree panes and menus (`#F5F0D0`) with golden
+  selection (`#EBCB71`), light-grey window chrome, 2px light-grey element
+  separators/borders, and the shared shadow border elevating distinct features
+  such as the navigation rail, framed sidebar panes, and ticket workbench tabs.
+  The rail uses dark rail ink with a yellow sidebar fill and right
+  border/shadow; its header is a TorOS window-title-bar strip (white face, 1px
+  blue frame, grey inner bevel, bold title, ribbed expanded field, and a
+  square nested-bevel toggle). Expanded destination icons use colorful
+  accents, while blue stays a small hardware/icon/menu accent rather than a
+  large UI surface. Inputs are whitish with a 1px blue outline; dropdowns open
+  pale-yellow panes with golden highlighted rows while their fields stay
+  white. Ghost buttons match their parent background; default buttons are
+  slight-alpha white inline controls with a 1px border, 2px corner radius,
+  subtle darker bottom shadow, and a sunken pressed state (darker border, alpha
+  fill, 1px content shift). Primary and danger buttons share that inline white
+  face with blue/red colored icons; high-level action wrappers centralize the
+  role styles. Menus and popovers use pale-yellow panes with golden
+  hover/focus/pressed rows, 1px golden item separators, a hard 2px black
+  right/bottom border, and (for custom popovers/dropdowns) a 1px blue outline;
+  scrollable regions use a flush 12px white track with a centered 3px grey
+  groove and a square light-blue two-tone outlined thumb with three 1px grip
+  lines (idle bars are hidden, and the reference's static arrow triangles are
+  omitted because go-gui lacks arrow-button support). Checkboxes and radios
+  use grey `#DDDDDD` wells with 1px blue outlines and black X/center-dot marks;
+  switches use the same grey/blue hardware palette; progress bars use a grey
+  track with a light-blue fill; selected Workspace/ticket rows use a golden
+  highlight; selected breadcrumbs sit in a rounded light-grey tab; and page
+  headers fill their empty right side with a light-grey TorOS ribbed strip
+  sized against the measured breadcrumb trail. A far-left `SidePanel`
+  navigation rail sits beside the ticket sidebar, which auto-collapses to a
+  24px gutter with an expand/collapse button only on the Change Review subpage
+  while a ticket work session occupies the work page; every other workbench
+  tab auto-expands it, manual toggles reset on tab switches, and it returns in
+  full when the user goes back to the ticket browser. The rail defaults to 76px
+  with short labels (**Tix**, **QRs**, **Wksp**, **PRs**, **Ports**, **Repo**)
+  and no hover tooltips; its top toggle expands it to 196px with icons and full
+  labels, and the expanded state is remembered in presentation preferences. It
+  navigates between Tickets, Quick requests, Workspaces, Pull requests, Ports,
+  and Repositories, with the active item on the golden selection fill and the
+  page-heading marker carrying that destination's accent; the page heading
+  stays flat on the white page background with a small accent vertical bar and
+  standard dark title text (no colored title text), and no top heading
+  padding. All destinations share the same heading frame inset; top-level
+  destination landing pages use single-level destination breadcrumbs
+  (**Tickets**, **Quick Requests**, **Workspaces**, **Pull requests**,
+  **Ports**, **Repositories**) while nested views add ancestors. Top-level
+  page action rows share a borderless 32px `pageActionBar` at the body frame
+  origin so primary buttons align across pages. Selected nav items stay flat,
+  shadowless golden fills with the outside focus glow instead of a white inset
+  selection border; shadowed action buttons keep the theme's inset focus
+  outline. **Create…** is a white inline action with a blue plus icon pinned at
+  the bottom that fills the rail's inner row width in both states: collapsed it
+  is a 62×28px `+` button, expanded it is a labeled **Create…** button, with
+  icons on a fixed left column with the toggle and Create; its popover uses
+  one shared 232px width with full-width item rows and golden separators in
+  both rail states. The final destination rail item, **Tickets**, always opens
+  the top-level Recent Tickets screen.
 - **Workspaces destination:** a full page title **Workspaces** with a
   **Workspaces toolbar** holding **New workspace** and a refresh action for
   Workspace counts and recent tickets, both with tooltips, active-ticket count
@@ -81,7 +107,7 @@ current preview implements:
   ancestors share one explicit muted style while the selected title stays bold
   and dark.
 - **Ticket Sidebar:** the Quick Requests recent panel sits above a small gap
-  and a separate Tickets panel inside the page-grey sidebar without a dark frame;
+  and a separate Tickets panel inside the page-background sidebar without a dark frame;
   the **Quick Requests** and **Tickets** section
   headings are screen-reader-only semantics, with no Recent/Workspaces tab bar
   and no sidebar button linking to the full Quick Requests page. Recent
@@ -89,19 +115,22 @@ current preview implements:
   by consecutive display label, so equal labels can form separate groups when
   non-adjacent. Group labels are non-clickable bold muted headings with
   breathing room; ticket rows use no per-ticket chevron arrows, have extra
-  internal left padding, and adjacent rows are separated by a low-opacity
-  partial-width bottom rule rather than tree connectors. Workspaces, Pull
-  Requests, and the Tickets shell share one second-sidebar layout component
-  with an 8px outer page frame, 8px pane padding, 8px sidebar/content gap, and
-  borderless 2px-radius panel treatment; Pull Requests and the Tickets sidebar
-  use a fixed 280px sidebar pane while Workspaces uses one full-width
-  single pane. The ticket sidebar's outer page-grey column adds no padding of
-  its own: its Quick Requests and Tickets panels span the full 280px pane flush
-  with the shared frame, so their 8px pane padding and content inset match the
-  Pull Requests and Workspaces panes instead of stacking outer and inner
-  padding. The Tickets page heading uses the
-  same shared page heading frame as other destinations and spans above both the
-  ticket sidebar and right-side content. The top-level **Tickets** destination
+  internal left padding, and adjacent rows are separated by a partial-width
+  2px light-grey bottom rule rather than tree connectors. Workspaces, Pull
+  Requests, and the Tickets shell share one flush second-sidebar layout
+  component with no outer page frame, 280px sidebar panes, 8px internal pane
+  padding, no sidebar/content gap, and pale-yellow panes framed by a 2px
+  light-grey border plus the shared elevation shadow; Pull Requests and the
+  Tickets sidebar use a fixed 280px sidebar pane while Workspaces uses one
+  full-width single pane. The ticket sidebar's outer page-background column
+  adds no padding of its own: its Quick Requests and Tickets panels span the
+  full 280px pane flush with the shared frame, so their 8px pane padding and
+  content inset match the Pull Requests and Workspaces panes instead of
+  stacking outer and inner padding. Content and panes reach the right and
+  bottom window edges without extra outer padding. The Tickets page heading
+  uses the same shared page heading frame as other destinations and spans
+  above both the ticket sidebar and right-side content. The top-level
+  **Tickets** destination
   shows the Recent Tickets screen: recently worked-on session-backed tickets
   across all Workspaces in modification-time order with Refresh, Browse
   Workspaces, loading/empty/error states, and Open/Resume row actions. Clicking
@@ -212,9 +241,9 @@ current preview implements:
   reselects its commands; each opens an independent tool terminal tab that
   auto-closes on process exit, with automatic once-per-checkout `npm
   install` when `node_modules` is missing. Tools menus use bold muted section
-  headings and marker-free panel-grey group bands labeled **package.json
+  headings and marker-free near-white panel group bands labeled **package.json
   scripts** and **Makefile targets**; script rows indent under the group heading
-  and carry a 3px source marker (blue for package scripts, ochre for Makefile
+  and carry a 3px source marker (dark ink for package scripts, ochre for Makefile
   targets), while ordinary actions stay unmarked at the normal row inset; the
   repository Tools menu omits a redundant Workspace name heading. Menu labels
   follow Tauri tab titles (`<repo> · npm run <script>`, `<repo> · make
@@ -247,7 +276,7 @@ current preview implements:
   navigator, layers, search, local in-memory Viewed toggles, split/continuous
   virtualized diff, merge-base-to-head full context, and line counts.
 - **Create menu and New work modals:** the bottom of the left navigation rail
-  holds a raised C64 blue **Create…** menu offering Quick Request, Ticket,
+  holds a white inline **Create…** menu with a blue plus icon offering Quick Request, Ticket,
   Ticket from current session, Multiple Tickets, and Create Workspace;
   collapsed it is a full-width 62×28px `+` button that opens the same actions
   from a shared 232px popover, and the expanded labeled trigger fills the 182px

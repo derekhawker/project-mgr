@@ -1863,12 +1863,18 @@ func (s *appState) reviewPanelView(window *gui.Window, cr *changeReviewState) gu
 		})
 	}
 	navigator := s.reviewPanelNavigator(window, cr)
+	// The file navigator is a TorOS pale-yellow sidebar pane framed by the
+	// shared 2px light-grey border and shadow border.
+	navigatorPane := secondSidebarPane(secondSidebarPaneConfig{
+		ID: "change-review-navigator-pane", Fill: torOSSidebar, Padding: 0, Spacing: 0,
+		Content: []gui.View{navigator},
+	})
 	diffPane := s.reviewPanelDiffPane(window, cr)
 	ratio := s.reviewPanelSplitterRatio(window, cr)
 	splitter := gui.Splitter(gui.SplitterCfg{
 		ID: "change-review-splitter", Sizing: gui.FillFill, Ratio: gui.SomeF(ratio),
-		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: c64GrayBridgePanel,
-		First:  gui.SplitterPaneCfg{MinSize: minNavigatorWidth, MaxSize: maxNavigatorWidth, Content: []gui.View{navigator}},
+		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: torOSPanel,
+		First:  gui.SplitterPaneCfg{MinSize: minNavigatorWidth, MaxSize: maxNavigatorWidth, Content: []gui.View{navigatorPane}},
 		Second: gui.SplitterPaneCfg{MinSize: 280, Content: []gui.View{diffPane}},
 		OnChange: func(ratio float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).updateReviewNavigatorWidthFromRatio(ctx.Window, cr, ratio)
@@ -1958,7 +1964,8 @@ func (s *appState) reviewPanelNoticeView(window *gui.Window, cr *changeReviewSta
 		ID: "change-review-notice", Sizing: gui.FillFit, MaxWidth: 720,
 		Padding: gui.NewPadding(4, 8, 4, 8),
 		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, Color: theme.ColorPanel,
-		Radius: gui.RadiusPx(2), Content: content,
+		Radius: gui.RadiusPx(2), SizeBorder: gui.BorderPx(torOSDividerWidth),
+		ColorBorder: torOSDivider, Content: content,
 	})
 }
 
@@ -2020,7 +2027,7 @@ func (s *appState) reviewPanelHeader(window *gui.Window, cr *changeReviewState) 
 		}
 	}
 	mode := s.effectiveChangeReviewMode()
-	actions = append(actions, gui.Switch(gui.SwitchCfg{
+	actions = append(actions, appSwitch(gui.SwitchCfg{
 		ID: "change-review-split-diff", Label: "Split diff",
 		A11YCfg:  gui.A11YCfg{A11YLabel: "Split diff"},
 		Selected: mode == changeReviewModeSplit,
@@ -2046,28 +2053,31 @@ func (s *appState) reviewPanelHeader(window *gui.Window, cr *changeReviewState) 
 
 func (s *appState) changeReviewRulesControl(window *gui.Window, state *appState) gui.View {
 	cr := &state.changeReview
-	return gui.Popover(window, gui.PopoverCfg{
-		ID: "change-review-rules-popover",
+	return appPopover(window, gui.PopoverCfg{
+		ID:     "change-review-rules-popover",
+		Colors: appMenuPopoverColors(),
 		Trigger: func(toggle func(gui.EventCtx)) gui.View {
-			var content []gui.View
-			content = append(content, gui.Text(gui.TextCfg{Text: "Rules", Sizing: gui.FitFit}))
-			if cr.rulesActionError != "" || cr.rulesError != "" || cr.pathRulesError != "" || cr.ruleError != "" {
-				content = append(content, appIcon("circleX", 12, gui.CurrentTheme().TextStyleError.Color))
-			} else if cr.rulesCandidate != nil {
-				content = append(content, gui.Badge(gui.BadgeCfg{Label: "New", Variant: gui.BadgeInfo, Padding: gui.NewPadding(1, 4, 1, 4)}))
-			} else if cr.discoveryWarning != "" {
-				content = append(content, appIcon("caution", 12, gui.CurrentTheme().TextStyleWarning.Color))
-			}
-			content = append(content, appIcon("chevron", 12, appButtonIconColor(gui.ButtonSecondary)))
-			return appButton(gui.ButtonCfg{
-				ID:      "change-review-rules-button",
-				A11YCfg: gui.A11YCfg{A11YLabel: "Rules"},
-				Content: content,
-				Padding: gui.NewPadding(3, 8, 3, 8),
-				OnClick: func(ctx gui.EventCtx) {
-					toggle(ctx)
-					ctx.Consume()
-				},
+			return gui.ViewFunc(func(win *gui.Window) gui.View {
+				open := appPopoverIsOpen(win, "change-review-rules-popover")
+				iconColor := appButtonTextColor()
+				var content []gui.View
+				content = append(content, gui.Text(gui.TextCfg{Text: "Rules", Sizing: gui.FitFit}))
+				if cr.rulesActionError != "" || cr.rulesError != "" || cr.pathRulesError != "" || cr.ruleError != "" {
+					content = append(content, appIcon("circleX", 12, iconColor))
+				} else if cr.rulesCandidate != nil {
+					content = append(content, gui.Badge(gui.BadgeCfg{Label: "New", Variant: gui.BadgeInfo, Padding: gui.NewPadding(1, 4, 1, 4)}))
+				} else if cr.discoveryWarning != "" {
+					content = append(content, appIcon("caution", 12, iconColor))
+				}
+				content = append(content, appChevronIcon(win, "change-review-rules-popover-chevron",
+					12, iconColor, false, open))
+				onPress, onClick := appPopoverTriggerHandlers("change-review-rules-popover", toggle, nil)
+				return appActionButtonWithPress(gui.ButtonCfg{
+					ID:      "change-review-rules-button",
+					A11YCfg: gui.A11YCfg{A11YLabel: "Rules"},
+					Content: content,
+					OnClick: onClick,
+				}, onPress)
 			})
 		},
 		Content: []gui.View{state.changeReviewRulesPopoverContent(window, state)},
@@ -2177,9 +2187,10 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 		scroll = append(scroll, gui.Row(gui.ContainerCfg{
 			ID: "change-review-rules-candidate", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 6, 4, 6),
 			Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle, Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
+			SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
 			Content: []gui.View{
 				gui.Text(gui.TextCfg{ID: "change-review-rules-candidate-text", Text: notice, TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-				appButton(gui.ButtonCfg{
+				appActionButton(gui.ButtonCfg{
 					ID: "change-review-review-proposal", Label: "Review…", Disabled: cr.rulesBusy,
 					Padding: gui.NewPadding(2, 6, 2, 6),
 					OnClick: func(ctx gui.EventCtx) {
@@ -2189,7 +2200,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 				}),
 				appIconButton(appIconButtonConfig{
 					ID: "change-review-discard-proposal", Icon: "close", A11YLabel: "Discard proposed rules",
-					Variant: gui.ButtonGhost, Size: 22, IconSize: 12, Disabled: cr.rulesBusy,
+					Variant: gui.ButtonDanger, Size: 22, IconSize: 12, Disabled: cr.rulesBusy,
 					OnClick: func(ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).discardChangeReviewRulesCandidate(ctx.Window)
 						ctx.Consume()
@@ -2204,7 +2215,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 			TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 		})}
 		if cr.ruleUndo != nil && !cr.ruleBusy && !cr.overrideBusy {
-			row = append(row, appButton(gui.ButtonCfg{
+			row = append(row, appActionButton(gui.ButtonCfg{
 				ID: "change-review-rules-rule-undo", Label: "Undo", Disabled: cr.ruleBusy,
 				Padding: gui.NewPadding(2, 6, 2, 6),
 				OnClick: func(ctx gui.EventCtx) {
@@ -2217,6 +2228,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 			ID: "change-review-rules-rule-notice-row", Sizing: gui.FillFit,
 			Padding: gui.NewPadding(4, 6, 4, 6), Spacing: gui.SpacingPx(6),
 			VAlign: gui.VAlignMiddle, Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
+			SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
 			Content: row,
 		}))
 	}
@@ -2234,11 +2246,10 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 				TextStyle: theme.TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 			}))
 		}
-		scroll = append(scroll, gui.Column(gui.ContainerCfg{
-			ID: "change-review-rules-errors", Sizing: gui.FitFit, MaxHeight: 84, Scrollable: true,
-			ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NewPadding(2, 4, 2, 4),
-			Spacing: gui.SpacingPx(2), Content: views,
-		}))
+		scroll = append(scroll, appScrollable(gui.ContainerCfg{
+			ID: "change-review-rules-errors", Sizing: gui.FitFit, MaxHeight: 84,
+			ScrollMode: gui.ScrollVerticalOnly,
+		}, gui.NewPadding(2, 4, 2, 4), 2, views))
 	}
 	if cr.discoveryWarning != "" {
 		scroll = append(scroll, gui.Text(gui.TextCfg{
@@ -2257,6 +2268,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 			TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 		}))
 	}
+	var pathRuleRows []gui.View
 	for _, rule := range cr.pathRules {
 		rule := rule
 		summary := fmt.Sprintf("%s · %s", reviewLayerLabel(rule.CategoryID), rule.Pattern)
@@ -2265,10 +2277,9 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 		if strings.TrimSpace(rule.Rationale) != "" {
 			details += " · " + rule.Rationale
 		}
-		scroll = append(scroll, gui.Column(gui.ContainerCfg{
+		pathRuleRows = append(pathRuleRows, gui.Column(gui.ContainerCfg{
 			ID: stableWidgetID("change-review-path-rule", rule.ID), Sizing: gui.FillFit,
 			Padding: gui.NewPadding(4, 6, 4, 6), Spacing: gui.SpacingPx(2),
-			Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
 			Content: []gui.View{
 				gui.Text(gui.TextCfg{
 					ID: stableWidgetID("change-review-path-rule-summary", rule.ID), Text: summary,
@@ -2281,7 +2292,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 					Focusable: true, FocusSkip: true,
 				}),
 				gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4), Content: []gui.View{
-					appButton(gui.ButtonCfg{
+					appActionButton(gui.ButtonCfg{
 						ID: stableWidgetID("change-review-path-rule-edit", rule.ID), Label: "Edit", Disabled: cr.ruleBusy,
 						Padding: gui.NewPadding(2, 6, 2, 6),
 						OnClick: func(ctx gui.EventCtx) {
@@ -2289,7 +2300,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 							ctx.Consume()
 						},
 					}),
-					appButton(gui.ButtonCfg{
+					appDangerButton(gui.ButtonCfg{
 						ID: stableWidgetID("change-review-path-rule-remove", rule.ID), Label: "Remove", Disabled: cr.ruleBusy,
 						Padding: gui.NewPadding(2, 6, 2, 6),
 						OnClick: func(ctx gui.EventCtx) {
@@ -2301,6 +2312,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 			},
 		}))
 	}
+	scroll = append(scroll, appJoinListDividers(pathRuleRows)...)
 	hasOverrides := false
 	for _, repo := range cr.repos {
 		if len(repo.PathOverrides) > 0 {
@@ -2313,18 +2325,19 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 			ID: "change-review-overrides-heading", Text: "Saved path overrides",
 			TextStyle: theme.TextStyleBodySmall.Bold(), Sizing: gui.FillFit,
 		}))
+		var overrideRows []gui.View
 		for repoIndex := range cr.repos {
 			repo := &cr.repos[repoIndex]
 			for overrideIndex := range repo.PathOverrides {
 				override := repo.PathOverrides[overrideIndex]
 				text := fmt.Sprintf("%s · %s (%s) → %s", repo.Name, override.Path, override.Scope, reviewLayerLabel(override.CategoryID))
-				scroll = append(scroll, gui.Row(gui.ContainerCfg{
+				overrideRows = append(overrideRows, gui.Row(gui.ContainerCfg{
 					ID:     stableWidgetID("change-review-override-row", override.RepositoryID+"|"+override.Scope+"|"+override.Path),
 					Sizing: gui.FillFit, Padding: gui.NewPadding(2, 6, 2, 6), Spacing: gui.SpacingPx(4),
 					VAlign: gui.VAlignMiddle,
 					Content: []gui.View{
 						gui.Text(gui.TextCfg{Text: text, TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-						appButton(gui.ButtonCfg{
+						appDangerButton(gui.ButtonCfg{
 							ID:    stableWidgetID("change-review-override-remove", override.RepositoryID+"|"+override.Scope+"|"+override.Path),
 							Label: "Remove", Disabled: cr.overrideBusy || cr.ruleBusy, Padding: gui.NewPadding(2, 6, 2, 6),
 							OnClick: func(ctx gui.EventCtx) {
@@ -2336,6 +2349,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 				}))
 			}
 		}
+		scroll = append(scroll, appJoinListDividers(overrideRows)...)
 	}
 	scroll = append(scroll, gui.Text(gui.TextCfg{
 		ID: "change-review-workspace-rules-heading", Text: "Workspace rules",
@@ -2352,13 +2366,14 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 			TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 		}))
 	} else {
+		var workspaceRuleRows []gui.View
 		for index, rule := range cr.rules.WorkspaceRules {
 			description := workspaceRuleDescription(rule)
 			examples := ""
 			if len(rule.Examples) > 0 {
 				examples = "Examples: " + strings.Join(rule.Examples, ", ")
 			}
-			scroll = append(scroll, gui.Column(gui.ContainerCfg{
+			workspaceRuleRows = append(workspaceRuleRows, gui.Column(gui.ContainerCfg{
 				ID: fmt.Sprintf("change-review-workspace-rule-%d", index), Sizing: gui.FillFit,
 				Padding: gui.NewPadding(2, 4, 2, 4), Spacing: gui.SpacingPx(1),
 				Content: []gui.View{
@@ -2372,6 +2387,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 				},
 			}))
 		}
+		scroll = append(scroll, appJoinListDividers(workspaceRuleRows)...)
 	}
 	rawLabel := "Show effective rules (YAML)"
 	if cr.rulesShowRaw {
@@ -2379,7 +2395,7 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 	}
 	scroll = append(scroll, gui.Row(gui.ContainerCfg{
 		Sizing: gui.FillFit, Padding: gui.NoPadding, VAlign: gui.VAlignMiddle,
-		Content: []gui.View{appButton(gui.ButtonCfg{
+		Content: []gui.View{appActionButton(gui.ButtonCfg{
 			ID: "change-review-rules-toggle-raw", Label: rawLabel,
 			Padding: gui.NewPadding(2, 6, 2, 6),
 			OnClick: func(ctx gui.EventCtx) {
@@ -2390,35 +2406,29 @@ func (s *appState) changeReviewRulesPopoverContent(window *gui.Window, state *ap
 		})},
 	}))
 	if cr.rulesShowRaw {
-		scroll = append(scroll, gui.Column(gui.ContainerCfg{
-			ID: "change-review-rules-yaml-scroll", Sizing: gui.FillFit, Scrollable: true,
-			ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NewPadding(4, 6, 4, 6),
-			Spacing: gui.SpacingPx(0), Color: theme.ColorBackground, Radius: gui.RadiusPx(2),
-			Content: []gui.View{gui.Text(gui.TextCfg{
-				ID: "change-review-rules-yaml", Text: changeReviewEffectiveYAML(cr.rules, cr.pathRules, cr.repos),
-				TextStyle: mono, Mode: gui.TextModeWrapKeepSpaces, Sizing: gui.FillFit,
-				Focusable: true, FocusSkip: true, A11YCfg: gui.A11YCfg{A11YLabel: "Effective Change Review rules"},
-			})},
-		}))
+		scroll = append(scroll, appScrollable(gui.ContainerCfg{
+			ID: "change-review-rules-yaml-scroll", Sizing: gui.FillFit, ScrollMode: gui.ScrollVerticalOnly,
+			Color: theme.ColorBackground, Radius: gui.RadiusPx(2),
+		}, gui.NewPadding(4, 6, 4, 6), 0, []gui.View{gui.Text(gui.TextCfg{
+			ID: "change-review-rules-yaml", Text: changeReviewEffectiveYAML(cr.rules, cr.pathRules, cr.repos),
+			TextStyle: mono, Mode: gui.TextModeWrapKeepSpaces, Sizing: gui.FillFit,
+			Focusable: true, FocusSkip: true, A11YCfg: gui.A11YCfg{A11YLabel: "Effective Change Review rules"},
+		})}))
 	}
-	scrollView := gui.Column(gui.ContainerCfg{
-		ID: "change-review-rules-scroll", Sizing: gui.FillFill, Scrollable: true,
-		ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NewPadding(2, 2, 2, 2),
-		Spacing: gui.SpacingPx(4), Content: scroll,
-	})
+	scrollView := appScrollable(gui.ContainerCfg{
+		ID: "change-review-rules-scroll", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(2, 2, 2, 2), 4, scroll)
 	cancelDisabled := !cr.rulesBusy || cr.discoveryCancel == nil || cr.discoveryCanceling
 	footer := []gui.View{
-		appButton(gui.ButtonCfg{
+		appActionButton(gui.ButtonCfg{
 			ID: "change-review-rediscover-rules", Label: "Rediscover rules", Disabled: cr.rulesBusy,
-			Padding: gui.NewPadding(3, 8, 3, 8),
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).discoverChangeReviewRules(ctx.Window)
 				ctx.Consume()
 			},
 		}),
-		appButton(gui.ButtonCfg{
+		appActionButton(gui.ButtonCfg{
 			ID: "change-review-cancel-discovery", Label: "Cancel discovery", Disabled: cancelDisabled,
-			Padding: gui.NewPadding(3, 8, 3, 8),
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).cancelChangeReviewDiscovery(ctx.Window)
 				ctx.Consume()
@@ -2501,7 +2511,7 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 				ID: "change-review-rule-row-top", Sizing: gui.FillFit, Padding: gui.NoPadding,
 				Spacing: gui.SpacingPx(10), VAlign: gui.VAlignBottom,
 				Content: []gui.View{
-					gui.Select(gui.SelectCfg{
+					appSelect(gui.SelectCfg{
 						ID: "change-review-rule-category", Label: "Show as",
 						A11YCfg: gui.A11YCfg{A11YLabel: "Show matching files as category"},
 						Options: categoryOptions, Selected: []string{string(editor.category)}, MinWidth: 190,
@@ -2520,7 +2530,7 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 							}
 						},
 					}),
-					gui.Select(gui.SelectCfg{
+					appSelect(gui.SelectCfg{
 						ID: "change-review-rule-repo", Label: "Applies to",
 						A11YCfg: gui.A11YCfg{A11YLabel: "Repository this rule applies to"},
 						Options: repoOptions, Selected: []string{selectedRepo}, MinWidth: 220,
@@ -2545,7 +2555,7 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 					}),
 				},
 			}),
-			gui.Input(gui.InputCfg{
+			appInput(gui.InputCfg{
 				ID: "change-review-rule-pattern", Label: "Path pattern",
 				A11YCfg:     gui.A11YCfg{A11YLabel: "Path pattern for matching changed files"},
 				Placeholder: "e.g. docs/** or **/*.test.ts",
@@ -2559,7 +2569,7 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 					ed.errorText = ""
 				},
 			}),
-			gui.Input(gui.InputCfg{
+			appInput(gui.InputCfg{
 				ID: "change-review-rule-rationale", Label: "Why (optional)",
 				A11YCfg:     gui.A11YCfg{A11YLabel: "Optional rule rationale"},
 				Placeholder: "Short explanation shown with the rule",
@@ -2603,6 +2613,7 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 	body = append(body, gui.Column(gui.ContainerCfg{
 		ID: "change-review-rule-wildcards", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 6, 8),
 		Spacing: gui.SpacingPx(2), Color: theme.ColorPanel, Radius: gui.RadiusPx(2),
+		SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
 		Content: helpViews,
 	}))
 
@@ -2714,10 +2725,11 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 	body = append(body, gui.Column(gui.ContainerCfg{
 		ID: "change-review-rule-preview", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 6, 8),
 		Spacing: gui.SpacingPx(4), Color: theme.ColorBackground, Radius: gui.RadiusPx(2),
+		SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
 		Content: preview,
 	}))
 	cfg.Body = body
-	cancel := appButton(gui.ButtonCfg{
+	cancel := appModalCancelButton(gui.ButtonCfg{
 		ID: "change-review-rule-cancel", Label: "Cancel", Disabled: cr.ruleBusy,
 		Padding: gui.NewPadding(3, 10, 3, 10),
 		OnClick: func(ctx gui.EventCtx) {
@@ -2729,9 +2741,11 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 	if editing {
 		saveLabel = "Save rule"
 	}
-	save := appButton(gui.ButtonCfg{
-		ID: "change-review-rule-save", Label: saveLabel, Variant: gui.ButtonPrimary,
-		Disabled: cr.ruleBusy, Loading: cr.ruleBusy, Padding: gui.NewPadding(3, 10, 3, 10),
+	save := appActionButton(gui.ButtonCfg{
+		ID: "change-review-rule-save", Label: saveLabel,
+		Icon:    appActionIconCfg("check", gui.ButtonPrimary),
+		Variant: gui.ButtonPrimary, Disabled: cr.ruleBusy, Loading: cr.ruleBusy,
+		Padding: gui.NewPadding(3, 10, 3, 10),
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).saveChangeReviewPathRule(ctx.Window)
 			ctx.Consume()
@@ -2810,7 +2824,7 @@ func changeReviewRulesModalConfig(window *gui.Window) appModalConfig {
 		})},
 	}))
 	cfg.Body = body
-	cancel := appButton(gui.ButtonCfg{
+	cancel := appModalCancelButton(gui.ButtonCfg{
 		ID: "change-review-rules-cancel", Label: "Cancel", Disabled: cr.rulesBusy,
 		Padding: gui.NewPadding(3, 10, 3, 10),
 		OnClick: func(ctx gui.EventCtx) {
@@ -2818,8 +2832,9 @@ func changeReviewRulesModalConfig(window *gui.Window) appModalConfig {
 			ctx.Consume()
 		},
 	})
-	replace := appButton(gui.ButtonCfg{
+	replace := appActionButton(gui.ButtonCfg{
 		ID: "change-review-rules-replace", Label: "Replace Workspace rules",
+		Icon:    appActionIconCfg("check", gui.ButtonPrimary),
 		Variant: gui.ButtonPrimary, Disabled: cr.rulesBusy, Padding: gui.NewPadding(3, 10, 3, 10),
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).acceptChangeReviewRules(ctx.Window)
@@ -2926,7 +2941,7 @@ func changeReviewCandidateYAML(proposal changereview.DiscoveryResult) string {
 
 func (s *appState) reviewPanelNavigator(window *gui.Window, cr *changeReviewState) gui.View {
 	theme := gui.CurrentTheme()
-	search := gui.Input(gui.InputCfg{
+	search := appInput(gui.InputCfg{
 		ID: "change-review-search", Placeholder: "Search changed files (all layers)",
 		A11YCfg: gui.A11YCfg{A11YLabel: "Search changed files across all layers"},
 		Text:    cr.search, Sizing: gui.FillFit,
@@ -2938,7 +2953,7 @@ func (s *appState) reviewPanelNavigator(window *gui.Window, cr *changeReviewStat
 			}
 		},
 	})
-	unviewed := gui.Checkbox(gui.CheckboxCfg{
+	unviewed := appCheckbox(gui.CheckboxCfg{
 		ID: "change-review-unviewed-only", Label: "Unviewed only",
 		A11YCfg:  gui.A11YCfg{A11YLabel: "Show unviewed files only"},
 		Selected: cr.showUnviewedOnly,
@@ -2996,16 +3011,21 @@ func (s *appState) reviewPanelNavigator(window *gui.Window, cr *changeReviewStat
 			}))
 		}
 	}
-	list := gui.Column(gui.ContainerCfg{
-		ID: "change-review-navigator-scroll", Sizing: gui.FillFill, Scrollable: true,
-		ScrollMode: gui.ScrollVerticalOnly, Padding: gui.NewPadding(2, 0, 4, 0),
-		SizeBorder: gui.NoBorder, Spacing: gui.SpacingPx(3), Content: body,
-	})
+	list := appScrollable(gui.ContainerCfg{
+		ID: "change-review-navigator-scroll", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(2, 0, reviewNavigatorInset, 0), 3, body)
 	return gui.Column(gui.ContainerCfg{
 		ID: "change-review-navigator", Sizing: gui.FillFill,
-		Padding:    gui.NewPadding(reviewNavigatorInset, reviewNavigatorInset, reviewNavigatorInset, reviewNavigatorInset),
+		Padding:    gui.NewPadding(reviewNavigatorInset, 0, 0, reviewNavigatorInset),
 		SizeBorder: gui.NoBorder, Spacing: gui.SpacingPx(4),
-		Content: []gui.View{search, unviewed, list},
+		Content: []gui.View{
+			gui.Column(gui.ContainerCfg{
+				Sizing: gui.FillFit, Padding: gui.NewPadding(0, reviewNavigatorInset, 0, 0),
+				Spacing: gui.SpacingPx(4), SizeBorder: gui.NoBorder,
+				Content: []gui.View{search, unviewed},
+			}),
+			list,
+		},
 	})
 }
 
@@ -3046,7 +3066,7 @@ func changeReviewLayerHeadingButton(window *gui.Window, layer changereview.Revie
 	} else {
 		id = stableWidgetID("change-review-layer-select", string(layer))
 	}
-	button := appButton(gui.ButtonCfg{
+	button := appListRowButton(gui.ButtonCfg{
 		ID:      id,
 		A11YCfg: gui.A11YCfg{A11YLabel: a11yLabel},
 		A11YState: func() gui.AccessState {
@@ -3076,12 +3096,6 @@ func changeReviewLayerHeadingButton(window *gui.Window, layer changereview.Revie
 			ctx.Consume()
 		},
 	})
-	if selected {
-		return gui.Row(gui.ContainerCfg{
-			Sizing: gui.FillFit, Padding: gui.NoPadding, Color: theme.ColorHover,
-			Radius: gui.RadiusPx(2), SizeBorder: gui.NoBorder, Content: []gui.View{button},
-		})
-	}
 	return button
 }
 
@@ -3103,7 +3117,7 @@ func (s *appState) reviewPanelLayerGroupView(window *gui.Window, cr *changeRevie
 		headingParts = append(headingParts, appIconButton(appIconButtonConfig{
 			ID:   stableWidgetID("change-review-layer-disclose", string(layer)),
 			Icon: disclosureIcon, A11YLabel: disclosureLabel, A11YState: disclosureState,
-			Variant: gui.ButtonGhost, Size: 22, IconSize: 12, Disabled: count == 0,
+			Variant: gui.ButtonGhost, Flat: true, Size: 22, IconSize: 12, Disabled: count == 0,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).toggleChangeReviewLayerExpanded(layer)
 				ctx.Consume()
@@ -3263,7 +3277,7 @@ func reviewTreeGuides(key string, level int) gui.View {
 			Padding:    gui.NewPadding(0, 6, 0, 7),
 			SizeBorder: gui.NoBorder,
 			Content: []gui.View{gui.Row(gui.ContainerCfg{
-				Sizing: gui.FixedFill, Width: 1, Color: c64GrayBridgeTreeLine, SizeBorder: gui.NoBorder,
+				Sizing: gui.FixedFill, Width: 1, Color: torOSTreeLine, SizeBorder: gui.NoBorder,
 			})},
 		}))
 	}
@@ -3439,7 +3453,7 @@ func (s *appState) reviewPanelLayerFilesView(window *gui.Window, cr *changeRevie
 								Text: hint, TextStyle: theme.TextStyleBodySmall, Sizing: gui.FitFit,
 							}))
 						}
-						btn := appButton(gui.ButtonCfg{
+						btn := appListRowButton(gui.ButtonCfg{
 							ID:      stableWidgetID("change-review-file", key),
 							A11YCfg: gui.A11YCfg{A11YLabel: "Select file " + file.Path},
 							A11YState: func() gui.AccessState {
@@ -3460,11 +3474,7 @@ func (s *appState) reviewPanelLayerFilesView(window *gui.Window, cr *changeRevie
 								ctx.Consume()
 							},
 						})
-						rowColor := gui.Color{}
-						if selected {
-							rowColor = theme.ColorHover
-						}
-						var row gui.View = reviewTreeRow("file|"+key, level, btn, rowColor, 2)
+						var row gui.View = reviewTreeRow("file|"+key, level, btn, gui.Color{}, 2)
 						row = s.withReviewContextMenu(window, cr, row, repo.RepositoryID, file.Path, "file", groupKey+"|"+key)
 						rows = append(rows, row)
 						continue
@@ -3479,7 +3489,7 @@ func (s *appState) reviewPanelLayerFilesView(window *gui.Window, cr *changeRevie
 					}
 					folderItems := []gui.View{
 						appIcon(icon, 11, appButtonIconColor(gui.ButtonGhost)),
-						appIcon(folderIcon, 11, appButtonIconColor(gui.ButtonGhost)),
+						appDecorativeIcon(folderIcon, 11),
 						gui.Text(gui.TextCfg{Text: node.Name, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 					}
 					if !expanded {
@@ -3497,7 +3507,7 @@ func (s *appState) reviewPanelLayerFilesView(window *gui.Window, cr *changeRevie
 					if expanded {
 						stateFlags = gui.AccessStateExpanded
 					}
-					folderButton := appButton(gui.ButtonCfg{
+					folderButton := appListRowButton(gui.ButtonCfg{
 						ID:        stableWidgetID("change-review-folder", folderKey),
 						A11YCfg:   gui.A11YCfg{A11YLabel: "Folder " + node.Path},
 						A11YState: stateFlags,
@@ -3542,7 +3552,7 @@ func (s *appState) reviewPanelLayerFilesView(window *gui.Window, cr *changeRevie
 			if collapsed {
 				stateFlags = gui.AccessStateNone
 			}
-			heading := appButton(gui.ButtonCfg{
+			heading := appListRowButton(gui.ButtonCfg{
 				ID:        stableWidgetID("change-review-local-heading", collapsedKey),
 				A11YCfg:   gui.A11YCfg{A11YLabel: fmt.Sprintf("Local changes (%d)", len(localFiles))},
 				A11YState: stateFlags,
@@ -3680,9 +3690,10 @@ func (s *appState) withReviewContextMenu(window *gui.Window, cr *changeReviewSta
 		ID:   stableWidgetID("change-review-ctx-cancel", key),
 		Text: "Cancel",
 	})
-	return gui.ContextMenu(window, gui.ContextMenuCfg{
+	return appContextMenu(window, gui.ContextMenuCfg{
 		ID: stableWidgetID("change-review-ctx", key), Sizing: gui.FillFit, Padding: gui.NoPadding,
-		Items: items, Content: []gui.View{child},
+		Colors: appMenuPopoverColors(), ColorSelect: torOSMenuHighlight, ColorTextOnSelect: torOSMenuInk,
+		Items: appMenuSeparatedItems(items), Content: []gui.View{child},
 	})
 }
 
@@ -4125,7 +4136,7 @@ func (s *appState) reviewFileHeaderViewForPanel(window *gui.Window, cr *changeRe
 		})
 	}
 	actionViews := func() []gui.View {
-		views := []gui.View{gui.Checkbox(gui.CheckboxCfg{
+		views := []gui.View{appCheckbox(gui.CheckboxCfg{
 			ID: stableWidgetID(prefix+"-viewed", key), Label: "Viewed",
 			A11YCfg:  gui.A11YCfg{A11YLabel: "Viewed " + path},
 			Selected: file.Viewed, Disabled: cr.viewedBusy[busyKey],
@@ -4135,8 +4146,8 @@ func (s *appState) reviewFileHeaderViewForPanel(window *gui.Window, cr *changeRe
 			},
 		})}
 		if canFull {
-			views = append(views, appButton(gui.ButtonCfg{
-				ID: stableWidgetID(prefix+"-full", key), Label: fullLabel, Variant: gui.ButtonGhost,
+			views = append(views, appActionButton(gui.ButtonCfg{
+				ID: stableWidgetID(prefix+"-full", key), Label: fullLabel,
 				Padding: gui.NewPadding(2, 6, 2, 6),
 				A11YCfg: gui.A11YCfg{A11YLabel: fullLabel + " for " + path},
 				OnClick: func(ctx gui.EventCtx) {
@@ -4612,9 +4623,9 @@ func (s *appState) reviewDiffNoticeViewFor(cr *changeReviewState, item *reviewDi
 							TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 							Focusable: true, FocusSkip: true,
 						}),
-						appButton(gui.ButtonCfg{
+						appActionButton(gui.ButtonCfg{
 							ID: stableWidgetID("change-review-large-show", item.fileKey), Label: "Show diff",
-							Variant: gui.ButtonGhost, Padding: gui.NewPadding(2, 6, 2, 6),
+							Padding: gui.NewPadding(2, 6, 2, 6),
 							A11YCfg: gui.A11YCfg{A11YLabel: "Show large diff for " + filePath},
 							OnClick: func(ctx gui.EventCtx) {
 								gui.State[appState](ctx.Window).revealChangeReviewLargeFile(ctx.Window, item.fileKey)
@@ -4766,7 +4777,7 @@ func (s *appState) reviewPanelDiffPane(window *gui.Window, cr *changeReviewState
 		ID: "change-review-diff-toolbar", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 10, 4, 10),
 		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
 		Content: []gui.View{
-			gui.ProgressBar(gui.ProgressBarCfg{
+			appProgressBar(gui.ProgressBarCfg{
 				ID: "change-review-progress-bar", Percent: percent, Width: 90, Height: 6,
 				Text: "Viewed progress", A11YCfg: gui.A11YCfg{A11YLabel: visibleText},
 			}),

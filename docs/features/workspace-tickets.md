@@ -36,15 +36,15 @@ automated tests:
   and a separate Tickets panel separate it from recent tickets, which list
   session-backed active tickets globally by modification time, grouped only by
   consecutive display label, so a label can appear in several groups when other
-  tickets fall between its rows. The page-grey outer sidebar column adds no
-  padding of its own; both stacked panels span the full 280px sidebar width and
-  use the shared 8px pane padding, matching the panel edges and content inset
-  of Pull Requests and Workspaces. The **Quick Requests** and **Tickets**
-  section headings are visually hidden screen-reader headings. Group labels are
-  non-clickable bold muted headings with space before their tickets; rows have
-  no per-ticket chevron arrows or tree connectors, have extra internal left
-  padding, and instead use a low-opacity partial-width bottom rule between
-  adjacent tickets. There is no Recent/Workspaces tab bar. Clicking a ticket
+  tickets fall between its rows. The white page-background outer sidebar column
+  adds no padding of its own; both stacked pale-yellow framed panels span the
+  full 280px sidebar width and use the shared 8px pane padding, matching the
+  panel edges and content inset of Pull Requests and Workspaces. The **Quick
+  Requests** and **Tickets** section headings are visually hidden
+  screen-reader headings. Group labels are non-clickable bold muted headings
+  with space before their tickets; rows have no per-ticket chevron arrows or
+  tree connectors, have extra internal left padding, and instead use a
+  full-width 2px light-grey bottom rule between adjacent tickets. There is no Recent/Workspaces tab bar. Clicking a ticket
   enters Work/resume for its owning Workspace; the ticket sidebar auto-collapses
   to a 24px gutter with an expand/collapse button only on the Change Review
   subpage, while every other workbench tab auto-expands the full sidebar.
@@ -65,7 +65,10 @@ automated tests:
   the menu. The split between
   list and reader is resizable and retains its ratio. An app-wide OpenCode
   default model selector from the enabled catalog uses a filterable combobox
-  when the list exceeds seven items. Work/Resume binds the exact session with
+  when the list exceeds seven items; long selected model labels truncate with
+  an ellipsis inside the trigger instead of overflowing into neighboring
+  header controls. Selected ticket rows use the golden highlight fill without
+  a selected border or focus perimeter, even after clicking the row. Work/Resume binds the exact session with
   instruction preparation and opens a session workbench showing history
   without a follow-up prompt. Cancel and Restore lifecycle actions preserve
   Markdown bytes and archived conversations; Restore closes an open workbench
@@ -141,8 +144,9 @@ and the sorted sort selection beside an Active/Archived button-style scope
 switch (Active first, Archived second). Shared icon-only buttons and compact
 labeled/icon actions live in `buttons.go`; fixed-size icon buttons center a
 glyph inside a stable square hit target, while labeled icon actions size to
-their content so icons never clip, and SVG icons are tinted from their button
-variant's label hue at a quieter opacity. At narrow widths (below 1000px) the
+their content so icons never clip, and SVG icons use dark label ink for non-default
+variants and labeled buttons (only icon-only default buttons keep the quieter
+opacity), while menu-list icons stay black. At narrow widths (below 1000px) the
 browser stacks its list above the reader instead of clipping row actions, and
 its header wraps long model errors onto a separate line while keeping Tools
 right-aligned. Selecting a ticket in the browser shows its reader. Starting or
@@ -280,15 +284,15 @@ the navigation rail, stable expanded icon alignment, Workspaces toolbar
 tooltips and no navigation-rail tooltips, the sidebar gap between the Quick
 Requests and Tickets panels, screen-reader-only sidebar headings, ticket-sidebar
 partial bottom separators, extra row left padding, and group spacing, a flat
-page-grey destination heading with an accent vertical bar and standard dark
-title text on the shared page-heading frame with zero masthead top padding
+flat destination heading on the white page with an accent vertical bar and
+standard dark title text on the shared page-heading frame with zero masthead top padding
 spanning above the sidebar and content, single-level top-level destination
 breadcrumbs and nested workspace breadcrumb navigation, shared top action bar
 alignment across Workspaces/Repositories/Ports/Quick Requests/Tickets, ticket
 sidebar auto-collapse only on Change Review with auto-expand on other tabs,
 ticket-sidebar panel edges and content inset matching the shared Pull Requests
 and Workspaces pane padding, Tools menu section headings and indented
-blue/ochre source-coded script groups, Quick Request destination and sidebar
+blue/ochre/green play-icon script groups, Quick Request destination and sidebar
 entry behavior, and button icon tinting.
 Ticket-watcher tests exercise external archive/restore moves, sessionless draft
 creation, archived-scope edits, and Workspace-count/sidebar refreshes against

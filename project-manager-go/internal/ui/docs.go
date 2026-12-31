@@ -265,7 +265,7 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 	if d.err != nil && len(d.files) == 0 {
 		items := []gui.View{
 			gui.Label("Could not load documents: "+d.err.Error(), gui.TextStyle{}),
-			appButton(gui.ButtonCfg{ID: "retry-docs", Label: "Retry", Padding: gui.NewPadding(3, 8, 3, 8), OnClick: func(ctx gui.EventCtx) {
+			appActionButton(gui.ButtonCfg{ID: "retry-docs", Label: "Retry", OnClick: func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
 				ws, ok := findWorkspace(s.workspaces, s.work.WorkspaceID)
 				if !ok {
@@ -278,7 +278,7 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NewPadding(8, 12, 8, 12), Spacing: gui.SpacingPx(8), Content: items})
 	}
 	if len(d.files) == 0 {
-		return gui.Label("No Markdown or text documents are available.", gui.TextStyle{})
+		return pageContentInset(gui.Label("No Markdown or text documents are available.", gui.TextStyle{}))
 	}
 	var treeRows []gui.View
 	var addNodes func(nodes []*docTreeNode, level int)
@@ -287,11 +287,11 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 			if node.File != nil {
 				selected := d.selectedPath == node.File.Path
 				label := node.Name
-				btn := appButton(gui.ButtonCfg{
+				btn := appListRowButton(gui.ButtonCfg{
 					ID:      stableWidgetID("doc-file", node.File.Path),
 					A11YCfg: gui.A11YCfg{A11YLabel: "Open document " + node.File.Path},
 					Content: []gui.View{
-						appIcon("fileText", 13, appButtonIconColor(gui.ButtonGhost)),
+						appDecorativeIcon("fileText", 13),
 						gui.Text(gui.TextCfg{Text: label, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 					},
 					Variant: gui.ButtonGhost, Sizing: gui.FillFit,
@@ -310,9 +310,6 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 						ctx.Consume()
 					},
 				})
-				if selected {
-					btn = gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Color: gui.CurrentTheme().ColorHover, Radius: gui.RadiusPx(2), Content: []gui.View{btn}})
-				}
 				treeRows = append(treeRows, btn)
 				continue
 			}
@@ -321,12 +318,12 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 			if expanded {
 				icon = "chevron"
 			}
-			treeRows = append(treeRows, appButton(gui.ButtonCfg{
+			treeRows = append(treeRows, appListRowButton(gui.ButtonCfg{
 				ID:      stableWidgetID("doc-dir", node.Path),
 				A11YCfg: gui.A11YCfg{A11YLabel: "Folder " + node.Name},
 				Content: []gui.View{
 					appIcon(icon, 13, appButtonIconColor(gui.ButtonGhost)),
-					appIcon("folder", 13, appButtonIconColor(gui.ButtonGhost)),
+					appDecorativeIcon("folder", 13),
 					gui.Text(gui.TextCfg{Text: node.Name, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 				},
 				Variant: gui.ButtonGhost, Sizing: gui.FillFit,
@@ -347,10 +344,9 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 		}
 	}
 	addNodes(buildDocTree(d.files), 0)
-	tree := gui.Column(gui.ContainerCfg{
-		ID: "docs-tree", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NewPadding(4, 4, 4, 4), Spacing: gui.SpacingPx(1), Content: treeRows,
-	})
+	tree := appScrollable(gui.ContainerCfg{
+		ID: "docs-tree", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(4, 4, 4, 4), 0, appJoinListDividers(treeRows))
 	contentItems := []gui.View{}
 	if d.contentPath != "" {
 		contentItems = append(contentItems, gui.Text(gui.TextCfg{
@@ -373,15 +369,21 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 			DisableExternalAPIs: true, Focusable: true,
 		}))
 	}
-	content := gui.Column(gui.ContainerCfg{
-		ID: "docs-content", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NewPadding(6, 12, 6, 12), Spacing: gui.SpacingPx(8), Content: contentItems,
-	})
+	content := appScrollable(gui.ContainerCfg{
+		ID: "docs-content", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+		Color: torOSMarkdownSurface,
+	}, gui.NewPadding(6, 12, 6, 12), 8, contentItems)
 	ratio := state.navigatorSplitterRatio(window)
+	// The document tree is a TorOS pale-yellow sidebar pane framed by the
+	// shared 2px light-grey border and shadow border.
+	navigatorPane := secondSidebarPane(secondSidebarPaneConfig{
+		ID: "docs-navigator-pane", Fill: torOSSidebar, Padding: 0, Spacing: 0,
+		Content: []gui.View{tree},
+	})
 	return gui.Splitter(gui.SplitterCfg{
 		ID: "docs-navigator-splitter", Sizing: gui.FillFill, Ratio: gui.SomeF(ratio),
-		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: c64GrayBridgePanel,
-		First:  gui.SplitterPaneCfg{MinSize: minNavigatorWidth, MaxSize: maxNavigatorWidth, Content: []gui.View{gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Content: []gui.View{tree}})}},
+		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: torOSPanel,
+		First:  gui.SplitterPaneCfg{MinSize: minNavigatorWidth, MaxSize: maxNavigatorWidth, Content: []gui.View{navigatorPane}},
 		Second: gui.SplitterPaneCfg{MinSize: 280, Content: []gui.View{content}},
 		OnChange: func(ratio float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).updateNavigatorWidthFromRatio(ctx.Window, ratio)

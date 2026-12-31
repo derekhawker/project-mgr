@@ -60,32 +60,40 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   to a 76px rail with short destination labels (**Tix**, **QRs**, **Wksp**,
   **PRs**, **Ports**, **Repo**) and no hover tooltips; the top toggle expands
   it to a 196px rail with icons and full destination labels.
-  The expanded state is remembered. The active destination uses its C64 accent
+  The expanded state is remembered. The rail body uses the pure-white
+  `torOSNavPanel` surface with dark rail ink and light-grey hover/press, while
+  the rail header uses a seamless TorOS window-title treatment (white
+  borderless strip, bold title, ribbed expanded field, square nested-bevel
+  toggle). The active
+  destination uses the shared golden selection fill with a uniformly 2px dark
+  outer border; destination accents
   (Tickets blue, Quick requests ochre, Workspaces green, Pull requests
-  lavender, Ports cyan, Repositories purple), shared with the page-heading
-  marker; the page heading stays flat on the page grey with a small accent
-  vertical bar and standard dark title text (no colored title text), with no
-  top heading padding. All destinations share the same page-heading frame inset.
-  Active items stay flat, shadowless accent fills with the outside focus glow
-  instead of a white or light inset focus border; shadowed action buttons keep
-  the inset focus outline. **Create** fills the rail row in both states: it
-  is a full-width 62×28px `+` button when collapsed and a 182px labeled
-  **Create…** button when expanded. Rail destinations, Create, and the
-  collapse/expand toggle show no hover tooltips.
+  lavender, Ports cyan, Repositories purple) color the expanded icons and the
+  selected breadcrumb icon. Page headings are inline breadcrumb trails with
+  transparent crumbs, colored icons, and subtle 1px slanted separators on the
+  white page, with standard dark title text (no colored title text), no
+  far-left marker, and no top heading padding. All destinations share the same
+  page-heading frame inset. Selected items stay flat, shadowless golden fills
+  with the outside focus glow and no inset focus outline; shadowed action
+  buttons keep the inset focus outline. **Create** fills the
+  rail row in both states: it is a full-width 62×28px `+` button when collapsed
+  and a 182px labeled **Create…** button when expanded. Rail destinations,
+  Create, and the collapse/expand toggle show no hover tooltips.
 - **Ticket Sidebar:** The persistent left-hand pane beside the navigation rail.
   It shows recent Quick Requests above recent session-backed tickets as two
-  lighter-grey borderless panels inside a page-grey outer column that adds no
-  padding of its own. The panels span the full fixed 280px pane width and use
-  the shared 8px pane padding, matching the panel edge and content inset of
-  Pull Requests (Workspaces uses the same frame and panel treatment as one
-  full-width pane). There is no Recent/Workspaces tab bar and no visible section
-  headings; **Quick Requests** and **Tickets** remain screen-reader-only
-  headings. Group labels sit apart from ticket rows, ticket rows have extra
-  internal left padding, and adjacent ticket rows are separated by a
-  low-opacity partial-width bottom rule instead of chevron arrows or tree
-  connectors. The Tickets page title spans above the sidebar and right-side
-  content using the same shared page-heading frame as other destinations. This
-  is distinct from the Workspaces page and its full ticket browser.
+  pale-yellow framed panels (2px light-grey border plus the shared elevation
+  shadow) inside a darker-grey seam outer column that adds no padding of its
+  own. The panels span the full fixed 280px pane width and use the shared
+  8px pane padding, matching the panel edge and content inset of Pull Requests
+  (Workspaces uses the same flush frame and panel treatment as one full-width
+  pane). There is no Recent/Workspaces tab bar and no visible section headings;
+  **Quick Requests** and **Tickets** remain screen-reader-only headings. Group
+  labels sit apart from ticket rows, ticket rows have extra internal left
+  padding, and adjacent ticket rows are separated by a full-width 2px
+  light-grey bottom rule instead of chevron arrows or tree connectors. The
+  Tickets page title spans above the sidebar and right-side content using the
+  same shared page-heading frame as other destinations. This is distinct from
+  the Workspaces page and its full ticket browser.
 - **Recent Tickets screen:** The top-level **Tickets** destination, distinct
   from a Workspace's ticket browser. It lists recently worked-on session-backed
   tickets across all Workspaces in modification-time order with title,
@@ -111,8 +119,9 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   Quick Request, Ticket, Ticket from current session, Multiple Tickets, and
   Workspace creation. It uses the same explicit 232px popover width and
   full-width item rows in both rail states; the collapsed trigger is a
-  full-width 62×28px `+` button and the expanded trigger is a labeled raised
-  C64 blue **Create…** control filling the 182px rail inner width.
+  full-width 62×28px `+` button and the expanded trigger is a labeled white
+  **Create…** button filling the 182px rail inner width; both triggers turn
+  golden yellow with a blue menu outline while the Create pane is open.
 - **New Work modal:** The dialog over the current destination used to capture
   and review a new Workspace or Quick Request. It is distinct from the New Work
   Create menu that opens it.
@@ -142,10 +151,10 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   shell on the Workspace terminal page. The ticket-workbench menu includes
   project commands and uses the ticket worktree when recorded, otherwise the
   Workspace checkout; its labels match the Workspace menu, including **Open in
-  terminal**. Discovered commands are grouped under marker-free panel-grey
+  terminal**. Discovered commands are grouped under yellow-menu-blended
   headings labeled **package.json scripts** and **Makefile targets**; script
-  rows are indented under their heading with blue (package scripts) or ochre
-  (Makefile targets) source markers, distinct from unmarked handoff actions.
+  rows are indented under their heading and every clickable row carries a
+  black `torOSMenuInk` right-facing play icon.
 
 ## Avoid as product vocabulary
 

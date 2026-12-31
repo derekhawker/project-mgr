@@ -344,13 +344,13 @@ func TestWorkspaceToolbarGroupsCreateAndLabelsDangerDeleteAndEdit(t *testing.T) 
 	if !ok || deleteButton.Shape == nil {
 		t.Fatal("delete workspace layout missing")
 	}
-	if deleteButton.Shape.Color != gui.CurrentTheme().ColorError {
-		t.Fatalf("delete workspace fill = %+v, want error color %+v", deleteButton.Shape.Color, gui.CurrentTheme().ColorError)
+	if !deleteButton.Shape.Color.Eq(torOSDangerFace) || !deleteButton.Shape.ColorBorder.Eq(torOSDangerEdge) {
+		t.Fatalf("delete workspace fill = %+v border = %+v, want danger face %+v border %+v", deleteButton.Shape.Color, deleteButton.Shape.ColorBorder, torOSDangerFace, torOSDangerEdge)
 	}
 	if !layoutHasResourceContaining(deleteButton, "M3 4h10") || !portsTestHasText(deleteButton, "Delete workspace…") {
 		t.Fatalf("delete workspace button missing trash icon or label: %+v", deleteButton.Shape)
 	}
-	assertIconTint(t, deleteButton, gui.CurrentTheme().ColorTextOnAccent, "delete workspace")
+	assertIconTint(t, deleteButton, appButtonTextColor(), "delete workspace")
 
 	renameIDs := w.ResolveID("rename-workspace")
 	if len(renameIDs) == 0 {
@@ -363,10 +363,11 @@ func TestWorkspaceToolbarGroupsCreateAndLabelsDangerDeleteAndEdit(t *testing.T) 
 	if !layoutHasResourceContaining(editButton, "M10.8 2.2l3 3L6 13l-3.5.5L3 10l7.8-7.8Z") || !portsTestHasText(editButton, "Edit") {
 		t.Fatalf("edit workspace button missing pencil icon or label: %+v", editButton.Shape)
 	}
-	assertIconTint(t, editButton, gui.CurrentTheme().TextStyleDef.Color, "edit workspace")
+	assertIconTint(t, editButton, appButtonTextColor(), "edit workspace")
 
-	// The two creation actions live together in the Create menu.
-	buttonIDs := w.ResolveID(gui.ScopeID("workspace-create-menu", "button"))
+	// The two creation actions live together in the Create popover menu,
+	// using the shared Tools-style inline trigger with a trailing chevron.
+	buttonIDs := w.ResolveID("workspace-create-menu-button")
 	if len(buttonIDs) == 0 {
 		t.Fatalf("create menu button missing: %v", w.EffectiveIDs())
 	}
@@ -374,21 +375,20 @@ func TestWorkspaceToolbarGroupsCreateAndLabelsDangerDeleteAndEdit(t *testing.T) 
 	if !ok || createButton.Shape == nil {
 		t.Fatal("create menu button layout missing")
 	}
-	frame := createButton.Parent
-	for frame != nil && (frame.Shape == nil || frame.Shape.SizeBorder != appButtonEdgeWidth) {
-		frame = frame.Parent
+	if createButton.Shape.SizeBorder != 1 || createButton.Shape.Radius != appButtonCornerRadius {
+		t.Fatalf("create menu button chrome = edge %g radius %g, want inline hairline %g/%g",
+			createButton.Shape.SizeBorder, createButton.Shape.Radius, float32(1), appButtonCornerRadius)
 	}
-	if frame == nil || frame.Shape == nil {
-		t.Fatal("create menu button raised frame missing")
+	if !createButton.Shape.ColorBorder.Eq(torOSPrimaryEdge) {
+		t.Fatalf("create menu button border = %+v, want primary perimeter %+v", createButton.Shape.ColorBorder, torOSPrimaryEdge)
 	}
-	if frame.Shape.SizeBorder != appButtonEdgeWidth || frame.Shape.Radius != appButtonCornerRadius {
-		t.Fatalf("create menu button chrome = edge %g radius %g, want raised %g/%g",
-			frame.Shape.SizeBorder, frame.Shape.Radius, appButtonEdgeWidth, appButtonCornerRadius)
+	if !createButton.Shape.Color.Eq(torOSPrimaryFace) {
+		t.Fatalf("create menu button fill = %+v, want primary face %+v", createButton.Shape.Color, torOSPrimaryFace)
 	}
-	if frame.Shape.ColorBorder.A != 0 {
-		t.Fatalf("create menu button frame border = %+v, want transparent shadow-driven chrome", frame.Shape.ColorBorder)
+	assertIconTint(t, createButton, appButtonTextColor(), "create workspace menu")
+	if !layoutHasResourceContaining(createButton, "M4 6l4 4 4-4") {
+		t.Fatal("create workspace menu button is missing its down chevron")
 	}
-	assertIconTint(t, createButton, gui.CurrentTheme().ColorTextOnAccent, "create workspace menu")
 	if err := w.TestClick(buttonIDs[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +425,7 @@ func TestWorkspaceToolbarGroupsCreateAndLabelsDangerDeleteAndEdit(t *testing.T) 
 	if !layoutHasResourceContaining(button, "M3 4h10") {
 		t.Fatalf("confirm button is missing the shared trash SVG icon: %+v", button.Shape)
 	}
-	assertIconTint(t, button, gui.CurrentTheme().ColorTextOnAccent, "delete workspace confirm")
+	assertIconTint(t, button, appButtonTextColor(), "delete workspace confirm")
 }
 
 func layoutRowChildIDs(layout *gui.Layout, targetID string) []string {
@@ -481,21 +481,21 @@ func TestWorkspaceCreateMenuKeepsKeyboardMenuNavigation(t *testing.T) {
 	})
 	w.SetSvgParser(featureSVGParser{})
 	layout := w.TestRender(nil)
-	buttonIDs := w.ResolveID(gui.ScopeID("workspace-create-menu", "button"))
+	buttonIDs := w.ResolveID("workspace-create-menu-button")
 	if len(buttonIDs) == 0 {
 		t.Fatal("create menu button missing")
 	}
-	if err := w.TestKey(buttonIDs[0], gui.KeyDown, gui.ModNone); err != nil {
+	if err := w.TestKey(buttonIDs[0], gui.KeyEnter, gui.ModNone); err != nil {
 		t.Fatal(err)
 	}
 	layout = w.TestRender(nil)
 	popupID := gui.ScopeID("workspace-create-menu", "popup")
 	popup, ok := layout.FindByID(popupID)
 	if !ok || popup.Shape == nil {
-		t.Fatalf("create menu popup missing after Down key: %v", w.EffectiveIDs())
+		t.Fatalf("create menu popup missing after Enter key: %v", w.EffectiveIDs())
 	}
-	if popup.Shape.A11YRole != gui.AccessRoleMenu {
-		t.Fatalf("create menu role = %v, want menu", popup.Shape.A11YRole)
+	if popup.Shape.A11YRole != gui.AccessRoleGroup {
+		t.Fatalf("create menu role = %v, want popover group", popup.Shape.A11YRole)
 	}
 	if !strings.HasPrefix(w.FocusID(), popupID) {
 		t.Fatalf("focus after opening create menu = %q, want inside %q", w.FocusID(), popupID)

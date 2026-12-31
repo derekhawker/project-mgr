@@ -258,11 +258,11 @@ func ticketLabelModalConfig(window *gui.Window) appModalConfig {
 	p := &s.labelEditor
 	cfg := appModalConfig{ID: "ticket-label-modal", Title: "Change ticket label", CloseDisabled: p.busy}
 	cfg.OnClose = func(ctx gui.EventCtx) { gui.State[appState](ctx.Window).closeTicketLabelEditor(ctx.Window) }
-	body := []gui.View{gui.Input(gui.InputCfg{
+	body := []gui.View{appInput(gui.InputCfg{
 		ID: "ticket-label-current", Label: "Current label", A11YCfg: gui.A11YCfg{A11YLabel: "Current label"},
 		Text: p.current, Sizing: gui.FillFit, Disabled: true,
 	})}
-	body = append(body, gui.Input(gui.InputCfg{
+	body = append(body, appInput(gui.InputCfg{
 		ID: "ticket-label-search", Label: "Search labels", A11YCfg: gui.A11YCfg{A11YLabel: "Search labels"},
 		Placeholder: "Search or type a new label…", Text: p.query, Sizing: gui.FillFit, Disabled: p.busy,
 		OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -299,15 +299,11 @@ func ticketLabelModalConfig(window *gui.Window) appModalConfig {
 				option := option
 				selected := strings.EqualFold(option.Label, strings.TrimSpace(p.pending))
 				label := fmt.Sprintf("%s · %d %s across %d %s", option.Label, option.TicketCount, plural(option.TicketCount, "ticket", "tickets"), option.WorkspaceCount, plural(option.WorkspaceCount, "Workspace", "Workspaces"))
-				bg := gui.Color{}
-				if selected {
-					bg = gui.CurrentTheme().ColorHover
-				}
-				choices = append(choices, appButton(gui.ButtonCfg{
+				choices = append(choices, appListRowButton(gui.ButtonCfg{
 					ID: stableWidgetID("ticket-label-option", option.Label), Label: label,
 					A11YCfg: gui.A11YCfg{A11YLabel: label}, A11YState: accessSelected(selected),
-					Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
-					SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart), Color: bg,
+					Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
+					SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
 					Disabled: p.busy,
 					OnClick: func(ctx gui.EventCtx) {
 						editor := &gui.State[appState](ctx.Window).labelEditor
@@ -322,10 +318,10 @@ func ticketLabelModalConfig(window *gui.Window) appModalConfig {
 			}
 			if !exact {
 				create := fmt.Sprintf("Create “%s”", trimmed)
-				choices = append(choices, appButton(gui.ButtonCfg{
+				choices = append(choices, appListRowButton(gui.ButtonCfg{
 					ID: "ticket-label-create", Label: create, A11YCfg: gui.A11YCfg{A11YLabel: create},
 					A11YState: accessSelected(p.pending == trimmed),
-					Variant:   gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
+					Sizing:    gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
 					SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart), Disabled: p.busy,
 					OnClick: func(ctx gui.EventCtx) {
 						editor := &gui.State[appState](ctx.Window).labelEditor
@@ -338,19 +334,19 @@ func ticketLabelModalConfig(window *gui.Window) appModalConfig {
 				}))
 			}
 			body = append(body, gui.Column(gui.ContainerCfg{
-				ID: "ticket-label-choices", Sizing: gui.FillFit, Padding: gui.NewPadding(2, 2, 2, 2),
-				Spacing: gui.SpacingPx(1), Color: gui.CurrentTheme().ColorInterior,
-				Radius: gui.RadiusPx(2), Content: choices,
+				ID: "ticket-label-choices", Sizing: gui.FillFit, Padding: gui.NewPadding(0, 0, 0, 0),
+				Spacing: gui.SpacingPx(0), Color: gui.CurrentTheme().ColorInterior,
+				Radius: gui.RadiusPx(2), Content: appJoinListDividers(choices),
 			}))
 		}
 	}
 	cfg.Body = body
 	cfg.Footer = modalFooterLayout(
-		[]gui.View{appButton(gui.ButtonCfg{ID: "ticket-label-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
+		[]gui.View{appModalCancelButton(gui.ButtonCfg{ID: "ticket-label-cancel", Label: "Cancel", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).closeTicketLabelEditor(ctx.Window)
 			ctx.Consume()
 		}})},
-		[]gui.View{appButton(gui.ButtonCfg{ID: "ticket-label-apply", Label: "Apply label", Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy || p.loading || strings.TrimSpace(p.pending) == "", Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
+		[]gui.View{appActionButton(gui.ButtonCfg{ID: "ticket-label-apply", Label: "Apply label", Icon: appActionIconCfg("check", gui.ButtonPrimary), Variant: gui.ButtonPrimary, Disabled: p.busy || p.loading || strings.TrimSpace(p.pending) == "", Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).applyTicketLabel(ctx.Window)
 			ctx.Consume()
 		}})},
@@ -476,7 +472,7 @@ func workspaceRenameModalConfig(window *gui.Window) appModalConfig {
 	cfg := appModalConfig{ID: "workspace-rename-modal", Title: "Edit workspace name", CloseDisabled: p.busy}
 	cfg.OnClose = func(ctx gui.EventCtx) { gui.State[appState](ctx.Window).closeWorkspaceRename(ctx.Window) }
 	body := []gui.View{
-		gui.Input(gui.InputCfg{
+		appInput(gui.InputCfg{
 			ID: "workspace-rename-name", Label: "Workspace name", A11YCfg: gui.A11YCfg{A11YLabel: "Workspace name"},
 			Text: p.name, Sizing: gui.FillFit, Disabled: p.busy,
 			OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -495,11 +491,11 @@ func workspaceRenameModalConfig(window *gui.Window) appModalConfig {
 	}
 	cfg.Body = body
 	cfg.Footer = modalFooterLayout(
-		[]gui.View{appButton(gui.ButtonCfg{ID: "workspace-rename-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
+		[]gui.View{appModalCancelButton(gui.ButtonCfg{ID: "workspace-rename-cancel", Label: "Cancel", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).closeWorkspaceRename(ctx.Window)
 			ctx.Consume()
 		}})},
-		[]gui.View{appButton(gui.ButtonCfg{ID: "workspace-rename-save", Label: "Save", Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy || strings.TrimSpace(p.name) == "", Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
+		[]gui.View{appActionButton(gui.ButtonCfg{ID: "workspace-rename-save", Label: "Save", Icon: appActionIconCfg("check", gui.ButtonPrimary), Variant: gui.ButtonPrimary, Disabled: p.busy || strings.TrimSpace(p.name) == "", Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).submitWorkspaceRename(ctx.Window)
 			ctx.Consume()
 		}})},
@@ -981,11 +977,10 @@ func workspaceDeleteModalConfig(window *gui.Window) appModalConfig {
 					},
 				}))
 			}
-			body = append(body, gui.Column(gui.ContainerCfg{
-				ID: "workspace-delete-tickets", Sizing: gui.FillFit, MaxHeight: 220, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-				Padding: gui.NewPadding(3, 6, 3, 6), Spacing: gui.SpacingPx(2), Color: gui.CurrentTheme().ColorInterior,
-				Radius: gui.RadiusPx(2), Content: rows,
-			}))
+			body = append(body, appScrollable(gui.ContainerCfg{
+				ID: "workspace-delete-tickets", Sizing: gui.FillFit, MaxHeight: 220, ScrollMode: gui.ScrollVerticalOnly,
+				Color: gui.CurrentTheme().ColorInterior, Radius: gui.RadiusPx(2),
+			}, gui.NewPadding(3, 6, 3, 6), 0, appJoinListDividers(rows)))
 		}
 		body = append(body, gui.Text(gui.TextCfg{ID: "workspace-delete-step1-question", Text: "Continue to the Workspace deletion confirmation?", Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
 	} else {
@@ -995,25 +990,27 @@ func workspaceDeleteModalConfig(window *gui.Window) appModalConfig {
 		}))
 	}
 	cfg.Body = body
-	left := []gui.View{appButton(gui.ButtonCfg{ID: "workspace-delete-cancel", Label: "Cancel", Variant: gui.ButtonGhost, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
+	left := []gui.View{appModalCancelButton(gui.ButtonCfg{ID: "workspace-delete-cancel", Label: "Cancel", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 		gui.State[appState](ctx.Window).closeWorkspaceDelete(ctx.Window)
 		ctx.Consume()
 	}})}
 	var right gui.View
 	if p.step == 1 {
 		label := "Archive tickets"
+		icon := "folder"
 		if len(p.tickets) == 0 {
 			label = "Continue"
+			icon = "check"
 		}
-		right = appButton(gui.ButtonCfg{ID: "workspace-delete-archive", Label: label, Variant: gui.ButtonPrimary, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy || p.loading || !p.ticketsLoaded, Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
+		right = appPrimaryButton(gui.ButtonCfg{ID: "workspace-delete-archive", Label: label, Icon: appActionIconCfg(icon, gui.ButtonPrimary), Disabled: p.busy || p.loading || !p.ticketsLoaded, Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).archiveWorkspaceForDeletion(ctx.Window)
 			ctx.Consume()
 		}})
 	} else {
-		right = appButton(gui.ButtonCfg{
+		right = appDangerButton(gui.ButtonCfg{
 			ID: "workspace-delete-confirm-button", Label: "Delete workspace",
-			Icon:    appIconCfg("trash", 13, appButtonIconColor(gui.ButtonDanger)),
-			Variant: gui.ButtonDanger, Padding: gui.NewPadding(3, 8, 3, 8), Disabled: p.busy || p.loading, Loading: p.busy,
+			Icon:     appActionIconCfg("trash", gui.ButtonDanger),
+			Disabled: p.busy || p.loading, Loading: p.busy,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).confirmWorkspaceDeletion(ctx.Window)
 				ctx.Consume()

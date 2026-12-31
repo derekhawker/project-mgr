@@ -20,27 +20,27 @@ func assertThemeColor(t *testing.T, name string, got, want gui.Color) {
 	}
 }
 
-func TestAppThemeUsesC64GrayBridgePalette(t *testing.T) {
+func TestAppThemeUsesTorOSPalette(t *testing.T) {
 	theme := appTheme()
 	surfaces := []struct {
 		name string
 		got  gui.Color
 		want gui.Color
 	}{
-		{"background", theme.ColorBackground, gui.Hex(0xABABAB)},
-		{"panel", theme.ColorPanel, gui.Hex(0xBFBFBF)},
-		{"interior", theme.ColorInterior, gui.Hex(0xD4D4D4)},
-		{"hover", theme.ColorHover, gui.Hex(0xEAEAEA)},
-		{"focus", theme.ColorFocus, gui.Hex(0x959595)},
-		{"active", theme.ColorActive, gui.Hex(0x959595)},
-		{"border", theme.ColorBorder, gui.Hex(0x545454)},
-		{"separator", theme.ColorSeparator, gui.Hex(0x6A6A6A)},
-		{"text", theme.TextStyleDef.Color, gui.Hex(0x151515)},
-		{"accent", theme.ColorAccent, gui.Hex(0x3E31A2)},
-		{"select", theme.ColorSelect, gui.Hex(0x3E31A2)},
-		{"border focus", theme.ColorBorderFocus, gui.Hex(0x3E31A2)},
+		{"background", theme.ColorBackground, gui.White},
+		{"panel", theme.ColorPanel, gui.Hex(0xF6F6F2)},
+		{"interior", theme.ColorInterior, gui.White},
+		{"hover", theme.ColorHover, gui.RGBA(21, 21, 15, 20)},
+		{"focus", theme.ColorFocus, gui.RGBA(21, 21, 15, 42)},
+		{"active", theme.ColorActive, gui.RGBA(21, 21, 15, 42)},
+		{"border", theme.ColorBorder, gui.Hex(0xDDDDDD)},
+		{"separator", theme.ColorSeparator, gui.Hex(0xDDDDDD)},
+		{"text", theme.TextStyleDef.Color, gui.Hex(0x15150F)},
+		{"accent", theme.ColorAccent, gui.Hex(0x454541)},
+		{"select", theme.ColorSelect, gui.Hex(0xEBCB71)},
+		{"border focus", theme.ColorBorderFocus, gui.Hex(0x454541)},
 		{"text on accent", theme.ColorTextOnAccent, gui.White},
-		{"text on select", theme.ColorTextOnSelect, gui.White},
+		{"text on select", theme.ColorTextOnSelect, gui.Hex(0x15150F)},
 		{"success fill", theme.ColorSuccess, gui.Hex(0x68A941)},
 		{"warning fill", theme.ColorWarning, gui.Hex(0x905F25)},
 		{"error fill", theme.ColorError, gui.Hex(0x8C3E34)},
@@ -49,13 +49,14 @@ func TestAppThemeUsesC64GrayBridgePalette(t *testing.T) {
 		assertThemeColor(t, tc.name, tc.got, tc.want)
 	}
 	if theme.TitlebarDark {
-		t.Fatal("C64 gray-bridge theme should use a light title bar")
+		t.Fatal("TorOS theme should use a light title bar")
 	}
 	if theme.Cfg.FocusRing == nil {
 		t.Fatal("theme should keep the outside focus glow")
 	}
-	if theme.Cfg.SizeFocusRing.IsSet() && theme.Cfg.SizeFocusRing.Get(1) <= 0 {
-		t.Fatal("global theme should keep the inset focus outline for shadowed action buttons")
+	if !theme.Cfg.SizeFocusRing.IsSet() || theme.Cfg.SizeFocusRing.Get(1) != 0 {
+		t.Fatalf("global theme inset focus ring = %v (set=%v), want explicit 0 so controls use only the accent focus border",
+			theme.Cfg.SizeFocusRing.Get(-1), theme.Cfg.SizeFocusRing.IsSet())
 	}
 	navTheme := appNavigationTheme
 	if !navTheme.Cfg.SizeFocusRing.IsSet() || navTheme.Cfg.SizeFocusRing.Get(1) != 0 {
@@ -157,7 +158,7 @@ func TestAppThemeTextRolesMeetContrastFloors(t *testing.T) {
 	}
 }
 
-func TestC64AccentInksMeetContrastFloors(t *testing.T) {
+func TestAccentInksMeetContrastFloors(t *testing.T) {
 	accents := []struct {
 		name   string
 		accent appAccent

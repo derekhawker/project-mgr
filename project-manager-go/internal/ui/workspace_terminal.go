@@ -162,7 +162,7 @@ func (s *appState) workspaceTerminalPageParts(w *gui.Window) (pageHeadingSpec, g
 		label := labels[index]
 		selected := s.workspaceTerminal.ActiveToolID == tool.ID
 		tabViews = append(tabViews, workbenchTab(
-			stableWidgetID("workspace-terminal-tab", tool.ID), label, selected, true,
+			w, stableWidgetID("workspace-terminal-tab", tool.ID), label, selected, true,
 			func(ctx gui.EventCtx) {
 				current := gui.State[appState](ctx.Window)
 				current.workspaceTerminal.ActiveToolID = tool.ID
@@ -188,16 +188,12 @@ func (s *appState) workspaceTerminalPageParts(w *gui.Window) (pageHeadingSpec, g
 	tools := repositoryToolsMenu(w, s, s.workspaceCheckout, workspaceName, workspaceID, func(win *gui.Window) {
 		gui.State[appState](win).openWorkspaceTerminal(win)
 	}, false, s.loading)
-	toolbar := gui.Row(gui.ContainerCfg{
-		ID: "workspace-terminal-toolbar", Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4),
-		Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
-		Content: []gui.View{
-			tabList,
-			gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
-			tools,
-		},
+	toolbar := workbenchStrip("workspace-terminal-toolbar", []gui.View{
+		tabList,
+		gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
+		tools,
 	})
-	items := []gui.View{toolbar, gui.Separator(gui.SeparatorCfg{Inset: gui.NewPadding(2, 0, 2, 0)})}
+	items := []gui.View{toolbar}
 	if s.workspaceTerminal.Error != nil {
 		items = append(items, gui.Column(gui.ContainerCfg{
 			ID: "workspace-terminal-error", Sizing: gui.FillFit, Padding: gui.NewPadding(0, 8, 0, 8),

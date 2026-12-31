@@ -359,10 +359,9 @@ func pullRequestToolPage(w *gui.Window, state *appState) gui.View {
 	if entry != nil && entry.Spec.Label != "" {
 		label = entry.Spec.Label
 	}
-	back := appButton(gui.ButtonCfg{
+	back := appActionButton(gui.ButtonCfg{
 		ID: "pr-tool-back", Label: "Back to review",
 		A11YCfg: gui.A11YCfg{A11YLabel: "Close terminal and return to pull request review"},
-		Padding: gui.NewPadding(3, 8, 3, 8),
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).closePullRequestToolTerminal()
 			ctx.Window.InvalidateLayout()

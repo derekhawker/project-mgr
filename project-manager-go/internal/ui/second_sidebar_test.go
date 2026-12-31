@@ -72,18 +72,18 @@ func TestSharedSecondSidebarGeometryAcrossDestinations(t *testing.T) {
 				if fixedWidth && (shape.Width < secondSidebarWidth-0.5 || shape.Width > secondSidebarWidth+0.5) {
 					t.Fatalf("width %d %s width=%.1f, want %.1f", width, id, shape.Width, secondSidebarWidth)
 				}
-				if shape.Padding.Left != secondSidebarPadding || shape.Padding.Right != secondSidebarPadding ||
-					shape.Padding.Top != secondSidebarPadding || shape.Padding.Bottom != secondSidebarPadding {
-					t.Fatalf("width %d %s padding=%+v, want shared %.1f", width, id, shape.Padding, secondSidebarPadding)
+				if shape.Padding.Left != 0 || shape.Padding.Right != 0 ||
+					shape.Padding.Top != 0 || shape.Padding.Bottom != 0 {
+					t.Fatalf("width %d %s padding=%+v, want zero outer padding on full-bleed pane", width, id, shape.Padding)
 				}
 				if requireBottom {
 					if got := shape.Y + shape.Height; got < sharedBottom-0.5 || got > sharedBottom+0.5 {
 						t.Fatalf("width %d %s bottom=%.1f, want shared bottom %.1f", width, id, got, sharedBottom)
 					}
 				}
-				if shape.ColorBorder.A != 0 || shape.Radius > 2.01 {
-					t.Fatalf("width %d %s should be borderless with capped radius: border=%+v radius=%.1f",
-						width, id, shape.ColorBorder, shape.Radius)
+				if shape.SizeBorder != torOSDividerWidth || !shape.ColorBorder.Eq(torOSDivider) || shape.Radius > 2.01 {
+					t.Fatalf("width %d %s should carry the framed 2px light-grey border with capped radius: width=%g border=%+v radius=%.1f",
+						width, id, shape.SizeBorder, shape.ColorBorder, shape.Radius)
 				}
 				if !shape.Color.Eq(fill) {
 					t.Fatalf("width %d %s fill=%+v, want %+v", width, id, shape.Color, fill)
@@ -139,13 +139,13 @@ func TestSharedSecondSidebarGeometryAcrossDestinations(t *testing.T) {
 			}
 
 			// Default Tickets destination with the full ticket sidebar: the
-			// outer page-grey column has no extra inset, so its stacked panels
-			// share the exact pane edges and 8px content padding of other
-			// second sidebars.
-			ticketsColumn := checkColumn("ticket-sidebar", c64GrayBridgePage)
+			// outer darker-grey seam column has no extra inset, so its stacked
+			// full-bleed pane wrappers share the exact pane edges and scrollable
+			// content insets of other second sidebars.
+			ticketsColumn := checkColumn("ticket-sidebar", torOSSidebarSeam)
 			checkContent("recent-tickets-page", ticketsColumn)
-			quickPanel := checkSurface("quick-requests-rail", true, c64GrayBridgePanel, false)
-			ticketsPanel := checkSurface("ticket-sidebar-tickets", true, c64GrayBridgePanel, true)
+			quickPanel := checkSurface("quick-requests-rail", true, torOSSidebar, false)
+			ticketsPanel := checkSurface("ticket-sidebar-tickets", true, torOSSidebar, true)
 			if quickPanel.Shape.X != ticketsColumn.Shape.X || ticketsPanel.Shape.X != ticketsColumn.Shape.X {
 				t.Fatalf("width %d stacked ticket panels should align flush with the sidebar column", width)
 			}
@@ -160,7 +160,7 @@ func TestSharedSecondSidebarGeometryAcrossDestinations(t *testing.T) {
 			state.showWorkspaces = true
 			state.showTicketsDestination = false
 			layout = w.TestRender(nil)
-			workspaces := checkSurface("workspaces-page", false, c64GrayBridgePanel, true)
+			workspaces := checkSurface("workspaces-page", false, torOSPage, true)
 			if got := workspaces.Shape.X + workspaces.Shape.Width; got < sharedRight-0.5 || got > sharedRight+0.5 {
 				t.Fatalf("width %d workspaces page right=%.1f, want shared right %.1f", width, got, sharedRight)
 			}
@@ -173,7 +173,7 @@ func TestSharedSecondSidebarGeometryAcrossDestinations(t *testing.T) {
 			state.showWorkspaces = false
 			state.showPullRequests = true
 			layout = w.TestRender(nil)
-			prSidebar := checkSurface("pr-workspace-pane", true, c64GrayBridgePanel, true)
+			prSidebar := checkSurface("pr-workspace-pane", true, torOSSidebar, true)
 			checkContent("pr-list-pane", prSidebar)
 			prList := secondSidebarTestNode(t, layout, w, "pr-workspace-list")
 			if ticketContentLeft != prList.Shape.X {

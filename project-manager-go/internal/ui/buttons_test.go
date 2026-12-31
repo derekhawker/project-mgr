@@ -28,56 +28,90 @@ func assertIconTint(t *testing.T, layout *gui.Layout, labelColor gui.Color, name
 	if icon == nil {
 		t.Fatalf("%s: icon SVG missing", name)
 	}
-	want := labelColor.WithOpacity(appButtonIconOpacity)
 	if !icon.Color.IsSet() {
 		t.Fatalf("%s: icon tint unset; create menu SVG would render with its magenta currentColor sentinel", name)
 	}
-	if icon.Color.R != want.R || icon.Color.G != want.G || icon.Color.B != want.B || icon.Color.A != want.A {
-		t.Fatalf("%s: icon tint = %+v, want %+v (label %+v at %.2f opacity)",
-			name, icon.Color, want, labelColor, appButtonIconOpacity)
-	}
-	if icon.Color.A >= labelColor.A {
-		t.Fatalf("%s: icon alpha %d should be lighter than label alpha %d", name, icon.Color.A, labelColor.A)
+	if !icon.Color.Eq(labelColor) {
+		t.Fatalf("%s: icon tint = %+v, want %+v", name, icon.Color, labelColor)
 	}
 }
 
-func TestAppButtonCfgAdds3DChromeToActionVariantsOnly(t *testing.T) {
-	for _, variant := range []gui.ButtonVariant{gui.ButtonSecondary, gui.ButtonPrimary, gui.ButtonDanger} {
-		got := appButtonCfg(gui.ButtonCfg{ID: "action", Label: "Action", Variant: variant})
-		if !got.SizeBorder.IsSet() || got.SizeBorder.Or(0) != appButtonEdgeWidth {
-			t.Fatalf("variant %v border = %v, want %.0f px", variant, got.SizeBorder, appButtonEdgeWidth)
+func TestAppButtonCfgUsesTorOSButtonLanguage(t *testing.T) {
+	variantFaces := []struct {
+		variant                           gui.ButtonVariant
+		base, hover, click, focus, border gui.Color
+	}{
+		{gui.ButtonPrimary, torOSPrimaryFace, torOSPrimaryHover, torOSPrimaryPressed, torOSPrimaryFace, torOSPrimaryEdge},
+		{gui.ButtonDanger, torOSDangerFace, torOSDangerHover, torOSDangerPressed, torOSDangerFace, torOSDangerEdge},
+	}
+	for _, tc := range variantFaces {
+		got := appButtonCfg(gui.ButtonCfg{ID: "action", Label: "Action", Variant: tc.variant})
+		if got.Variant != gui.ButtonSecondary {
+			t.Fatalf("variant %v internal label variant = %v, want secondary dark-ink label", tc.variant, got.Variant)
+		}
+		if !got.SizeBorder.IsSet() || got.SizeBorder.Or(0) != 1 {
+			t.Fatalf("variant %v border = %v, want 1px hairline", tc.variant, got.SizeBorder)
 		}
 		if !got.Radius.IsSet() || got.Radius.Or(0) != appButtonCornerRadius {
-			t.Fatalf("variant %v radius = %v, want %.0f px", variant, got.Radius, appButtonCornerRadius)
+			t.Fatalf("variant %v radius = %v, want %.0f px", tc.variant, got.Radius, appButtonCornerRadius)
 		}
-		if got.Shadow == nil || got.Shadow != appButtonShadow || got.Shadow.OffsetY != 3 {
-			t.Fatalf("variant %v shadow = %+v, want shared 3px offset shadow", variant, got.Shadow)
+		wantShadow := appPrimaryButtonShadow
+		if tc.variant == gui.ButtonDanger {
+			wantShadow = appDangerButtonShadow
 		}
-		if !got.Colors.Border.IsSet() || got.Colors.Border.A != 0 {
-			t.Fatalf("variant %v border color = %+v, want transparent", variant, got.Colors.Border)
+		if got.Shadow == nil || got.Shadow != wantShadow || got.Shadow.OffsetX != 2 || got.Shadow.OffsetY != 2 {
+			t.Fatalf("variant %v shadow = %+v, want shared 2px right/bottom outset edge", tc.variant, got.Shadow)
 		}
-		if !got.Colors.BorderFocus.IsSet() || got.Colors.BorderFocus.A != 0 {
-			t.Fatalf("variant %v focus border = %+v, want transparent", variant, got.Colors.BorderFocus)
-		}
+		assertThemeColor(t, "variant rest fill", got.Colors.Base, tc.base)
+		assertThemeColor(t, "variant hover fill", got.Colors.Hover, tc.hover)
+		assertThemeColor(t, "variant pressed fill", got.Colors.Click, tc.click)
+		assertThemeColor(t, "variant focus fill", got.Colors.Focus, tc.focus)
+		assertThemeColor(t, "variant border", got.Colors.Border, tc.border)
+		assertThemeColor(t, "variant focus border", got.Colors.BorderFocus, torOSAccent)
 	}
+
+	secondary := appButtonCfg(gui.ButtonCfg{ID: "default-action", Label: "Action"})
+	if !secondary.SizeBorder.IsSet() || secondary.SizeBorder.Or(0) != 1 {
+		t.Fatalf("default button border = %v, want 1px hairline", secondary.SizeBorder)
+	}
+	if !secondary.Radius.IsSet() || secondary.Radius.Or(0) != appButtonCornerRadius {
+		t.Fatalf("default button radius = %v, want %.0f px", secondary.Radius, appButtonCornerRadius)
+	}
+	if secondary.Shadow == nil || secondary.Shadow != appButtonShadow || secondary.Shadow.OffsetX != 2 || secondary.Shadow.OffsetY != 2 {
+		t.Fatalf("default button shadow = %+v, want shared 2px right/bottom outset edge", secondary.Shadow)
+	}
+	assertThemeColor(t, "default rest fill", secondary.Colors.Base, torOSControlWhite)
+	assertThemeColor(t, "default hover fill", secondary.Colors.Hover, torOSControlHover)
+	assertThemeColor(t, "default pressed fill", secondary.Colors.Click, torOSActive)
+	assertThemeColor(t, "default border", secondary.Colors.Border, torOSControlBorder)
+	assertThemeColor(t, "default focus border", secondary.Colors.BorderFocus, torOSAccent)
+
 	ghostCfg := gui.ButtonCfg{ID: "row", Label: "Row", Variant: gui.ButtonGhost}
 	got := appButtonCfg(ghostCfg)
-	if !got.SizeBorder.IsSet() || got.SizeBorder.Or(0) == appButtonEdgeWidth {
-		t.Fatalf("ghost button border = %v, want flat hairline geometry", got.SizeBorder)
+	if !got.SizeBorder.IsSet() || got.SizeBorder.Or(0) != 1 {
+		t.Fatalf("ghost button border = %v, want 1px perimeter", got.SizeBorder)
 	}
-	if got.Radius.IsSet() || got.Shadow != nil || got.Colors.IsSet() {
-		t.Fatalf("ghost button gained action chrome: %+v", got)
+	if !got.Radius.IsSet() || got.Radius.Or(0) != appButtonCornerRadius {
+		t.Fatalf("ghost button radius = %v, want %.0f px", got.Radius, appButtonCornerRadius)
 	}
+	if got.Shadow == nil || got.Shadow != appButtonShadow {
+		t.Fatalf("ghost button shadow = %+v, want shared 2px right/bottom outset edge", got.Shadow)
+	}
+	assertThemeColor(t, "ghost rest fill", got.Colors.Base, gui.ColorTransparent)
+	assertThemeColor(t, "ghost border", got.Colors.Border, torOSControlBorder)
 }
 
-func TestAppButtonRenderAppliesActionChrome(t *testing.T) {
+func TestAppButtonRenderAppliesTorOSChrome(t *testing.T) {
 	cases := []struct {
-		name    string
-		variant gui.ButtonVariant
+		name       string
+		variant    gui.ButtonVariant
+		wantEdge   float32
+		wantBorder gui.Color
+		wantFace   gui.Color
 	}{
-		{"secondary", gui.ButtonSecondary},
-		{"primary", gui.ButtonPrimary},
-		{"danger", gui.ButtonDanger},
+		{"default", gui.ButtonSecondary, 1, torOSControlBorder, torOSControlWhite},
+		{"primary", gui.ButtonPrimary, 1, torOSPrimaryEdge, torOSPrimaryFace},
+		{"danger", gui.ButtonDanger, 1, torOSDangerEdge, torOSDangerFace},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -85,9 +119,12 @@ func TestAppButtonRenderAppliesActionChrome(t *testing.T) {
 				Width: 320, Height: 200,
 				OnInit: func(w *gui.Window) {
 					w.SetView(func(*gui.Window) gui.View {
-						return appButton(gui.ButtonCfg{
-							ID: "action", Label: "Action", Variant: tc.variant,
-							OnClick: func(gui.EventCtx) {},
+						return gui.Column(gui.ContainerCfg{
+							Sizing: gui.FillFill, Padding: gui.NewPadding(40, 40, 40, 40),
+							Content: []gui.View{appActionButton(gui.ButtonCfg{
+								ID: "action", Label: "Action", Variant: tc.variant,
+								OnClick: func(gui.EventCtx) {},
+							})},
 						})
 					})
 				},
@@ -102,27 +139,44 @@ func TestAppButtonRenderAppliesActionChrome(t *testing.T) {
 				t.Fatalf("action button layout missing for %s", ids[0])
 			}
 			shape := button.Shape
-			if shape.SizeBorder != appButtonEdgeWidth {
-				t.Fatalf("edge width = %g, want %g", shape.SizeBorder, appButtonEdgeWidth)
+			if shape.SizeBorder != tc.wantEdge {
+				t.Fatalf("edge width = %g, want %g", shape.SizeBorder, tc.wantEdge)
 			}
 			if shape.Radius != appButtonCornerRadius {
 				t.Fatalf("radius = %g, want %g", shape.Radius, appButtonCornerRadius)
 			}
-			if shape.ColorBorder.A != 0 {
-				t.Fatalf("border color = %+v, want transparent shadow-driven chrome", shape.ColorBorder)
+			if !shape.ColorBorder.Eq(tc.wantBorder) {
+				t.Fatalf("border color = %+v, want %+v", shape.ColorBorder, tc.wantBorder)
+			}
+			if !shape.Color.Eq(tc.wantFace) {
+				t.Fatalf("face color = %+v, want %+v", shape.Color, tc.wantFace)
+			}
+			hasShadow := false
+			for _, cmd := range w.Renderers() {
+				if cmd.Kind == gui.RenderShadow &&
+					(cmd.Color.Eq(appButtonShadow.Color) || cmd.Color.Eq(appPrimaryButtonShadow.Color) || cmd.Color.Eq(appDangerButtonShadow.Color)) &&
+					testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H, shape.X, shape.Y, shape.Width, shape.Height) {
+					hasShadow = true
+				}
+			}
+			if !hasShadow {
+				t.Fatalf("variant %v should render the shared bottom shadow", tc.variant)
 			}
 		})
 	}
 }
 
-func TestGhostButtonRenderStaysFlat(t *testing.T) {
+func TestGhostButtonRenderUsesRaisedShell(t *testing.T) {
 	w := gui.NewTestWindow(t, gui.WindowCfg{
 		Width: 320, Height: 200,
 		OnInit: func(w *gui.Window) {
 			w.SetView(func(*gui.Window) gui.View {
-				return appButton(gui.ButtonCfg{
-					ID: "ghost-row", Label: "Row", Variant: gui.ButtonGhost,
-					OnClick: func(gui.EventCtx) {},
+				return gui.Column(gui.ContainerCfg{
+					Sizing: gui.FillFill, Padding: gui.NewPadding(40, 40, 40, 40),
+					Content: []gui.View{appGhostButton(gui.ButtonCfg{
+						ID: "ghost-row", Label: "Row", Variant: gui.ButtonGhost,
+						OnClick: func(gui.EventCtx) {},
+					})},
 				})
 			})
 		},
@@ -137,14 +191,24 @@ func TestGhostButtonRenderStaysFlat(t *testing.T) {
 		t.Fatalf("ghost row layout missing for %s", ids[0])
 	}
 	shape := button.Shape
-	if shape.SizeBorder == appButtonEdgeWidth {
-		t.Fatalf("ghost row border width = %g, should not gain the action edge", shape.SizeBorder)
+	if shape.SizeBorder != 1 {
+		t.Fatalf("ghost row border width = %g, want 1px perimeter", shape.SizeBorder)
 	}
-	if shape.ColorBorder.A != 0 {
-		t.Fatalf("ghost row border color = %+v, want transparent", shape.ColorBorder)
+	if !shape.ColorBorder.Eq(torOSControlBorder) {
+		t.Fatalf("ghost row border color = %+v, want %+v", shape.ColorBorder, torOSControlBorder)
 	}
-	if !shape.Color.IsSet() && shape.Color != gui.ColorTransparent {
-		t.Fatalf("ghost row fill = %+v, want transparent or unset", shape.Color)
+	if shape.Color.A != 0 {
+		t.Fatalf("ghost row fill = %+v, want transparent", shape.Color)
+	}
+	hasShadow := false
+	for _, cmd := range w.Renderers() {
+		if cmd.Kind == gui.RenderShadow && cmd.Color.Eq(appButtonShadow.Color) &&
+			testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H, shape.X, shape.Y, shape.Width, shape.Height) {
+			hasShadow = true
+		}
+	}
+	if !hasShadow {
+		t.Fatal("ghost action button should render the shared raised outset edge")
 	}
 }
 
@@ -155,7 +219,7 @@ func TestActionButtonStateFills(t *testing.T) {
 			w.SetView(func(*gui.Window) gui.View {
 				return gui.Column(gui.ContainerCfg{
 					Sizing: gui.FillFill, Padding: gui.NewPadding(40, 40, 40, 40),
-					Content: []gui.View{appButton(gui.ButtonCfg{
+					Content: []gui.View{appActionButton(gui.ButtonCfg{
 						ID: "action", Label: "Action", FocusDisabled: true,
 						OnClick: func(gui.EventCtx) {},
 					})},
@@ -177,34 +241,34 @@ func TestActionButtonStateFills(t *testing.T) {
 		return button.Shape
 	}
 	shape := find()
-	assertThemeColor(t, "rest fill", shape.Color, c64GrayBridgeInterior)
+	assertThemeColor(t, "rest fill", shape.Color, torOSControlWhite)
 	x := shape.X + shape.Width/2
 	y := shape.Y + shape.Height/2
 
 	w.EventFn(&gui.Event{Type: gui.EventMouseMove, MouseX: x, MouseY: y})
 	shape = find()
-	assertThemeColor(t, "hover fill", shape.Color, c64GrayBridgeHover)
+	assertThemeColor(t, "hover fill", shape.Color, torOSControlHover)
 
 	w.EventFn(&gui.Event{Type: gui.EventMouseDown, MouseButton: gui.MouseLeft, MouseX: x, MouseY: y})
 	shape = find()
-	assertThemeColor(t, "pressed fill", shape.Color, c64GrayBridgeActive)
+	assertThemeColor(t, "pressed fill", shape.Color, torOSActive)
 
 	w.EventFn(&gui.Event{Type: gui.EventMouseUp, MouseButton: gui.MouseLeft, MouseX: x, MouseY: y})
 	shape = find()
-	assertThemeColor(t, "released fill", shape.Color, c64GrayBridgeHover)
+	assertThemeColor(t, "released fill", shape.Color, torOSControlHover)
 }
 
-func TestIconButtonsTintIconsFromVariantAtLowerOpacity(t *testing.T) {
-	theme := gui.CurrentTheme()
+func TestIconButtonsUseLabelInkExceptDefaultIconOnly(t *testing.T) {
+	labelInk := appButtonTextColor()
 	cases := []struct {
-		name      string
-		variant   gui.ButtonVariant
-		labelTint gui.Color
+		name     string
+		variant  gui.ButtonVariant
+		iconOnly gui.Color
 	}{
-		{"secondary", gui.ButtonSecondary, theme.TextStyleDef.Color},
-		{"ghost", gui.ButtonGhost, theme.TextStyleDef.Color},
-		{"primary", gui.ButtonPrimary, theme.ColorTextOnAccent},
-		{"danger", gui.ButtonDanger, theme.ColorTextOnAccent},
+		{"secondary", gui.ButtonSecondary, labelInk.WithOpacity(appButtonIconOpacity)},
+		{"ghost", gui.ButtonGhost, labelInk},
+		{"primary", gui.ButtonPrimary, labelInk},
+		{"danger", gui.ButtonDanger, labelInk},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+"/icon-only", func(t *testing.T) {
@@ -219,7 +283,7 @@ func TestIconButtonsTintIconsFromVariantAtLowerOpacity(t *testing.T) {
 				},
 			})
 			w.SetSvgParser(featureSVGParser{})
-			assertIconTint(t, w.TestRender(nil), tc.labelTint, tc.name)
+			assertIconTint(t, w.TestRender(nil), tc.iconOnly, tc.name)
 		})
 		t.Run(tc.name+"/labeled", func(t *testing.T) {
 			w := gui.NewTestWindow(t, gui.WindowCfg{
@@ -233,17 +297,17 @@ func TestIconButtonsTintIconsFromVariantAtLowerOpacity(t *testing.T) {
 				},
 			})
 			w.SetSvgParser(featureSVGParser{})
-			assertIconTint(t, w.TestRender(nil), tc.labelTint, tc.name)
+			assertIconTint(t, w.TestRender(nil), labelInk, tc.name)
 		})
 	}
 }
 
-func TestFocusedShadowedActionButtonShowsInsetFocusOutline(t *testing.T) {
+func TestFocusedShadowedActionButtonUsesAccentBorder(t *testing.T) {
 	w := gui.NewTestWindow(t, gui.WindowCfg{
 		Width: 320, Height: 200,
 		OnInit: func(w *gui.Window) {
 			w.SetView(func(*gui.Window) gui.View {
-				return appButton(gui.ButtonCfg{
+				return appActionButton(gui.ButtonCfg{
 					ID: "action", Label: "Save", Variant: gui.ButtonPrimary,
 					OnClick: func(gui.EventCtx) {},
 				})
@@ -264,24 +328,27 @@ func TestFocusedShadowedActionButtonShowsInsetFocusOutline(t *testing.T) {
 		t.Fatal("action button layout missing")
 	}
 	hasShadow := false
-	hasOutline := false
+	hasInsetOutline := false
 	for _, cmd := range w.Renderers() {
 		switch {
-		case cmd.Kind == gui.RenderShadow && cmd.Color.Eq(appButtonShadow.Color):
+		case cmd.Kind == gui.RenderShadow && cmd.Color.Eq(appPrimaryButtonShadow.Color):
 			if testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H, button.Shape.X, button.Shape.Y, button.Shape.Width, button.Shape.Height) {
 				hasShadow = true
 			}
-		case cmd.Kind == gui.RenderStrokeRect && cmd.Color.Eq(gui.White) && cmd.Thickness > 0:
+		case cmd.Kind == gui.RenderStrokeRect && cmd.Color.Eq(gui.CurrentTheme().TextStyleDef.Color) && cmd.Thickness > 0:
 			if testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H, button.Shape.X, button.Shape.Y, button.Shape.Width, button.Shape.Height) {
-				hasOutline = true
+				hasInsetOutline = true
 			}
 		}
 	}
 	if !hasShadow {
 		t.Fatal("primary action button should keep its offset elevation shadow")
 	}
-	if !hasOutline {
-		t.Fatal("focused shadowed action button should render a visible inset focus outline")
+	if !button.Shape.ColorBorder.Eq(torOSAccent) {
+		t.Fatalf("focused primary action border = %+v, want accent border %+v", button.Shape.ColorBorder, torOSAccent)
+	}
+	if hasInsetOutline {
+		t.Fatal("focused action button should not render an inset focus outline")
 	}
 }
 

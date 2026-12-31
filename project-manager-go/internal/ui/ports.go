@@ -413,7 +413,7 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 	ensurePortEditorState(p)
 	theme := gui.CurrentTheme()
 	buttonPadding := gui.NewPadding(3, 8, 3, 8)
-	allPorts := gui.Checkbox(gui.CheckboxCfg{
+	allPorts := appCheckbox(gui.CheckboxCfg{
 		ID: "ports-all-listening", Label: "All listening ports",
 		A11YCfg:  gui.A11YCfg{A11YLabel: "All listening ports"},
 		Selected: p.allPorts, Disabled: p.busy,
@@ -432,7 +432,7 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 			ctx.Consume()
 		},
 	})
-	resetButton := appButton(gui.ButtonCfg{
+	resetButton := appActionButton(gui.ButtonCfg{
 		ID: "ports-reset-defaults", Label: "Reset to default ports list", Padding: buttonPadding,
 		Disabled: p.busy,
 		OnClick: func(ctx gui.EventCtx) {
@@ -453,7 +453,7 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 		refreshButton,
 		allPorts,
 		gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
-		gui.WithTooltip(w, gui.WithTooltipCfg{
+		appTooltip(w, gui.WithTooltipCfg{
 			ID: "ports-reset-tooltip", Text: "Default ports: " + formatPortSelectionForDisplay(defaultPortsSelection) + ".",
 			Delay: 600 * time.Millisecond, Content: []gui.View{resetAction},
 		}),
@@ -495,26 +495,30 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 	}
 	var rows []gui.View
 	if p.busy && len(p.rows) == 0 && p.err == nil {
-		rows = append(rows, gui.Label("Inspecting TCP listeners…", theme.TextStyleBodySmall))
+		rows = append(rows, pageMessageInset(gui.Label("Inspecting TCP listeners…", theme.TextStyleBodySmall)))
 	} else if !p.busy && len(filtered) == 0 && p.err == nil {
 		message := "No accessible processes match the selected ports. Include more ports, show all listening ports, or refresh."
 		if len(p.rows) == 0 {
 			message = "No accessible TCP listeners were found. Refresh to inspect again."
 		}
-		rows = append(rows, gui.Text(gui.TextCfg{ID: "ports-empty", Text: message, TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
+		rows = append(rows, pageMessageInset(gui.Text(gui.TextCfg{ID: "ports-empty", Text: message, TextStyle: theme.TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit})))
 	}
+	portRows := make([]gui.View, 0, len(filtered))
 	for _, row := range filtered {
-		rows = append(rows, portRowView(w, p, row))
+		portRows = append(portRows, portRowView(w, p, row))
 	}
-	list := gui.Column(gui.ContainerCfg{
-		ID: "ports-list", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NewPadding(4, 8, 8, 8), Spacing: gui.SpacingPx(6), Content: rows,
+	rows = append(rows, appJoinListDividers(portRows)...)
+	list := appScrollable(gui.ContainerCfg{
+		ID: "ports-list", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(4, 8, 8, 8), 6, rows)
+	infoItems := append([]gui.View{meta, selection}, messages...)
+	info := gui.Column(gui.ContainerCfg{
+		Sizing: gui.FillFit, Padding: gui.NewPadding(0, pageContentPadding, 0, pageContentPadding),
+		Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: infoItems,
 	})
-	controls := []gui.View{toolbar, meta, selection}
-	controls = append(controls, messages...)
 	content := gui.Column(gui.ContainerCfg{
 		ID: "ports-page-content", Sizing: gui.FillFill, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: append(controls, list),
+		Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: []gui.View{toolbar, info, list},
 	})
 	return pageLayout(destinationPorts, "Ports", nil, content)
 }
@@ -578,7 +582,7 @@ func portRowView(w *gui.Window, p *portsState, row portops.PortListener) gui.Vie
 	if expanded {
 		chevron = "chevron"
 	}
-	detailToggle := appButton(gui.ButtonCfg{
+	detailToggle := appListRowButton(gui.ButtonCfg{
 		ID:      stableWidgetID("port-details-toggle", key),
 		A11YCfg: gui.A11YCfg{A11YLabel: "Toggle details for " + fallbackText(row.Name, "process")},
 		Content: []gui.View{gui.Row(gui.ContainerCfg{
@@ -604,7 +608,7 @@ func portRowView(w *gui.Window, p *portsState, row portops.PortListener) gui.Vie
 		},
 	})
 	headerRow := gui.Row(gui.ContainerCfg{
-		Sizing: gui.FillFit, Padding: gui.NewPadding(4, 6, 4, 8),
+		Sizing: gui.FillFit, Padding: gui.NewPadding(6, 10, 6, 12),
 		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignTop,
 		Content: []gui.View{detailToggle, stop},
 	})

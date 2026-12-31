@@ -1,13 +1,12 @@
 package ui
 
 import (
-	"math"
 	"testing"
 
 	"github.com/go-gui-org/go-gui/gui"
 )
 
-func TestTicketSidebarRowsUsePartialBottomSeparators(t *testing.T) {
+func TestTicketSidebarRowsUseFullWidthBottomSeparators(t *testing.T) {
 	wsA := workspace{ID: "alpha-id", Name: "Alpha", Slug: "alpha"}
 	wsB := workspace{ID: "beta-id", Name: "Beta", Slug: "beta"}
 	state := &appState{
@@ -78,28 +77,17 @@ func TestTicketSidebarRowsUsePartialBottomSeparators(t *testing.T) {
 		t.Fatal("non-final ticket row divider layout missing")
 	}
 	if divider.Shape.Height != sidebarRowDividerHeight {
-		t.Fatalf("row divider height = %.1f, want %d", divider.Shape.Height, sidebarRowDividerHeight)
+		t.Fatalf("row divider height = %.1f, want %.1f", divider.Shape.Height, sidebarRowDividerHeight)
 	}
-	if divider.Shape.Padding.Left != sidebarRowDividerInset || divider.Shape.Padding.Right != sidebarRowDividerInset {
-		t.Fatalf("row divider insets = %.1f/%.1f, want %d/%d",
-			divider.Shape.Padding.Left, divider.Shape.Padding.Right, sidebarRowDividerInset, sidebarRowDividerInset)
+	if divider.Shape.Padding.Left != 0 || divider.Shape.Padding.Right != 0 {
+		t.Fatalf("row divider insets = %.1f/%.1f, want 0/0 full-width flush dividers",
+			divider.Shape.Padding.Left, divider.Shape.Padding.Right)
 	}
-	if len(divider.Children) != 1 || divider.Children[0].Shape == nil {
-		t.Fatalf("row divider line missing: %+v", divider.Children)
+	if !divider.Shape.Color.Eq(torOSRowLine) {
+		t.Fatalf("row divider color = %+v, want TorOS light-grey separator %+v", divider.Shape.Color, torOSRowLine)
 	}
-	line := divider.Children[0].Shape
-	if !line.Color.Eq(c64GrayBridgeRowLine) {
-		t.Fatalf("row divider color = %+v, want low-opacity %+v", line.Color, c64GrayBridgeRowLine)
-	}
-	if c64GrayBridgeRowLine.A == 0 || c64GrayBridgeRowLine.A >= 255 {
-		t.Fatalf("row divider alpha = %d, want partial opacity", c64GrayBridgeRowLine.A)
-	}
-	if line.Height != sidebarRowDividerHeight {
-		t.Fatalf("row divider line height = %.1f, want %d", line.Height, sidebarRowDividerHeight)
-	}
-	if want := divider.Shape.Width - 2*sidebarRowDividerInset; math.Abs(float64(line.Width-want)) > 0.1 {
-		t.Fatalf("row divider line width = %.1f, want partial width %.1f (outer %.1f)",
-			line.Width, want, divider.Shape.Width)
+	if divider.Shape.Width <= 0 {
+		t.Fatalf("row divider should span the full list width: width=%.1f", divider.Shape.Width)
 	}
 	if divider.Shape.Y < firstButton.Shape.Y+firstButton.Shape.Height-0.01 {
 		t.Fatalf("row divider should sit below its ticket row: buttonBottom=%.1f dividerY=%.1f",
@@ -113,7 +101,7 @@ func TestTicketSidebarRowsUsePartialBottomSeparators(t *testing.T) {
 	}
 }
 
-func TestWorkspaceSidebarTicketGroupsUsePartialBottomSeparators(t *testing.T) {
+func TestWorkspaceSidebarTicketGroupsUseFullWidthBottomSeparators(t *testing.T) {
 	wsA := workspace{ID: "alpha-id", Name: "Alpha", Slug: "alpha"}
 	wsB := workspace{ID: "beta-id", Name: "Beta", Slug: "beta"}
 	state := &appState{
@@ -142,11 +130,15 @@ func TestWorkspaceSidebarTicketGroupsUsePartialBottomSeparators(t *testing.T) {
 		t.Fatal("workspace sidebar final shared ticket should not trail a divider")
 	}
 	divider, ok := layout.FindByID(sharedDividerIDs[0])
-	if !ok || divider == nil || divider.Shape == nil || len(divider.Children) != 1 || divider.Children[0].Shape == nil {
+	if !ok || divider == nil || divider.Shape == nil {
 		t.Fatal("workspace sidebar divider layout missing")
 	}
-	if !divider.Children[0].Shape.Color.Eq(c64GrayBridgeRowLine) {
-		t.Fatalf("workspace sidebar divider color = %+v, want %+v", divider.Children[0].Shape.Color, c64GrayBridgeRowLine)
+	if !divider.Shape.Color.Eq(torOSRowLine) {
+		t.Fatalf("workspace sidebar divider color = %+v, want %+v", divider.Shape.Color, torOSRowLine)
+	}
+	if divider.Shape.Padding.Left != 0 || divider.Shape.Padding.Right != 0 {
+		t.Fatalf("workspace sidebar divider insets = %.1f/%.1f, want full-width flush",
+			divider.Shape.Padding.Left, divider.Shape.Padding.Right)
 	}
 	for _, key := range []string{"beta-id\x00shared-b.md", "alpha-id\x00owned.md"} {
 		if ids := w.ResolveID(stableWidgetID("workspace-sidebar-ticket-tree", key)); len(ids) != 0 {

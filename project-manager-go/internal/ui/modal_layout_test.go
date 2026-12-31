@@ -189,10 +189,10 @@ func TestAppModalPinnedRegionsStayFixedWhileBodyScrolls(t *testing.T) {
 					},
 					Body: tall,
 					PinnedBottom: []gui.View{
-						gui.Switch(gui.SwitchCfg{ID: "test-pinned-choice", Label: "Keep visible"}),
+						appSwitch(gui.SwitchCfg{ID: "test-pinned-choice", Label: "Keep visible"}),
 					},
 					Footer: []gui.View{
-						appButton(gui.ButtonCfg{ID: "test-footer-action", Label: "Close"}),
+						appActionButton(gui.ButtonCfg{ID: "test-footer-action", Label: "Close"}),
 					},
 				})
 			})

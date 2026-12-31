@@ -146,8 +146,8 @@ func (s *appState) workTicketPanel(window *gui.Window, state *appState) gui.View
 	}
 	hasContent := t.path != "" || t.content != ""
 	retryButton := func(ws workspace) gui.View {
-		return appButton(gui.ButtonCfg{
-			ID: "retry-work-ticket", Label: "Retry", Padding: gui.NewPadding(3, 8, 3, 8),
+		return appActionButton(gui.ButtonCfg{
+			ID: "retry-work-ticket", Label: "Retry",
 			OnClick: func(ctx gui.EventCtx) {
 				cur := gui.State[appState](ctx.Window)
 				cur.loadWorkTicket(ctx.Window, cur.work.generation, cur.work.TicketName, ws, cur.work.Archived)
@@ -170,11 +170,10 @@ func (s *appState) workTicketPanel(window *gui.Window, state *appState) gui.View
 		return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NewPadding(8, 12, 8, 12), Spacing: gui.SpacingPx(8), Content: items})
 	}
 	parsed := ticketfiles.ParseTicket(state.work.TicketName, t.content)
-	content := gui.Column(gui.ContainerCfg{
-		ID: "work-ticket-content", Sizing: gui.FillFill, Scrollable: true, ScrollMode: gui.ScrollVerticalOnly,
-		Padding: gui.NewPadding(6, 12, 6, 12), Spacing: gui.SpacingPx(0),
-		Content: []gui.View{ticketReaderColumn(ticketReaderItems(window, parsed))},
-	})
+	content := appScrollable(gui.ContainerCfg{
+		ID: "work-ticket-content", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+		Color: torOSMarkdownSurface,
+	}, gui.NewPadding(6, 12, 6, 12), 0, []gui.View{ticketReaderColumn(ticketReaderItems(window, parsed))})
 	if !t.loading && t.err == nil {
 		return content
 	}

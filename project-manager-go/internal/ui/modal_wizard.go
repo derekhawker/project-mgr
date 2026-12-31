@@ -7,9 +7,9 @@ import (
 )
 
 // wizardStepIndicator renders the shared numbered stepper used by modal
-// wizards. Active numbers fill with the accent color inside a 36px (2.25rem)
-// square capped at the 2px radius; a 1px connector links the steps and labels
-// sit beneath them.
+// wizards. Active numbers fill with a soft primary blue inside a 36px
+// (2.25rem) circle; a 1px connector links the steps and labels sit beneath
+// them.
 func wizardStepIndicator(id string, active int, labels ...string) gui.View {
 	theme := gui.CurrentTheme()
 	var parts []gui.View
@@ -21,16 +21,16 @@ func wizardStepIndicator(id string, active int, labels ...string) gui.View {
 		borderColor := theme.ColorBorder
 		labelStyle := theme.TextStyleBodySmall
 		if isActive {
-			numberStyle.Color = theme.ColorTextOnAccent
-			circleColor = theme.ColorAccent
-			borderColor = theme.ColorAccent
+			numberStyle.Color = theme.TextStyleBodySmall.Color
+			circleColor = torOSPrimaryHover
+			borderColor = torOSPrimaryEdge
 			labelStyle = labelStyle.Bold()
 		} else {
 			numberStyle.Color = theme.TextStyleBodySmall.Color
 			labelStyle.Color = mutedIconColor()
 		}
-		circle := gui.Row(gui.ContainerCfg{
-			Sizing: gui.FixedFixed, Width: 36, Height: 36, Radius: gui.RadiusPx(2),
+		circle := gui.Circle(gui.ContainerCfg{
+			Sizing: gui.FixedFixed, Width: 36, Height: 36,
 			Color: circleColor, ColorBorder: borderColor, SizeBorder: gui.BorderPx(1),
 			Padding: gui.NoPadding, HAlign: gui.HAlignCenter, VAlign: gui.VAlignMiddle,
 			A11YCfg: gui.A11YCfg{A11YLabel: "Step " + string(rune('0'+number)) + ": " + label},
@@ -119,6 +119,9 @@ func wizardProgressPanel(id, title string, rows []wizardProgressRow) gui.View {
 	var content []gui.View
 	content = append(content, gui.Text(gui.TextCfg{ID: id + "-title", Text: title, TextStyle: titleStyle, Sizing: gui.FillFit}))
 	for index, row := range rows {
+		if index > 0 {
+			content = append(content, appListDivider(""))
+		}
 		dotColor := progressStatusColor(row.Status)
 		statusStyle := baseStatusStyle
 		statusStyle.Color = progressStatusTextColor(row.Status)

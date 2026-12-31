@@ -182,7 +182,7 @@ func TestReviewNavigatorProvidesWideSplitterHandle(t *testing.T) {
 	if handle.Shape.Width != navigatorHandleWidth {
 		t.Fatalf("review splitter handle width = %.1f, want %.1f", handle.Shape.Width, navigatorHandleWidth)
 	}
-	if !handle.Shape.Color.Eq(c64GrayBridgePanel) {
+	if !handle.Shape.Color.Eq(torOSPanel) {
 		t.Fatalf("review splitter handle color = %+v, want panel grey", handle.Shape.Color)
 	}
 	if got := navigatorContentWidth(w) - navigatorAvailableWidth(w); got != navigatorHandleWidth {
