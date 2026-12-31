@@ -9,7 +9,6 @@ import { discoverRules, matchesPath, observedFilePaths, parseRule } from "./rule
 const hook = registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "@opencode/plugin") return { url: "data:text/javascript,export const Plugin = { define: x => x }", shortCircuit: true };
-    if (specifier === "@opencode/plugin/rpc") return { url: "data:text/javascript,export const Rpc = { define: x => x }", shortCircuit: true };
     return next(specifier, context);
   },
 });
@@ -61,10 +60,8 @@ test("injects global and newly matched rules once through V2 hooks", async (t) =
 
   const hooks = {};
   const messages = [];
-  const notifications = [];
   const ctx = {
     location: { directory },
-    rpc: { register: async () => ({ events: { emit: async (_type, event) => notifications.push(event) }, dispose: async () => {} }) },
     session: {
       hook: async (name, callback) => { hooks[`session.${name}`] = callback; return { dispose: async () => {} }; },
       synthetic: async (message) => { messages.push(message); },
@@ -88,7 +85,7 @@ test("injects global and newly matched rules once through V2 hooks", async (t) =
   await hooks["tool.execute.after"]({ tool: "read", sessionID: "ses_test", input: { filePath: "src/app.ts" }, status: "completed" });
   await hooks["tool.execute.after"]({ tool: "read", sessionID: "ses_test", input: { filePath: "src/app.ts" }, status: "completed" });
   assert.equal(messages.length, 2);
-  assert.deepEqual(notifications.map((event) => event.rule), [".agents/rules/global.md", ".agents/rules/typescript.md"]);
+  assert.doesNotMatch(messages[0].text, /Typed/);
   assert.match(messages[1].text, /Typed/);
   assert.doesNotMatch(messages[1].text, /paths:/);
   assert.equal(messages[1].description, "Rule loaded: .agents/rules/typescript.md");
@@ -105,7 +102,6 @@ test("retries rule injection after synthetic admission fails", async (t) => {
   let after;
   const ctx = {
     location: { directory },
-    rpc: { register: async () => ({ events: { emit: async () => {} }, dispose: async () => {} }) },
     session: {
       hook: async () => ({ dispose: async () => {} }),
       synthetic: async (message) => {
@@ -122,28 +118,6 @@ test("retries rule injection after synthetic admission fails", async (t) => {
   await after(event);
   assert.equal(attempts, 2);
   assert.equal(messages.length, 1);
-  assert.equal(messages[0].description, "Rule loaded: .agents/rules/rule.md");
-  await cleanup();
-});
-
-test("a failed notification does not cause a delivered rule to be injected again", async (t) => {
-  const directory = await fixture(t);
-  await mkdir(join(directory, ".agents/rules"), { recursive: true });
-  await writeFile(join(directory, ".agents/rules/rule.md"), "---\npaths: ['**/*.ts']\n---\nRule body");
-  let after;
-  const messages = [];
-  const ctx = {
-    location: { directory },
-    rpc: { register: async () => ({ events: { emit: async () => { throw new Error("disconnected"); } }, dispose: async () => {} }) },
-    session: { hook: async () => ({ dispose: async () => {} }), synthetic: async (message) => messages.push(message) },
-    tool: { hook: async (_name, callback) => { after = callback; return { dispose: async () => {} }; } },
-  };
-  const cleanup = await setup(ctx);
-  const event = { tool: "read", sessionID: "ses_test", input: { path: "src/main.ts" }, status: "completed" };
-  await after(event);
-  await after(event);
-  assert.equal(messages.length, 1);
-  assert.match(messages[0].text, /Rule body/);
   assert.equal(messages[0].description, "Rule loaded: .agents/rules/rule.md");
   await cleanup();
 });

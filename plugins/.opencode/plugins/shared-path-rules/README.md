@@ -62,12 +62,10 @@ not count as an observation.
 The plugin observes successful `read`, `write`, `edit`, `apply_patch`, and
 `lsp` tool calls. When a rule is successfully delivered, it appears in the chat
 as an inline synthetic notice whose description names the rule's project-relative
-path (`Rule loaded: <path>`), and the active session's TUI also shows a live
-toast with the same path. Toasts are live notifications, not a history; a
-disconnected or background session can miss them, while the inline notice
-remains in the session transcript. The plugin does not implement other
-`opencode-rules` conditions or live reload of rule files during an already
-loaded session.
+path (`Rule loaded: <path>`). There is no separate popup or toast notification;
+the inline notice remains in the session transcript. The plugin does not
+implement other `opencode-rules` conditions or live reload of rule files during
+an already loaded session.
 
 ## Tests
 
