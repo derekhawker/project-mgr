@@ -81,9 +81,13 @@ func TestSharedSecondSidebarGeometryAcrossDestinations(t *testing.T) {
 						t.Fatalf("width %d %s bottom=%.1f, want shared bottom %.1f", width, id, got, sharedBottom)
 					}
 				}
-				if shape.SizeBorder != torOSDividerWidth || !shape.ColorBorder.Eq(torOSDivider) || shape.Radius > 2.01 {
-					t.Fatalf("width %d %s should carry the framed 2px light-grey border with capped radius: width=%g border=%+v radius=%.1f",
-						width, id, shape.SizeBorder, shape.ColorBorder, shape.Radius)
+				wantBorder := torOSDivider
+				if fill.Eq(torOSSidebar) || fill.Eq(torOSSidebarSeam) {
+					wantBorder = torOSSidebarSeam
+				}
+				if shape.SizeBorder != torOSDividerWidth || !shape.ColorBorder.Eq(wantBorder) || shape.Radius > 2.01 {
+					t.Fatalf("width %d %s should carry the framed 2px border %+v with capped radius: width=%g border=%+v radius=%.1f",
+						width, id, wantBorder, shape.SizeBorder, shape.ColorBorder, shape.Radius)
 				}
 				if !shape.Color.Eq(fill) {
 					t.Fatalf("width %d %s fill=%+v, want %+v", width, id, shape.Color, fill)

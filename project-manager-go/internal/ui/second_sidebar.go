@@ -30,17 +30,18 @@ type secondSidebarPaneConfig struct {
 	Fill      gui.Color
 	Padding   float32
 	Spacing   float32
-	// Unframed omits the 2px light-grey border and shadow border for pure
+	// Unframed omits the 2px border and shadow border for pure
 	// layout/background wrappers such as the outer ticket-sidebar column.
 	Unframed bool
 	Content  []gui.View
 }
 
 // secondSidebarPane is the shared panel surface for a second sidebar or a
-// single-pane destination list. Sidebars use the pale-yellow TorOS file-pane
-// fill; framed panes carry the shared 2px light-grey border and shadow border,
-// with caller-supplied padding and spacing (use secondSidebarPadding for the
-// standard 8px inset).
+// single-pane destination list. Sidebars use the warm-grey TorOS file-pane
+// fill; framed panes carry the shared 2px border and shadow border, with
+// caller-supplied padding and spacing (use secondSidebarPadding for the
+// standard 8px inset). Sidebar/file panes frame themselves with the sidebar seam
+// so they never get a light outline; other light panes keep torOSDivider.
 func secondSidebarPane(cfg secondSidebarPaneConfig) gui.View {
 	padding := cfg.Padding
 	spacing := cfg.Spacing
@@ -58,6 +59,9 @@ func secondSidebarPane(cfg secondSidebarPaneConfig) gui.View {
 	if !cfg.Unframed {
 		sizeBorder = gui.BorderPx(torOSDividerWidth)
 		colorBorder = torOSDivider
+		if fill.Eq(torOSSidebar) || fill.Eq(torOSSidebarSeam) {
+			colorBorder = torOSSidebarSeam
+		}
 		shadow = torOSElevationShadow
 	}
 	container := gui.ContainerCfg{

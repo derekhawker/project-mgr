@@ -477,7 +477,7 @@ func workbenchStrip(id string, content []gui.View) gui.View {
 	return gui.Row(gui.ContainerCfg{
 		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4),
 		Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
-		Color: torOSControlWell, SizeBorder: gui.BorderThin,
+		Color: torOSPage, SizeBorder: gui.BorderThin,
 		ColorBorder: torOSControlBorder, Radius: gui.RadiusPx(appButtonCornerRadius),
 		Content: content,
 	})

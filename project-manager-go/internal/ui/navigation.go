@@ -27,7 +27,7 @@ type navigationDestination struct {
 // appNavigationDestinations is the single source of truth for destination
 // labels, shortcuts, icons, and accents. Page breadcrumb icons derive their
 // accent from the destination id, never from user-written titles; the active
-// navigation item uses the shared golden selection fill.
+// navigation item uses the neutral light-surface selection fill.
 var appNavigationDestinations = []navigationDestination{
 	{ID: destinationTickets, Accent: appAccentBlue, Short: "Tix", Label: "Tickets", Icon: "ticket"},
 	{ID: destinationQuickRequests, Accent: appAccentOchre, Short: "QRs", Label: "Quick requests", Icon: "list"},
@@ -146,11 +146,12 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 		toggleIcon, toggleLabel = "chevron", "Collapse navigation menu"
 		toggleState = gui.AccessStateExpanded
 	}
-	// The rail header uses the TorOS window title treatment: a seamless white
-	// strip with bold title, ribbed field, and a square bevel toggle button.
-	// The tile sits directly on the white rail without an outer frame or inner
-	// separator. Keep the toggle on the same left inset in both states so its
-	// icon stays on the rail's fixed icon column as the rail widens.
+	// The rail header uses the TorOS window title treatment: a seamless
+	// light-grey strip with bold title, ribbed field, and a square bevel toggle
+	// button. The tile sits directly on the light-grey rail without an outer
+	// frame or inner separator. Keep the toggle on the same left inset in both
+	// states so its icon stays on the rail's fixed icon column as the rail
+	// widens.
 	titleText := "PM"
 	if expanded {
 		titleText = "Project Manager"
@@ -212,9 +213,9 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 			bottomRow,
 		},
 	})
-	// The rail body uses the pure-white main-navigation treatment while the
-	// title bar keeps the white/blue TorOS window chrome and selected items
-	// keep the shared golden selection fill. A single 3px opaque black shadow
+	// The rail body uses the light-grey main-navigation treatment while the
+	// title bar keeps the TorOS window chrome and selected items use the
+	// neutral light-surface selection fill. A single 3px opaque black shadow
 	// on the right edge separates the rail from every page surface.
 	return gui.SidePanel(gui.SidePanelCfg{
 		ID: "app-navigation-rail", Open: true, Width: state.navigationRailWidth(),
@@ -248,17 +249,18 @@ func appNavigationItem(w *gui.Window, state *appState, destination navigationDes
 		labelText = destination.Label
 	}
 	if selected {
-		// Keep the active item a flat ghost button with the shared golden
-		// TorOS selection fill and the uniform 2px dark selected-state outer
-		// border; the absence of an elevation shadow lets go-gui draw the
-		// outside focus glow on keyboard focus without an inset border.
+		// Keep the active item a flat ghost button with the neutral
+		// light-surface selection fill and the uniform 2px neutral
+		// selected-state outer border; the absence of an elevation shadow lets
+		// go-gui draw the outside focus glow on keyboard focus without an
+		// inset border.
 		cfg.A11YState = gui.AccessStateSelected
 		cfg.SizeBorder = gui.BorderPx(torOSDividerWidth)
 		cfg.Colors = gui.ColorSet{
-			Base: torOSMenuHighlight, Hover: torOSMenuPressed, Click: torOSMenuPressed, Focus: torOSMenuHighlight,
-			Border: torOSAccent, BorderFocus: torOSAccent,
+			Base: torOSSelectionFill, Hover: torOSSelectionHover, Click: torOSSelectionPressed, Focus: torOSSelectionFill,
+			Border: torOSSelectionBorder, BorderFocus: torOSSelectionBorder,
 		}
-		ink = torOSMenuInk
+		ink = torOSText
 	}
 	labelStyle := gui.CurrentTheme().TextStyleBody
 	labelStyle.Color = ink
@@ -293,7 +295,10 @@ func appNavigationItem(w *gui.Window, state *appState, destination navigationDes
 // the remaining space of the TorOS window title bar. The parent clips the
 // fixed tick run to the available width.
 func torOSWindowTitleBarRibbing() gui.View {
-	const ribCount = 36
+	// Keep the tick field narrow enough that the expanded title row fits the
+	// rail's inner width; FillFixed then stretches it across the remaining
+	// space on wider rails.
+	const ribCount = 14
 	ribs := make([]gui.View, 0, ribCount)
 	for range ribCount {
 		ribs = append(ribs, gui.Row(gui.ContainerCfg{

@@ -255,3 +255,51 @@ func TestArchivedTicketRowMenuOffersRestoreAndKeepsDate(t *testing.T) {
 		t.Fatalf("Restore ticket menu item missing: %v", ids)
 	}
 }
+
+func TestTicketRowMenuButtonMatchesActionHeightAndCentersIcon(t *testing.T) {
+	root := t.TempDir()
+	ticketRoot := filepath.Join(root, "tickets")
+	if err := os.MkdirAll(filepath.Join(ticketRoot, "alpha"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	draft := ticketfiles.Ticket{Name: "draft.md", Title: "Draft ticket", Status: "draft"}
+	state := &appState{
+		dataPath: featureDB(t), ticketRoot: ticketRoot,
+		selectedWorkspace: "ws1",
+		workspaces:        []workspace{{ID: "ws1", Name: "Alpha", Slug: "alpha"}},
+		tickets:           []ticketfiles.Ticket{draft},
+	}
+	w := testTicketRowWindow(t, state)
+	layout := w.TestRender(nil)
+	workLayout := portsTestLayoutByLeaf(t, w, layout, stableWidgetID("ticket-work", draft.Name))
+	menuID := stableWidgetID("ticket-actions-menu", draft.Name)
+	menuButton := resolveTicketRowMenuButton(t, w, menuID)
+	menuLayout, ok := layout.FindByID(menuButton)
+	if !ok || menuLayout.Shape == nil {
+		t.Fatalf("ticket row menu button layout missing for %s", menuButton)
+	}
+	if diff := menuLayout.Shape.Height - workLayout.Shape.Height; diff < -0.01 || diff > 0.01 {
+		t.Fatalf("menu button height = %.2f, want Work button height %.2f",
+			menuLayout.Shape.Height, workLayout.Shape.Height)
+	}
+	if diff := menuLayout.Shape.Width - menuLayout.Shape.Height; diff < -0.01 || diff > 0.01 {
+		t.Fatalf("menu button should stay square: width=%.2f height=%.2f",
+			menuLayout.Shape.Width, menuLayout.Shape.Height)
+	}
+	if len(menuLayout.Children) == 0 || menuLayout.Children[0].Shape == nil ||
+		len(menuLayout.Children[0].Children) == 0 || menuLayout.Children[0].Children[0].Shape == nil {
+		t.Fatal("menu button icon layout missing")
+	}
+	icon := menuLayout.Children[0].Children[0].Shape
+	button := menuLayout.Shape
+	iconCenterX := icon.X + icon.Width/2
+	iconCenterY := icon.Y + icon.Height/2
+	buttonCenterX := button.X + button.Width/2
+	buttonCenterY := button.Y + button.Height/2
+	if diff := iconCenterX - buttonCenterX; diff < -0.01 || diff > 0.01 {
+		t.Fatalf("menu icon center x = %.2f, button center x = %.2f", iconCenterX, buttonCenterX)
+	}
+	if diff := iconCenterY - buttonCenterY; diff < -0.01 || diff > 0.01 {
+		t.Fatalf("menu icon center y = %.2f, button center y = %.2f", iconCenterY, buttonCenterY)
+	}
+}

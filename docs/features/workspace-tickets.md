@@ -36,15 +36,18 @@ automated tests:
   and a separate Tickets panel separate it from recent tickets, which list
   session-backed active tickets globally by modification time, grouped only by
   consecutive display label, so a label can appear in several groups when other
-  tickets fall between its rows. The white page-background outer sidebar column
-  adds no padding of its own; both stacked pale-yellow framed panels span the
-  full 280px sidebar width and use the shared 8px pane padding, matching the
-  panel edges and content inset of Pull Requests and Workspaces. The **Quick
-  Requests** and **Tickets** section headings are visually hidden
-  screen-reader headings. Group labels are non-clickable bold muted headings
-  with space before their tickets; rows have no per-ticket chevron arrows or
-  tree connectors, have extra internal left padding, and instead use a
-  full-width 2px light-grey bottom rule between adjacent tickets. There is no Recent/Workspaces tab bar. Clicking a ticket
+  tickets fall between its rows. The dark `torOSSidebarSeam` outer sidebar
+  column adds no padding of its own; both stacked warm-grey (`#C2C2BC`) framed
+  panels span the full 280px sidebar width and use the shared 8px pane padding,
+  matching the panel edges and content inset of Pull Requests and Workspaces.
+  The **Quick Requests** and **Tickets** section headings are visually hidden
+  screen-reader headings. Group labels are non-clickable bold muted dark-ink
+  headings with space before their tickets; rows have no per-ticket chevron
+  arrows or tree connectors, have extra internal left padding, use dark ink
+  and fill-only neutral grey selection with no border when selected, and instead use
+  a full-width 2px darker `torOSSidebarRowLine` bottom rule between adjacent
+  tickets.
+  There is no Recent/Workspaces tab bar. Clicking a ticket
   enters Work/resume for its owning Workspace; the ticket sidebar auto-collapses
   to a 24px gutter with an expand/collapse button only on the Change Review
   subpage, while every other workbench tab auto-expands the full sidebar.
@@ -67,8 +70,9 @@ automated tests:
   default model selector from the enabled catalog uses a filterable combobox
   when the list exceeds seven items; long selected model labels truncate with
   an ellipsis inside the trigger instead of overflowing into neighboring
-  header controls. Selected ticket rows use the golden highlight fill without
-  a selected border or focus perimeter, even after clicking the row. Work/Resume binds the exact session with
+  header controls. Selected Workspace ticket rows use the neutral
+  `#CCCCC6` selection fill without a selected border or focus perimeter, even
+  after clicking the row. Work/Resume binds the exact session with
   instruction preparation and opens a session workbench showing history
   without a follow-up prompt. Cancel and Restore lifecycle actions preserve
   Markdown bytes and archived conversations; Restore closes an open workbench
@@ -286,8 +290,8 @@ the navigation rail, stable expanded icon alignment, Workspaces toolbar
 tooltips and no navigation-rail tooltips, the sidebar gap between the Quick
 Requests and Tickets panels, screen-reader-only sidebar headings, ticket-sidebar
 partial bottom separators, extra row left padding, and group spacing, a flat
-flat destination heading on the white page with an accent vertical bar and
-standard dark title text on the shared page-heading frame with zero masthead top padding
+destination heading on the `#DDDDDD` page with standard dark title text on the
+shared page-heading frame with zero masthead top padding
 spanning above the sidebar and content, single-level top-level destination
 breadcrumbs and nested workspace breadcrumb navigation, shared top action bar
 alignment across Workspaces/Repositories/Ports/Quick Requests/Tickets, ticket

@@ -252,10 +252,12 @@ func TestActionButtonStateFills(t *testing.T) {
 	w.EventFn(&gui.Event{Type: gui.EventMouseDown, MouseButton: gui.MouseLeft, MouseX: x, MouseY: y})
 	shape = find()
 	assertThemeColor(t, "pressed fill", shape.Color, torOSActive)
+	assertThemeColor(t, "pressed border", shape.ColorBorder, torOSControlPressedBorder)
 
 	w.EventFn(&gui.Event{Type: gui.EventMouseUp, MouseButton: gui.MouseLeft, MouseX: x, MouseY: y})
 	shape = find()
 	assertThemeColor(t, "released fill", shape.Color, torOSControlHover)
+	assertThemeColor(t, "released border", shape.ColorBorder, torOSControlBorder)
 }
 
 func TestIconButtonsUseLabelInkExceptDefaultIconOnly(t *testing.T) {

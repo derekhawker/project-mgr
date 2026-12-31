@@ -5,29 +5,53 @@ import "github.com/go-gui-org/go-gui/gui"
 // TorOS-inspired theme tokens.
 //
 // The palette follows the TorOS reference (https://androidarts.com/Sony/Sony.htm):
-// a white default window surface, pale-yellow sidebars and menus with a golden
-// selection, light-grey window chrome and 2px element separators, and the
-// distinctive light-blue scrollbar hardware. Blue stays a small hardware and
-// icon accent, never a large UI surface. The external reference stays a design
-// guide; the app ships only the swatches and geometry it uses.
+// a light-grey default window surface, warm-grey sidebars and file panes,
+// pale-yellow menus with a golden menu selection, neutral light-surface and
+// neutral sidebar selections, white inputs and default buttons,
+// light-grey window chrome and 2px element separators, and the distinctive
+// light-blue scrollbar hardware. Blue stays a small hardware and icon accent,
+// never a large UI surface. The external reference stays a design guide; the
+// app ships only the swatches and geometry it uses.
 const (
 	torOSDividerWidth    float32 = 2
 	torOSMenuBorderWidth float32 = 1
 )
 
 var (
-	torOSPage                 = gui.White         // default white page/window background
-	torOSSidebar              = gui.Hex(0xF5F0D0) // TorOS pale-yellow sidebar/file pane
-	torOSPanel                = gui.Hex(0xF6F6F2) // near-white raised panel surface
+	torOSPage                 = gui.Hex(0xDDDDDD) // default light-grey page/window background
+	torOSSidebar              = gui.Hex(0xC2C2BC) // slightly darker warm-grey sidebar/file pane
+	torOSPanel                = gui.Hex(0xDDDDDD) // raised panel surface
 	torOSInterior             = gui.Hex(0xDDDDDD) // light-grey inset tab/checkbox fill
 	torOSHover                = gui.RGBA(21, 21, 15, 20)
 	torOSActive               = gui.RGBA(21, 21, 15, 42)
 	torOSRailHover            = gui.Hex(0xECECE8)
 	torOSRailPressed          = gui.Hex(0xDCDCD8)
 	torOSRailInk              = gui.Hex(0x15150F)
-	torOSNavPanel             = gui.White         // pure-white main navigation rail body
-	torOSSidebarSeam          = gui.Hex(0xBDBDBD) // darker-grey separation between stacked sidebar panes
-	torOSDivider              = gui.Hex(0xDDDDDD) // 2px light-grey element separator
+	torOSNavPanel             = gui.Hex(0xDDDDDD) // main navigation rail body
+	torOSSidebarSeam          = gui.Hex(0xA8A8A1) // darker separation between stacked sidebar panes
+	torOSSelectionFill        = gui.Hex(0xCCCCC6) // neutral selected-row fill on light surfaces
+	torOSSelectionHover       = gui.Hex(0xD6D6D0) // neutral selected-row hover on light surfaces
+	torOSSelectionPressed     = gui.Hex(0xBDBDB7) // neutral selected-row press on light surfaces
+	torOSSelectionBorder      = torOSAccent       // neutral selected-state edge on light surfaces
+	torOSSidebarInk           = gui.Hex(0x15150F) // primary dark ink on sidebars
+	torOSSidebarMutedInk      = gui.Hex(0x383832) // muted dark ink on sidebars
+	torOSSidebarHover         = gui.RGBA(21, 21, 15, 20)
+	torOSSidebarPressed       = gui.RGBA(21, 21, 15, 42)
+	torOSSidebarSelected      = gui.Hex(0xD2D2CC) // lighter neutral selected fill on sidebars
+	torOSSidebarSelectedHover = gui.Hex(0xDCDCD6)
+	torOSSidebarSelectedPress = gui.Hex(0xC6C6C0)
+	torOSSidebarEdge          = gui.Hex(0x454541) // dark focus edge on sidebars
+	torOSSidebarRowLine       = gui.Hex(0x9C9C95) // darker 2px rule between sidebar rows
+	torOSSidebarTreeLine      = gui.RGBA(21, 21, 15, 40)
+	torOSSidebarIconFolder    = gui.Hex(0x8A5F12)
+	torOSSidebarIconBlue      = gui.Hex(0x3F559C)
+	torOSSidebarIconGreen     = gui.Hex(0x3E6E22)
+	torOSSidebarIconAmber     = gui.Hex(0x7A4C12)
+	torOSSidebarIconLavender  = gui.Hex(0x5548A8)
+	torOSSidebarIconCyan      = gui.Hex(0x2E6F77)
+	torOSSidebarIconRed       = gui.Hex(0x8C3E34)
+	torOSSidebarIconPurple    = gui.Hex(0x6B2F8A)
+	torOSDivider              = gui.Hex(0xB4B4AE) // 2px visible warm-grey element separator on #DDDDDD surfaces
 	torOSBorder               = torOSDivider
 	torOSSeparator            = torOSDivider
 	torOSText                 = gui.Hex(0x15150F)
@@ -35,7 +59,8 @@ var (
 	torOSRowLine              = torOSDivider // 2px light-grey ticket-row separator
 	torOSTreeLine             = gui.RGBA(21, 21, 15, 32)
 	torOSPopoverInk           = gui.RGBA(21, 21, 15, 60)
-	torOSModalCurtain         = gui.RGBA(21, 21, 15, 128) // dark scrim behind modal dialogs
+	torOSInputPlaceholder     = gui.RGBA(21, 21, 15, 130)
+	torOSModalCurtain         = gui.RGBA(21, 21, 15, 192) // 75% dark scrim behind modal dialogs (50% darker than 128)
 	torOSAccent               = gui.Hex(0x454541)         // dark-ink accent for focus borders and accents
 	torOSBlue                 = gui.Hex(0x5668AC)         // TorOS hardware blue (small highlights only)
 	torOSRed                  = gui.Hex(0x8C3E34)
@@ -44,8 +69,8 @@ var (
 	torOSLavender             = gui.Hex(0x7C70DA)
 	torOSCyan                 = gui.Hex(0x7ABFC7)
 	torOSPurple               = gui.Hex(0x8D47B3)
-	torOSMenuPanel            = torOSSidebar      // TorOS pale-yellow menu/sidebar surface
-	torOSMenuHighlight        = gui.Hex(0xEBCB71) // TorOS golden selected/hover row
+	torOSMenuPanel            = gui.Hex(0xF5F0D0) // TorOS pale-yellow menu surface (menus only)
+	torOSMenuHighlight        = gui.Hex(0xEBCB71) // TorOS golden menu hover/selected row
 	torOSMenuPressed          = gui.Hex(0xD6AE49)
 	torOSMenuInk              = gui.Hex(0x15150F)
 	torOSMenuBorder           = torOSBlue         // 1px blue menu outline (left edge in the reference)
@@ -53,11 +78,11 @@ var (
 	torOSControlWhite         = gui.White         // default raised button face
 	torOSControlHover         = gui.Hex(0xF2F2ED)
 	torOSControlBorder        = gui.Hex(0xC8C8C4) // 1px light perimeter border
-	torOSControlPressedBorder = gui.Hex(0x8A8A84)
+	torOSControlPressedBorder = gui.Hex(0x8A8A84) // darker perimeter while a raised button is held
 	torOSControlOutset        = gui.Hex(0x858580) // 2px darker right/bottom outset edge
-	torOSControlWell          = torOSInterior     // grey hardware well for checkboxes/radios
-	torOSControlWellHover     = gui.Hex(0xD2D2D2)
-	torOSControlWellPressed   = gui.Hex(0xC4C4C4)
+	torOSControlWell          = torOSSidebar      // darkened sidebar grey well for switches/checkboxes/radios
+	torOSControlWellHover     = gui.Hex(0xB4B4AE)
+	torOSControlWellPressed   = gui.Hex(0xA6A6A0)
 	torOSControlBlue          = torOSBlue         // 1px blue hardware control outline
 	torOSControlMark          = gui.Hex(0x000000) // black check/radio mark
 	torOSControlRecess        = gui.Hex(0x7F7F7A) // darker left/top recessed edge for hardware wells
@@ -77,7 +102,7 @@ var (
 	torOSInputBorder          = gui.Hex(0x5668AC)
 	torOSInputRecess          = gui.Hex(0x5A5A55) // darker left/top recessed input border
 	torOSMarkdownSurface      = gui.Hex(0xEFECE4) // soft warm-grey Markdown reading surface
-	torOSTitleBarFill         = gui.White         // TorOS window title-bar face
+	torOSTitleBarFill         = gui.Hex(0xDDDDDD) // TorOS window title-bar face
 	torOSTitleBarBevel        = torOSDivider      // inner grey bevel frame
 	torOSIconFolder           = gui.Hex(0xC18A1C) // colorful TorOS folder/tab icon accents
 	torOSIconFile             = torOSBlue
@@ -93,21 +118,25 @@ var (
 	torOSMenuShadow           = &gui.BoxShadow{Color: gui.RGBA(0, 0, 0, 255), OffsetX: 2, OffsetY: 2}
 	torOSFocusRing            = &gui.BoxShadow{Color: torOSAccent, Spread: 2}
 	torOSRailFocusRing        = &gui.BoxShadow{Color: torOSAccent, Spread: 2}
+	torOSSidebarFocusRing     = &gui.BoxShadow{Color: torOSSidebarEdge, Spread: 2}
 	torOSScrollbarSize        = float32(15)
 	torOSScrollbarMinThumb    = float32(44)
 	torOSScrollbarGap         = float32(0)
 	torOSScrollbarArrowSize   = float32(20)
 	torOSScrollbarArrowGlyph  = float32(10)
 	torOSScrollGrooveWidth    = float32(4)
-	torOSScrollTrack          = gui.Hex(0xFFFFFF) // TorOS white scrollbar gutter
+	torOSScrollTrack          = gui.Hex(0xDDDDDD) // TorOS light-grey scrollbar gutter
 	torOSScrollGroove         = gui.Hex(0xAAAAAA) // centered 4px track groove between arrow zones
 	torOSScrollThumb          = gui.Hex(0xA0CDF0) // TorOS light-blue thumb face
 	torOSScrollThumbBorder    = gui.Hex(0x5668AC) // dark blue thumb outline
 	torOSScrollThumbLine      = gui.Hex(0x7999DA) // 1px thumb ridges and top/left outline
+	torOSScrollTrackDark      = gui.Hex(0x4A4A46) // dark-surface scrollbar gutter
+	torOSScrollGrooveDark     = gui.Hex(0x9A998F) // dark-surface scrollbar groove and arrows
+	torOSScrollThumbDark      = gui.Hex(0x88AECB) // softened blue thumb on dark surfaces
 	torOSScrollThumbRidgeGap  = float32(2)        // gap between repeated 1px thumb ridges
 	torOSScrollThumbMaxRidges = 256
 	torOSScrollThumbShadow    = &gui.BoxShadow{Color: gui.RGBA(0, 0, 0, 220), OffsetX: 2, OffsetY: 2}
-	torOSProgressTrack        = gui.Hex(0xDDDDDD) // TorOS grey hardware progress track
+	torOSProgressTrack        = torOSDivider      // TorOS grey hardware progress track
 	torOSProgressFill         = gui.Hex(0xA0CDF0) // TorOS light-blue hardware progress fill
 	torOSStatusDraftBorder    = gui.Hex(0x858580)
 	torOSStatusDraftInk       = gui.Hex(0x454541)
@@ -120,20 +149,20 @@ var (
 	torOSNavRailShadow        = &gui.BoxShadow{Color: gui.RGBA(0, 0, 0, 255), OffsetX: 3, OffsetY: 0}
 )
 
-// appTheme returns the application's TorOS-inspired theme: a white default
-// background, pale-yellow sidebars and menus, light-grey 2px element borders,
-// golden selection, and a 2px radius cap so controls keep their crisp hardware
-// feel.
+// appTheme returns the application's TorOS-inspired theme: a light-grey
+// default background, warm-grey sidebar/file panes, pale-yellow menus, light-grey
+// 2px element borders, neutral selection, and a 2px radius cap so controls
+// keep their crisp hardware feel.
 func appTheme() gui.Theme {
 	return buildAppTheme(false, false)
 }
 
 // appNavigationTheme is the scoped theme for the far-left destination items
-// and top toggle. Its active state is a flat, shadowless golden fill, so the
-// outside FocusRing glow is the focus indicator; disabling go-gui's hard inset
-// label-colored focus outline keeps selected nav items free of a white or
-// light selection border. Inactive rail controls use dark ink and
-// golden-tinted yellow hover/press tones.
+// and top toggle. Its active state is a flat, shadowless neutral-grey fill, so
+// the outside FocusRing glow is the focus indicator; disabling go-gui's hard
+// inset label-colored focus outline keeps selected nav items free of a white
+// or light selection border. Inactive rail controls use dark ink and
+// rail-tinted hover/press tones.
 var appNavigationTheme = buildAppTheme(true, false)
 
 // appSelectedControlTheme scopes selected non-navigation buttons/tabs so go-gui
@@ -141,23 +170,56 @@ var appNavigationTheme = buildAppTheme(true, false)
 // shared 2px dark outer border is the single selected-state outline.
 var appSelectedControlTheme = buildAppTheme(false, false)
 
-// appSelectedFillTheme scopes selected controls that use only the golden
-// highlight fill without a selected-state border. Disabling both inset and
+// appControlTheme keeps raised action buttons on dark ink even when they are
+// constructed inside the sidebar scope.
+var appControlTheme = buildAppTheme(false, false)
+
+// appSelectedFillTheme scopes selected controls that use only the neutral
+// selection fill without a selected-state border. Disabling both inset and
 // outside focus rings keeps clicked ticket rows free of a dark focus perimeter
 // around the fill.
 var appSelectedFillTheme = buildAppThemeWithoutFocusRing(false, false, false)
 
+// appSidebarTheme is the scoped theme for sidebar and file panes. It sets
+// the warm-grey surface, dark ink roles, subtle dark hover/press overlays, and
+// lighter neutral-grey selection. Widgets must be constructed inside
+// gui.Themed(appSidebarTheme, ...) because factories resolve theme defaults at
+// construction time.
+var appSidebarTheme = buildAppSidebarTheme(false)
+
+// appSidebarSelectedControlTheme and appSidebarSelectedFillTheme keep selected
+// sidebar controls on the warm-grey palette with dark ink. The fill theme disables
+// the outside focus ring so selected sidebar rows stay fill-only with no
+// selection border or focus perimeter.
+var appSidebarSelectedControlTheme = buildAppSidebarTheme(false)
+var appSidebarSelectedFillTheme = buildAppSidebarTheme(true)
+
+// Multiline inputs use go-gui's stock scrollbar, which has no per-field
+// ScrollbarCfg and reads the active theme's ScrollbarStyle instead. Scoping
+// those fields to a white-track input theme keeps the whole textarea white
+// (no grey gutter strips) while the thumb keeps the TorOS light-blue hardware.
+var appInputScrollTheme = buildInputScrollTheme(appTheme())
+var appSidebarInputScrollTheme = buildInputScrollTheme(appSidebarTheme)
+
+func buildInputScrollTheme(base gui.Theme) gui.Theme {
+	cfg := base.Cfg
+	cfg.ColorActive = torOSScrollThumb
+	theme := gui.ThemeMaker(cfg)
+	theme.ScrollbarStyle.ColorBackground = torOSInputFill
+	return theme
+}
+
 // appNavigationActionTheme is the rail's scoped theme for the Create action.
-// It keeps the yellow rail palette and golden focus ring but retains the
-// default inset button focus outline, because the action's bottom shadow
-// suppresses go-gui's outside focus glow.
+// It keeps the light rail palette and dark focus ring but retains the default
+// inset button focus outline, because the action's bottom shadow suppresses
+// go-gui's outside focus glow.
 var appNavigationActionTheme = buildAppTheme(true, false)
 
 // appMenuTheme is the scoped theme for native go-gui menus (MenuButton,
-// ContextMenu, and app Popovers). It keeps the TorOS pale-yellow menu
-// surface, golden selected-row treatment, 1px golden item rules, and the hard
-// 2px black right/bottom menu border while leaving ordinary buttons and panels
-// alone.
+// ContextMenu, and app Popovers). It keeps the TorOS pale-yellow menu surface
+// with dark ink, golden selected-row treatment, 1px golden item rules, and the
+// hard 2px black right/bottom menu border while leaving ordinary buttons and
+// panels alone.
 var appMenuTheme = buildAppMenuTheme()
 
 // appPopoverHostTheme is the scoped theme for the outer go-gui Popover host.
@@ -190,7 +252,15 @@ func buildAppThemeWithoutFocusRing(navigation, insetFocusRing, menuSurface bool)
 	return buildAppThemeWithOptions(navigation, insetFocusRing, menuSurface, false, nil, true)
 }
 
+func buildAppSidebarTheme(disableFocusRing bool) gui.Theme {
+	return buildAppThemeMode(false, false, false, false, nil, disableFocusRing, true)
+}
+
 func buildAppThemeWithOptions(navigation, insetFocusRing, menuSurface, overridePopoverShadow bool, popoverShadow *gui.BoxShadow, disableFocusRing bool) gui.Theme {
+	return buildAppThemeMode(navigation, insetFocusRing, menuSurface, overridePopoverShadow, popoverShadow, disableFocusRing, false)
+}
+
+func buildAppThemeMode(navigation, insetFocusRing, menuSurface, overridePopoverShadow bool, popoverShadow *gui.BoxShadow, disableFocusRing, sidebar bool) gui.Theme {
 	// Seed from the light preset so shared geometry, typography, elevation,
 	// and border defaults stay consistent; every palette and chrome field
 	// the app relies on is set explicitly below.
@@ -198,7 +268,7 @@ func buildAppThemeWithOptions(navigation, insetFocusRing, menuSurface, overrideP
 	cfg.Name = "TorOS"
 	cfg.ColorBackground = torOSPage
 	cfg.ColorPanel = torOSPanel
-	cfg.ColorInterior = torOSInputFill
+	cfg.ColorInterior = torOSInterior
 	cfg.ColorHover = torOSHover
 	cfg.ColorFocus = torOSActive
 	cfg.ColorActive = torOSActive
@@ -207,9 +277,9 @@ func buildAppThemeWithOptions(navigation, insetFocusRing, menuSurface, overrideP
 	cfg.ColorSeparator = torOSSeparator
 	cfg.SizeSeparator = torOSDividerWidth
 	cfg.ColorAccent = torOSAccent
-	cfg.ColorSelect = torOSMenuHighlight
+	cfg.ColorSelect = torOSSelectionFill
 	cfg.ColorTextOnAccent = gui.White
-	cfg.ColorTextOnSelect = torOSMenuInk
+	cfg.ColorTextOnSelect = torOSText
 	cfg.ColorSuccess = torOSGreen
 	cfg.ColorWarning = torOSOchre
 	cfg.ColorError = torOSRed
@@ -232,11 +302,16 @@ func buildAppThemeWithOptions(navigation, insetFocusRing, menuSurface, overrideP
 		// TorOS menus are pale-yellow panes framed by a crisp 1px rule and
 		// separated by a hard 2px black right/bottom border. Native menu
 		// separators share the pane border color, so the scoped menu theme
-		// uses the golden item rule for both.
+		// uses the golden item rule for both. Menus keep dark ink and the
+		// golden selection even though non-menu surfaces use neutral grey.
 		cfg.ColorInterior = torOSMenuPanel
 		cfg.ColorBorder = torOSMenuHighlight
 		cfg.ColorHover = torOSMenuHighlight
 		cfg.ColorFocus = torOSMenuHighlight
+		cfg.ColorActive = torOSMenuPressed
+		cfg.ColorSelect = torOSMenuHighlight
+		cfg.ColorTextOnSelect = torOSMenuInk
+		cfg.TextStyleDef.Color = torOSMenuInk
 		cfg.SizeBorder = 1
 		cfg.SizeSeparator = 1
 		cfg.ShadowPopover = torOSMenuShadow
@@ -251,6 +326,35 @@ func buildAppThemeWithOptions(navigation, insetFocusRing, menuSurface, overrideP
 		cfg.TextStyleDef.Color = torOSRailInk
 		cfg.FocusRing = torOSRailFocusRing
 	}
+	if sidebar {
+		// Sidebar theme: warm-grey ground, dark ink roles, subtle dark
+		// overlays for flat-row hover/press, lighter neutral-grey selection, and
+		// a dark focus/selection edge. Semantic fills are darkened so text
+		// roles, icons, and badges remain readable on the grey ground.
+		cfg.Name = "TorOS Sidebar"
+		cfg.ColorBackground = torOSSidebar
+		cfg.ColorPanel = torOSSidebar
+		cfg.ColorInterior = torOSSidebar
+		cfg.ColorHover = torOSSidebarHover
+		cfg.ColorFocus = torOSSidebarPressed
+		cfg.ColorActive = torOSSidebarSelected
+		cfg.ColorBorder = torOSSidebarRowLine
+		cfg.ColorBorderFocus = torOSSidebarEdge
+		cfg.ColorSeparator = torOSSidebarRowLine
+		cfg.ColorAccent = torOSSidebarEdge
+		cfg.ColorSelect = torOSSidebarSelected
+		cfg.ColorTextOnAccent = gui.White
+		cfg.ColorTextOnSelect = torOSSidebarInk
+		cfg.ColorSuccess = torOSSidebarIconGreen
+		cfg.ColorWarning = torOSSidebarIconAmber
+		cfg.ColorError = torOSSidebarIconRed
+		cfg.ColorTextSecondary = torOSSidebarMutedInk
+		cfg.ColorTextLabel = torOSSidebarMutedInk
+		cfg.ColorTextPlaceholder = torOSSidebarMutedInk
+		cfg.ColorTextDisabled = gui.RGBA(21, 21, 15, 150)
+		cfg.TextStyleDef.Color = torOSSidebarInk
+		cfg.FocusRing = torOSSidebarFocusRing
+	}
 	if disableFocusRing {
 		cfg.FocusRing = nil
 	}
@@ -260,6 +364,75 @@ func buildAppThemeWithOptions(navigation, insetFocusRing, menuSurface, overrideP
 		cfg.SizeFocusRing = gui.SomeF(0)
 	}
 	theme := gui.ThemeMaker(cfg).With(gui.ButtonPatch{SizeBorder: gui.NoBorder})
-	theme.ScrollbarStyle.ColorBackground = torOSScrollTrack
+	theme.ScrollbarStyle.ColorBackground = appScrollbarPaletteForSurface(cfg.ColorBackground).track
 	return theme
+}
+
+// appIsSidebarTheme reports whether views are being constructed under the
+// sidebar scope. Widget factories resolve theme defaults at construction
+// time, so sidebar-aware helpers must consult this while building sidebar
+// children rather than at render time.
+func appIsSidebarTheme() bool {
+	return gui.CurrentTheme().ColorBackground.Eq(torOSSidebar)
+}
+
+// appSurfaceIsDark reports whether a surface fill is dark enough to pair with
+// dark-surface hardware such as the dark scrollbar palette. Keying off the
+// fill itself lets any light or dark theme adapt without a named-theme override.
+func appSurfaceIsDark(color gui.Color) bool {
+	return (299*uint32(color.R)+587*uint32(color.G)+114*uint32(color.B))/1000 < 128
+}
+
+// appMutedTextColor returns the readable muted ink for the active surface.
+func appMutedTextColor() gui.Color {
+	if appIsSidebarTheme() {
+		return torOSSidebarMutedInk
+	}
+	return torOSMuted
+}
+
+// appSecondaryTextColor returns the active theme's secondary text role.
+func appSecondaryTextColor() gui.Color {
+	color := gui.CurrentTheme().TextStyleSecondary.Color
+	if color.IsSet() {
+		return color
+	}
+	return appMutedTextColor()
+}
+
+// appSidebarAwareColor picks the sidebar contrast variant while the
+// sidebar theme is active and keeps the light-surface color otherwise.
+func appSidebarAwareColor(light, sidebar gui.Color) gui.Color {
+	if appIsSidebarTheme() {
+		return sidebar
+	}
+	return light
+}
+
+func appSelectionFillColor() gui.Color {
+	if appIsSidebarTheme() {
+		return torOSSidebarSelected
+	}
+	return torOSSelectionFill
+}
+
+func appSelectionBorderColor() gui.Color {
+	if appIsSidebarTheme() {
+		return torOSSidebarEdge
+	}
+	return torOSSelectionBorder
+}
+
+func appRowDividerColor() gui.Color {
+	if appIsSidebarTheme() {
+		return torOSSidebarRowLine
+	}
+	return torOSRowLine
+}
+
+func appTreeGuideColor() gui.Color {
+	if appIsSidebarTheme() {
+		return torOSSidebarTreeLine
+	}
+	return torOSTreeLine
 }

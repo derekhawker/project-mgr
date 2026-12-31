@@ -2,50 +2,108 @@ package ui
 
 import "github.com/go-gui-org/go-gui/gui"
 
-// appScrollbarStyle is the shared TorOS-inspired scrollbar configuration:
-// a full-length white track with a centered 4px grey groove between the
-// arrow end zones, flush against the scrollable surface edge, and a square
-// light-blue thumb with hairline ridges repeated across its whole face. The
-// go-gui container copies the config per bar and stamps its orientation, so
-// one pointer is safe for both axes.
-var appScrollbarStyle = &gui.ScrollbarCfg{
-	Size:            torOSScrollbarSize,
-	MinThumbSize:    torOSScrollbarMinThumb,
-	RadiusThumb:     0,
-	GapEdge:         gui.SomeF(torOSScrollbarGap),
-	GapEnd:          gui.SomeF(torOSScrollbarGap),
-	ColorThumb:      torOSScrollThumb,
-	ColorBackground: torOSScrollTrack,
-	Thumb:           appScrollbarThumb,
-	Track:           appScrollbarTrack,
+// appScrollbarPalette holds the per-surface scrollbar hardware colors.
+type appScrollbarPalette struct {
+	track       gui.Color
+	groove      gui.Color
+	thumb       gui.Color
+	thumbBorder gui.Color
+	thumbLine   gui.Color
 }
 
-// appScrollbarHidden suppresses the scrollbar for an axis the scrollable
-// container excludes. go-gui always appends both axis bars, and a custom
-// Track hook would otherwise paint a blank gutter on the unused axis.
-var appScrollbarHidden = func() *gui.ScrollbarCfg {
-	cfg := *appScrollbarStyle
+var (
+	appScrollbarLightPalette = appScrollbarPalette{
+		track: torOSScrollTrack, groove: torOSScrollGroove, thumb: torOSScrollThumb,
+		thumbBorder: torOSScrollThumbBorder, thumbLine: torOSScrollThumbLine,
+	}
+	appScrollbarDarkPalette = appScrollbarPalette{
+		track: torOSScrollTrackDark, groove: torOSScrollGrooveDark, thumb: torOSScrollThumbDark,
+		thumbBorder: torOSScrollThumbBorder, thumbLine: torOSScrollThumbLine,
+	}
+)
+
+// appScrollbarPaletteForSurface adapts the scrollbar hardware to the surface
+// fill behind it: light surfaces keep the #DDDDDD track and light-blue thumb,
+// while any dark surface uses the darker track/groove/thumb so the bar recedes
+// into the pane instead of forming a bright stripe.
+func appScrollbarPaletteForSurface(background gui.Color) appScrollbarPalette {
+	if appSurfaceIsDark(background) {
+		return appScrollbarDarkPalette
+	}
+	return appScrollbarLightPalette
+}
+
+func appScrollbarStyleForPalette(palette appScrollbarPalette) *gui.ScrollbarCfg {
+	return &gui.ScrollbarCfg{
+		Size:            torOSScrollbarSize,
+		MinThumbSize:    torOSScrollbarMinThumb,
+		RadiusThumb:     0,
+		GapEdge:         gui.SomeF(torOSScrollbarGap),
+		GapEnd:          gui.SomeF(torOSScrollbarGap),
+		ColorThumb:      palette.thumb,
+		ColorBackground: palette.track,
+		Thumb: func(state gui.ScrollbarState) gui.View {
+			return appScrollbarThumbWith(state, palette)
+		},
+		Track: func(state gui.ScrollbarState) gui.View {
+			return appScrollbarTrackWith(state, palette)
+		},
+	}
+}
+
+func appScrollbarHiddenStyle(style *gui.ScrollbarCfg) *gui.ScrollbarCfg {
+	cfg := *style
 	cfg.Overflow = gui.ScrollbarHidden
 	return &cfg
-}()
+}
+
+// appScrollbarStyle is the shared TorOS-inspired scrollbar configuration:
+// a full-length track with a centered 4px groove between the arrow end zones,
+// flush against the scrollable surface edge, and a square ridged thumb. The
+// hardware colors follow the active surface fill (see
+// appScrollbarPaletteForSurface): light surfaces get the #DDDDDD track with a
+// light-blue thumb, dark surfaces the darker track/groove/thumb. The go-gui
+// container copies the config per bar and stamps its orientation, so one
+// pointer is safe for both axes.
+var (
+	appScrollbarStyle     = appScrollbarStyleForPalette(appScrollbarLightPalette)
+	appScrollbarDarkStyle = appScrollbarStyleForPalette(appScrollbarDarkPalette)
+	// appScrollbarHidden suppresses the scrollbar for an axis the scrollable
+	// container excludes. go-gui always appends both axis bars, and a custom
+	// Track hook would otherwise paint a blank gutter on the unused axis.
+	appScrollbarHidden     = appScrollbarHiddenStyle(appScrollbarStyle)
+	appScrollbarDarkHidden = appScrollbarHiddenStyle(appScrollbarDarkStyle)
+)
+
+func appScrollbarConfigForSurface(background gui.Color) (style, hidden *gui.ScrollbarCfg) {
+	if appSurfaceIsDark(background) {
+		return appScrollbarDarkStyle, appScrollbarDarkHidden
+	}
+	return appScrollbarStyle, appScrollbarHidden
+}
+
+func appScrollbarConfigForTheme() (style, hidden *gui.ScrollbarCfg) {
+	return appScrollbarConfigForSurface(gui.CurrentTheme().ColorBackground)
+}
 
 // appScrollable wraps scroll content so its scrollbar sits flat against the
 // scrollable surface: the outer container reserves only a right-hand overlay
 // gutter (keeping top, bottom, and left flush for a full-height track), while
 // the inner column carries the caller's content padding and spacing.
 func appScrollable(cfg gui.ContainerCfg, padding gui.Padding, spacing float32, content []gui.View) gui.View {
+	style, hidden := appScrollbarConfigForTheme()
 	if cfg.ScrollbarCfgX == nil {
 		if cfg.ScrollMode == gui.ScrollVerticalOnly {
-			cfg.ScrollbarCfgX = appScrollbarHidden
+			cfg.ScrollbarCfgX = hidden
 		} else {
-			cfg.ScrollbarCfgX = appScrollbarStyle
+			cfg.ScrollbarCfgX = style
 		}
 	}
 	if cfg.ScrollbarCfgY == nil {
 		if cfg.ScrollMode == gui.ScrollHorizontalOnly {
-			cfg.ScrollbarCfgY = appScrollbarHidden
+			cfg.ScrollbarCfgY = hidden
 		} else {
-			cfg.ScrollbarCfgY = appScrollbarStyle
+			cfg.ScrollbarCfgY = style
 		}
 	}
 	if !cfg.SizeBorder.IsSet() {
@@ -124,16 +182,16 @@ func appHideScrollbarVisual(node *gui.Layout) {
 	}
 }
 
-func appScrollbarTrack(state gui.ScrollbarState) gui.View {
-	groove := torOSScrollGroove
+func appScrollbarTrackWith(state gui.ScrollbarState, palette appScrollbarPalette) gui.View {
+	groove := palette.groove
 	if state.Vertical {
 		return gui.Column(gui.ContainerCfg{
 			Sizing: gui.FillFill, Padding: gui.NoPadding,
-			Color: torOSScrollTrack, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+			Color: palette.track, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
 			Content: []gui.View{
 				appScrollbarArrow("up", groove, true),
 				// The groove sits only between the arrow end zones; each end
-				// zone keeps the white track behind its arrow.
+				// zone keeps the track behind its arrow.
 				gui.Row(gui.ContainerCfg{
 					Sizing: gui.FillFill, Padding: gui.NoPadding,
 					HAlign: gui.HAlignCenter, VAlign: gui.VAlignTop,
@@ -149,7 +207,7 @@ func appScrollbarTrack(state gui.ScrollbarState) gui.View {
 	}
 	return gui.Row(gui.ContainerCfg{
 		Sizing: gui.FillFill, Padding: gui.NoPadding,
-		Color: torOSScrollTrack, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+		Color: palette.track, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
 		Content: []gui.View{
 			appScrollbarArrow("left", groove, false),
 			gui.Column(gui.ContainerCfg{
@@ -220,8 +278,8 @@ func appScrollbarRidgeCount(length float32) int {
 
 const torOSScrollThumbEndClearance float32 = 6
 
-func appScrollbarThumb(state gui.ScrollbarState) gui.View {
-	fill := torOSScrollThumb
+func appScrollbarThumbWith(state gui.ScrollbarState, palette appScrollbarPalette) gui.View {
+	fill := palette.thumb
 	// The visible blue button is the thumb part minus the hidden arrow
 	// reserves and the two-tone outline. Repeat the 1px ridges across that
 	// face but leave 6px of plain blue at each longitudinal end so the ribs
@@ -241,7 +299,7 @@ func appScrollbarThumb(state gui.ScrollbarState) gui.View {
 		for range ridgeCount {
 			grips = append(grips, gui.Row(gui.ContainerCfg{
 				Sizing: gui.FillFixed, Height: 1, Padding: gui.NoPadding,
-				Color: torOSScrollThumbLine, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+				Color: palette.thumbLine, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
 			}))
 		}
 		gripLayout = gui.Column(gui.ContainerCfg{
@@ -255,7 +313,7 @@ func appScrollbarThumb(state gui.ScrollbarState) gui.View {
 		for range ridgeCount {
 			grips = append(grips, gui.Column(gui.ContainerCfg{
 				Sizing: gui.FixedFill, Width: 1, Padding: gui.NoPadding,
-				Color: torOSScrollThumbLine, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+				Color: palette.thumbLine, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
 			}))
 		}
 		gripLayout = gui.Row(gui.ContainerCfg{
@@ -271,11 +329,11 @@ func appScrollbarThumb(state gui.ScrollbarState) gui.View {
 	// button clear of the track's end-cap arrows at both ends.
 	button := gui.Column(gui.ContainerCfg{
 		Sizing: gui.FillFill, Padding: gui.NewPadding(0, 2, 2, 0),
-		Color: torOSScrollThumbBorder, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+		Color: palette.thumbBorder, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
 		Shadow: torOSScrollThumbShadow,
 		Content: []gui.View{gui.Column(gui.ContainerCfg{
 			Sizing: gui.FillFill, Padding: gui.NewPadding(1, 0, 0, 1),
-			Color: torOSScrollThumbLine, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+			Color: palette.thumbLine, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
 			Content: []gui.View{gripLayout},
 		})},
 	})

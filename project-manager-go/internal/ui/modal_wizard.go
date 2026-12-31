@@ -8,8 +8,10 @@ import (
 
 // wizardStepIndicator renders the shared numbered stepper used by modal
 // wizards. Active numbers fill with a soft primary blue inside a 36px
-// (2.25rem) circle; a 1px connector links the steps and labels sit beneath
-// them.
+// (2.25rem) circle with a 3px border matching its fill; inactive steps keep
+// the neutral grey fill with the same 3px light-blue border so they stay
+// visible against the modal surface. A 1px connector links the steps and
+// labels sit beneath them.
 func wizardStepIndicator(id string, active int, labels ...string) gui.View {
 	theme := gui.CurrentTheme()
 	var parts []gui.View
@@ -18,12 +20,14 @@ func wizardStepIndicator(id string, active int, labels ...string) gui.View {
 		isActive := number == active
 		numberStyle := theme.TextStyleBodySmall.Bold()
 		circleColor := theme.ColorInterior
-		borderColor := theme.ColorBorder
+		// Both states use the active fill as their border color: active steps
+		// have a border matching their own fill, and inactive steps get a
+		// clearly visible light-blue perimeter against the grey modal surface.
+		borderColor := torOSPrimaryHover
 		labelStyle := theme.TextStyleBodySmall
 		if isActive {
 			numberStyle.Color = theme.TextStyleBodySmall.Color
 			circleColor = torOSPrimaryHover
-			borderColor = torOSPrimaryEdge
 			labelStyle = labelStyle.Bold()
 		} else {
 			numberStyle.Color = theme.TextStyleBodySmall.Color
@@ -31,7 +35,7 @@ func wizardStepIndicator(id string, active int, labels ...string) gui.View {
 		}
 		circle := gui.Circle(gui.ContainerCfg{
 			Sizing: gui.FixedFixed, Width: 36, Height: 36,
-			Color: circleColor, ColorBorder: borderColor, SizeBorder: gui.BorderPx(1),
+			Color: circleColor, ColorBorder: borderColor, SizeBorder: gui.BorderPx(3),
 			Padding: gui.NoPadding, HAlign: gui.HAlignCenter, VAlign: gui.VAlignMiddle,
 			A11YCfg: gui.A11YCfg{A11YLabel: "Step " + string(rune('0'+number)) + ": " + label},
 			Content: []gui.View{gui.Text(gui.TextCfg{Text: string(rune('0' + number)), TextStyle: numberStyle, Sizing: gui.FitFit})},

@@ -68,9 +68,9 @@ func ticketIndicator(t ticketfiles.Ticket, opencodeStatus string) (string, strin
 	}
 	switch opencodeStatus {
 	case "waiting_for_input":
-		return "questionBubble", "OpenCode is waiting for your input", torOSBlue
+		return "questionBubble", "OpenCode is waiting for your input", appSidebarAwareColor(torOSBlue, torOSSidebarIconBlue)
 	case "idle", "ready_for_review":
-		return "pause", "OpenCode session is paused", torOSOchre
+		return "pause", "OpenCode session is paused", appSidebarAwareColor(torOSOchre, torOSSidebarIconAmber)
 	case "failed", "reconnecting", "unknown":
 		return "caution", "OpenCode session needs attention: " + strings.ReplaceAll(opencodeStatus, "_", " "), gui.CurrentTheme().TextStyleWarning.Color
 	}
@@ -90,7 +90,7 @@ func ticketBlockedIndicator(t ticketfiles.Ticket, size float32) gui.View {
 	if t.Status != "blocked" {
 		return nil
 	}
-	return appIcon("circleX", size, torOSRed)
+	return appIcon("circleX", size, appSidebarAwareColor(torOSRed, torOSSidebarIconRed))
 }
 
 func ticketRowActiveSession(t ticketfiles.Ticket, opencodeStatus string) bool {
@@ -140,6 +140,7 @@ func ticketListIndicatorCell(t ticketfiles.Ticket, opencodeStatus string) gui.Vi
 
 func ticketRowActionsMenu(w *gui.Window, t ticketfiles.Ticket, disabled bool, items []gui.MenuItemCfg) gui.View {
 	menuID := stableWidgetID("ticket-actions-menu", t.Name)
+	menuButtonSize := appActionButtonHeight(w)
 	var rows []gui.View
 	for _, item := range appMenuSeparatedItems(items) {
 		switch {
@@ -179,28 +180,22 @@ func ticketRowActionsMenu(w *gui.Window, t ticketfiles.Ticket, disabled bool, it
 		Padding: gui.NoPadding, Colors: appMenuPopoverColors(),
 		SizeBorder: gui.BorderThin, Radius: gui.RadiusPx(appButtonCornerRadius),
 		Trigger: func(toggle func(gui.EventCtx)) gui.View {
-			return gui.ViewFunc(func(win *gui.Window) gui.View {
-				open := appPopoverIsOpen(win, menuID)
-				state := gui.AccessStateNone
-				if open {
-					state = gui.AccessStateExpanded
-				}
-				onPress, onClick := appPopoverTriggerHandlers(menuID, toggle, nil)
-				if disabled {
-					onPress, onClick = nil, nil
-				}
-				buttonCfg := gui.ButtonCfg{
-					ID:        "button",
-					A11YCfg:   gui.A11YCfg{A11YLabel: "Ticket actions for: " + t.Title},
-					A11YState: state,
-					Content:   []gui.View{appIcon("menu", 14, appButtonIconColor(gui.ButtonGhost))},
-					Variant:   gui.ButtonGhost,
-					Sizing:    gui.FixedFixed, Width: 28, Height: 28,
-					Padding: gui.NoPadding, HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
-					Disabled: disabled, OnClick: onClick,
-				}
-				return appFlatButtonWithPress(buttonCfg, onPress)
-			})
+			return appPopoverMenuTrigger(menuID, appPopoverMenuTriggerConfig{
+				ID:          "button",
+				A11YLabel:   "Ticket actions for: " + t.Title,
+				LeadingIcon: "menu",
+				IconSize:    14,
+				HideLabel:   true,
+				HideChevron: true,
+				Variant:     gui.ButtonGhost,
+				Sizing:      gui.FixedFixed,
+				Width:       menuButtonSize,
+				Height:      menuButtonSize,
+				Padding:     gui.NoPadding,
+				HAlign:      gui.Some(gui.HAlignCenter),
+				VAlign:      gui.Some(gui.VAlignMiddle),
+				Disabled:    disabled,
+			}, toggle)
 		},
 		Content: []gui.View{gui.Column(gui.ContainerCfg{
 			Sizing: gui.FitFit, Padding: gui.NewPadding(4, 4, 4, 4),
@@ -232,10 +227,6 @@ func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui
 	}
 	if selected {
 		selectCfg.A11YState = gui.AccessStateSelected
-		selectCfg.Colors = gui.ColorSet{
-			Base: torOSMenuHighlight, Hover: torOSMenuHighlight, Click: torOSMenuPressed,
-			Focus: torOSMenuHighlight,
-		}
 	}
 	selectButton := appListRowButtonHighlight(selectCfg)
 	var actions []gui.View
@@ -330,7 +321,7 @@ func ticketListRowView(w *gui.Window, state *appState, t ticketfiles.Ticket) gui
 	}
 	rowColor := gui.Color{}
 	if selected {
-		rowColor = torOSMenuHighlight
+		rowColor = appSelectionFillColor()
 	}
 	return gui.Row(gui.ContainerCfg{
 		ID: stableWidgetID("ticket-row", t.Name), Sizing: gui.FillFit, Color: rowColor,

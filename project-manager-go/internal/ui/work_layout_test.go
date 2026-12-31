@@ -37,7 +37,7 @@ func TestTerminalWorkPageFlushesContentToWindowEdges(t *testing.T) {
 	}
 }
 
-func TestRegularPageLayoutKeepsPaddedContentFrame(t *testing.T) {
+func TestRegularPageLayoutKeepsFlushContentFrame(t *testing.T) {
 	state := &appState{}
 	w := gui.NewTestWindow(t, gui.WindowCfg{
 		State: state, Width: 1000, Height: 700,
@@ -53,12 +53,12 @@ func TestRegularPageLayoutKeepsPaddedContentFrame(t *testing.T) {
 		t.Fatal("padded page content missing")
 	}
 	shape := content.Shape
-	if shape.X < 8.99 || shape.X+shape.Width > 991.01 || shape.Y+shape.Height > 691.01 {
-		t.Fatalf("regular page content should keep 8px frame: x=%.1f width=%.1f right=%.1f bottom=%.1f", shape.X, shape.Width, shape.X+shape.Width, shape.Y+shape.Height)
+	if shape.X > 1.01 || shape.X+shape.Width < 998.99 || shape.Y+shape.Height < 698.99 {
+		t.Fatalf("regular page content should stay flush to the window frame: x=%.1f width=%.1f right=%.1f bottom=%.1f", shape.X, shape.Width, shape.X+shape.Width, shape.Y+shape.Height)
 	}
 }
 
-func TestWorkspaceShellOwnsContentPaddingAndFlush(t *testing.T) {
+func TestWorkspaceShellKeepsContentFlush(t *testing.T) {
 	probe := func(id string) gui.View {
 		return gui.Column(gui.ContainerCfg{ID: id, Sizing: gui.FillFill, Padding: gui.NoPadding})
 	}
@@ -69,8 +69,8 @@ func TestWorkspaceShellOwnsContentPaddingAndFlush(t *testing.T) {
 		wantRight float32
 		wantBot   float32
 	}{
-		{"padded", false, 297, 991, 691},
-		{"flush", true, 297, 999, 699},
+		{"padded", false, 281, 999, 699},
+		{"flush", true, 281, 999, 699},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := gui.NewTestWindow(t, gui.WindowCfg{

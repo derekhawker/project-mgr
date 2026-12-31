@@ -487,13 +487,14 @@ checks.
   **Tickets** section headings screen-reader-only, remove per-ticket chevron
   arrows and tree connectors, give non-clickable group labels bold muted
   spacing before their ticket rows, give ticket rows extra internal left
-  padding, and separate adjacent tickets with a full-width 2px light-grey
-  bottom rule. Seat the pale-yellow framed sidebar panels on the darker-grey
-  seam outer column without a dark frame. On workspace-shell pages, place the
-  inline breadcrumb heading (transparent crumbs with colored icons and subtle
-  1px slanted separators, standard dark title text, zero masthead top padding)
-  on the white page background and the same shared page-heading frame as other
-  destinations above both the ticket sidebar and right-side content.
+  padding, and separate adjacent tickets with a full-width 2px
+  `torOSSidebarRowLine` bottom rule. Seat the warm-grey framed sidebar panels
+  on the darker `torOSSidebarSeam` outer column without a dark frame. On
+  workspace-shell pages, place the inline breadcrumb heading (transparent
+  crumbs with colored icons and subtle 1px slanted separators, standard dark
+  title text, zero masthead top padding) on the `#DDDDDD` page background and
+  the same shared page-heading frame as other destinations above both the
+  ticket sidebar and right-side content.
 - [ ] **Workspaces destination:** Move Workspaces to a top-level destination
   alongside Ports and Repositories. The **Workspaces** page offers **New
   workspace** and Refresh, shows active-ticket count badges, independent
@@ -617,7 +618,7 @@ remain unchecked pending user final review.
   `pull_request_tools.go`, `repo_tools_test.go`, and
   `.agents/rules/go/controls.md`.
 - [ ] **TorOS control round 15:** Fix the scrollbar groove to run only between
-  the 20px arrow end zones on the white track, repeat the thumb ridges across
+  the 20px arrow end zones on the `#DDDDDD` track, repeat the thumb ridges across
   the entire 15px-thick blue button, remove the content-heading ribbing to the
   right of breadcrumbs, keep radios circular with only a circular inset border
   (documenting inset=left/top and outset=right/bottom borders), unify Create
@@ -637,14 +638,14 @@ remain unchecked pending user final review.
 - [ ] **Shared second-sidebar layout:** Add shared second-sidebar geometry and
   components in `second_sidebar.go` (flush frame with no outer page inset, 280px
   fixed sidebar width, 8px internal pane padding, no sidebar/content gap, and
-  pale-yellow panels framed by a 2px light-grey border plus the shared elevation
+  warm-grey sidebar panels framed by a 2px border plus the shared elevation
   shadow) and use them on Workspaces (full-width single pane), Pull Requests,
   and the Tickets shell while preserving the 24px collapsed ticket-work gutter,
   flush terminal pages, and panel-aware navigator geometry. The Ticket page's
-  page-white outer sidebar column adds no padding of its own; its stacked Quick
-  Requests and Tickets panels span the full 280px pane and use the same 8px pane
-  padding as Pull Requests and Workspaces, so panel edges and content inset
-  align instead of compounding outer and inner padding. Sources:
+  `torOSSidebarSeam` outer sidebar column adds no padding of its own; its
+  stacked Quick Requests and Tickets panels span the full 280px pane and use
+  the same 8px pane padding as Pull Requests and Workspaces, so panel edges and
+  content inset align instead of compounding outer and inner padding. Sources:
   `second_sidebar.go`, `page_layout.go`, `workspaces_page.go`,
   `pull_requests.go`, `main.go`, `change_review_prefs.go`,
   `second_sidebar_test.go`, and `work_layout_test.go`.

@@ -4,12 +4,13 @@ import "github.com/go-gui-org/go-gui/gui"
 
 // appListDivider is the shared full-width rule between adjacent list items.
 // It spans the full width of its parent, touches both sides with no inset, and
-// uses the subtle TorOS light-grey separator token. Every list that renders
-// stacked items should route its inter-item rules through this helper (or
-// appJoinListDividers) rather than styling separate separators.
+// uses the active surface's subtle 2px separator token: torOSRowLine on light
+// surfaces and the lighter sidebar row rule inside sidebars. Every list
+// that renders stacked items should route its inter-item rules through this
+// helper (or appJoinListDividers) rather than styling separate separators.
 func appListDivider(id string) gui.View {
 	return gui.Separator(gui.SeparatorCfg{
-		ID: id, Color: torOSRowLine, Size: torOSDividerWidth, Inset: gui.NoPadding,
+		ID: id, Color: appRowDividerColor(), Size: torOSDividerWidth, Inset: gui.NoPadding,
 	})
 }
 
@@ -49,20 +50,23 @@ func appListRowButtonConfig(cfg gui.ButtonCfg) gui.ButtonCfg {
 // appListRowButton is the shared flat selectable-row control used inside
 // lists, sidebars, trees, and menus. It forces the flat treatment so row
 // controls never accidentally borrow the raised action-button shell. Selected
-// rows route through appSelectedButton for the shared 2px dark outer border
-// and no inset focus outline.
+// rows on light surfaces route through appSelectedButton for the shared 2px
+// dark outer border and no inset focus outline; selected rows inside dark
+// sidebars stay fill-only with no border.
 func appListRowButton(cfg gui.ButtonCfg) gui.View {
 	cfg = appListRowButtonConfig(cfg)
 	if cfg.A11YState&gui.AccessStateSelected != 0 {
+		if appIsSidebarTheme() {
+			return appSelectedFillButton(cfg)
+		}
 		return appSelectedButton(cfg)
 	}
 	return appFlatButton(cfg)
 }
 
-// appListRowButtonHighlight is appListRowButton for selections that use only
-// the golden TorOS highlight fill without the shared 2px selected accent
-// outline. Ticket selection rows in the sidebar and Workspace ticket list use
-// this fill-only treatment.
+// appListRowButtonHighlight is appListRowButton for selected rows that use the
+// active surface's selection fill only, with no selection border or focus ring,
+// on both light surfaces and sidebars.
 func appListRowButtonHighlight(cfg gui.ButtonCfg) gui.View {
 	cfg = appListRowButtonConfig(cfg)
 	if cfg.A11YState&gui.AccessStateSelected != 0 {

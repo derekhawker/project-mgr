@@ -69,32 +69,38 @@ func mutedIconColor() gui.Color {
 }
 
 // appDecorativeIconColor gives file, folder, status, and tab icons the
-// colorful TorOS hardware palette while structural chevrons stay muted.
+// colorful TorOS hardware palette while structural chevrons stay muted. On
+// the sidebar scope the accents switch to darker variants so icons keep
+// clear contrast against the slate ground.
 func appDecorativeIconColor(name string) gui.Color {
+	sidebar := appIsSidebarTheme()
 	switch name {
 	case "folder", "folderOpen":
-		return torOSIconFolder
+		return appSidebarAwareColor(torOSIconFolder, torOSSidebarIconFolder)
 	case "fileText":
-		return torOSIconFile
+		return appSidebarAwareColor(torOSIconFile, torOSSidebarIconBlue)
 	case "terminal":
-		return torOSIconGreen
+		return appSidebarAwareColor(torOSIconGreen, torOSSidebarIconGreen)
 	case "ticket", "questionBubble", "questionMark", "refresh", "plus":
-		return torOSBlue
+		return appSidebarAwareColor(torOSBlue, torOSSidebarIconBlue)
 	case "branch":
-		return torOSLavender
+		return appSidebarAwareColor(torOSLavender, torOSSidebarIconLavender)
 	case "ports":
-		return torOSCyan
+		return appSidebarAwareColor(torOSCyan, torOSSidebarIconCyan)
 	case "list", "caution":
-		return torOSIconAmber
+		return appSidebarAwareColor(torOSIconAmber, torOSSidebarIconAmber)
 	case "trash", "circleX":
-		return torOSRed
+		return appSidebarAwareColor(torOSRed, torOSSidebarIconRed)
 	case "pencil":
-		return torOSPurple
+		return appSidebarAwareColor(torOSPurple, torOSSidebarIconPurple)
 	case "pause":
-		return torOSOchre
+		return appSidebarAwareColor(torOSOchre, torOSSidebarIconAmber)
 	case "check":
-		return torOSIconGreen
+		return appSidebarAwareColor(torOSIconGreen, torOSSidebarIconGreen)
 	default:
+		if sidebar {
+			return torOSSidebarInk
+		}
 		return mutedIconColor()
 	}
 }
@@ -266,6 +272,10 @@ func appDropdown(cfg appDropdownConfig) gui.View {
 		paneWidth = width
 	}
 	popoverID := cfg.ID + "-popover"
+	// Capture the label style from the enclosing surface before entering the
+	// yellow menu theme: a dropdown field in a sidebar keeps dark label
+	// ink while its popover remains a yellow menu.
+	outerLabelStyle := gui.CurrentTheme().TextStyleBodySmall
 	field := gui.Themed(appMenuTheme, func(win *gui.Window) gui.View {
 		if win == nil {
 			return nil
@@ -337,12 +347,11 @@ func appDropdown(cfg appDropdownConfig) gui.View {
 		if cfg.Label == "" {
 			return trigger
 		}
-		labelStyle := gui.CurrentTheme().TextStyleBodySmall
 		return gui.Column(gui.ContainerCfg{
 			Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(2),
 			SizeBorder: gui.NoBorder,
 			Content: []gui.View{
-				gui.Text(gui.TextCfg{Text: cfg.Label, TextStyle: labelStyle, Sizing: gui.FitFit}),
+				gui.Text(gui.TextCfg{Text: cfg.Label, TextStyle: outerLabelStyle, Sizing: gui.FitFit}),
 				trigger,
 			},
 		})

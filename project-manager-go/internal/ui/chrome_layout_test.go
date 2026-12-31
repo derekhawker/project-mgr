@@ -111,7 +111,7 @@ func TestTicketsPageHeadingSpansAboveSidebarAndContent(t *testing.T) {
 	}
 }
 
-func TestNavigationRailActiveItemUsesGoldenSelection(t *testing.T) {
+func TestNavigationRailActiveItemUsesNeutralSelection(t *testing.T) {
 	state := navigationTestState(t)
 	w := navigationTestWindow(t, state)
 	navigationTestClick(t, w, "nav-workspaces")
@@ -124,8 +124,8 @@ func TestNavigationRailActiveItemUsesGoldenSelection(t *testing.T) {
 	if !ok || item.Shape == nil {
 		t.Fatal("Workspaces nav item layout missing")
 	}
-	if !item.Shape.Color.Eq(torOSMenuHighlight) {
-		t.Fatalf("active Workspaces nav fill = %+v, want golden selection %+v", item.Shape.Color, torOSMenuHighlight)
+	if !item.Shape.Color.Eq(torOSSelectionFill) {
+		t.Fatalf("active Workspaces nav fill = %+v, want neutral selection fill %+v", item.Shape.Color, torOSSelectionFill)
 	}
 	if item.Shape.SizeBorder != torOSDividerWidth || item.Shape.Radius != appButtonCornerRadius {
 		t.Fatalf("active Workspaces nav chrome = edge %g radius %g, want uniformly %gpx selected border and radius %g",
@@ -136,7 +136,7 @@ func TestNavigationRailActiveItemUsesGoldenSelection(t *testing.T) {
 	}
 }
 
-func TestApplicationRailUsesWhiteSidebarWithFramedTicketPanels(t *testing.T) {
+func TestApplicationRailUsesNeutralRailWithSidebarPanes(t *testing.T) {
 	state := navigationTestState(t)
 	w := navigationTestWindow(t, state)
 	layout := w.TestRender(nil)
@@ -154,7 +154,7 @@ func TestApplicationRailUsesWhiteSidebarWithFramedTicketPanels(t *testing.T) {
 		t.Fatal("ticket sidebar layout missing")
 	}
 	if !rail.Shape.Color.Eq(torOSNavPanel) {
-		t.Fatalf("rail fill = %+v, want TorOS white navigation rail %+v", rail.Shape.Color, torOSNavPanel)
+		t.Fatalf("rail fill = %+v, want TorOS light-grey navigation rail %+v", rail.Shape.Color, torOSNavPanel)
 	}
 	if !sidebar.Shape.Color.Eq(torOSSidebarSeam) {
 		t.Fatalf("ticket sidebar fill = %+v, want darker-grey sidebar seam %+v", sidebar.Shape.Color, torOSSidebarSeam)
@@ -166,8 +166,8 @@ func TestApplicationRailUsesWhiteSidebarWithFramedTicketPanels(t *testing.T) {
 	if sidebar.Shape.Width != 280 {
 		t.Fatalf("ticket sidebar width = %v, want 280", sidebar.Shape.Width)
 	}
-	if !torOSSidebar.Eq(gui.Hex(0xF5F0D0)) {
-		t.Fatalf("sidebar token = %+v, want TorOS pale yellow #F5F0D0", torOSSidebar)
+	if !torOSSidebar.Eq(gui.Hex(0xC2C2BC)) {
+		t.Fatalf("sidebar token = %+v, want darker warm grey #C2C2BC", torOSSidebar)
 	}
 	if rail.Shape.ColorBorder.A != 0 || sidebar.Shape.ColorBorder.A != 0 {
 		t.Fatalf("rail/sidebar should separate by stacked grey fill, not dark border: rail=%+v sidebar=%+v",
@@ -183,7 +183,7 @@ func TestApplicationRailUsesWhiteSidebarWithFramedTicketPanels(t *testing.T) {
 			t.Fatalf("%s panel layout missing", id)
 		}
 		if !panel.Shape.Color.Eq(torOSSidebar) {
-			t.Fatalf("%s fill = %+v, want sidebar yellow %+v", id, panel.Shape.Color, torOSSidebar)
+			t.Fatalf("%s fill = %+v, want light-grey sidebar %+v", id, panel.Shape.Color, torOSSidebar)
 		}
 		if padding := panel.Shape.Padding; padding.Top != 0 || padding.Right != 0 ||
 			padding.Bottom != 0 || padding.Left != 0 {
@@ -193,14 +193,14 @@ func TestApplicationRailUsesWhiteSidebarWithFramedTicketPanels(t *testing.T) {
 			t.Fatalf("%s should align flush with the sidebar column: panel x=%.1f w=%.1f column x=%.1f w=%.1f",
 				id, panel.Shape.X, panel.Shape.Width, sidebar.Shape.X, sidebar.Shape.Width)
 		}
-		if panel.Shape.SizeBorder != torOSDividerWidth || !panel.Shape.ColorBorder.Eq(torOSDivider) {
-			t.Fatalf("%s should carry the shared 2px light-grey border: width=%g border=%+v",
+		if panel.Shape.SizeBorder != torOSDividerWidth || !panel.Shape.ColorBorder.Eq(torOSSidebarSeam) {
+			t.Fatalf("%s should carry the 2px dark seam border, not a light outline: width=%g border=%+v",
 				id, panel.Shape.SizeBorder, panel.Shape.ColorBorder)
 		}
 	}
 }
 
-func TestWorkspacesPageUsesWhiteFramedPane(t *testing.T) {
+func TestWorkspacesPageUsesGreyFramedPane(t *testing.T) {
 	state := navigationTestState(t)
 	w := navigationTestWindow(t, state)
 	navigationTestClick(t, w, "nav-workspaces")
@@ -214,7 +214,7 @@ func TestWorkspacesPageUsesWhiteFramedPane(t *testing.T) {
 		t.Fatal("workspaces page layout missing")
 	}
 	if !page.Shape.Color.Eq(torOSPage) {
-		t.Fatalf("workspaces page fill = %+v, want white page %+v", page.Shape.Color, torOSPage)
+		t.Fatalf("workspaces page fill = %+v, want light-grey page %+v", page.Shape.Color, torOSPage)
 	}
 	if page.Shape.SizeBorder != torOSDividerWidth || !page.Shape.ColorBorder.Eq(torOSDivider) {
 		t.Fatalf("workspaces page should carry the shared 2px light-grey border: width=%g border=%+v",
@@ -291,9 +291,9 @@ func TestFocusedSelectedNavigationItemStaysFlatWithFocusGlow(t *testing.T) {
 	if !ok || item.Shape == nil {
 		t.Fatal("Tickets nav item layout missing")
 	}
-	if !item.Shape.Color.Eq(torOSMenuHighlight) {
-		t.Fatalf("focused selected nav fill = %+v, want flat golden selection %+v",
-			item.Shape.Color, torOSMenuHighlight)
+	if !item.Shape.Color.Eq(torOSSelectionFill) {
+		t.Fatalf("focused selected nav fill = %+v, want flat neutral selection %+v",
+			item.Shape.Color, torOSSelectionFill)
 	}
 	hasGlow := false
 	for _, cmd := range w.Renderers() {

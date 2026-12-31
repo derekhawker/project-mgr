@@ -14,31 +14,34 @@ paths:
   so their controls stay visible while the form scrolls; keep the frame's
   header/pinned-top/body/pinned-bottom/footer ordering and do not place pinned
   content inside `Body`.
-- The modal body is a white `torOSPage` `#FFFFFF` surface with 12px content
-  insets on all sides; the title bar, optional pinned top/bottom regions, and
-  fixed footer sit on white or the `#F6F6F2` grey panel as specified in
-  `docs/toros-design-system.md`, separated by 2px `torOSDivider` rules. Keep
-  header and footer outside the scrollable body so resizing or long forms do
-  not move them.
+- The modal root, body, optional pinned top/bottom regions, title bar, and
+  fixed footer use the light-grey `torOSPage` / `torOSPanel` `#DDDDDD`
+  surface with 12px content insets on the body and 2px `torOSDivider` rules;
+  inputs inside modals stay white `torOSInputFill` with dark ink. Keep header
+  and footer outside the scrollable body so resizing or long forms do not move
+  them.
 - Separate dialogs from the window with the dark olive `torOSModalCurtain`
-  scrim (`rgba(21,21,15,128)`), not a drop shadow. `openAppModal` sets
+  scrim (`rgba(21,21,15,192)`, 75% opacity), not a drop shadow. `openAppModal` sets
   `DialogCfg.CurtainColor` and the theme keeps `ShadowDialog` nil; do not add
   dialog elevation shadows back. `openAppModal` opens every modal with a 180ms
   0→1 fade and 0.96→1 scale (`appModalViewWithMotion`). Keep the outer
   `DialogCfg` transparent, borderless, unpadded, and square; the animated modal
-  root paints the white `torOSPage` fill, 1px `torOSDivider` border, and 2px
-  corners under the curtain. Direct `appModalView` callers stay settled.
+  root paints the `torOSPage` (`#DDDDDD`) fill, 1px `torOSDivider` (`#B4B4AE`) border,
+  and 2px corners under the curtain. Direct `appModalView` callers stay settled.
 - Wizard progress uses the shared circular `wizardStepIndicator`: 36×36
-  `gui.Circle` steps with a soft `torOSPrimaryHover` (`#B7DBF6`) active face,
-  1px `torOSPrimaryEdge` (`#7999DA`) border, and dark active number; inactive
-  steps are white with a 1px `#DDDDDD` border and muted labels.
+  `gui.Circle` steps with a 3px border. The active step has a soft
+  `torOSPrimaryHover` (`#B7DBF6`) face with a border matching that fill and a
+  dark active number; inactive steps use the `torOSInterior` (`#DDDDDD`) face
+  with the active fill (`torOSPrimaryHover`) as their 3px border and muted
+  labels, so inactive steps remain visible on the grey modal surface.
 - **Choose a Workspace** uses `appModalSizeMedium` (600px where space permits)
   with the 28px filter input pinned above the scrolling results (do not pin a
   `Height` on a `FillFit` input: go-gui adds height to content; use padding for
   compact ~28px height). Results use 36–40px flat rows through the shared flat
-  button/row helpers; highlight the entire current result with `#EBCB71` and
-  one 2px `#454541` outer edge. Focus the filter on open; Up/Down moves the
-  highlight, Enter chooses it.
+  button/row helpers; highlight the entire current result with the neutral
+  `torOSSelectionFill` (`#CCCCC6`) and one 2px `#454541` outer edge, not a
+  golden menu tint. Focus the filter on open; Up/Down moves the highlight,
+  Enter chooses it.
 - Pick a shared width-based `appModalSize` instead of raw dimensions: small
   (480, confirm and short rename dialogs), medium (600, focused editors and
   pickers; the default for ticket label editing), large (760, multi-step forms
@@ -64,7 +67,10 @@ paths:
   regions or surrounding controls out of view. Current ranges: Create ticket
   idea 120–220px, Create ticket body 140–320px, batch idea 140–260px, batch
   body 140–280px, Workspace description 72–160px, New work prompt 140–280px,
-  and Quick Request original/suggested prompts 120–240px.
+  and Quick Request original/suggested prompts 120–240px. Multiline inputs
+  use the scoped white-track stock scrollbar (`appInputScrollTheme` /
+  `appSidebarInputScrollTheme`) so their track and gutters stay white and the
+  thumb uses `torOSScrollThumb`, never a grey page gutter inside the field.
 - Use `appModalCancelButton` for every modal footer cancel (quiet ghost style,
   not the default white action face) and `appModalCloseButton` for the header
   close (compact default bordered icon button). Keep Cancel on the left,
@@ -80,7 +86,8 @@ paths:
   call are ignored. Group suppressed preparation reads under the general
   preparation row instead of showing their inputs or outputs.
 - Wizard modals use the shared `wizardStepIndicator` (compact 36×36 circular
-  numbered steps, soft-blue active circle with a 1px blue edge),
+  numbered steps with 3px borders; the active circle and its border share the
+  soft-blue fill, and inactive circles keep the active fill as their border),
   `wizardProgressPanel` directly under the heading
   (above all inputs) with short human summaries, and `modalFooterLayout` with
   quiet Cancel/Close on the left and Back + primary Continue/Create on the

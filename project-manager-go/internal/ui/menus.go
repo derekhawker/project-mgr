@@ -114,6 +114,8 @@ type appPopoverMenuTriggerConfig struct {
 	LeadingIconColor gui.Color
 	ChevronUp        bool
 	HideLabel        bool
+	HideChevron      bool
+	IconSize         float32
 	ExpandChevron    bool
 	Disabled         bool
 	Sizing           gui.Sizing
@@ -255,7 +257,11 @@ func appPopoverMenuTrigger(popoverID string, cfg appPopoverMenuTriggerConfig, to
 			} else if !color.IsSet() {
 				color = appButtonIconColor(variant)
 			}
-			content = append(content, appIcon(cfg.LeadingIcon, appActionIconSize, color))
+			iconSize := cfg.IconSize
+			if iconSize <= 0 {
+				iconSize = appActionIconSize
+			}
+			content = append(content, appIcon(cfg.LeadingIcon, iconSize, color))
 		}
 		if hasLabel {
 			content = append(content, gui.Text(gui.TextCfg{Text: cfg.Label, Sizing: gui.FitFit}))
@@ -263,7 +269,9 @@ func appPopoverMenuTrigger(popoverID string, cfg appPopoverMenuTriggerConfig, to
 		if cfg.ExpandChevron {
 			content = append(content, gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}))
 		}
-		content = append(content, appChevronIcon(win, popoverID+"-chevron", 12, chevronColor, cfg.ChevronUp, open))
+		if !cfg.HideChevron {
+			content = append(content, appChevronIcon(win, popoverID+"-chevron", 12, chevronColor, cfg.ChevronUp, open))
+		}
 		buttonCfg := gui.ButtonCfg{
 			ID: cfg.ID, A11YCfg: gui.A11YCfg{A11YLabel: cfg.A11YLabel},
 			A11YState: appDropdownA11YState(open), Disabled: cfg.Disabled,
@@ -272,7 +280,8 @@ func appPopoverMenuTrigger(popoverID string, cfg appPopoverMenuTriggerConfig, to
 			Colors: appPopoverMenuTriggerColors(open, variant, cfg.ClosedColors),
 			Content: []gui.View{gui.Row(gui.ContainerCfg{
 				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4),
-				VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder, Content: content,
+				HAlign: cfg.HAlign.Get(gui.HAlignCenter), VAlign: cfg.VAlign.Get(gui.VAlignMiddle),
+				SizeBorder: gui.NoBorder, Content: content,
 			})},
 			OnClick: onClick,
 		}

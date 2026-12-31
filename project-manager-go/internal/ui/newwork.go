@@ -1395,8 +1395,8 @@ func workspacePickerModalConfig(window *gui.Window) appModalConfig {
 				}
 				if selected {
 					rowColors = gui.ColorSet{
-						Base: torOSMenuHighlight, Hover: torOSMenuHighlight, Click: torOSMenuPressed,
-						Focus: torOSMenuHighlight, Border: torOSAccent, BorderFocus: torOSAccent,
+						Base: torOSSelectionFill, Hover: torOSSelectionHover, Click: torOSSelectionPressed,
+						Focus: torOSSelectionFill, Border: torOSSelectionBorder, BorderFocus: torOSSelectionBorder,
 					}
 				}
 				button := appListRowButton(gui.ButtonCfg{

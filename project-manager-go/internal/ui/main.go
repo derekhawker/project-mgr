@@ -269,48 +269,58 @@ func ticketWorkSidebarToggle(state *appState) gui.View {
 		icon, label = "chevronLeft", "Collapse ticket sidebar"
 		a11yState = gui.AccessStateExpanded
 	}
-	return appFlatButton(gui.ButtonCfg{
-		ID: "ticket-work-sidebar-toggle", A11YCfg: gui.A11YCfg{A11YLabel: label},
-		A11YState: a11yState, Sizing: gui.FixedFixed, Width: 24, Height: 24,
-		Padding: gui.NoPadding, HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
-		Content: []gui.View{appIcon(icon, 13, torOSRailInk)},
-		Colors: gui.ColorSet{
-			Base: gui.ColorTransparent, Hover: torOSMenuHighlight, Click: torOSMenuPressed, Focus: gui.ColorTransparent,
-			Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
-		},
-		OnClick: func(ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).toggleTicketWorkSidebar(ctx.Window)
-			ctx.Consume()
-		},
+	return gui.Themed(appSidebarTheme, func(*gui.Window) gui.View {
+		return appFlatButton(gui.ButtonCfg{
+			ID: "ticket-work-sidebar-toggle", A11YCfg: gui.A11YCfg{A11YLabel: label},
+			A11YState: a11yState, Sizing: gui.FixedFixed, Width: 24, Height: 24,
+			Padding: gui.NoPadding, HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
+			Content: []gui.View{appIcon(icon, 13, appButtonTextColor())},
+			OnClick: func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).toggleTicketWorkSidebar(ctx.Window)
+				ctx.Consume()
+			},
+		})
 	})
 }
 
 func ticketWorkSidebarGutter(state *appState) gui.View {
-	return gui.Column(gui.ContainerCfg{
-		ID: "ticket-sidebar-gutter", Width: ticketWorkSidebarGutterWidth, Sizing: gui.FixedFill,
-		Padding: gui.NewPadding(4, 0, 0, 0), Spacing: gui.SpacingPx(0),
-		Color:   torOSSidebar,
-		Content: []gui.View{ticketWorkSidebarToggle(state)},
+	return gui.Themed(appSidebarTheme, func(*gui.Window) gui.View {
+		return gui.Column(gui.ContainerCfg{
+			ID: "ticket-sidebar-gutter", Width: ticketWorkSidebarGutterWidth, Sizing: gui.FixedFill,
+			Padding: gui.NewPadding(4, 0, 0, 0), Spacing: gui.SpacingPx(0),
+			Color:   torOSSidebar,
+			Content: []gui.View{ticketWorkSidebarToggle(state)},
+		})
 	})
 }
 
-func workspaceSidebar(w *gui.Window, state *appState, controls ...gui.View) gui.View {
-	tickets := secondSidebarPane(secondSidebarPaneConfig{
-		ID: "ticket-sidebar-tickets", FixedWidth: true,
-		Padding: 0, Spacing: 0,
-		Content: []gui.View{
-			sidebarSectionHeading("ticket-sidebar-heading", "Tickets"),
-			recentTicketsPanel(w, state),
-		},
-	})
-	content := append([]gui.View{}, controls...)
-	content = append(content, state.quickRequestsRail(), tickets)
-	// The outer ticket sidebar is a darker-grey seam column: its panels sit
-	// flush with the shared 280px pane edges, and the exposed seam replaces
-	// the old white gap between stacked panels.
-	return secondSidebarPane(secondSidebarPaneConfig{
-		ID: "ticket-sidebar", FixedWidth: true, Fill: torOSSidebarSeam,
-		Padding: 0, Spacing: 6, Unframed: true, Content: content,
+func workspaceSidebar(w *gui.Window, state *appState, controls ...func(*gui.Window) gui.View) gui.View {
+	return gui.Themed(appSidebarTheme, func(win *gui.Window) gui.View {
+		if w != nil {
+			win = w
+		}
+		tickets := secondSidebarPane(secondSidebarPaneConfig{
+			ID: "ticket-sidebar-tickets", FixedWidth: true,
+			Padding: 0, Spacing: 0,
+			Content: []gui.View{
+				sidebarSectionHeading("ticket-sidebar-heading", "Tickets"),
+				recentTicketsPanel(win, state),
+			},
+		})
+		content := make([]gui.View, 0, len(controls)+2)
+		for _, build := range controls {
+			if build != nil {
+				content = append(content, build(win))
+			}
+		}
+		content = append(content, state.quickRequestsRail(), tickets)
+		// The outer ticket sidebar is a darker seam column: its warm-grey
+		// panels sit flush with the shared 280px pane edges, and the exposed
+		// seam replaces the old gap between stacked panels.
+		return secondSidebarPane(secondSidebarPaneConfig{
+			ID: "ticket-sidebar", FixedWidth: true, Fill: torOSSidebarSeam,
+			Padding: 0, Spacing: 6, Unframed: true, Content: content,
+		})
 	})
 }
 
@@ -330,7 +340,9 @@ func workspaceShell(w *gui.Window, state *appState) gui.View {
 	spec, content, flush := workspacePageParts(w, state)
 	if ticketWorkChromeActive(state) {
 		if !ticketWorkSidebarCollapsed(state) {
-			return workspaceShellPageLayout(spec, workspaceSidebar(w, state, ticketWorkSidebarControls(state)), content, flush)
+			return workspaceShellPageLayout(spec, workspaceSidebar(w, state, func(*gui.Window) gui.View {
+				return ticketWorkSidebarControls(state)
+			}), content, flush)
 		}
 		return workspaceShellPageLayout(spec, ticketWorkSidebarGutter(state), content, flush)
 	}

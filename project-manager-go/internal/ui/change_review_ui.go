@@ -1862,18 +1862,21 @@ func (s *appState) reviewPanelView(window *gui.Window, cr *changeReviewState) gu
 			Content:    []gui.View{header, gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, SizeBorder: gui.NoBorder})},
 		})
 	}
-	navigator := s.reviewPanelNavigator(window, cr)
-	// The file navigator is a TorOS pale-yellow sidebar pane framed by the
-	// shared 2px light-grey border and shadow border.
-	navigatorPane := secondSidebarPane(secondSidebarPaneConfig{
-		ID: "change-review-navigator-pane", Fill: torOSSidebar, Padding: 0, Spacing: 0,
-		Content: []gui.View{navigator},
+	// The file navigator is a warm-grey TorOS sidebar pane framed by the shared 2px
+	// border and shadow border. Build it inside the sidebar theme scope so
+	// widget factories resolve dark ink and sidebar selection defaults.
+	navigatorPane := gui.Themed(appSidebarTheme, func(win *gui.Window) gui.View {
+		navigator := s.reviewPanelNavigator(win, cr)
+		return secondSidebarPane(secondSidebarPaneConfig{
+			ID: "change-review-navigator-pane", Fill: torOSSidebar, Padding: 0, Spacing: 0,
+			Content: []gui.View{navigator},
+		})
 	})
 	diffPane := s.reviewPanelDiffPane(window, cr)
 	ratio := s.reviewPanelSplitterRatio(window, cr)
 	splitter := gui.Splitter(gui.SplitterCfg{
 		ID: "change-review-splitter", Sizing: gui.FillFill, Ratio: gui.SomeF(ratio),
-		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: torOSPanel,
+		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: torOSDivider,
 		First:  gui.SplitterPaneCfg{MinSize: minNavigatorWidth, MaxSize: maxNavigatorWidth, Content: []gui.View{navigatorPane}},
 		Second: gui.SplitterPaneCfg{MinSize: 280, Content: []gui.View{diffPane}},
 		OnChange: func(ratio float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
@@ -3277,7 +3280,7 @@ func reviewTreeGuides(key string, level int) gui.View {
 			Padding:    gui.NewPadding(0, 6, 0, 7),
 			SizeBorder: gui.NoBorder,
 			Content: []gui.View{gui.Row(gui.ContainerCfg{
-				Sizing: gui.FixedFill, Width: 1, Color: torOSTreeLine, SizeBorder: gui.NoBorder,
+				Sizing: gui.FixedFill, Width: 1, Color: appTreeGuideColor(), SizeBorder: gui.NoBorder,
 			})},
 		}))
 	}
@@ -3908,12 +3911,12 @@ func diffLineBackground(kind diffLineKind) gui.Color {
 	case diffDeletion:
 		return gui.RGB(255, 235, 233)
 	default:
-		return gui.RGB(255, 255, 255)
+		return torOSPage
 	}
 }
 
 func diffHunkBackground() gui.Color      { return gui.RGB(221, 244, 255) }
-func diffEmptyCellBackground() gui.Color { return gui.RGB(247, 248, 249) }
+func diffEmptyCellBackground() gui.Color { return torOSPage }
 
 func diffGutterCell(text string, width float32) gui.View {
 	return gui.Row(gui.ContainerCfg{
@@ -4756,7 +4759,7 @@ func (s *appState) reviewPanelDiffPane(window *gui.Window, cr *changeReviewState
 			message = "No changes match the selected layers."
 		}
 		return gui.Column(gui.ContainerCfg{
-			ID: "change-review-diff-pane", Sizing: gui.FillFill, Color: gui.RGB(255, 255, 255),
+			ID: "change-review-diff-pane", Sizing: gui.FillFill, Color: torOSPage,
 			Padding: gui.NewPadding(8, 12, 8, 12),
 			Content: []gui.View{gui.Text(gui.TextCfg{
 				Text: message, TextStyle: theme.TextStyleBodySmall,
@@ -4922,7 +4925,7 @@ func (s *appState) reviewPanelDiffPane(window *gui.Window, cr *changeReviewState
 		Padding:       gui.NoPadding,
 		SizeBorder:    gui.NoBorder,
 		Radius:        gui.NoRadius,
-		Color:         gui.RGB(255, 255, 255),
+		Color:         torOSPage,
 		FocusDisabled: true,
 		A11YCfg:       gui.A11YCfg{A11YLabel: "All changed-file diffs"},
 	})
@@ -5012,7 +5015,7 @@ func (s *appState) reviewPanelDiffPane(window *gui.Window, cr *changeReviewState
 	})
 	return gui.Column(gui.ContainerCfg{
 		ID: "change-review-diff-pane", Sizing: gui.FillFill, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(0), Color: gui.RGB(255, 255, 255),
+		Spacing: gui.SpacingPx(0), Color: torOSPage,
 		Content: []gui.View{navBar, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), pinnedHeader, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}), listHost},
 	})
 }

@@ -1,10 +1,8 @@
 package ui
 
 import (
-	"database/sql"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -115,33 +113,11 @@ func TestWorkspaceNavigationOpensTicketList(t *testing.T) {
 }
 
 func TestReadWorkspacesActiveRegularOnly(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "management.sqlite")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Use the workspace table from the real management migration.
-	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "app", "src-tauri", "src", "migrations", "0001_management.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema, _, found := strings.Cut(string(migration), "CREATE UNIQUE INDEX")
-	if !found {
-		t.Fatal("workspace schema boundary not found")
-	}
-	if _, err := db.Exec(schema); err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec(`INSERT INTO workspaces (id, name, slug, home_path, kind, status, created_at, completed_at) VALUES
+	path := featureDB(t)
+	featureExec(t, path, `INSERT INTO workspaces (id, name, slug, home_path, kind, status, created_at, completed_at) VALUES
 		('regular-id', 'Regular', 'regular-slug', '/fixture/regular', 'regular', 'active', 1, NULL),
 		('completed-id', 'Completed', 'completed-slug', '/fixture/completed', 'regular', 'completed', 1, 2),
 		('quick-id', 'Quick', 'quick-slug', '/fixture/quick', 'quick_requests', 'active', 1, NULL)`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
 	got, err := readWorkspaces(path)
 	if err != nil {
 		t.Fatal(err)

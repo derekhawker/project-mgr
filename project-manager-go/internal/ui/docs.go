@@ -280,73 +280,6 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 	if len(d.files) == 0 {
 		return pageContentInset(gui.Label("No Markdown or text documents are available.", gui.TextStyle{}))
 	}
-	var treeRows []gui.View
-	var addNodes func(nodes []*docTreeNode, level int)
-	addNodes = func(nodes []*docTreeNode, level int) {
-		for _, node := range nodes {
-			if node.File != nil {
-				selected := d.selectedPath == node.File.Path
-				label := node.Name
-				btn := appListRowButton(gui.ButtonCfg{
-					ID:      stableWidgetID("doc-file", node.File.Path),
-					A11YCfg: gui.A11YCfg{A11YLabel: "Open document " + node.File.Path},
-					Content: []gui.View{
-						appDecorativeIcon("fileText", 13),
-						gui.Text(gui.TextCfg{Text: label, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-					},
-					Variant: gui.ButtonGhost, Sizing: gui.FillFit,
-					Padding:    gui.NewPadding(2, 6, 2, 6+float32(level)*14),
-					SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
-					A11YState: func() gui.AccessState {
-						if selected {
-							return gui.AccessStateSelected
-						}
-						return 0
-					}(),
-					OnClick: func(ctx gui.EventCtx) {
-						s := gui.State[appState](ctx.Window)
-						file := *node.File
-						s.selectWorkDoc(ctx.Window, s.docs.generation, file)
-						ctx.Consume()
-					},
-				})
-				treeRows = append(treeRows, btn)
-				continue
-			}
-			expanded := !d.collapsed[node.Path]
-			icon := "chevronRight"
-			if expanded {
-				icon = "chevron"
-			}
-			treeRows = append(treeRows, appListRowButton(gui.ButtonCfg{
-				ID:      stableWidgetID("doc-dir", node.Path),
-				A11YCfg: gui.A11YCfg{A11YLabel: "Folder " + node.Name},
-				Content: []gui.View{
-					appIcon(icon, 13, appButtonIconColor(gui.ButtonGhost)),
-					appDecorativeIcon("folder", 13),
-					gui.Text(gui.TextCfg{Text: node.Name, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-				},
-				Variant: gui.ButtonGhost, Sizing: gui.FillFit,
-				Padding:    gui.NewPadding(2, 6, 2, 4+float32(level)*14),
-				SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
-				OnClick: func(ctx gui.EventCtx) {
-					p := &gui.State[appState](ctx.Window).docs
-					if p.collapsed == nil {
-						p.collapsed = map[string]bool{}
-					}
-					p.collapsed[node.Path] = !p.collapsed[node.Path]
-					ctx.Consume()
-				},
-			}))
-			if expanded {
-				addNodes(node.Children, level+1)
-			}
-		}
-	}
-	addNodes(buildDocTree(d.files), 0)
-	tree := appScrollable(gui.ContainerCfg{
-		ID: "docs-tree", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
-	}, gui.NewPadding(4, 4, 4, 4), 0, appJoinListDividers(treeRows))
 	contentItems := []gui.View{}
 	if d.contentPath != "" {
 		contentItems = append(contentItems, gui.Text(gui.TextCfg{
@@ -374,15 +307,85 @@ func (s *appState) docsPanel(window *gui.Window, state *appState) gui.View {
 		Color: torOSMarkdownSurface,
 	}, gui.NewPadding(6, 12, 6, 12), 8, contentItems)
 	ratio := state.navigatorSplitterRatio(window)
-	// The document tree is a TorOS pale-yellow sidebar pane framed by the
-	// shared 2px light-grey border and shadow border.
-	navigatorPane := secondSidebarPane(secondSidebarPaneConfig{
-		ID: "docs-navigator-pane", Fill: torOSSidebar, Padding: 0, Spacing: 0,
-		Content: []gui.View{tree},
+	// The document tree is a warm-grey TorOS sidebar pane framed by the shared 2px
+	// border and shadow border. Build its rows inside the sidebar theme scope
+	// so widget factories resolve dark ink and sidebar selection defaults.
+	navigatorPane := gui.Themed(appSidebarTheme, func(*gui.Window) gui.View {
+		var treeRows []gui.View
+		var addNodes func(nodes []*docTreeNode, level int)
+		addNodes = func(nodes []*docTreeNode, level int) {
+			for _, node := range nodes {
+				if node.File != nil {
+					selected := d.selectedPath == node.File.Path
+					label := node.Name
+					btn := appListRowButton(gui.ButtonCfg{
+						ID:      stableWidgetID("doc-file", node.File.Path),
+						A11YCfg: gui.A11YCfg{A11YLabel: "Open document " + node.File.Path},
+						Content: []gui.View{
+							appDecorativeIcon("fileText", 13),
+							gui.Text(gui.TextCfg{Text: label, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+						},
+						Variant: gui.ButtonGhost, Sizing: gui.FillFit,
+						Padding:    gui.NewPadding(2, 6, 2, 6+float32(level)*14),
+						SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
+						A11YState: func() gui.AccessState {
+							if selected {
+								return gui.AccessStateSelected
+							}
+							return 0
+						}(),
+						OnClick: func(ctx gui.EventCtx) {
+							s := gui.State[appState](ctx.Window)
+							file := *node.File
+							s.selectWorkDoc(ctx.Window, s.docs.generation, file)
+							ctx.Consume()
+						},
+					})
+					treeRows = append(treeRows, btn)
+					continue
+				}
+				expanded := !d.collapsed[node.Path]
+				icon := "chevronRight"
+				if expanded {
+					icon = "chevron"
+				}
+				treeRows = append(treeRows, appListRowButton(gui.ButtonCfg{
+					ID:      stableWidgetID("doc-dir", node.Path),
+					A11YCfg: gui.A11YCfg{A11YLabel: "Folder " + node.Name},
+					Content: []gui.View{
+						appIcon(icon, 13, appButtonIconColor(gui.ButtonGhost)),
+						appDecorativeIcon("folder", 13),
+						gui.Text(gui.TextCfg{Text: node.Name, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+					},
+					Variant: gui.ButtonGhost, Sizing: gui.FillFit,
+					Padding:    gui.NewPadding(2, 6, 2, 4+float32(level)*14),
+					SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
+					OnClick: func(ctx gui.EventCtx) {
+						p := &gui.State[appState](ctx.Window).docs
+						if p.collapsed == nil {
+							p.collapsed = map[string]bool{}
+						}
+						p.collapsed[node.Path] = !p.collapsed[node.Path]
+						ctx.Consume()
+					},
+				}))
+				if expanded {
+					addNodes(node.Children, level+1)
+				}
+			}
+		}
+		addNodes(buildDocTree(d.files), 0)
+		tree := appScrollable(gui.ContainerCfg{
+			ID: "docs-tree", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+		}, gui.NewPadding(4, 4, 4, 4), 0, appJoinListDividers(treeRows))
+		return secondSidebarPane(secondSidebarPaneConfig{
+			ID: "docs-navigator-pane", Fill: torOSSidebar, Padding: 0, Spacing: 0,
+			Content: []gui.View{tree},
+		})
 	})
 	return gui.Splitter(gui.SplitterCfg{
 		ID: "docs-navigator-splitter", Sizing: gui.FillFill, Ratio: gui.SomeF(ratio),
-		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: torOSPanel,
+		HandleSize: gui.SomeF(navigatorHandleWidth), ColorHandle: torOSDivider,
 		First:  gui.SplitterPaneCfg{MinSize: minNavigatorWidth, MaxSize: maxNavigatorWidth, Content: []gui.View{navigatorPane}},
 		Second: gui.SplitterPaneCfg{MinSize: 280, Content: []gui.View{content}},
 		OnChange: func(ratio float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {

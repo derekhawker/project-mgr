@@ -462,7 +462,7 @@ func TestChangeReviewNavigatorIndentMatchesFolderLevel(t *testing.T) {
 			t.Fatalf("nested folder indent guide %d missing: %+v", index, guide)
 		}
 		line := guide.Children[0].Shape
-		if line.Width != 1 || !line.Color.Eq(torOSTreeLine) || torOSTreeLine.A >= 128 {
+		if line.Width != 1 || !line.Color.Eq(torOSSidebarTreeLine) || torOSSidebarTreeLine.A >= 128 {
 			t.Fatalf("indent guide %d should be a subtle 1px vertical line: width=%v height=%v color=%+v", index, line.Width, line.Height, line.Color)
 		}
 		if diff := line.Height - folder.Shape.Height; diff < -0.1 || diff > 0.1 {

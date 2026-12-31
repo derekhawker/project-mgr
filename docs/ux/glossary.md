@@ -60,40 +60,44 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   to a 76px rail with short destination labels (**Tix**, **QRs**, **Wksp**,
   **PRs**, **Ports**, **Repo**) and no hover tooltips; the top toggle expands
   it to a 196px rail with icons and full destination labels.
-  The expanded state is remembered. The rail body uses the pure-white
-  `torOSNavPanel` surface with dark rail ink and light-grey hover/press, while
-  the rail header uses a seamless TorOS window-title treatment (white
-  borderless strip, bold title, ribbed expanded field, square nested-bevel
-  toggle). The active
-  destination uses the shared golden selection fill with a uniformly 2px dark
-  outer border; destination accents
+  The expanded state is remembered. The rail body uses the light-grey
+  `torOSNavPanel` (`#DDDDDD`) surface with dark rail ink and light-grey
+  hover/press, while the rail header uses a seamless TorOS window-title
+  treatment (`torOSTitleBarFill` borderless strip, bold title, ribbed expanded
+  field, square nested-bevel toggle). The active
+  destination uses the neutral `torOSSelectionFill` (`#CCCCC6`) selection fill
+  with a uniformly 2px dark outer border; destination accents
   (Tickets blue, Quick requests ochre, Workspaces green, Pull requests
   lavender, Ports cyan, Repositories purple) color the expanded icons and the
   selected breadcrumb icon. Page headings are inline breadcrumb trails with
   transparent crumbs, colored icons, and subtle 1px slanted separators on the
-  white page, with standard dark title text (no colored title text), no
-  far-left marker, and no top heading padding. All destinations share the same
-  page-heading frame inset. Selected items stay flat, shadowless golden fills
-  with the outside focus glow and no inset focus outline; shadowed action
-  buttons keep the inset focus outline. **Create** fills the
-  rail row in both states: it is a full-width 62×28px `+` button when collapsed
-  and a 182px labeled **Create…** button when expanded. Rail destinations,
-  Create, and the collapse/expand toggle show no hover tooltips.
+  light-grey `#DDDDDD` page, with standard dark title text (no colored title
+  text), no far-left marker, and no top heading padding. All destinations share
+  the same page-heading frame inset. Selected items stay flat, shadowless
+  neutral fills with the outside focus glow and no inset focus outline;
+  shadowed action buttons keep the inset focus outline. **Create** fills the
+  rail row in both states: it is a full-width 62×28px white raised `+` button
+  when collapsed and a 182px labeled white raised **Create…** button when
+  expanded. Rail destinations, Create, and the collapse/expand toggle show no
+  hover tooltips.
 - **Ticket Sidebar:** The persistent left-hand pane beside the navigation rail.
   It shows recent Quick Requests above recent session-backed tickets as two
-  pale-yellow framed panels (2px light-grey border plus the shared elevation
-  shadow) inside a darker-grey seam outer column that adds no padding of its
-  own. The panels span the full fixed 280px pane width and use the shared
-  8px pane padding, matching the panel edge and content inset of Pull Requests
-  (Workspaces uses the same flush frame and panel treatment as one full-width
-  pane). There is no Recent/Workspaces tab bar and no visible section headings;
-  **Quick Requests** and **Tickets** remain screen-reader-only headings. Group
-  labels sit apart from ticket rows, ticket rows have extra internal left
-  padding, and adjacent ticket rows are separated by a full-width 2px
-  light-grey bottom rule instead of chevron arrows or tree connectors. The
-  Tickets page title spans above the sidebar and right-side content using the
-  same shared page-heading frame as other destinations. This is distinct from
-  the Workspaces page and its full ticket browser.
+  warm-grey (`#C2C2BC`) framed panels (2px border plus the shared elevation
+  shadow) inside a darker `torOSSidebarSeam` outer column that adds no padding
+  of its own. The panels span the full fixed 280px pane width and use the
+  shared 8px pane padding, matching the panel edge and content inset of Pull
+  Requests (Workspaces uses the same flush frame and panel treatment as one
+  full-width pane). Sidebar widgets resolve the scoped sidebar theme:
+  dark ink, subtle dark hover/press overlays, fill-only lighter neutral-grey selected
+  rows with no border, and white inputs with dark text. There is no
+  Recent/Workspaces tab bar and no visible section headings; **Quick Requests**
+  and **Tickets** remain screen-reader-only headings. Group labels sit apart
+  from ticket rows, ticket rows have extra internal left padding, and adjacent
+  ticket rows are separated by a full-width 2px darker `torOSSidebarRowLine`
+  bottom rule instead of chevron arrows or tree connectors. The Tickets page title
+  spans above the sidebar and right-side content using the same shared
+  page-heading frame as other destinations. This is distinct from the
+  Workspaces page and its full ticket browser.
 - **Recent Tickets screen:** The top-level **Tickets** destination, distinct
   from a Workspace's ticket browser. It lists recently worked-on session-backed
   tickets across all Workspaces in modification-time order with title,

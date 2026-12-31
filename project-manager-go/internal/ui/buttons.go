@@ -13,13 +13,32 @@ const (
 	// control a pressed-in cue beyond its darker fill.
 	appButtonPressedInset float32 = 1
 	appActionIconSize     float32 = 13
-	// appTitleBarBevelInset is the white margin between the outer bevel
-	// button border and its nested inner bevel frame.
+	// appTitleBarBevelInset is the title-bar-filled margin between the outer
+	// bevel button border and its nested inner bevel frame.
 	appTitleBarBevelInset float32 = 5
 )
 
 // appActionPadding is the shared compact inset for action buttons.
 var appActionPadding = gui.NewPadding(3, 8, 3, 8)
+
+// appActionButtonHeight returns the natural height of a labeled raised action
+// button in the active font/theme: one text line plus the shared compact
+// padding and 1px border on both edges. Icon-only actions that must line up
+// with labeled siblings use this instead of a hardcoded pixel height, because
+// font metrics vary by platform and scale.
+func appActionButtonHeight(win *gui.Window) float32 {
+	style := gui.CurrentTheme().TextStyleDef
+	// Match go-gui's fallback line height when no text measurer is attached.
+	line := style.Size * 1.4
+	if win != nil {
+		if tm := win.TextMeasurer(); tm != nil {
+			if fh := tm.FontHeight(style); fh > 0 {
+				line = fh
+			}
+		}
+	}
+	return line + appActionPadding.Height() + 2
+}
 
 // appButtonShadow is the hard 2px darker right/bottom outset edge shared by
 // default and ghost action buttons. Primary and danger use their own outset
@@ -54,6 +73,12 @@ func appButtonPaletteFor(variant gui.ButtonVariant) appButtonPalette {
 			base: torOSDangerFace, hover: torOSDangerHover, click: torOSDangerPressed,
 			focus: torOSDangerFace, border: torOSDangerEdge, outset: torOSDangerBorder,
 			shadow: appDangerButtonShadow,
+		}
+	case gui.ButtonGhost:
+		return appButtonPalette{
+			base: gui.ColorTransparent, hover: torOSHover, click: torOSActive,
+			focus: gui.ColorTransparent, border: torOSControlBorder, outset: torOSControlOutset,
+			shadow: appButtonShadow,
 		}
 	default:
 		return appButtonPalette{
@@ -168,7 +193,6 @@ func appButtonCfgWithPress(cfg gui.ButtonCfg, onPress func(gui.EventCtx)) gui.Bu
 			cfg.Shadow = appButtonShadow
 		}
 		cfg.AmendLayout = appSecondaryButtonAmendLayout(cfg.ID, cfg.Colors.Click, cfg.AmendLayout)
-		cfg.OnHover = appSecondaryButtonOnHover(cfg.ID, cfg.OnHover)
 		return cfg
 	}
 	palette := appButtonPaletteFor(cfg.Variant)
@@ -203,7 +227,6 @@ func appButtonCfgWithPress(cfg gui.ButtonCfg, onPress func(gui.EventCtx)) gui.Bu
 		cfg.Shadow = palette.shadow
 	}
 	cfg.AmendLayout = appSecondaryButtonAmendLayout(cfg.ID, cfg.Colors.Click, cfg.AmendLayout)
-	cfg.OnHover = appSecondaryButtonOnHover(cfg.ID, cfg.OnHover)
 	return cfg
 }
 
@@ -230,10 +253,18 @@ func appFlatButtonCfgWithPress(cfg gui.ButtonCfg, onPress func(gui.EventCtx)) gu
 		cfg.Colors.Base = gui.ColorTransparent
 	}
 	if !cfg.Colors.Hover.IsSet() {
-		cfg.Colors.Hover = torOSHover
+		if appIsSidebarTheme() {
+			cfg.Colors.Hover = torOSSidebarHover
+		} else {
+			cfg.Colors.Hover = torOSHover
+		}
 	}
 	if !cfg.Colors.Click.IsSet() {
-		cfg.Colors.Click = torOSActive
+		if appIsSidebarTheme() {
+			cfg.Colors.Click = torOSSidebarPressed
+		} else {
+			cfg.Colors.Click = torOSActive
+		}
 	}
 	if !cfg.Colors.Focus.IsSet() {
 		cfg.Colors.Focus = gui.ColorTransparent
@@ -306,33 +337,32 @@ func appSecondaryButtonAmendLayout(id string, pressedFill gui.Color, next func(g
 	}
 }
 
-// appSecondaryButtonOnHover re-applies the pressed border after go-gui's hover
-// pass repaints the button's color pair, while a held pointer stays on it.
-func appSecondaryButtonOnHover(id string, next func(gui.EventCtx)) func(gui.EventCtx) {
-	return func(ctx gui.EventCtx) {
-		if next != nil {
-			next(ctx)
-		}
-		if ctx.Window == nil || ctx.Layout == nil || ctx.Layout.Shape == nil || id == "" {
-			return
-		}
-		if ctx.Window.IsPressed(ctx.EffID(id)) {
-			ctx.Layout.Shape.ColorBorder = torOSControlPressedBorder
-		}
-	}
-}
-
 // appButton is the shared constructor for app action buttons. Use it for
 // default, primary, danger, and raised ghost actions; flat row/tab/menu/nav
 // controls use appFlatButton / appListRowButton.
 func appButton(cfg gui.ButtonCfg) gui.View {
-	return gui.Button(appButtonCfg(cfg))
+	built := appButtonCfg(cfg)
+	if appIsSidebarTheme() {
+		// Raised buttons keep their dark label ink even when constructed in a
+		// sidebar scope. Build inside the control theme because
+		// go-gui resolves the label style when the button is constructed.
+		return gui.Themed(appControlTheme, func(*gui.Window) gui.View {
+			return gui.Button(built)
+		})
+	}
+	return gui.Button(built)
 }
 
 // appButtonWithPress is appButton with a press-time hook used by popover
 // triggers.
 func appButtonWithPress(cfg gui.ButtonCfg, onPress func(gui.EventCtx)) gui.View {
-	return gui.Button(appButtonCfgWithPress(cfg, onPress))
+	built := appButtonCfgWithPress(cfg, onPress)
+	if appIsSidebarTheme() {
+		return gui.Themed(appControlTheme, func(*gui.Window) gui.View {
+			return gui.Button(built)
+		})
+	}
+	return gui.Button(built)
 }
 
 // appActionButton is the high-level inline action wrapper used by screens:
@@ -357,52 +387,74 @@ func appActionButtonWithPress(cfg gui.ButtonCfg, onPress func(gui.EventCtx)) gui
 	return appButtonWithPress(cfg, onPress)
 }
 
-// appApplySelectedFillDefaults supplies the TorOS golden selection face when
-// a selected control has no explicit selected color. Selected rows, tabs, and
-// nav items default to this fill; callers may override it (for example the
-// white selected workbench tab).
+// appApplySelectedFillDefaults supplies the active surface's selection face
+// when a selected control has no explicit selected color: neutral grey on
+// light surfaces and neutral-grey selection on sidebars. Menu rows do not use
+// this helper; they keep their golden menu highlight.
 func appApplySelectedFillDefaults(cfg *gui.ButtonCfg) {
 	if cfg.Color.IsSet() || cfg.Colors.Base.IsSet() {
 		return
 	}
-	cfg.Colors.Base = torOSMenuHighlight
+	if appIsSidebarTheme() {
+		cfg.Colors.Base = torOSSidebarSelected
+		if !cfg.Colors.Hover.IsSet() {
+			cfg.Colors.Hover = torOSSidebarSelectedHover
+		}
+		if !cfg.Colors.Click.IsSet() {
+			cfg.Colors.Click = torOSSidebarSelectedPress
+		}
+		if !cfg.Colors.Focus.IsSet() {
+			cfg.Colors.Focus = torOSSidebarSelected
+		}
+		return
+	}
+	cfg.Colors.Base = torOSSelectionFill
 	if !cfg.Colors.Hover.IsSet() {
-		cfg.Colors.Hover = torOSMenuHighlight
+		cfg.Colors.Hover = torOSSelectionHover
 	}
 	if !cfg.Colors.Click.IsSet() {
-		cfg.Colors.Click = torOSMenuPressed
+		cfg.Colors.Click = torOSSelectionPressed
 	}
 	if !cfg.Colors.Focus.IsSet() {
-		cfg.Colors.Focus = torOSMenuHighlight
+		cfg.Colors.Focus = torOSSelectionFill
 	}
 }
 
 // appSelectedButton renders a selected clickable control with the single
-// shared selected-state outline: a uniformly 2px dark outer border, no
-// go-gui inset focus outline, and the existing golden/background fill. Use it
-// for selected buttons, tabs, and list rows so selection does not draw an
-// inner border.
+// shared selected-state outline: a uniformly 2px outer border, no go-gui inset
+// focus outline, and the active surface's selection fill. Light surfaces use
+// dark ink with a neutral grey fill and dark edge; sidebars use dark ink
+// with a lighter neutral-grey fill and a dark edge.
 func appSelectedButton(cfg gui.ButtonCfg) gui.View {
+	sidebar := appIsSidebarTheme()
 	appApplySelectedFillDefaults(&cfg)
 	cfg.SizeBorder = gui.BorderPx(torOSDividerWidth)
-	cfg.Colors.Border = torOSAccent
-	cfg.Colors.BorderFocus = torOSAccent
-	return gui.Themed(appSelectedControlTheme, func(*gui.Window) gui.View {
+	cfg.Colors.Border = appSelectionBorderColor()
+	cfg.Colors.BorderFocus = appSelectionBorderColor()
+	selectedTheme := appSelectedControlTheme
+	if sidebar {
+		selectedTheme = appSidebarSelectedControlTheme
+	}
+	return gui.Themed(selectedTheme, func(*gui.Window) gui.View {
 		return appFlatButton(cfg)
 	})
 }
 
-// appSelectedFillButton renders a selected flat control with the golden
-// selection fill and no selected-state perimeter. Ticket selection rows in
-// the sidebar and Workspace ticket list use this fill-only treatment; both the
-// selected border and the outside focus ring are suppressed so clicking a row
-// never draws a dark perimeter around the highlight fill.
+// appSelectedFillButton renders a selected flat control with the active
+// surface's selection fill only: no selection border and no focus ring, on
+// light surfaces and sidebars alike. Sidebar rows still resolve dark
+// ink through appSidebarSelectedFillTheme.
 func appSelectedFillButton(cfg gui.ButtonCfg) gui.View {
+	sidebar := appIsSidebarTheme()
 	appApplySelectedFillDefaults(&cfg)
 	cfg.SizeBorder = gui.NoBorder
 	cfg.Colors.Border = gui.ColorTransparent
 	cfg.Colors.BorderFocus = gui.ColorTransparent
-	return gui.Themed(appSelectedFillTheme, func(*gui.Window) gui.View {
+	selectedTheme := appSelectedFillTheme
+	if sidebar {
+		selectedTheme = appSidebarSelectedFillTheme
+	}
+	return gui.Themed(selectedTheme, func(*gui.Window) gui.View {
 		return appFlatButton(cfg)
 	})
 }
@@ -432,7 +484,9 @@ func appGhostButton(cfg gui.ButtonCfg) gui.View {
 // icon matches the dark label ink across every variant and keeps the compact
 // action icon size consistent across call sites.
 func appActionIconCfg(name string, _ gui.ButtonVariant) gui.IconCfg {
-	return appIconCfg(name, appActionIconSize, appButtonTextColor())
+	// Action buttons keep dark ink on their light faces, even when built
+	// inside the sidebar scope.
+	return appIconCfg(name, appActionIconSize, torOSText)
 }
 
 // appPrimaryIconCfg and appDangerIconCfg are the common semantic icon roles.
@@ -445,8 +499,8 @@ func appDangerIconCfg(name string) gui.IconCfg {
 }
 
 // appBevelButtonConfig configures the TorOS title-bar bevel square button:
-// a white face with a grey outer frame and a nested grey inner bevel around
-// its icon, like the reference title-bar controls.
+// a torOSTitleBarFill face with a grey outer frame and a nested torOSTitleBarFill
+// inner bevel around its icon, like the reference title-bar controls.
 type appBevelButtonConfig struct {
 	ID        string
 	Icon      string
@@ -571,7 +625,14 @@ func appIconButton(cfg appIconButtonConfig) gui.View {
 	}
 	color := cfg.IconColor
 	if !color.IsSet() {
-		color = appButtonIconColor(cfg.Variant)
+		if appIsSidebarTheme() && !cfg.Flat && cfg.Variant != gui.ButtonGhost {
+			color = torOSText
+			if cfg.Variant == gui.ButtonSecondary {
+				color = color.WithOpacity(appButtonIconOpacity)
+			}
+		} else {
+			color = appButtonIconColor(cfg.Variant)
+		}
 	}
 	buttonCfg := gui.ButtonCfg{
 		ID:        cfg.ID,

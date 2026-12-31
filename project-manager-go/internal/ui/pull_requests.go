@@ -1556,87 +1556,94 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 		gui.NewSelectOption("Recent Workspaces", "recent"),
 		gui.NewSelectOption("All Workspaces", "all"),
 	}
-	scopeControl := appSelect(gui.SelectCfg{
-		ID: "pr-workspace-scope", Label: "Scope", A11YCfg: gui.A11YCfg{A11YLabel: "Workspace scope"},
-		Options: scopeOptions, Selected: []string{p.scope}, Disabled: p.candidatesLoading,
-		Padding: gui.NewPadding(3, 6, 3, 6),
-		OnSelect: func(values []string, ctx gui.EventCtx) {
-			if len(values) > 0 {
-				gui.State[appState](ctx.Window).changePullRequestScope(ctx.Window, values[0])
-			}
-		},
-	})
-	search := appInput(gui.InputCfg{
-		ID: "pr-workspace-search", Label: "Search Workspaces", A11YCfg: gui.A11YCfg{A11YLabel: "Search Workspaces"},
-		Placeholder: "Search Workspaces…", Text: p.workspaceSearch, Sizing: gui.FillFit,
-		Disabled: p.candidatesLoading,
-		OnTextChanged: func(value string, ctx gui.EventCtx) {
-			gui.State[appState](ctx.Window).pullRequests.workspaceSearch = value
-		},
-	})
-	query := strings.ToLower(strings.TrimSpace(p.workspaceSearch))
-	var candidateRows []gui.View
-	if p.candidatesLoading {
-		candidateRows = append(candidateRows, loadingInline("Loading Workspaces…"))
-	} else {
-		for _, candidate := range p.candidates {
-			if !pullRequestCandidateVisible(candidate, p.scope) {
-				continue
-			}
-			label := pullRequestCandidateLabel(candidate)
-			if query != "" && !strings.Contains(strings.ToLower(label), query) {
-				continue
-			}
-			candidate := candidate
-			selected := pullRequestCandidateKey(candidate) == p.selectedKey
-			accessState := gui.AccessState(0)
-			if selected {
-				accessState = gui.AccessStateSelected
-			}
-			candidateRows = append(candidateRows, appListRowButton(gui.ButtonCfg{
-				ID:      stableWidgetID("pr-candidate", pullRequestCandidateKey(candidate)),
-				A11YCfg: gui.A11YCfg{A11YLabel: "Browse " + label}, A11YState: accessState,
-				Content: []gui.View{gui.Column(gui.ContainerCfg{
-					Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(1),
-					Content: []gui.View{
-						gui.Text(gui.TextCfg{Text: candidate.WorkspaceName, TextStyle: theme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-						gui.Text(gui.TextCfg{Text: candidate.RepositoryNameWithOwner, TextStyle: small, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+	// The Workspace candidate pane is a sidebar pane. Build its controls
+	// and rows inside the sidebar theme scope so widget factories resolve dark
+	// ink, sidebar flat-row hover/press, and sidebar selection defaults.
+	leftPane := gui.Themed(appSidebarTheme, func(*gui.Window) gui.View {
+		sidebarTheme := gui.CurrentTheme()
+		sidebarSmall := sidebarTheme.TextStyleBodySmall
+		scopeControl := appSelect(gui.SelectCfg{
+			ID: "pr-workspace-scope", Label: "Scope", A11YCfg: gui.A11YCfg{A11YLabel: "Workspace scope"},
+			Options: scopeOptions, Selected: []string{p.scope}, Disabled: p.candidatesLoading,
+			Padding: gui.NewPadding(3, 6, 3, 6),
+			OnSelect: func(values []string, ctx gui.EventCtx) {
+				if len(values) > 0 {
+					gui.State[appState](ctx.Window).changePullRequestScope(ctx.Window, values[0])
+				}
+			},
+		})
+		search := appInput(gui.InputCfg{
+			ID: "pr-workspace-search", Label: "Search Workspaces", A11YCfg: gui.A11YCfg{A11YLabel: "Search Workspaces"},
+			Placeholder: "Search Workspaces…", Text: p.workspaceSearch, Sizing: gui.FillFit,
+			Disabled: p.candidatesLoading,
+			OnTextChanged: func(value string, ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).pullRequests.workspaceSearch = value
+			},
+		})
+		query := strings.ToLower(strings.TrimSpace(p.workspaceSearch))
+		var candidateRows []gui.View
+		if p.candidatesLoading {
+			candidateRows = append(candidateRows, loadingInline("Loading Workspaces…"))
+		} else {
+			for _, candidate := range p.candidates {
+				if !pullRequestCandidateVisible(candidate, p.scope) {
+					continue
+				}
+				label := pullRequestCandidateLabel(candidate)
+				if query != "" && !strings.Contains(strings.ToLower(label), query) {
+					continue
+				}
+				candidate := candidate
+				selected := pullRequestCandidateKey(candidate) == p.selectedKey
+				accessState := gui.AccessState(0)
+				if selected {
+					accessState = gui.AccessStateSelected
+				}
+				candidateRows = append(candidateRows, appListRowButton(gui.ButtonCfg{
+					ID:      stableWidgetID("pr-candidate", pullRequestCandidateKey(candidate)),
+					A11YCfg: gui.A11YCfg{A11YLabel: "Browse " + label}, A11YState: accessState,
+					Content: []gui.View{gui.Column(gui.ContainerCfg{
+						Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(1),
+						Content: []gui.View{
+							gui.Text(gui.TextCfg{Text: candidate.WorkspaceName, TextStyle: sidebarTheme.TextStyleBody.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+							gui.Text(gui.TextCfg{Text: candidate.RepositoryNameWithOwner, TextStyle: sidebarSmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+						},
+					})},
+					Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
+					SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
+					Disabled: p.loading || p.stale,
+					OnClick: func(ctx gui.EventCtx) {
+						gui.State[appState](ctx.Window).selectPullRequestCandidate(ctx.Window, candidate)
+						ctx.Consume()
 					},
-				})},
-				Variant: gui.ButtonGhost, Sizing: gui.FillFit, Padding: gui.NewPadding(3, 6, 3, 6),
-				SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
-				Disabled: p.loading || p.stale,
-				OnClick: func(ctx gui.EventCtx) {
-					gui.State[appState](ctx.Window).selectPullRequestCandidate(ctx.Window, candidate)
-					ctx.Consume()
-				},
-			}))
-		}
-		if !p.candidatesLoading && len(candidateRows) == 0 {
-			message := "No Workspaces found."
-			if len(p.candidates) == 0 {
-				message = "No Workspaces with GitHub repositories are available."
+				}))
 			}
-			candidateRows = append(candidateRows, gui.Text(gui.TextCfg{
-				ID: "pr-candidates-empty", Text: message, TextStyle: small,
-				Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-			}))
+			if !p.candidatesLoading && len(candidateRows) == 0 {
+				message := "No Workspaces found."
+				if len(p.candidates) == 0 {
+					message = "No Workspaces with GitHub repositories are available."
+				}
+				candidateRows = append(candidateRows, gui.Text(gui.TextCfg{
+					ID: "pr-candidates-empty", Text: message, TextStyle: sidebarSmall,
+					Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+				}))
+			}
 		}
-	}
-	leftPane := secondSidebarPane(secondSidebarPaneConfig{
-		ID: "pr-workspace-pane", FixedWidth: true, Fill: torOSSidebar,
-		Padding: 0, Spacing: 0,
-		Content: []gui.View{
-			gui.Column(gui.ContainerCfg{
-				ID: "pr-workspace-controls", Sizing: gui.FillFit, Spacing: gui.SpacingPx(6),
-				Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, secondSidebarPadding, secondSidebarPadding),
-				Content: []gui.View{scopeControl, search},
-			}),
-			appScrollable(gui.ContainerCfg{
-				ID: "pr-workspace-list", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
-				AmendLayout: restorePullRequestScroll("pr-workspace-list"),
-			}, gui.NewPadding(2, secondSidebarPadding, secondSidebarPadding, secondSidebarPadding), 0, appJoinListDividers(candidateRows)),
-		},
+		return secondSidebarPane(secondSidebarPaneConfig{
+			ID: "pr-workspace-pane", FixedWidth: true, Fill: torOSSidebar,
+			Padding: 0, Spacing: 0,
+			Content: []gui.View{
+				gui.Column(gui.ContainerCfg{
+					ID: "pr-workspace-controls", Sizing: gui.FillFit, Spacing: gui.SpacingPx(6),
+					Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, secondSidebarPadding, secondSidebarPadding),
+					Content: []gui.View{scopeControl, search},
+				}),
+				appScrollable(gui.ContainerCfg{
+					ID: "pr-workspace-list", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly,
+					AmendLayout: restorePullRequestScroll("pr-workspace-list"),
+				}, gui.NewPadding(2, secondSidebarPadding, secondSidebarPadding, secondSidebarPadding), 0, appJoinListDividers(candidateRows)),
+			},
+		})
 	})
 
 	/* Right: selected repository's PR list and filters. */

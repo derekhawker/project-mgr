@@ -39,7 +39,7 @@ paths:
   horizontal padding; the toolbar keeps 2/8 padding. Recent Tickets aligns its
   heading, toolbar, empty/error messages, and row content at 12px from the
   pane's inner edge (and the same trailing inset for Browse Workspaces), with
-  subtle 12px status badges on a white face, 1px colored border, 4px radius,
+  subtle 12px status badges on a `torOSPage` light-grey face, 1px colored border, 4px radius,
   and 1px/4px vertical/horizontal padding (see `ticketStatusBadge` and the
   status palette in `controls.md`).
 - Workspaces, Pull Requests, and Tickets share the flush second-sidebar geometry
@@ -50,10 +50,12 @@ paths:
   width, padding, or gap values; `secondSidebarColumnWidth` (280) is the
   sidebar consumed on split pages, and `ticketWorkSidebarColumnWidth` (24)
   includes the collapsed 24px gutter in the same flush geometry. Distinct
-  panes carry their own 2px light-grey border and shared
-  `torOSElevationShadow` so they separate without loose outer margins. The
-  ticket sidebar's darker-grey seam outer column has no padding; its stacked
-  Quick Requests/Tickets panels span the full 280px column width. Panel
+  panes carry their own 2px border (`torOSSidebarSeam` on sidebar/file
+  panes, `torOSDivider` on light panes) and shared `torOSElevationShadow` so
+  they separate without loose outer margins. The
+  ticket sidebar's darker `torOSSidebarSeam` outer column has no padding; its
+  stacked warm-grey Quick Requests/Tickets panels span the full 280px column
+  width. Panel
   wrappers are full-bleed (`Padding: 0`) so scrollbars sit flush with the pane
   edge, and their scrollable content columns carry vertical
   `secondSidebarPadding` with zero horizontal sidebar padding through
@@ -70,8 +72,8 @@ paths:
   window edges below the heading and right of the sidebar, while
   `secondSidebarFlushSidebar` keeps the sidebar aligned with the shared flush
   frame. While a non-standalone ticket work session
-  occupies the work page, the ticket sidebar collapses to a 24px page-background
-  gutter with an expand/collapse toggle (`ticket-sidebar-gutter`,
+  occupies the work page, the ticket sidebar collapses to a 24px warm-grey
+  (`torOSSidebar`) gutter with an expand/collapse toggle (`ticket-sidebar-gutter`,
   `ticket-work-sidebar-toggle`) **only on the Change Review tab**; every other
   workbench tab (Ticket, OpenCode/session terminals, tool terminals, Docs)
   auto-expands the 280px sidebar. Centralize tab switches through
@@ -90,11 +92,12 @@ paths:
   standard dark bold selected title with the destination-accent icon. Keep
   the `page-heading` root and `page-heading:crumb:<id>` scoped crumb IDs.
 - The destination accent's `Fill` (`appAccentForDestination`) colors the
-  selected breadcrumb icon, while the active rail item uses the shared golden
-  `torOSMenuHighlight` selection fill and a uniformly 2px dark selected outer
-  border. The selected title stays standard dark theme text (no
-  destination-colored title text); the masthead stays flat on the white page
-  background with no background band, tint, border, or shadow.
+  selected breadcrumb icon, while the active rail item uses the neutral
+  `torOSSelectionFill` (`#CCCCC6`) selection fill with dark ink and a
+  uniformly 2px dark selected outer border. The selected title stays standard
+  dark theme text (no destination-colored title text); the masthead stays flat
+  on the `#DDDDDD` page background with no background band, tint, border, or
+  shadow.
   Keep the masthead row's top padding at zero with compact horizontal padding.
   All pages share `pageHeadingFrame`/`pageBodyInset`/`pageFrame` from
   `page_layout.go`; do not hand-roll a shell heading wrapper. The shared frame
@@ -115,15 +118,18 @@ paths:
   `TextStyleDisabled` to the same small muted ancestor style as `TextStyle` so
   disabled ancestors do not fall back to the theme's differently sized disabled
   style.
-- `pageLayout` keeps an 8px body frame around ordinary pages. Terminal-bearing
-  pages use a flush `pageHeadingSpec.layout(content, true)` (or
-  `workspaceShellPageLayout(..., true)`): keep the shared heading inset, but let
-  the terminal surface reach the right and bottom window edges with no gap.
+- `pageBodyInset` applies `secondSidebarInset` around non-flush page bodies;
+  with the current flush shell (`secondSidebarInset = 0`) it adds no outer
+  frame, so ordinary pages and terminal-bearing pages both reach the right and
+  bottom window edges below the heading. Terminal pages still use
+  `pageHeadingSpec.layout(content, true)` or
+  `workspaceShellPageLayout(..., true)` so sidebar alignment and any future
+  non-zero inset stay consistent.
 - Keep navigator geometry panel-aware: subtract the current navigation rail
   width in every helper; workspace Change Review and Docs subtract
-  `secondSidebarColumnWidth` (296 = 8px frame + 280px sidebar + 8px gap) when
-  the sidebar is visible, or `ticketWorkSidebarColumnWidth` (40 = 8px frame +
-  24px gutter + 8px gap) while a ticket work page has the sidebar collapsed.
+  `secondSidebarColumnWidth` (280 = 0px frame + 280px sidebar + 0px gap) when
+  the sidebar is visible, or `ticketWorkSidebarColumnWidth` (24 = 0px frame +
+  24px gutter + 0px gap) while a ticket work page has the sidebar collapsed.
   Standalone pages (including Pull Request review) subtract only the rail and
   shared page content padding (`2 * secondSidebarInset`). Use the shared
   `navigatorHandleWidth`, `secondSidebarWidth`, `secondSidebarInset`,
@@ -133,7 +139,8 @@ paths:
   use 1px vertical button padding and 11px chevron/folder icons; file rows omit
   sidebar `+N −M` stats and per-row Viewed checkboxes (the **Unviewed only**
   filter, summary totals, and diff-header Viewed toggle remain). Render one
-  subtle full-height 1px `torOSTreeLine` guide per ancestor level
+  subtle full-height 1px `torOSTreeLine` guide per ancestor level (or
+  `torOSSidebarTreeLine` inside the dark Change Review/Pull Request navigator)
   through the shared `reviewTreeRow`/`reviewTreeGuides` helpers so file and
   folder rows stay aligned.
 - Treat horizontal space in the shared Change Review/Pull Request navigator as

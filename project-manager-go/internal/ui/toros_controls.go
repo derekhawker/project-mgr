@@ -145,6 +145,8 @@ func appRadio(cfg gui.RadioCfg) gui.View {
 	} else if cfg.ColorSelect.IsSet() {
 		baseFill = cfg.ColorSelect
 	}
+	hoverFill := torOSControlWellHover
+	pressedFill := torOSControlWellPressed
 	border := torOSControlBlue
 	if cfg.Colors.Border.IsSet() {
 		border = cfg.Colors.Border
@@ -230,7 +232,13 @@ func appRadio(cfg gui.RadioCfg) gui.View {
 		if focused {
 			color = focusBorder
 		}
-		circleShape.Color = baseFill
+		fill := baseFill
+		if pressed {
+			fill = pressedFill
+		} else if hovered {
+			fill = hoverFill
+		}
+		circleShape.Color = fill
 		circleShape.ColorBorder = color
 	}
 	return gui.Row(gui.ContainerCfg{
@@ -294,10 +302,25 @@ func appSwitchTrackColor(v float32) gui.Color {
 	)
 }
 
+// appSwitchTrackColorState applies hover/press feedback to the off track while
+// leaving the black on track unchanged.
+func appSwitchTrackColorState(v float32, pressed, hovered bool) gui.Color {
+	if v <= 0 {
+		if pressed {
+			return torOSControlWellPressed
+		}
+		if hovered {
+			return torOSControlWellHover
+		}
+	}
+	return appSwitchTrackColor(v)
+}
+
 // appSwitch renders the TorOS hardware switch: a recessed pill with a 1px
-// blue inset outline, a grey off track, a black on track, and one white thumb
-// in both states. The track color transitions when the state changes. Focus
-// never adds an outline around the control.
+// blue inset outline, a darkened grey off track (hover/press darkened further),
+// a black on track, and one light thumb in both states. The track color
+// transitions when the state changes. Focus never adds an outline around the
+// control.
 func appSwitch(cfg gui.SwitchCfg) gui.View {
 	if cfg.ID == "" && !cfg.FocusDisabled {
 		return gui.Switch(cfg)
@@ -358,7 +381,7 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 			HAlign: hAlign, VAlign: gui.VAlignMiddle,
 			Content: []gui.View{gui.Circle(gui.ContainerCfg{
 				Sizing: gui.FixedFixed, Width: thumbSize, Height: thumbSize,
-				Padding: gui.NoPadding, Color: torOSPage, SizeBorder: gui.NoBorder,
+				Padding: gui.NoPadding, Color: torOSControlHover, SizeBorder: gui.NoBorder,
 			})},
 		})
 		backing := gui.Row(gui.ContainerCfg{
@@ -386,6 +409,19 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 		if a11yLabel == "" {
 			a11yLabel = cfg.Label
 		}
+		paint := func(ctx gui.EventCtx, hovered bool) {
+			if ctx.Layout == nil || ctx.Layout.Shape == nil || len(ctx.Layout.Children) == 0 ||
+				ctx.Layout.Children[0].Shape == nil || len(ctx.Layout.Children[0].Children) == 0 ||
+				ctx.Layout.Children[0].Children[0].Shape == nil {
+				return
+			}
+			pressed := false
+			if ctx.Window != nil {
+				pressed = ctx.Window.IsPressed(ctx.EffID(cfg.ID))
+			}
+			pillShape := ctx.Layout.Children[0].Children[0].Shape
+			pillShape.Color = appSwitchTrackColorState(state.displayed, pressed, hovered)
+		}
 		return gui.Row(gui.ContainerCfg{
 			ID: cfg.ID, Focusable: !cfg.FocusDisabled, Disabled: cfg.Disabled, Invisible: cfg.Invisible,
 			Sizing: gui.FitFit, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
@@ -397,15 +433,13 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 					return
 				}
 				ctx.Window.SetMouseCursorPointingHand()
+				paint(ctx, true)
 			},
 			AmendLayout: func(ctx gui.EventCtx) {
-				if ctx.Layout == nil || ctx.Layout.Shape == nil || len(ctx.Layout.Children) == 0 ||
-					ctx.Layout.Children[0].Shape == nil || len(ctx.Layout.Children[0].Children) == 0 ||
-					ctx.Layout.Children[0].Children[0].Shape == nil {
+				if cfg.Disabled || cfg.OnClick == nil {
 					return
 				}
-				pillShape := ctx.Layout.Children[0].Children[0].Shape
-				pillShape.Color = appSwitchTrackColor(state.displayed)
+				paint(ctx, false)
 			},
 			Content: content,
 		})
@@ -529,7 +563,7 @@ func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
 	track := gui.Row(gui.ContainerCfg{
 		ID: cfg.ID, Sizing: gui.FixedFixed, Width: width, Height: height,
 		Padding: gui.NewPadding(inset, inset, inset, inset), Spacing: gui.NoSpacing,
-		VAlign: gui.VAlignMiddle, Color: torOSControlWell,
+		VAlign: gui.VAlignMiddle, Color: torOSPage,
 		SizeBorder: gui.BorderThin, ColorBorder: torOSControlBorder,
 		Radius:    gui.RadiusPx(appButtonCornerRadius),
 		Focusable: !cfg.Disabled, Disabled: cfg.Disabled,

@@ -8,6 +8,7 @@ import "github.com/go-gui-org/go-gui/gui"
 // handlers.
 func appInput(cfg gui.InputCfg) gui.View {
 	label := cfg.Label
+	explicitLabelColor := cfg.TextStyle.Color
 	cfg.Label = ""
 	if cfg.A11YLabel == "" && label != "" {
 		cfg.A11YLabel = label
@@ -39,6 +40,29 @@ func appInput(cfg gui.InputCfg) gui.View {
 	if !cfg.Colors.BorderFocus.IsSet() {
 		cfg.Colors.BorderFocus = torOSAccent
 	}
+	// Inputs stay white inside sidebars, so their text and placeholder
+	// must stay dark ink explicitly instead of inheriting the sidebar's light
+	// text roles. Outside that scope, keep the normal theme roles untouched.
+	if appIsSidebarTheme() {
+		explicitTextColor := cfg.TextStyle.Color
+		explicitPlaceholderColor := cfg.PlaceholderStyle.Color
+		textStyle := cfg.TextStyle
+		if textStyle == (gui.TextStyle{}) {
+			textStyle = gui.CurrentTheme().TextStyleBody
+		}
+		if !explicitTextColor.IsSet() {
+			textStyle.Color = torOSText
+		}
+		cfg.TextStyle = textStyle
+		placeholderStyle := cfg.PlaceholderStyle
+		if placeholderStyle == (gui.TextStyle{}) {
+			placeholderStyle = textStyle
+		}
+		if !explicitPlaceholderColor.IsSet() {
+			placeholderStyle.Color = torOSInputPlaceholder
+		}
+		cfg.PlaceholderStyle = placeholderStyle
+	}
 	if widthFill || heightFill {
 		if heightFill {
 			cfg.Sizing = gui.FillFill
@@ -48,7 +72,19 @@ func appInput(cfg gui.InputCfg) gui.View {
 	} else {
 		cfg.Sizing = gui.FitFit
 	}
-	field := gui.Input(cfg)
+	var field gui.View
+	if cfg.Scrollable {
+		scrollTheme := appInputScrollTheme
+		if appIsSidebarTheme() {
+			scrollTheme = appSidebarInputScrollTheme
+		}
+		inputCfg := cfg
+		field = gui.Themed(scrollTheme, func(*gui.Window) gui.View {
+			return gui.Input(inputCfg)
+		})
+	} else {
+		field = gui.Input(cfg)
+	}
 	frameSizing := gui.FitFit
 	if widthFill {
 		frameSizing = gui.FillFit
@@ -65,8 +101,8 @@ func appInput(cfg gui.InputCfg) gui.View {
 		return frame
 	}
 	labelStyle := gui.CurrentTheme().TextStyleLabel
-	if cfg.TextStyle.Color.IsSet() {
-		labelStyle.Color = cfg.TextStyle.Color
+	if explicitLabelColor.IsSet() {
+		labelStyle.Color = explicitLabelColor
 	}
 	outerSizing := gui.FitFit
 	if widthFill {

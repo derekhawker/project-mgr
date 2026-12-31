@@ -148,7 +148,7 @@ func buildWorkspaceSidebarGroups(entries []recentTicketEntry, workspaces []works
 func sidebarGroupHeading(id, label string) gui.View {
 	style := gui.CurrentTheme().TextStyleBodySmall.Bold()
 	style.Size = 11
-	style.Color = torOSMuted
+	style.Color = appMutedTextColor()
 	style.LetterSpacing = 0.3
 	return gui.Row(gui.ContainerCfg{
 		Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 5, 8), SizeBorder: gui.NoBorder,
@@ -241,10 +241,6 @@ func sidebarTicketRow(w *gui.Window, state *appState, entry recentTicketEntry, s
 	if state.work.Active && !state.work.Standalone && state.showWorkPage &&
 		state.work.WorkspaceID == e.Workspace.ID && state.work.TicketName == e.Ticket.Name {
 		cfg.A11YState = gui.AccessStateSelected
-		cfg.Colors = gui.ColorSet{
-			Base: torOSMenuHighlight, Hover: torOSMenuHighlight, Click: torOSMenuPressed,
-			Focus: torOSMenuHighlight,
-		}
 	}
 	button := appListRowButtonHighlight(cfg)
 	menuID := stableWidgetID("ticket-row-label-menu", e.Workspace.ID+"\x00"+e.Ticket.Name)
@@ -299,7 +295,7 @@ func recentTicketsPanel(w *gui.Window, state *appState) gui.View {
 func workspaceSidebarRow(window *gui.Window, state *appState, w workspace, entries []sidebarWorkspaceTicket) gui.View {
 	textStyle := gui.CurrentTheme().TextStyleBodySmall
 	if state.selectedWorkspace == w.ID {
-		textStyle.Color = gui.RGBA(25, 25, 25, 255)
+		textStyle.Color = torOSText
 	}
 	countText := "…"
 	countLabel := "ticket count loading"
@@ -326,8 +322,6 @@ func workspaceSidebarRow(window *gui.Window, state *appState, w workspace, entri
 	}
 	var rowButton gui.View
 	if state.selectedWorkspace == w.ID {
-		selected := torOSMenuHighlight
-		row.Colors = gui.ColorSet{Base: selected, Hover: selected, Click: selected, Focus: selected}
 		row.A11YState = gui.AccessStateSelected
 		rowButton = appSelectedButton(row)
 	} else {

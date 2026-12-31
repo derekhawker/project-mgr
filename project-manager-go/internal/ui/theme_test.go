@@ -27,23 +27,24 @@ func TestAppThemeUsesTorOSPalette(t *testing.T) {
 		got  gui.Color
 		want gui.Color
 	}{
-		{"background", theme.ColorBackground, gui.White},
-		{"panel", theme.ColorPanel, gui.Hex(0xF6F6F2)},
-		{"interior", theme.ColorInterior, gui.White},
+		{"background", theme.ColorBackground, gui.Hex(0xDDDDDD)},
+		{"panel", theme.ColorPanel, gui.Hex(0xDDDDDD)},
+		{"interior", theme.ColorInterior, gui.Hex(0xDDDDDD)},
 		{"hover", theme.ColorHover, gui.RGBA(21, 21, 15, 20)},
 		{"focus", theme.ColorFocus, gui.RGBA(21, 21, 15, 42)},
 		{"active", theme.ColorActive, gui.RGBA(21, 21, 15, 42)},
-		{"border", theme.ColorBorder, gui.Hex(0xDDDDDD)},
-		{"separator", theme.ColorSeparator, gui.Hex(0xDDDDDD)},
+		{"border", theme.ColorBorder, gui.Hex(0xB4B4AE)},
+		{"separator", theme.ColorSeparator, gui.Hex(0xB4B4AE)},
 		{"text", theme.TextStyleDef.Color, gui.Hex(0x15150F)},
 		{"accent", theme.ColorAccent, gui.Hex(0x454541)},
-		{"select", theme.ColorSelect, gui.Hex(0xEBCB71)},
+		{"select", theme.ColorSelect, gui.Hex(0xCCCCC6)},
 		{"border focus", theme.ColorBorderFocus, gui.Hex(0x454541)},
 		{"text on accent", theme.ColorTextOnAccent, gui.White},
 		{"text on select", theme.ColorTextOnSelect, gui.Hex(0x15150F)},
 		{"success fill", theme.ColorSuccess, gui.Hex(0x68A941)},
 		{"warning fill", theme.ColorWarning, gui.Hex(0x905F25)},
 		{"error fill", theme.ColorError, gui.Hex(0x8C3E34)},
+		{"modal curtain", torOSModalCurtain, gui.RGBA(21, 21, 15, 192)},
 	}
 	for _, tc := range surfaces {
 		assertThemeColor(t, tc.name, tc.got, tc.want)
@@ -198,5 +199,28 @@ func TestWizardProgressStatusUsesReadableTextRoleAndFillDot(t *testing.T) {
 	}
 	if progressStatusColor("completed").Eq(progressStatusTextColor("completed")) {
 		t.Fatal("completed status text should use the readable text role, not the raw green fill")
+	}
+}
+
+func TestScrollbarsAdaptToThemeSurface(t *testing.T) {
+	style, hidden := appScrollbarConfigForTheme()
+	if style != appScrollbarStyle || hidden != appScrollbarHidden {
+		t.Fatal("light theme should select the light scrollbar palette")
+	}
+	// Any dark background selects dark scrollbar hardware; light sidebars adapt
+	// to the light palette instead of naming a special case.
+	style, hidden = appScrollbarConfigForSurface(gui.Hex(0x333333))
+	if style != appScrollbarDarkStyle || hidden != appScrollbarDarkHidden {
+		t.Fatal("dark surface should select the dark scrollbar palette")
+	}
+	style, hidden = appScrollbarConfigForSurface(torOSPage)
+	if style != appScrollbarStyle || hidden != appScrollbarHidden {
+		t.Fatal("light surface should select the light scrollbar palette")
+	}
+	gui.SetTheme(appSidebarTheme)
+	defer gui.SetTheme(appTheme())
+	style, hidden = appScrollbarConfigForTheme()
+	if style != appScrollbarStyle || hidden != appScrollbarHidden {
+		t.Fatal("light sidebar theme should select the light scrollbar palette")
 	}
 }

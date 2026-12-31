@@ -83,8 +83,8 @@ func TestTicketSidebarRowsUseFullWidthBottomSeparators(t *testing.T) {
 		t.Fatalf("row divider insets = %.1f/%.1f, want 0/0 full-width flush dividers",
 			divider.Shape.Padding.Left, divider.Shape.Padding.Right)
 	}
-	if !divider.Shape.Color.Eq(torOSRowLine) {
-		t.Fatalf("row divider color = %+v, want TorOS light-grey separator %+v", divider.Shape.Color, torOSRowLine)
+	if !divider.Shape.Color.Eq(torOSSidebarRowLine) {
+		t.Fatalf("row divider color = %+v, want sidebar row separator %+v", divider.Shape.Color, torOSSidebarRowLine)
 	}
 	if divider.Shape.Width <= 0 {
 		t.Fatalf("row divider should span the full list width: width=%.1f", divider.Shape.Width)
