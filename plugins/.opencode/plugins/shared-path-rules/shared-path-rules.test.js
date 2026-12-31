@@ -79,6 +79,7 @@ test("injects global and newly matched rules once through V2 hooks", async (t) =
   assert.equal(messages.length, 1);
   assert.match(messages[0].text, /Always/);
   assert.doesNotMatch(messages[0].text, /paths:/);
+  assert.equal(messages[0].description, "Rule loaded: .agents/rules/global.md");
   assert.equal(messages[0].resume, false);
 
   await hooks["tool.execute.after"]({ tool: "read", sessionID: "ses_test", input: { filePath: "/repo/src/app.ts" }, status: "error" });
@@ -90,6 +91,8 @@ test("injects global and newly matched rules once through V2 hooks", async (t) =
   assert.deepEqual(notifications.map((event) => event.rule), [".agents/rules/global.md", ".agents/rules/typescript.md"]);
   assert.match(messages[1].text, /Typed/);
   assert.doesNotMatch(messages[1].text, /paths:/);
+  assert.equal(messages[1].description, "Rule loaded: .agents/rules/typescript.md");
+  assert.equal(messages[1].resume, false);
   await cleanup();
 });
 
@@ -98,11 +101,19 @@ test("retries rule injection after synthetic admission fails", async (t) => {
   await mkdir(join(directory, ".agents/rules"), { recursive: true });
   await writeFile(join(directory, ".agents/rules/rule.md"), "---\nglobs: ['**/*.ts']\n---\nRule body");
   let attempts = 0;
+  const messages = [];
   let after;
   const ctx = {
     location: { directory },
     rpc: { register: async () => ({ events: { emit: async () => {} }, dispose: async () => {} }) },
-    session: { hook: async () => ({ dispose: async () => {} }), synthetic: async () => { attempts++; if (attempts === 1) throw new Error("temporarily unavailable"); } },
+    session: {
+      hook: async () => ({ dispose: async () => {} }),
+      synthetic: async (message) => {
+        attempts++;
+        if (attempts === 1) throw new Error("temporarily unavailable");
+        messages.push(message);
+      },
+    },
     tool: { hook: async (_name, callback) => { after = callback; return { dispose: async () => {} }; } },
   };
   const cleanup = await setup(ctx);
@@ -110,6 +121,8 @@ test("retries rule injection after synthetic admission fails", async (t) => {
   await after(event);
   await after(event);
   assert.equal(attempts, 2);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].description, "Rule loaded: .agents/rules/rule.md");
   await cleanup();
 });
 
@@ -131,5 +144,6 @@ test("a failed notification does not cause a delivered rule to be injected again
   await after(event);
   assert.equal(messages.length, 1);
   assert.match(messages[0].text, /Rule body/);
+  assert.equal(messages[0].description, "Rule loaded: .agents/rules/rule.md");
   await cleanup();
 });

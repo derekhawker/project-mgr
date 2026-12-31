@@ -19,14 +19,15 @@ export async function setup(ctx) {
       for (const rule of candidates) {
         if (sessionDelivered.has(rule.filePath)) continue;
         const id = `msg_shared_rules_${createHash("sha256").update(`${sessionID}\0${rule.filePath}`).digest("hex").slice(0, 32)}`;
+        const name = relative(directory, rule.filePath).replace(/[\r\n\x00-\x1f\x7f]/g, "?");
         await ctx.session.synthetic({
           sessionID,
           id,
           text: `<system-message>\n<rule name="${rule.filePath.split(/[\\/]/).at(-1)}">\n${rule.content}\n</rule>\n</system-message>`,
+          description: `Rule loaded: ${name}`,
           resume: false,
         });
         sessionDelivered.add(rule.filePath);
-        const name = relative(directory, rule.filePath).replace(/[\r\n\x00-\x1f\x7f]/g, "?");
         try { await registration.events.emit("loaded", { sessionID, rule: name }); }
         catch { /* Notification failure must not undo successful delivery. */ }
       }
