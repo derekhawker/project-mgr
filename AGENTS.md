@@ -26,6 +26,15 @@
 - Workspace prompts are transient, not app records. App logs must exclude prompts,
   PII, credentials, secrets, environment dumps, and process command lines.
 
+## Code analysis
+
+- Before exploring code structure, run `codesitter status --path . --json` against the current project or worktree root. Do not use the main checkout's index from a worktree.
+- Treat `usable: true` as covering only the languages in `language_set` and `language_scope`. If the index is missing or unusable, or a language you need is absent, run a full reconciliation once: `codesitter index --path . --force --lang <comma-separated languages for this root>`. Do not fall back to grep because coverage is missing.
+- Use the `codesitter` CLI (or dedicated tool when available) for code structure, symbols, definitions, references, callers, callees, importers, and file outlines. Query with an intent: `find_declarations`, `find_references`, `find_callers`, `find_callees`, `get_file_outline`, or `find_importers` (for example `codesitter query find_declarations --path . --symbol Widget --json`).
+- Running status and index is setup, not analysis. If the search pattern is an identifier, declaration, call site, or type name, use CodeSitter, not `grep`/`rg`. For multiple symbols, batch them into one lookup instead of running separate commands or `rg` alternation: CLI repeat `--symbol` (`codesitter query find_declarations --path . --symbol Widget --symbol renderPage --json`), or OpenCode tool `symbols: ["Widget", "renderPage"]`. Repeat `--file`/`--module` on the CLI, or pass `files`/`modules` arrays to the tool, for related intents.
+- Use `grep`/`rg` only for literal text and non-indexed material: UI copy, style values, docs/rules, configuration, external dependency source, git history, and command output or log filtering. Use CodeSitter when it can answer.
+- After edits in OpenCode, do not manually reindex: the CodeSitter freshness plugin updates indexed projects automatically after successful edit/write/patch tool calls. For standalone CLI edits or other tools outside that hook, update known paths in the same turn with `codesitter index --path . --force --file <path>` and `--deleted <path>`. A stale index is not a reason to fall back to `rg` for identifiers. Run full reconciliation only when the index is missing, unusable, language coverage must change, or the changes are unknown.
+
 ## Product glossary
 
 | Term | Definition |
