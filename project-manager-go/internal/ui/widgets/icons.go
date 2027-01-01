@@ -9,7 +9,10 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 )
 
-const dropdownQueryNamespace = "app-dropdown-query"
+const (
+	dropdownQueryNamespace  = "app-dropdown-query"
+	dropdownActiveNamespace = "app-dropdown-active"
+)
 
 // Icon paths mirror app/packages/ui-lib/Icon.jsx so native controls carry the
 // same glyphs as the Tauri application.
@@ -213,6 +216,17 @@ func OptionDropdown(cfg OptionDropdownConfig) gui.View {
 	})
 }
 
+// AppDropdownSection is one non-clickable heading and its option rows within
+// a grouped AppDropdown menu. ID must be unique within the dropdown so the
+// heading keeps a stable widget ID; FilterText carries optional extra search
+// terms (for example provider/company slugs) beyond Label.
+type AppDropdownSection struct {
+	ID         string
+	Label      string
+	FilterText string
+	Options    []gui.SelectOption
+}
+
 // AppDropdownConfig is the single shared dropdown implementation used by
 // AppSelect and AppCombobox. Every dropdown renders through the same scoped
 // TorOS menu popover, the same shared AppScrollable list wrapper, full-width
@@ -221,23 +235,36 @@ func OptionDropdown(cfg OptionDropdownConfig) gui.View {
 // ButtonSecondary variant keeps repository/workspace pickers visually matched
 // to neighboring buttons. Keeping one primitive prevents the styling and
 // scrollbar drift that per-widget go-gui selects allowed.
+// Shared model-selector geometry and padding live with the dropdown control
+// rather than in feature code.
+const (
+	AppModelSelectorTriggerWidth  float32 = 360
+	AppModelSelectorMenuWidth     float32 = 600
+	AppModelSelectorMenuMaxHeight float32 = 550
+)
+
+var AppModelSelectorPadding = gui.NewPadding(3, 6, 3, 6)
+
 type AppDropdownConfig struct {
 	ID          string
 	Label       string
 	A11YLabel   string
 	Placeholder string
-	Options     []gui.SelectOption
-	Selected    []string
-	Variant     gui.ButtonVariant
-	Multiple    bool
-	Fill        bool
-	Filterable  bool
-	Disabled    bool
-	MinWidth    float32
-	PaneWidth   float32
-	MaxHeight   float32
-	Padding     gui.Padding
-	OnPick      func(values []string, ctx gui.EventCtx)
+	// Options renders when Sections is empty. When Sections is non-empty,
+	// Sections defines the complete option list and Options is ignored.
+	Options    []gui.SelectOption
+	Sections   []AppDropdownSection
+	Selected   []string
+	Variant    gui.ButtonVariant
+	Multiple   bool
+	Fill       bool
+	Filterable bool
+	Disabled   bool
+	MinWidth   float32
+	PaneWidth  float32
+	MaxHeight  float32
+	Padding    gui.Padding
+	OnPick     func(values []string, ctx gui.EventCtx)
 }
 
 func AppDropdown(cfg AppDropdownConfig) gui.View {
@@ -285,7 +312,15 @@ func AppDropdown(cfg AppDropdownConfig) gui.View {
 			return nil
 		}
 		open := AppPopoverIsOpen(win, popoverID)
-		selectedLabel := AppDropdownSelectedLabel(cfg.Options, cfg.Selected, cfg.Placeholder)
+		filterFocusID := ""
+		listScrollID := ""
+		if cfg.Filterable {
+			popoverEffectiveID := win.EffID(popoverID)
+			filterFocusID = gui.ScopeID(popoverEffectiveID, "popup", cfg.ID+"-filter")
+			listScrollID = gui.ScopeID(popoverEffectiveID, "popup", popoverID+"-list")
+		}
+		fullSelectedLabel := AppDropdownSelectedLabel(appDropdownAllOptions(cfg), cfg.Selected, cfg.Placeholder)
+		selectedLabel := fullSelectedLabel
 		textStyle := gui.CurrentTheme().TextStyleBody
 		if selectedLabel == cfg.Placeholder {
 			textStyle = gui.CurrentTheme().TextStylePlaceholder
@@ -299,6 +334,7 @@ func AppDropdown(cfg AppDropdownConfig) gui.View {
 		labelMaxWidth := width - padding.Width() - 2*gui.CurrentTheme().SizeBorder -
 			(2 * appDropdownTriggerSpacing) - appDropdownChevronSize
 		selectedLabel = AppTruncateTextEnd(win, selectedLabel, textStyle, labelMaxWidth)
+		labelTruncated := selectedLabel != fullSelectedLabel
 		chevronColor := textStyle.Color
 		if !chevronColor.IsSet() {
 			chevronColor = AppButtonTextColor()
@@ -342,9 +378,28 @@ func AppDropdown(cfg AppDropdownConfig) gui.View {
 				// and wait for release before opening or closing.
 				onPress, onClick := AppPopoverTriggerHandlers(popoverID, toggle, func(ctx gui.EventCtx) {
 					AppSetDropdownQuery(ctx.Window, cfg.ID, "")
+					if cfg.Filterable {
+						options := appDropdownVisibleOptions(cfg, "")
+						setAppDropdownActive(ctx.Window, cfg.ID, appDropdownSelectedIndex(cfg.Selected, options))
+						if listScrollID != "" {
+							ctx.Window.ScrollVerticalTo(listScrollID, 0)
+						}
+					}
+					if filterFocusID != "" {
+						ctx.Window.QueueCommand(func(win *gui.Window) {
+							win.SetFocus(filterFocusID)
+						})
+					}
 				})
 				fieldCfg.OnClick = onClick
-				return AppButtonWithPress(fieldCfg, onPress)
+				triggerView := AppButtonWithPress(fieldCfg, onPress)
+				if labelTruncated {
+					triggerView = AppTooltip(win, gui.WithTooltipCfg{
+						ID: cfg.ID + "-tooltip", Text: fullSelectedLabel,
+						Content: []gui.View{triggerView},
+					})
+				}
+				return triggerView
 			},
 			Content: []gui.View{AppDropdownPane(win, cfg, popoverID, paneWidth)},
 		})
@@ -412,6 +467,21 @@ func AppDropdownA11YState(open bool) gui.AccessState {
 	return 0
 }
 
+func appDropdownAllOptions(cfg AppDropdownConfig) []gui.SelectOption {
+	if len(cfg.Sections) == 0 {
+		return cfg.Options
+	}
+	total := 0
+	for _, section := range cfg.Sections {
+		total += len(section.Options)
+	}
+	options := make([]gui.SelectOption, 0, total)
+	for _, section := range cfg.Sections {
+		options = append(options, section.Options...)
+	}
+	return options
+}
+
 func AppDropdownSelectedLabel(options []gui.SelectOption, selected []string, placeholder string) string {
 	if len(selected) == 0 || selected[0] == "" {
 		return placeholder
@@ -424,24 +494,264 @@ func AppDropdownSelectedLabel(options []gui.SelectOption, selected []string, pla
 	return selected[0]
 }
 
+type appDropdownFilter struct {
+	active bool
+	needle string
+}
+
+func appDropdownFilterFor(cfg AppDropdownConfig, query string) appDropdownFilter {
+	if !cfg.Filterable {
+		return appDropdownFilter{}
+	}
+	needle := strings.ToLower(strings.TrimSpace(query))
+	return appDropdownFilter{active: needle != "", needle: needle}
+}
+
+func (f appDropdownFilter) matches(values ...string) bool {
+	if !f.active {
+		return true
+	}
+	for _, value := range values {
+		if strings.Contains(strings.ToLower(value), f.needle) {
+			return true
+		}
+	}
+	return false
+}
+
+type appDropdownVisibleSection struct {
+	section AppDropdownSection
+	options []gui.SelectOption
+}
+
+func appDropdownVisibleSections(cfg AppDropdownConfig, query string) []appDropdownVisibleSection {
+	if len(cfg.Sections) == 0 {
+		return nil
+	}
+	filter := appDropdownFilterFor(cfg, query)
+	visible := make([]appDropdownVisibleSection, 0, len(cfg.Sections))
+	for _, section := range cfg.Sections {
+		if len(section.Options) == 0 {
+			continue
+		}
+		headingMatches := filter.matches(section.Label, section.FilterText, section.ID)
+		matched := make([]gui.SelectOption, 0, len(section.Options))
+		for _, option := range section.Options {
+			if headingMatches || filter.matches(option.Label, option.Value) {
+				matched = append(matched, option)
+			}
+		}
+		if len(matched) == 0 {
+			continue
+		}
+		visible = append(visible, appDropdownVisibleSection{section: section, options: matched})
+	}
+	return visible
+}
+
+func appDropdownFilterOptions(cfg AppDropdownConfig, query string) []gui.SelectOption {
+	filter := appDropdownFilterFor(cfg, query)
+	options := make([]gui.SelectOption, 0, len(cfg.Options))
+	for _, option := range cfg.Options {
+		if filter.matches(option.Label, option.Value) {
+			options = append(options, option)
+		}
+	}
+	return options
+}
+
+// appDropdownVisibleOptions returns the option rows in the exact order the
+// filtered popover renders them, so keyboard navigation and Enter selection
+// follow the visible list.
+func appDropdownVisibleOptions(cfg AppDropdownConfig, query string) []gui.SelectOption {
+	if len(cfg.Sections) > 0 {
+		sections := appDropdownVisibleSections(cfg, query)
+		total := 0
+		for _, visible := range sections {
+			total += len(visible.options)
+		}
+		options := make([]gui.SelectOption, 0, total)
+		for _, visible := range sections {
+			options = append(options, visible.options...)
+		}
+		return options
+	}
+	return appDropdownFilterOptions(cfg, query)
+}
+
+func appDropdownSelectedIndex(selected []string, options []gui.SelectOption) int {
+	for _, value := range selected {
+		for index, option := range options {
+			if option.Value == value {
+				return index
+			}
+		}
+	}
+	return 0
+}
+
+func clampAppDropdownActive(index, count int) int {
+	if count <= 0 || index < 0 {
+		return 0
+	}
+	if index >= count {
+		return count - 1
+	}
+	return index
+}
+
+func appDropdownActive(window *gui.Window, id string) int {
+	if window == nil {
+		return 0
+	}
+	return gui.StateReadOr[string, int](window, dropdownActiveNamespace, id, 0)
+}
+
+func setAppDropdownActive(window *gui.Window, id string, index int) {
+	if window == nil {
+		return
+	}
+	gui.StateMap[string, int](window, dropdownActiveNamespace, 32).Set(id, index)
+}
+
+func appDropdownOptionRowID(dropdownID, value string) string {
+	return StableWidgetID("dropdown-option", dropdownID+"\x00"+value)
+}
+
+func scrollAppDropdownOptionIntoView(window *gui.Window, dropdownID, value string) {
+	if window == nil {
+		return
+	}
+	rowID := appDropdownOptionRowID(dropdownID, value)
+	if ids := window.ResolveID(rowID); len(ids) > 0 {
+		window.ScrollToView(ids[0])
+	}
+}
+
+func appDropdownListScrollID(window *gui.Window, popoverID string) string {
+	if window == nil {
+		return ""
+	}
+	if ids := window.ResolveID(popoverID + "-list"); len(ids) > 0 {
+		return ids[0]
+	}
+	return ""
+}
+
 // AppDropdownPane builds the shared yellow dropdown menu: optional type-to-
-// filter input, full-width golden dividers between rows, golden highlight on
-// the selected row, and the shared AppScrollable wrapper (including arrows)
-// for long option lists.
+// filter input with arrow-key highlight and Enter selection, full-width golden
+// dividers between rows, golden highlight on the selected/active row, and the
+// shared AppScrollable wrapper (including arrows) for long option lists.
 func AppDropdownPane(win *gui.Window, cfg AppDropdownConfig, popoverID string, width float32) gui.View {
-	var content []gui.View
+	pickOption := func(option gui.SelectOption, ctx gui.EventCtx) {
+		ctx.Consume()
+		if cfg.OnPick == nil {
+			gui.PopoverDismiss(AppDropdownPopoverID(ctx.Window, popoverID), ctx.Window)
+			return
+		}
+		if cfg.Multiple {
+			next := append([]string(nil), cfg.Selected...)
+			toggled := false
+			for i, value := range next {
+				if value == option.Value {
+					next = append(next[:i], next[i+1:]...)
+					toggled = true
+					break
+				}
+			}
+			if !toggled {
+				next = append(next, option.Value)
+			}
+			cfg.OnPick(next, ctx)
+			return
+		}
+		AppSetDropdownQuery(ctx.Window, cfg.ID, "")
+		gui.PopoverDismiss(AppDropdownPopoverID(ctx.Window, popoverID), ctx.Window)
+		cfg.OnPick([]string{option.Value}, ctx)
+	}
+
 	query := ""
 	if cfg.Filterable {
 		query = AppDropdownQuery(win, cfg.ID)
+	}
+	var visibleSections []appDropdownVisibleSection
+	var visibleOptions []gui.SelectOption
+	if len(cfg.Sections) > 0 {
+		visibleSections = appDropdownVisibleSections(cfg, query)
+		for _, visible := range visibleSections {
+			visibleOptions = append(visibleOptions, visible.options...)
+		}
+	} else {
+		visibleOptions = appDropdownFilterOptions(cfg, query)
+	}
+	activeIndex := -1
+	if cfg.Filterable && len(visibleOptions) > 0 {
+		activeIndex = clampAppDropdownActive(appDropdownActive(win, cfg.ID), len(visibleOptions))
+	}
+	activeDescription := ""
+	if activeIndex >= 0 {
+		activeDescription = fmt.Sprintf("Active option: %s, %d of %d",
+			visibleOptions[activeIndex].Label, activeIndex+1, len(visibleOptions))
+	}
+
+	var content []gui.View
+	if cfg.Filterable {
 		content = append(content, gui.Column(gui.ContainerCfg{
 			Sizing: gui.FillFit, Padding: gui.NewPadding(4, 4, 4, 4),
 			SizeBorder: gui.NoBorder,
 			Content: []gui.View{AppInput(gui.InputCfg{
-				ID: cfg.ID + "-filter", A11YCfg: gui.A11YCfg{A11YLabel: "Filter options"},
+				ID: cfg.ID + "-filter",
+				A11YCfg: gui.A11YCfg{
+					A11YLabel:       "Filter options",
+					A11YDescription: activeDescription,
+				},
 				Placeholder: "Type to filter…", Text: query, Sizing: gui.FillFit,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					AppSetDropdownQuery(ctx.Window, cfg.ID, value)
+					setAppDropdownActive(ctx.Window, cfg.ID, 0)
+					if listID := appDropdownListScrollID(ctx.Window, popoverID); listID != "" {
+						ctx.Window.ScrollVerticalTo(listID, 0)
+					}
 					ctx.Window.InvalidateLayout()
+				},
+				OnKeyDown: func(ctx gui.EventCtx) {
+					if ctx.Event == nil {
+						return
+					}
+					if ctx.Event.KeyCode != gui.KeyUp && ctx.Event.KeyCode != gui.KeyDown {
+						return
+					}
+					options := appDropdownVisibleOptions(cfg, AppDropdownQuery(ctx.Window, cfg.ID))
+					if len(options) == 0 {
+						ctx.Consume()
+						return
+					}
+					current := clampAppDropdownActive(appDropdownActive(ctx.Window, cfg.ID), len(options))
+					next := current
+					switch ctx.Event.KeyCode {
+					case gui.KeyDown:
+						if current < len(options)-1 {
+							next = current + 1
+						}
+					case gui.KeyUp:
+						if current > 0 {
+							next = current - 1
+						}
+					}
+					if next != current {
+						setAppDropdownActive(ctx.Window, cfg.ID, next)
+						scrollAppDropdownOptionIntoView(ctx.Window, cfg.ID, options[next].Value)
+						ctx.Window.InvalidateLayout()
+					}
+					ctx.Consume()
+				},
+				OnEnter: func(ctx gui.EventCtx) {
+					options := appDropdownVisibleOptions(cfg, AppDropdownQuery(ctx.Window, cfg.ID))
+					if len(options) > 0 {
+						index := clampAppDropdownActive(appDropdownActive(ctx.Window, cfg.ID), len(options))
+						pickOption(options[index], ctx)
+					}
+					ctx.Consume()
 				},
 			})},
 		}), AppMenuSeparator())
@@ -450,14 +760,11 @@ func AppDropdownPane(win *gui.Window, cfg AppDropdownConfig, popoverID string, w
 	for _, value := range cfg.Selected {
 		selectedSet[value] = true
 	}
-	var rows []gui.View
-	needle := strings.ToLower(strings.TrimSpace(query))
-	for _, option := range cfg.Options {
-		if cfg.Filterable && needle != "" && !strings.Contains(strings.ToLower(option.Label), needle) {
-			continue
-		}
-		option := option
+	optionIndex := 0
+	buildOptionRow := func(option gui.SelectOption) gui.View {
 		selected := selectedSet[option.Value]
+		active := optionIndex == activeIndex
+		optionIndex++
 		textStyle := gui.CurrentTheme().TextStyleBody
 		textStyle.Color = TorOSMenuInk
 		if selected {
@@ -469,6 +776,9 @@ func AppDropdownPane(win *gui.Window, cfg AppDropdownConfig, popoverID string, w
 		}
 		if selected {
 			rowColors.Base = TorOSMenuHighlight
+			rowColors.Hover = TorOSMenuPressed
+		} else if active {
+			rowColors.Base = TorOSMenuPressed
 			rowColors.Hover = TorOSMenuPressed
 		}
 		var icon gui.View
@@ -483,43 +793,48 @@ func AppDropdownPane(win *gui.Window, cfg AppDropdownConfig, popoverID string, w
 		rowContent = append(rowContent, gui.Text(gui.TextCfg{
 			Text: option.Label, TextStyle: textStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 		}))
-		row := AppMenuButton(gui.ButtonCfg{
-			ID:      StableWidgetID("dropdown-option", cfg.ID+"\x00"+option.Value),
-			A11YCfg: gui.A11YCfg{A11YLabel: option.Label}, A11YState: AppDropdownOptionA11Y(selected),
-			Variant: gui.ButtonGhost, Sizing: gui.FillFit, HAlign: gui.Some(gui.HAlignStart),
+		a11yState := AppDropdownOptionA11Y(selected)
+		a11yDescription := ""
+		if active {
+			a11yState |= gui.AccessStateSelected
+			a11yDescription = "Keyboard active option"
+		}
+		return AppMenuButton(gui.ButtonCfg{
+			ID: appDropdownOptionRowID(cfg.ID, option.Value),
+			A11YCfg: gui.A11YCfg{
+				A11YLabel:       option.Label,
+				A11YDescription: a11yDescription,
+			},
+			A11YState: a11yState,
+			Variant:   gui.ButtonGhost, Sizing: gui.FillFit, HAlign: gui.Some(gui.HAlignStart),
 			Padding: gui.NewPadding(4, 8, 4, 8), Colors: rowColors,
 			Content: []gui.View{gui.Row(gui.ContainerCfg{
 				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6),
 				VAlign: gui.VAlignMiddle, Content: rowContent,
 			})},
 			OnClick: func(ctx gui.EventCtx) {
-				ctx.Consume()
-				if cfg.OnPick == nil {
-					gui.PopoverDismiss(AppDropdownPopoverID(ctx.Window, popoverID), ctx.Window)
-					return
-				}
-				if cfg.Multiple {
-					next := append([]string(nil), cfg.Selected...)
-					toggled := false
-					for i, value := range next {
-						if value == option.Value {
-							next = append(next[:i], next[i+1:]...)
-							toggled = true
-							break
-						}
-					}
-					if !toggled {
-						next = append(next, option.Value)
-					}
-					cfg.OnPick(next, ctx)
-					return
-				}
-				AppSetDropdownQuery(ctx.Window, cfg.ID, "")
-				gui.PopoverDismiss(AppDropdownPopoverID(ctx.Window, popoverID), ctx.Window)
-				cfg.OnPick([]string{option.Value}, ctx)
+				pickOption(option, ctx)
 			},
 		})
-		rows = append(rows, row)
+	}
+	var rows []gui.View
+	if len(cfg.Sections) > 0 {
+		for _, visible := range visibleSections {
+			if len(rows) > 0 {
+				rows = append(rows, AppMenuSeparator())
+			}
+			rows = append(rows, appDropdownSectionHeading(cfg.ID, visible.section))
+			for index, option := range visible.options {
+				if index > 0 {
+					rows = append(rows, AppMenuSeparator())
+				}
+				rows = append(rows, buildOptionRow(option))
+			}
+		}
+	} else {
+		for _, option := range visibleOptions {
+			rows = append(rows, buildOptionRow(option))
+		}
 	}
 	if len(rows) == 0 {
 		rows = append(rows, gui.Column(gui.ContainerCfg{
@@ -529,7 +844,10 @@ func AppDropdownPane(win *gui.Window, cfg AppDropdownConfig, popoverID string, w
 			})},
 		}))
 	}
-	listRows := AppDropdownSeparatedRows(rows)
+	listRows := rows
+	if len(cfg.Sections) == 0 {
+		listRows = AppDropdownSeparatedRows(rows)
+	}
 	content = append(content, AppScrollable(gui.ContainerCfg{
 		ID: popoverID + "-list", Sizing: gui.FillFit, MaxHeight: cfg.MaxHeight,
 		ScrollMode: gui.ScrollVerticalOnly,
@@ -537,6 +855,25 @@ func AppDropdownPane(win *gui.Window, cfg AppDropdownConfig, popoverID string, w
 	return gui.Column(gui.ContainerCfg{
 		Sizing: gui.FixedFit, Width: width, Padding: gui.NoPadding,
 		SizeBorder: gui.NoBorder, Spacing: gui.SpacingPx(0), Content: content,
+	})
+}
+
+func appDropdownSectionHeading(dropdownID string, section AppDropdownSection) gui.View {
+	headingStyle := MutedStyle().Bold()
+	return gui.Row(gui.ContainerCfg{
+		ID:         StableWidgetID("dropdown-group", dropdownID+"\x00"+section.ID),
+		Sizing:     gui.FillFit,
+		Padding:    gui.NewPadding(5, 8, 3, 8),
+		Color:      TorOSMenuPanel,
+		SizeBorder: gui.NoBorder,
+		A11YRole:   gui.AccessRoleHeading,
+		A11YCfg:    gui.A11YCfg{A11YLabel: section.Label},
+		Content: []gui.View{
+			gui.Text(gui.TextCfg{
+				Text: section.Label, TextStyle: headingStyle,
+				Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+			}),
+		},
 	})
 }
 

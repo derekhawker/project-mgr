@@ -129,15 +129,21 @@ items remain pending user usability review and native visual checks:
   scrolls through the shared scrollbar wrapper with no reserved right gutter
   so menu dividers and list rules reach the right edge; overflowing dropdown
   trigger labels truncate with an ellipsis before the chevron using
-  `appTruncateTextEnd`. Ticket status badges
+  `appTruncateTextEnd` and reveal the full value with a tooltip only when
+  actually truncated. Both Settings > Models and Quick Request review model
+  selectors are searchable, share a 360px trigger and 600×550 wrapped menu
+  pane, auto-focus the filter on open with Up/Down/Enter keyboard selection,
+  and group models under flat provider-company headings (`OpenAI`,
+  `OpenCode`, `OpenRouter · <Company>`) sorted alphabetically with models
+  alphabetical within each key; all catalog entries remain available,
+  including duplicate names exposed by different providers. Ticket status badges
   are subtle 12px labels on the `#DDDDDD` page face with a 1px colored border,
   4px radius, and contrasty colored ink (Draft `#858580`/`#454541`, In
   progress `#6E8FD0`/`#273E72`, Blocked `#B87266`/`#78352D`, Done
   `#6F9B57`/`#365D26`), and Workspace Tickets uses one 164×28px neutral
   segmented Active/Archived control with a white selected default-button face,
   ghost inactive half, one Tab stop, and Left/Right switching that restores
-  each scope's sort. The default model selector keeps a compact trigger but
-  opens a 600×550 menu pane for long model names. Workbench tabs sit on one
+  each scope's sort. Workbench tabs sit on one
   neutral `#DDDDDD` strip with ghost inactive tabs and a white active tab using
   the shared border and outset shadow, with no dark focus perimeter. Modal
   root/body/pinned/title/footer surfaces use `#DDDDDD` with 12px body insets

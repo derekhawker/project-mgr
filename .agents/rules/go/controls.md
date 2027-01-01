@@ -7,6 +7,7 @@ paths:
   - "project-manager-go/internal/ui/create_ticket.go"
   - "project-manager-go/internal/ui/docs.go"
   - "project-manager-go/internal/ui/main.go"
+  - "project-manager-go/internal/ui/model_selector.go"
   - "project-manager-go/internal/ui/model_state.go"
   - "project-manager-go/internal/ui/navigation.go"
   - "project-manager-go/internal/ui/newwork.go"
@@ -106,7 +107,17 @@ paths:
   matching their action without replacing `A11YLabel`. The sidebar destination
   items and Create trigger intentionally have no tooltip; Workspaces toolbar
   actions use `wrappedWithTooltip`, and the Ports reset action uses
-  `appTooltip`.
+  `appTooltip`. An `appDropdown` trigger reveals its full selected value in a
+  tooltip only when `appTruncateTextEnd` actually truncates it; do not register
+  a tooltip for labels that fit. Grouped dropdown options use
+  `AppDropdownSection` headings so filtering can match provider/company group
+  text as well as option labels.
+- Filterable dropdowns focus their filter field when opened. Up/Down move a
+  keyboard-active option through the same filtered list order the pane renders,
+  scrolling it into view; Enter selects the active option and closes the
+  dropdown, and Escape closes and restores trigger focus. Expose the active
+  option label and state in the accessibility tree, and reset list scroll on
+  open and filter changes so the highlighted option is not offscreen.
 
 ## Selection, focus, and sidebar exceptions
 

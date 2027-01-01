@@ -685,22 +685,6 @@ func (s *appState) submitWorkspaceCreation(window *gui.Window) {
 	}()
 }
 
-func newWorkModelOptions(state *appState, current string) []gui.SelectOption {
-	var options []gui.SelectOption
-	found := false
-	for _, entry := range state.model.catalog {
-		key := entry.Reference().Key()
-		if key == current {
-			found = true
-		}
-		options = append(options, gui.NewSelectOption(entry.Label(), key))
-	}
-	if current != "" && !found {
-		options = append(options, gui.NewSelectOption(current+" (unavailable)", current))
-	}
-	return options
-}
-
 // --- New Work modal view -------------------------------------------------
 
 func newWorkModalConfig(window *gui.Window) appModalConfig {
@@ -995,15 +979,11 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 					}}),
 				}}),
 			)
-			options := newWorkModelOptions(s, p.modelKey)
-			body = append(body, appSelect(gui.SelectCfg{
-				ID: "proposal-model", A11YCfg: gui.A11YCfg{A11YLabel: "Session model"},
-				Label: "Session model", Options: options, Selected: selectedValue(p.modelKey), Sizing: gui.FillFit,
-				Disabled: p.busy || s.model.loading && !s.model.loaded,
-				OnSelect: func(values []string, ctx gui.EventCtx) {
-					if len(values) > 0 {
-						gui.State[appState](ctx.Window).newWork.modelKey = values[0]
-					}
+			body = append(body, modelSelectorView(s, modelSelectorConfig{
+				ID: "proposal-model", Label: "Session model", A11YLabel: "Session model",
+				Current: p.modelKey, Disabled: p.busy || s.model.loading && !s.model.loaded,
+				OnSelect: func(value string, ctx gui.EventCtx) {
+					gui.State[appState](ctx.Window).newWork.modelKey = value
 				},
 			}))
 			footer = modalFooterLayout(
@@ -1036,13 +1016,6 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 	}
 	applyModalFocusTarget(window, &p.focusTarget, scrollBodyID)
 	return cfg
-}
-
-func selectedValue(value string) []string {
-	if value == "" {
-		return nil
-	}
-	return []string{value}
 }
 
 func buttonVariantForSelected(selected bool) gui.ButtonVariant {

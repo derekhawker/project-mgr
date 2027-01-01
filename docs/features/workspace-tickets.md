@@ -172,8 +172,14 @@ actions sit in each list row; the header row holds Create ticket and Tools,
 while the list toolbar right-aligns the icon-only Refresh button
 and the sorted sort selection beside a neutral Active/Archived segmented switch
 (Active first, Archived second) with a white selected button value and ghost
-inactive value. Settings > Models model selectors keep compact triggers while
-their menu panes open 600px wide and up to 550px tall for long model names. Shared icon-only buttons and compact
+inactive value. Settings > Models and Quick Request **Session model** selectors
+share a searchable 360px dropdown with flat provider-company headings
+(`OpenAI`, `OpenCode`, `OpenRouter · <Company>`), alphabetical models within
+each key, and a 600px wide, up-to-550px tall wrapped menu pane for long model
+names; opening focuses the filter so typing works immediately, Up/Down move
+the highlighted option through the filtered list and Enter selects it; a
+truncated trigger shows its full value in a tooltip only when it is actually
+truncated. Shared icon-only buttons and compact
 labeled/icon actions live in `buttons.go`; fixed-size icon buttons center a
 glyph inside a stable square hit target, while labeled icon actions size to
 their content so icons never clip, and SVG icons use dark label ink for non-default

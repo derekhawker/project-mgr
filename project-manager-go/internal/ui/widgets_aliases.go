@@ -59,6 +59,12 @@ var appCheckbox = widgets.AppCheckbox
 
 const appChevronDuration = widgets.AppChevronDuration
 
+const appModelSelectorTriggerWidth = widgets.AppModelSelectorTriggerWidth
+const appModelSelectorMenuWidth = widgets.AppModelSelectorMenuWidth
+const appModelSelectorMenuMaxHeight = widgets.AppModelSelectorMenuMaxHeight
+
+var appModelSelectorPadding = widgets.AppModelSelectorPadding
+
 var appChevronIcon = widgets.AppChevronIcon
 
 const appChevronMotionNamespace = widgets.AppChevronMotionNamespace
@@ -84,6 +90,8 @@ var appDropdownA11YState = widgets.AppDropdownA11YState
 var appDropdownButtonColors = widgets.AppDropdownButtonColors
 
 type appDropdownConfig = widgets.AppDropdownConfig
+
+type appDropdownSection = widgets.AppDropdownSection
 
 var appDropdownOptionA11Y = widgets.AppDropdownOptionA11Y
 var appDropdownPane = widgets.AppDropdownPane

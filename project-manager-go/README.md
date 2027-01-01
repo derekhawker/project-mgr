@@ -185,8 +185,11 @@ current preview implements:
   split with a right-aligned list toolbar, stacking the list above the reader
   below 1000px with a wrapping header; a reader
   with status-badge header and stacked key/value metadata whose text is
-  selectable and copies cleanly; Settings > Models selectors for the default
-  session model and the separate free-model proposal model; cancel and restore
+  selectable and copies cleanly; consistent searchable Settings > Models and
+  Quick Request **Session model** selectors grouped by flat provider-company
+  headings with alphabetical models, auto-focused filter with Up/Down/Enter
+  keyboard selection, conditional truncated-value tooltips, and shared wide
+  wrapped menu panes; cancel and restore
   lifecycle actions that preserve ticket files; and a Create
   ticket wizard built on the shared application modal frame (compact padding,
   shared numbered step indicator, progress/status, error slot, and Workspace

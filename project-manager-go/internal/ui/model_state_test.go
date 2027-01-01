@@ -34,18 +34,18 @@ func TestDefaultModelMenuUsesLargePane(t *testing.T) {
 	if !ok || trigger.Shape == nil {
 		t.Fatal("default model trigger missing from layout")
 	}
-	if trigger.Shape.Width != 240 {
-		t.Fatalf("default model trigger width = %v, want 240", trigger.Shape.Width)
+	if trigger.Shape.Width != appModelSelectorTriggerWidth {
+		t.Fatalf("default model trigger width = %v, want %v", trigger.Shape.Width, appModelSelectorTriggerWidth)
 	}
 	list, ok := layout.FindByID(portsTestResolve(t, w, "default-model-popover-list"))
 	if !ok || list.Shape == nil {
 		t.Fatal("default model menu list missing from layout")
 	}
-	if list.Shape.Width != defaultModelMenuWidth {
-		t.Fatalf("default model menu width = %v, want %v", list.Shape.Width, defaultModelMenuWidth)
+	if list.Shape.Width != appModelSelectorMenuWidth {
+		t.Fatalf("default model menu width = %v, want %v", list.Shape.Width, appModelSelectorMenuWidth)
 	}
-	if list.Shape.Height > defaultModelMenuMaxHeight+0.1 {
-		t.Fatalf("default model menu height = %v, cap %v", list.Shape.Height, defaultModelMenuMaxHeight)
+	if list.Shape.Height > appModelSelectorMenuMaxHeight+0.1 {
+		t.Fatalf("default model menu height = %v, cap %v", list.Shape.Height, appModelSelectorMenuMaxHeight)
 	}
 	if list.Shape.Height < 500 {
 		t.Fatalf("default model menu height = %v, want a menu near the 550 cap", list.Shape.Height)

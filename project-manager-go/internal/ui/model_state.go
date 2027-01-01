@@ -9,12 +9,7 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 )
 
-// Default model names are long, so the selector menu is about 2.5x its
-// trigger width and the usual dropdown height while the trigger stays compact.
 const (
-	defaultModelMenuWidth     float32 = 600
-	defaultModelMenuMaxHeight float32 = 550
-
 	defaultModelSettingKey  = "default_model"
 	proposalModelSettingKey = "proposal_model"
 )
@@ -200,14 +195,6 @@ type modelSettingControlConfig struct {
 
 func modelSettingControlView(state *appState, cfg modelSettingControlConfig) gui.View {
 	p := &state.model
-	var options []gui.SelectOption
-	if !defaultModelInCatalog(p.catalog, cfg.Current) && cfg.Current != "" {
-		options = append(options, gui.NewSelectOption(cfg.Current+" (unavailable)", cfg.Current))
-	}
-	for _, entry := range p.catalog {
-		options = append(options, gui.NewSelectOption(entry.Label(), entry.Reference().Key()))
-	}
-	options = sortedSelectOptions(options)
 	content := []gui.View{gui.Row(gui.ContainerCfg{
 		ID: cfg.ID + "-row", Sizing: gui.FitFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4),
 		VAlign: gui.VAlignMiddle,
@@ -216,12 +203,9 @@ func modelSettingControlView(state *appState, cfg modelSettingControlConfig) gui
 				ID: cfg.ID + "-label", Text: cfg.Label, TextStyle: gui.CurrentTheme().TextStyleBody,
 				Sizing: gui.FitFit, Focusable: true, FocusSkip: true,
 			}),
-			optionDropdown(optionDropdownConfig{
-				ID: cfg.ID, A11YLabel: cfg.A11YLabel,
-				Options: options, Selected: cfg.Current, Disabled: cfg.Disabled || p.loading,
-				Padding: gui.NewPadding(3, 6, 3, 6), MinWidth: 240,
-				PaneWidth: defaultModelMenuWidth, MaxHeight: defaultModelMenuMaxHeight,
-				OnSelect: cfg.OnSelect,
+			modelSelectorView(state, modelSelectorConfig{
+				ID: cfg.ID, A11YLabel: cfg.A11YLabel, Current: cfg.Current,
+				Disabled: cfg.Disabled || p.loading, OnSelect: cfg.OnSelect,
 			}),
 		},
 	})}
