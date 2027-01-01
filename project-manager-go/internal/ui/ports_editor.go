@@ -670,7 +670,9 @@ func portsEditorTagsView(w *gui.Window, p *portsState) gui.View {
 				}),
 				appIconButton(appIconButtonConfig{
 					ID:   stableWidgetID("ports-tag-remove", strconv.Itoa(i)+":"+token),
-					Icon: "close", A11YLabel: "Remove " + token, Variant: gui.ButtonGhost, Flat: true, Size: 18, IconSize: 10,
+					Icon: "close", A11YLabel: "Remove " + token, Variant: gui.ButtonGhost,
+					// Manual user-requested look-and-feel override; never set Flat unless explicitly asked.
+					Flat: true, Size: 18, IconSize: 10,
 					OnClick: func(ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).removePortToken(ctx.Window, i)
 						ctx.Consume()

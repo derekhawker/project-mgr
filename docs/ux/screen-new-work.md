@@ -29,6 +29,11 @@ fixed height; multiline prompt and description fields auto-grow from compact
 minimums to explicit caps, then scroll internally. Workspace review has an optional editable
 starting prompt; a blank value never skips required session setup.
 
+Internal proposal steps use the configured **Proposal model** from **Settings >
+Models**, separate from the interactive session **Default model**. Quick Request
+review labels its session model selector **Session model** so it is clear that
+the choice applies only to the created session.
+
 The modal does not reset the current destination or terminal. Cancel returns to
 the unchanged destination. Clicking outside does not dismiss it; use Cancel or
 Escape, which runs the same cleanup before closing. A labelled close icon in the

@@ -215,10 +215,10 @@ func repositoryMessageLine(state *repositoryPageState) gui.View {
 	})
 }
 
-// repositoryPage composes the repository directory tree, library location and
-// search controls. Action states stay inline or disabled so the loaded list
-// keeps its position.
-func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
+// repositoryPageContent composes the repository directory tree, library
+// location and search controls for the unified Settings > Repositories section.
+// Action states stay inline or disabled so the loaded list keeps its position.
+func repositoryPageContent(w *gui.Window, state *repositoryPageState) gui.View {
 	theme := gui.CurrentTheme()
 	controlsDisabled := state.loading || state.pendingID != "" || state.scanning
 	refreshLoading := state.loading && state.hasSnapshot
@@ -422,5 +422,5 @@ func repositoryPage(w *gui.Window, state *repositoryPageState) gui.View {
 		results = pageMessageInset(loadingRows("Loading repositories…", 8))
 	}
 	content = append(content, results)
-	return pageLayout(destinationRepositories, "Repositories", nil, gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: content}))
+	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: content})
 }

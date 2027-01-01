@@ -234,6 +234,8 @@ func PageBreadcrumbIcon(item gui.BreadcrumbItemCfg, destinationID string, select
 		return "ports", TorOSCyan
 	case "repositories":
 		return "folderOpen", TorOSPurple
+	case "settings":
+		return "settings", TorOSOchre
 	}
 	if strings.HasPrefix(item.ID, "ancestor-") {
 		return "folder", TorOSIconFolder

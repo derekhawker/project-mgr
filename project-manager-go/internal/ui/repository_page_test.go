@@ -14,7 +14,7 @@ func repositoryPageTestWindow(t *testing.T, state *appState) *gui.Window {
 		State: state, Width: 1000, Height: 700,
 		OnInit: func(w *gui.Window) {
 			w.SetView(func(win *gui.Window) gui.View {
-				return repositoryPage(win, &gui.State[appState](win).repositoryState)
+				return pageLayout(destinationSettings, "Repositories", []string{"Settings"}, repositoryPageContent(win, &gui.State[appState](win).repositoryState))
 			})
 		},
 	})

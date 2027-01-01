@@ -86,15 +86,18 @@ current preview implements:
   with short labels (**Tix**, **QRs**, **Wksp**, **PRs**, **Ports**, **Repo**)
   and no hover tooltips; its top toggle expands it to 196px with icons and full
   labels, and the expanded state is remembered in presentation preferences. It
-  navigates between Tickets, Quick requests, Workspaces, Pull requests, Ports,
-  and Repositories, with the active item on the neutral selection fill and the
+  navigates between Tickets, Quick requests, Workspaces, Pull requests, and the
+  Settings group (a **Settings** heading with a gear action opening Models,
+  followed by Ports and Repositories shortcuts in sidebar order), with the
+  active item on the neutral selection fill and the
   page-heading selected crumb carrying that destination's accent; the page
   heading stays flat on the light-grey page background with standard dark
   title text (no colored title text), and no top heading padding. All
   destinations share the same heading frame inset; top-level
   destination landing pages use single-level destination breadcrumbs
-  (**Tickets**, **Quick Requests**, **Workspaces**, **Pull requests**,
-  **Ports**, **Repositories**) while nested views add ancestors. Top-level
+  (**Tickets**, **Quick Requests**, **Workspaces**, **Pull requests**) while
+  nested views add ancestors, including unified **Settings / Models**, **Settings
+  / Ports**, and **Settings / Repositories** pages. Top-level
   page action rows share a borderless 32px `pageActionBar` at the body frame
   origin so primary buttons align across pages. Selected nav items stay flat,
   shadowless neutral `#CCCCC6` fills with a 2px dark outer border and the
@@ -169,10 +172,11 @@ current preview implements:
   each button variant's label hue at a quieter opacity; sorted dropdowns that
   become filterable comboboxes above seven items; a resizable list/reader
   split with a right-aligned list toolbar, stacking the list above the reader
-  below 1000px with a wrapping header and wrapped model-error detail; a reader
+  below 1000px with a wrapping header; a reader
   with status-badge header and stacked key/value metadata whose text is
-  selectable and copies cleanly; an app-wide OpenCode default model selector;
-  cancel and restore lifecycle actions that preserve ticket files; and a Create
+  selectable and copies cleanly; Settings > Models selectors for the default
+  session model and the separate free-model proposal model; cancel and restore
+  lifecycle actions that preserve ticket files; and a Create
   ticket wizard built on the shared application modal frame (compact padding,
   shared numbered step indicator, progress/status, error slot, and Workspace
   label pinned above the scrolling form, fixed footer with quiet Cancel/Close
@@ -338,7 +342,20 @@ current preview implements:
   clickable controls such as buttons, menus, and tabs remain non-selectable in
   the pinned go-gui widgets. That limitation is documented in
   `.agents/rules/go/controls.md`.
-- **Repositories:** a directory tree grouped from saved scan directories with
+- **Settings destination:** the unified page for **Models**, **Ports**, and
+  **Repositories**, with a 280px sub-navigation sidebar matching the Ticket
+  Sidebar shell: an unframed darker seam column, a visible **Settings** heading
+  strip styled like the ticket sidebar's **Active Sessions** strip, and a
+  framed warm-grey section pane. Models exposes the default session model and
+  the free OpenCode proposal model used by Quick Request, ticket, batch-ticket,
+  and from-session proposals. The rail's Settings group has no separate
+  Settings row; a gear action beside the Settings heading opens Models, and
+  the Ports and Repositories rail shortcuts open the same unified Settings
+  sections with the Settings sidebar rather than separate pages. Section
+  presentation lives under `internal/ui/views/settings`. Proposal sessions
+  grant free models scoped read-only access to the temporary proposal root or
+  source session directory.
+- **Repositories:** a Settings section also reachable from its rail shortcut: a directory tree grouped from saved scan directories with
   independent disclosure, aligned folder icons and row checkboxes at each
   nested level, search that retains ancestor folders, per-row enabled/disabled
   toggles with optimistic in-place saving, a repository library location form
@@ -350,7 +367,7 @@ current preview implements:
   selected (n)** plus separate confirmation, preserving multi-select soft-delete.
   **Refresh** rereads SQLite without scanning. Auto-sync and refresh actions
   keep the loaded tree in place instead of showing loader rows.
-- **Ports:** a destination above Repositories with labeled **Refresh** and an
+- **Ports:** a Settings section also reachable from its rail shortcut, with labeled **Refresh** and an
   owning **All listening ports** checkbox left of Reset/help, last-updated
   status below, a **Ports** editor header with tag/plain-text mode toggle,
   removable editable tags with in-place range editing, and process rows with a

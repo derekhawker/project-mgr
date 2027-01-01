@@ -76,8 +76,12 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   destination uses the neutral `torOSSelectionFill` (`#CCCCC6`) selection fill
   with a uniformly 2px dark outer border; destination accents
   (Tickets blue, Quick requests ochre, Workspaces green, Pull requests
-  lavender, Ports cyan, Repositories purple) color the expanded icons and the
-  selected breadcrumb icon. Page headings are inline breadcrumb trails with
+  lavender, Ports cyan, Repositories purple, Settings ochre) color the expanded icons and the
+  selected breadcrumb icon. The expanded rail shows a **Settings** group
+  heading with a right-aligned gear action that opens Settings > Models, and
+  no separate Settings destination row; when collapsed, the heading and gear are
+  hidden and only the divider remains. Ports and Repositories follow beneath it in the same order as the
+  Settings sidebar (Models, Ports, Repositories). Page headings are inline breadcrumb trails with
   transparent crumbs, colored icons, and subtle 1px slanted separators on the
   light-grey `#DDDDDD` page, with standard dark title text (no colored title
   text), no far-left marker, and no top heading padding. All destinations share
@@ -124,12 +128,23 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   Workspace, status/ticket indicators, modified time, Refresh, Browse
   Workspaces, and loading/empty/error states; selecting a row opens or resumes
   that ticket's workbench.
+- **Settings page:** The unified **Settings** page holds app settings in a
+  dedicated 280px sub-navigation sidebar matching the Ticket Sidebar shell: an
+  unframed darker seam column with a visible **Settings** heading strip styled
+  like the ticket sidebar's **Active Sessions** strip above a framed warm-grey
+  pane. Its sections are **Models**, **Ports**, and **Repositories**; Models
+  edits the session **Default model** and the **Proposal model** used for
+  internal Quick Request and ticket proposals. The Settings group gear opens
+  Models, and the Ports and Repositories rail shortcuts open those same unified
+  Settings sections with the Settings sidebar.
 - **Breadcrumb trail:** The page-location trail in the heading frame, using one
   muted style for leading/disabled ancestor crumbs and a bold dark style for the
-  selected title. Every top-level destination landing page shows a single-level
-  destination breadcrumb: **Tickets**, **Quick Requests**, **Workspaces**,
-  **Pull requests**, **Ports**, or **Repositories**. Nested views add ancestor
-  crumbs: a Quick Request detail reads `Quick Requests / <name>`, a Pull
+  selected title. Top-level destination landing pages show a single-level
+  destination breadcrumb: **Tickets**, **Quick Requests**, **Workspaces**, or
+  **Pull requests**. The **Settings** destination and its Ports and Repositories
+  rail shortcuts use nested Settings crumbs: `Settings / Models`,
+  `Settings / Ports`, or `Settings / Repositories`. Other nested views add
+  ancestor crumbs: a Quick Request detail reads `Quick Requests / <name>`, a Pull
   Request review reads `Pull requests / Pull request review`, a Workspace
   ticket browser reads `Workspaces / <name> / Tickets`, and a ticket work page
   adds ` / <ticket title>`. See also **Navigation rail**.

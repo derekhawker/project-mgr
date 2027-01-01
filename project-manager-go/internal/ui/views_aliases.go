@@ -1,6 +1,19 @@
 package ui
 
-import views "github.com/derekhawker/project-mgr/project-manager-go/internal/ui/views"
+import (
+	views "github.com/derekhawker/project-mgr/project-manager-go/internal/ui/views"
+	settingsview "github.com/derekhawker/project-mgr/project-manager-go/internal/ui/views/settings"
+)
+
+const settingsSectionModels = settingsview.SectionModels
+const settingsSectionPorts = settingsview.SectionPorts
+const settingsSectionRepositories = settingsview.SectionRepositories
+
+var settingsNormalizeSection = settingsview.NormalizeSection
+var settingsSectionTitle = settingsview.SectionTitle
+var settingsSectionForDestination = settingsview.SectionForDestination
+var settingsHeading = settingsview.HeadingSpec
+var settingsSidebar = settingsview.Sidebar
 
 type ticketMetadataPair = views.TicketMetadataPair
 

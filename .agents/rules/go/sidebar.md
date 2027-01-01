@@ -2,6 +2,7 @@
 paths:
   - "project-manager-go/internal/ui/widgets/second_sidebar.go"
   - "project-manager-go/internal/ui/widgets/destinations.go"
+  - "project-manager-go/internal/ui/views/settings/**/*.go"
   - "project-manager-go/internal/ui/change_review_prefs.go"
   - "project-manager-go/internal/ui/change_review_ui.go"
   - "project-manager-go/internal/ui/docs.go"
@@ -12,6 +13,7 @@ paths:
   - "project-manager-go/internal/ui/recent.go"
   - "project-manager-go/internal/ui/recent_tickets_page.go"
   - "project-manager-go/internal/ui/repo_tools.go"
+  - "project-manager-go/internal/ui/settings.go"
   - "project-manager-go/internal/ui/sidebar.go"
   - "project-manager-go/internal/ui/terminal.go"
   - "project-manager-go/internal/ui/ticket_actions.go"
@@ -27,7 +29,14 @@ paths:
   (`appNavigationRail`) holding the destination menu. It defaults to collapsed
   at 76px with short text labels (from each destination's `Short` field: Tix,
   QRs, Wksp, PRs, Ports, Repo); the top toggle expands it to 196px with icons
-  and full labels. No navigation-rail controls show hover tooltips. Persist
+  and full labels. The Settings group has no separate Settings destination row:
+  its expanded **Settings** heading carries a right-aligned gear action
+  (`nav-settings`, raised ghost icon button with `Variant: ButtonGhost` and no
+  `Flat`, 26px with an 18px black `torOSRailInk` icon) that opens Models.
+  When the rail is collapsed, hide the Settings group heading and gear, leaving
+  only its divider. Ports and Repositories follow in the
+  same order as the Settings sidebar (Models via gear, then Ports,
+  Repositories). No navigation-rail controls show hover tooltips. Persist
   the expanded state in the `navigation.expanded` presentation preference and
   subtract the current rail
   width from navigator geometry. Keep `Open` true and switch `Width` because a
@@ -218,6 +227,24 @@ paths:
   with the single-level **Quick Requests** breadcrumb; selecting a Quick Request
   opens its terminal page with `Quick Requests / <name>` and the parent
   breadcrumb returns to that list.
+- **Settings** is the unified page for **Models**, **Ports**, and
+  **Repositories**, with a dedicated 280px sub-navigation pane and
+  `Settings / <section>` breadcrumbs. Keep **Ports** and **Repositories** as
+  rail shortcuts, but route them to those same Settings sections rather than
+  standalone pages without the Settings sidebar. The Settings group heading
+  uses the gear action for Models; do not add a separate Settings nav row, and
+  keep rail order matching the sidebar (Models, Ports, Repositories). Mirror the
+  ticket sidebar shell in the Settings sidebar: an unframed
+  `torOSSidebarSeam` outer column with 6px spacing, a visible **Settings**
+  heading strip using the ticket sidebar's **Active Sessions** controls-strip
+  treatment (`torOSNavPanel` fill, 8/8/0/8 padding, bold 12px sidebar-ink
+  title, accessible heading role), and a framed warm-grey
+  `secondSidebarPane` (`settings-nav-pane`) holding the scrollable section list.
+  Active rail shortcuts follow the selected Settings section (gear for Models,
+  Ports row for Ports, Repositories row for Repositories); its section
+  presentation lives in `internal/ui/views/settings`. Models owns the **Default
+  model** (`default_model`, interactive sessions) and **Proposal model**
+  (`proposal_model`, initial Quick Request/ticket proposals) selectors.
 - The top-level **Tickets** destination always opens the Recent Tickets screen:
   a cross-Workspace modification-time list with refresh, Browse Workspaces,
   loading/empty/error states, and rows that open the ticket's workbench. It is
@@ -232,8 +259,10 @@ paths:
   Workspaces destination; the Workspace name and **Tickets** return to the
   ticket browser without closing the work session. Top-level destination pages
   use a single breadcrumb matching the destination name (for example
-  **Workspaces**, **Repositories**, **Ports**, **Pull requests**, **Quick
-  Requests**, **Tickets**); do not add a second crumb to a top-level page.
+  **Workspaces**, **Pull requests**, **Quick Requests**, **Tickets**); do not
+  add a second crumb to a top-level page. **Ports** and **Repositories** are
+  unified Settings sections and always use `Settings / Ports` or
+  `Settings / Repositories`, including from their rail shortcuts.
 - Workspaces, Pull Requests, and the Tickets shell share the flush
   second-sidebar geometry from `internal/ui/widgets/second_sidebar.go`: no outer page frame
   (`secondSidebarInset` 0), 280px sidebar pane (fixed beside content for

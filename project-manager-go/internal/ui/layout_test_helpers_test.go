@@ -53,7 +53,7 @@ func portsTestWindow(t *testing.T, state *appState) *gui.Window {
 		State: state, Width: 900, Height: 700,
 		OnInit: func(w *gui.Window) {
 			w.SetView(func(win *gui.Window) gui.View {
-				return portsPage(win, gui.State[appState](win))
+				return pageLayout(destinationSettings, "Ports", []string{"Settings"}, portsPageContent(win, gui.State[appState](win)))
 			})
 		},
 	})

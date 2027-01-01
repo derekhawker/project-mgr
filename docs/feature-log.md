@@ -171,10 +171,19 @@ items remain pending user usability review and native visual checks:
   overlays instead of page background; navigation rail items and Create show
   no hover tooltips; pending native visual review.
 - [ ] Navigate between Tickets, Quick requests, Workspaces, Pull requests,
-  Ports, and Repositories from a far-left short-label menu, expanded to icons
-  and full labels with a remembered toggle, with the active item on the neutral
-  `#CCCCC6` selection fill and the selected breadcrumb icon carrying each destination's
-  accent.
+  Ports, Repositories, and Settings from a far-left short-label menu, expanded
+  to icons and full labels with a remembered toggle, with the active item on
+  the neutral `#CCCCC6` selection fill and the selected breadcrumb icon
+  carrying each destination's accent.
+- [ ] Open Settings with a Ticket-Sidebar-style sub-navigation pane for
+  **Models**, **Ports**, and **Repositories**, while keeping Ports and
+  Repositories as rail shortcuts into those unified Settings pages. The rail's
+  Settings heading carries a gear action for Models (no separate Settings row),
+  and its Ports/Repositories shortcut order matches the sidebar.
+- [ ] Choose the default session model and a separate free OpenCode **Proposal
+  model** from Settings > Models; use the proposal model for Quick Request,
+  ticket, batch-ticket, and from-session proposals with scoped read-only
+  permissions, and label the Quick Request review selector **Session model**.
 - [ ] Open a Workspace from the Workspaces page and return to it from the
   clickable Workspaces breadcrumb.
 - [ ] Find session-backed tickets in the separate sidebar Tickets panel (with a
@@ -201,7 +210,7 @@ items remain pending user usability review and native visual checks:
 - [ ] Choose and retain a separate sort order for archived tickets.
 - [ ] Use **Create and start work** to create a ticket and open its work session.
 - [ ] Create and review a ticket draft without starting work.
-- [ ] Choose the default model used for new ticket sessions.
+- [ ] Choose the default model used for new ticket sessions from Settings > Models.
 - [ ] Start or resume work on a ticket from its Workspace.
 - [x] [Resume a ticket with a recorded session](features/workspace-tickets.md#resume-a-ticket-with-a-recorded-session)
   (`done`, `cancelled`, or active work) from active or archived scope, keeping

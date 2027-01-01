@@ -328,25 +328,31 @@ func TestTicketSidebarStaysVisibleOutsideTicketWork(t *testing.T) {
 func TestDestinationPageActionBarsShareTopLeftOriginAndHeight(t *testing.T) {
 	type pageCase struct {
 		name      string
+		group     string
 		dest      string
 		buttonID  string
 		toolbarID string
 		rightOnly bool
 	}
 	cases := []pageCase{
-		{"workspaces", destinationWorkspaces, "new-workspace", "workspaces-toolbar", false},
-		{"repositories", destinationRepositories, "add-repository-directories", "repository-toolbar", false},
-		{"ports", destinationPorts, "ports-refresh", "ports-toolbar", false},
-		{"quick requests", destinationQuickRequests, "new-quick-request", "quick-request-controls", false},
-		{"tickets", destinationTickets, "recent-tickets-browse-workspaces", "recent-tickets-toolbar", true},
+		{"workspaces", "top-level", destinationWorkspaces, "new-workspace", "workspaces-toolbar", false},
+		{"quick requests", "top-level", destinationQuickRequests, "new-quick-request", "quick-request-controls", false},
+		{"tickets", "top-level", destinationTickets, "recent-tickets-browse-workspaces", "recent-tickets-toolbar", true},
+		{"settings repositories", "settings", destinationRepositories, "add-repository-directories", "repository-toolbar", false},
+		{"settings ports", "settings", destinationPorts, "ports-refresh", "ports-toolbar", false},
 	}
-	var baseX, baseY, baseH float32
-	for index, tc := range cases {
+	type origin struct {
+		x, y, h float32
+	}
+	origins := map[string]origin{}
+	for _, tc := range cases {
 		state := navigationTestState(t)
 		state.showTicketsDestination = tc.dest == destinationTickets
 		state.showWorkspaces = tc.dest == destinationWorkspaces
-		state.showRepositories = tc.dest == destinationRepositories
-		state.showPorts = tc.dest == destinationPorts
+		if section, ok := settingsSectionForDestination(tc.dest); ok {
+			state.showSettings = true
+			state.settingsSection = section
+		}
 		state.showQuickRequests = tc.dest == destinationQuickRequests
 		state.repositoryState.loaded = true
 		state.quickRequests.loaded = true
@@ -360,19 +366,27 @@ func TestDestinationPageActionBarsShareTopLeftOriginAndHeight(t *testing.T) {
 		if toolbar.Shape.Height != 32 {
 			t.Fatalf("%s action bar height = %.1f, want shared 32", tc.name, toolbar.Shape.Height)
 		}
-		if index == 0 {
-			baseX, baseY, baseH = button.Shape.X, button.Shape.Y, button.Shape.Height
+		base, ok := origins[tc.group]
+		if !ok {
+			origins[tc.group] = origin{x: button.Shape.X, y: button.Shape.Y, h: button.Shape.Height}
 		} else {
-			if button.Shape.Y != baseY || button.Shape.Height != baseH {
+			if button.Shape.Y != base.y || button.Shape.Height != base.h {
 				t.Fatalf("%s primary action at y=%.1f h=%.1f, want shared y=%.1f h=%.1f",
-					tc.name, button.Shape.Y, button.Shape.Height, baseY, baseH)
+					tc.name, button.Shape.Y, button.Shape.Height, base.y, base.h)
 			}
 			if tc.rightOnly {
 				if button.Shape.X <= 300 {
 					t.Fatalf("%s trailing action x=%.1f should sit in the right content pane", tc.name, button.Shape.X)
 				}
-			} else if button.Shape.X != baseX {
-				t.Fatalf("%s primary action x=%.1f, want shared left origin %.1f", tc.name, button.Shape.X, baseX)
+			} else if button.Shape.X != base.x {
+				t.Fatalf("%s primary action x=%.1f, want shared left origin %.1f", tc.name, button.Shape.X, base.x)
+			}
+		}
+		if tc.group == "settings" {
+			sidebar := secondSidebarTestNode(t, layout, w, "settings-sidebar")
+			if button.Shape.X < sidebar.Shape.X+sidebar.Shape.Width {
+				t.Fatalf("%s action should sit beside the Settings sidebar: x=%.1f sidebar right=%.1f",
+					tc.name, button.Shape.X, sidebar.Shape.X+sidebar.Shape.Width)
 			}
 		}
 		if tc.dest == destinationQuickRequests {

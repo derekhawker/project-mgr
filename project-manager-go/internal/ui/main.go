@@ -31,7 +31,6 @@ type appState struct {
 	refreshing                bool
 	listError                 error
 	dataPath                  string
-	showRepositories          bool
 	showQuickRequests         bool
 	repositoryState           repositoryPageState
 	workspaceCounts           map[string]workspaceCount
@@ -85,7 +84,8 @@ type appState struct {
 	pendingInputs             pendingInputsState
 	ticketStatus              ticketStatusState
 	showPullRequests          bool
-	showPorts                 bool
+	showSettings              bool
+	settingsSection           string
 	ticketWatch               ticketWatchState
 	ticketArchive             ticketAutoArchiveState
 	workspaceLoading          bool
@@ -123,7 +123,7 @@ func Main() {
 			current.loadWorkspaceCounts(window)
 			current.loadRecentTickets(window)
 			current.loadQuickRequests(window)
-			current.loadDefaultModel(window)
+			current.loadModels(window)
 			current.startPendingInputPolling(window)
 			current.startTicketStatusPolling(window)
 		},
@@ -148,12 +148,10 @@ func ticketView(w *gui.Window) gui.View {
 	state := gui.State[appState](w)
 	page := gui.View(workspaceShell(w, state))
 	switch state.currentDestination() {
-	case destinationRepositories:
-		page = repositoryPage(w, &state.repositoryState)
 	case destinationPullRequests:
 		page = pullRequestsPage(w, state)
-	case destinationPorts:
-		page = portsPage(w, state)
+	case destinationSettings:
+		page = settingsPage(w, state)
 	case destinationWorkspaces:
 		page = workspacesPage(w, state)
 	case destinationQuickRequests:
@@ -482,7 +480,6 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 	}
 	headerItems = append(headerItems,
 		gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding}),
-		defaultModelControls(w, state),
 	)
 	if state.workspaceCheckout != "" {
 		headerItems = append(headerItems, repositoryToolsMenu(w, state, state.workspaceCheckout, state.workspace, state.selectedWorkspace, func(win *gui.Window) {
@@ -490,13 +487,6 @@ func workspaceContent(w *gui.Window, state *appState) gui.View {
 		}, false, state.loading))
 	}
 	topItems := []gui.View{gui.Wrap(gui.ContainerCfg{ID: "workspace-ticket-header", Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle, Content: headerItems})}
-	if state.model.err != nil {
-		topItems = append(topItems, gui.Text(gui.TextCfg{
-			ID: "default-model-error", Text: "Models unavailable: " + state.model.err.Error(),
-			TextStyle: gui.CurrentTheme().TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-			Focusable: true, FocusSkip: true,
-		}))
-	}
 	if state.ticketActionError != nil {
 		topItems = append(topItems, gui.Label("Ticket action failed: "+state.ticketActionError.Error(), gui.TextStyle{}))
 	}

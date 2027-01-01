@@ -49,6 +49,14 @@ func navigationTestClick(t *testing.T, w *gui.Window, leaf string) {
 	w.TestRender(nil)
 }
 
+func navigationTestOpenSettingsModels(t *testing.T, w *gui.Window) {
+	t.Helper()
+	if current := gui.State[appState](w); current != nil && !current.navigationExpanded {
+		navigationTestClick(t, w, "navigation-toggle")
+	}
+	navigationTestClick(t, w, "nav-settings")
+}
+
 func navigationTestWaitWorkspace(t *testing.T, w *gui.Window, state *appState, id string) {
 	t.Helper()
 	deadline := time.Now().Add(time.Second)
@@ -103,6 +111,17 @@ func TestNavigationRailDefaultsToShortLabelsAndRemembersExpansion(t *testing.T) 
 		destinationRepositories:  "Repo",
 	}
 	for _, destination := range appNavigationDestinations {
+		if destination.GroupAction {
+			// The collapsed Settings group shows only a divider; its heading
+			// and gear action stay hidden until the rail expands.
+			if len(w.ResolveID("nav-"+destination.ID)) != 0 {
+				t.Fatalf("collapsed Settings gear must be hidden: %v", w.EffectiveIDs())
+			}
+			if portsTestHasText(layout, destination.Label) || portsTestHasText(layout, destination.Short) {
+				t.Fatalf("collapsed Settings heading and gear must be hidden")
+			}
+			continue
+		}
 		ids := w.ResolveID("nav-" + destination.ID)
 		if len(ids) == 0 {
 			t.Fatalf("%s nav item missing: %v", destination.Label, w.EffectiveIDs())
@@ -124,6 +143,12 @@ func TestNavigationRailDefaultsToShortLabelsAndRemembersExpansion(t *testing.T) 
 			t.Fatalf("collapsed %s item overflows the rail: right=%.1f rail right=%.1f",
 				destination.Label, item.Shape.X+item.Shape.Width, rail.Shape.X+rail.Shape.Width)
 		}
+	}
+	if portsTestHasText(layout, "Set") {
+		t.Fatal("collapsed rail should not have a separate Settings destination row")
+	}
+	if len(w.ResolveID("navigation-group-settings-divider")) == 0 {
+		t.Fatalf("collapsed Settings group divider missing: %v", w.EffectiveIDs())
 	}
 	navigationTestClick(t, w, "global-create-menu-toggle")
 	openLayout := w.TestRender(nil)
@@ -166,6 +191,9 @@ func TestNavigationRailDefaultsToShortLabelsAndRemembersExpansion(t *testing.T) 
 	}
 	iconX := navigationIconX(t, w, layout, "navigation-toggle")
 	for _, destination := range appNavigationDestinations {
+		if destination.GroupAction {
+			continue
+		}
 		if got := navigationIconX(t, w, layout, "nav-"+destination.ID); got != iconX {
 			t.Fatalf("expanded %s icon x = %.1f, want shared rail icon column %.1f", destination.Label, got, iconX)
 		}
@@ -186,6 +214,14 @@ func navigationIconX(t *testing.T, w *gui.Window, layout *gui.Layout, leaf strin
 	if !ok || node == nil || node.Shape == nil {
 		t.Fatalf("layout missing for %q", leaf)
 	}
+	if x, ok := navigationIconXOptional(node); ok {
+		return x
+	}
+	t.Fatalf("icon missing for %q", leaf)
+	return 0
+}
+
+func navigationIconXOptional(node *gui.Layout) (float32, bool) {
 	var findIconX func(*gui.Layout) (float32, bool)
 	findIconX = func(current *gui.Layout) (float32, bool) {
 		if current == nil {
@@ -201,11 +237,7 @@ func navigationIconX(t *testing.T, w *gui.Window, layout *gui.Layout, leaf strin
 		}
 		return 0, false
 	}
-	if x, ok := findIconX(node); ok {
-		return x
-	}
-	t.Fatalf("icon missing for %q", leaf)
-	return 0
+	return findIconX(node)
 }
 
 func navigationTestHoverShowsTooltip(t *testing.T, w *gui.Window, leaf, want string) {
@@ -294,6 +326,10 @@ func TestNavigationRailHasNoTooltipsWhileWorkspacesToolbarShowsThem(t *testing.T
 	w := navigationTestWindow(t, state)
 
 	for _, destination := range appNavigationDestinations {
+		if destination.GroupAction {
+			// The collapsed Settings group hides its heading and gear.
+			continue
+		}
 		navigationTestHoverHasNoTooltip(t, w, "nav-"+destination.ID, destination.Label)
 		if ids := w.ResolveID("nav-" + destination.ID + "-tooltip"); len(ids) != 0 {
 			t.Fatalf("navigation destination %q should not register a tooltip", destination.ID)
@@ -305,6 +341,10 @@ func TestNavigationRailHasNoTooltipsWhileWorkspacesToolbarShowsThem(t *testing.T
 	}
 
 	navigationTestClick(t, w, "navigation-toggle")
+	navigationTestHoverHasNoTooltip(t, w, "nav-settings", "Settings")
+	if ids := w.ResolveID("nav-settings-tooltip"); len(ids) != 0 {
+		t.Fatal("Settings gear should not register a tooltip")
+	}
 	navigationTestClick(t, w, "nav-workspaces")
 	navigationTestHoverShowsTooltip(t, w, "new-workspace", "Create a new Workspace")
 	navigationTestHoverShowsTooltip(t, w, "refresh-workspaces", "Refresh Workspace counts and recent tickets")

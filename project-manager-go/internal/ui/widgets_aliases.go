@@ -283,6 +283,7 @@ const destinationPorts = widgets.DestinationPorts
 const destinationPullRequests = widgets.DestinationPullRequests
 const destinationQuickRequests = widgets.DestinationQuickRequests
 const destinationRepositories = widgets.DestinationRepositories
+const destinationSettings = widgets.DestinationSettings
 const destinationTickets = widgets.DestinationTickets
 const destinationWorkspaces = widgets.DestinationWorkspaces
 

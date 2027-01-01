@@ -350,14 +350,16 @@ func (s *appState) openPendingInputSession(window *gui.Window, row pendingInputS
 		s.closePullRequestToolTerminal()
 		s.leaveChangeReview(window)
 		s.leaveQuickRequestPage(window)
-		s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
+		s.showPullRequests = false
+		s.showSettings, s.settingsSection = false, ""
 		s.showWorkspaces = false
 		s.openQuickRequestPage(window, *row.Quick)
 		return
 	}
 	if row.WorkspaceID != "" && row.Filename != "" {
 		s.closePullRequestToolTerminal()
-		s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
+		s.showPullRequests = false
+		s.showSettings, s.settingsSection = false, ""
 		s.showWorkspaces, s.showQuickRequests = false, false
 		s.openTicketForWork(window, row.Workspace, row.Filename)
 		return

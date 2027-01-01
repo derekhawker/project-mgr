@@ -44,7 +44,7 @@ func (s *appState) workspaceTerminalShown() bool {
 	if len(s.workspaceToolTerminals(s.workspaceTerminal.WorkspaceID)) == 0 {
 		return false
 	}
-	if s.showRepositories || s.showPullRequests || s.showPorts || s.showWorkspaces || s.showQuickRequests ||
+	if s.showPullRequests || s.showSettings || s.showWorkspaces || s.showQuickRequests ||
 		s.showTicketsDestination || s.activeQuickRequestID != "" {
 		return false
 	}

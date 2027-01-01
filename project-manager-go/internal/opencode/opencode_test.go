@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -218,5 +219,45 @@ func TestCheckTicketSessionIdleFailsClosedUnlessSettledAndInactive(t *testing.T)
 				t.Fatalf("CheckTicketSessionIdle error = %q, want containing %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestProposalReadPermissionsScope(t *testing.T) {
+	root := "/tmp/proposal-session"
+	want := []PermissionRule{
+		{Action: "*", Resource: "*", Effect: "deny"},
+		{Action: "read", Resource: root, Effect: "allow"},
+		{Action: "read", Resource: root + "/*", Effect: "allow"},
+	}
+	if got := ProposalReadPermissions(root + "/"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ProposalReadPermissions = %#v, want %#v", got, want)
+	}
+	if got := DenyAllPermissions(); !reflect.DeepEqual(got, []PermissionRule{{Action: "*", Resource: "*", Effect: "deny"}}) {
+		t.Fatalf("DenyAllPermissions = %#v", got)
+	}
+}
+
+func TestProposalReadPermissionsRejectBroadOrInvalidRoots(t *testing.T) {
+	denyOnly := []PermissionRule{{Action: "*", Resource: "*", Effect: "deny"}}
+	for _, root := range []string{"", "relative/path", "/", "/tmp/scope/*", "/tmp/scope?", "/tmp/scope[0]"} {
+		if got := ProposalReadPermissions(root); !reflect.DeepEqual(got, denyOnly) {
+			t.Fatalf("ProposalReadPermissions(%q) = %#v, want deny-only", root, got)
+		}
+	}
+}
+
+func TestTicketResearchPermissionsKeepExistingAllowances(t *testing.T) {
+	want := []PermissionRule{
+		{Action: "*", Resource: "*", Effect: "deny"},
+		{Action: "webfetch", Resource: "*", Effect: "allow"},
+		{Action: "websearch", Resource: "*", Effect: "allow"},
+		{Action: "skill", Resource: "ticket-management", Effect: "allow"},
+		{Action: "external_directory", Resource: "*", Effect: "allow"},
+		{Action: "read", Resource: "*ticket-management/references/capture.md", Effect: "allow"},
+		{Action: "read", Resource: "*ticket-management/references/ticket-format.md", Effect: "allow"},
+		{Action: "execute", Resource: "*", Effect: "deny"},
+	}
+	if got := TicketResearchPermissions(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("TicketResearchPermissions = %#v, want %#v", got, want)
 	}
 }

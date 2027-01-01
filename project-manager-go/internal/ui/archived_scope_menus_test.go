@@ -18,7 +18,6 @@ func TestArchivedScopeHeaderMenusOpen(t *testing.T) {
 		id   string
 		text string
 	}{
-		{"default-model", "Claude Sonnet"},
 		{"ticket-sort", "Title"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {

@@ -266,12 +266,12 @@ func (s *appState) requestTicketProposal(window *gui.Window) {
 		var result opencode.SessionTicketProposalResult
 		var err error
 		func() {
-			client, clientErr := opencode.NewOpenCodeClient()
+			client, clientErr := newOpenCodeClient()
 			if clientErr != nil {
 				err = clientErr
 				return
 			}
-			model, modelErr := managementdb.ConfiguredDefaultModel(dbPath)
+			model, modelErr := managementdb.ConfiguredProposalModel(dbPath)
 			if modelErr != nil {
 				err = modelErr
 				return

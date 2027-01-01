@@ -521,7 +521,8 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 	s.closePullRequestToolTerminal()
 	s.leaveChangeReview(window)
 	s.leaveQuickRequestPage(window)
-	s.showRepositories, s.showPullRequests, s.showPorts = false, false, false
+	s.showPullRequests = false
+	s.showSettings, s.settingsSection = false, ""
 	s.showWorkspaces, s.showQuickRequests = false, false
 	if s.work.Active && s.work.Standalone && s.work.SessionID == sessionID && s.work.Error == nil {
 		s.workspaceTerminal.Visible = false

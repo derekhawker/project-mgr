@@ -230,9 +230,9 @@ func sidebarTicketRow(w *gui.Window, state *appState, entry recentTicketEntry, s
 		OnClick: func(ctx gui.EventCtx) {
 			s := gui.State[appState](ctx.Window)
 			s.closePullRequestToolTerminal()
-			s.showRepositories = false
 			s.showPullRequests = false
-			s.showPorts = false
+			s.showSettings = false
+			s.settingsSection = ""
 			s.showWorkspaces = false
 			s.showQuickRequests = false
 			s.openTicketForWork(ctx.Window, e.Workspace, e.Ticket.Name)
@@ -406,8 +406,9 @@ func workspaceSidebarRow(window *gui.Window, state *appState, w workspace, entri
 		}
 		content = append(content, appIconButton(appIconButtonConfig{
 			ID: stableWidgetID("workspace-disclosure", w.ID), Icon: icon,
-			A11YLabel: a11yAction + w.Name + " tickets", Variant: gui.ButtonGhost, Flat: true,
-			Size: 24, IconSize: 14, A11YState: a11yState,
+			A11YLabel: a11yAction + w.Name + " tickets", Variant: gui.ButtonGhost,
+			// Manual user-requested look-and-feel override; never set Flat unless explicitly asked.
+			Flat: true, Size: 24, IconSize: 14, A11YState: a11yState,
 			OnClick: func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
 				if s.sidebarCollapsed == nil {

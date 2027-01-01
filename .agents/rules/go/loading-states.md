@@ -20,6 +20,7 @@ paths:
   - "project-manager-go/internal/ui/repositories.go"
   - "project-manager-go/internal/ui/repository_page.go"
   - "project-manager-go/internal/ui/repo_tools.go"
+  - "project-manager-go/internal/ui/settings.go"
   - "project-manager-go/internal/ui/sidebar.go"
   - "project-manager-go/internal/ui/ticket_actions.go"
   - "project-manager-go/internal/ui/ticket_auto_archive.go"

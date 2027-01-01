@@ -13,9 +13,15 @@ and control gaps. Verify appearance on Wayland.
   chevron-only button beside it to open the complete list. Recent requests use the same compact
   navigation-link styling as workspace entries and have no per-row Delete
   control.
-- Keep Ports, Repositories, and **New work** pinned in the navigation while the
-  workspace/ticket list scrolls. Open the New work menu upward as an overlay so
-  it does not move the pinned button or surrounding navigation content.
+- Keep the Settings group (gear action, Ports, Repositories) and **New work**
+  pinned in the navigation while the workspace/ticket list scrolls; the gear
+  opens Models and the Ports and Repositories shortcuts open the same unified
+  Settings sections with the Settings sidebar. Open the New work menu upward as
+  an overlay so it does not move the pinned button or surrounding navigation
+  content.
+- Quick Request proposal generation uses the configured **Proposal model** from
+  **Settings > Models**. The review step's **Session model** selector applies
+  only to the created session.
 - Show Quick Requests created within the last 24 hours in the recent navigation
   list. Older requests remain available in the complete Quick Requests list.
 - Highlight the selected Quick Request in the recent list. Opening another

@@ -136,8 +136,8 @@ func (s *appState) activeWorkSessionID() string {
 // workPageVisible reports whether the ticket work page is the rendered
 // destination, rather than being overridden by Repositories or Quick Requests.
 func (s *appState) workPageVisible() bool {
-	return s.work.Active && s.showWorkPage && !s.showRepositories && !s.showPullRequests && !s.showPorts &&
-		!s.showWorkspaces && !s.showQuickRequests && s.activeQuickRequestID == ""
+	return s.work.Active && s.showWorkPage && !s.showPullRequests &&
+		!s.showSettings && !s.showWorkspaces && !s.showQuickRequests && s.activeQuickRequestID == ""
 }
 
 // workTerminalSurfaceVisible reports whether the work page is actually showing
@@ -152,7 +152,7 @@ func (s *appState) terminalVisible(sessionID string) bool {
 	if sessionID == "" {
 		return false
 	}
-	if !s.showRepositories && !s.showPullRequests && !s.showPorts && !s.showWorkspaces && s.activeQuickRequestID != "" && s.quickPage.SessionID == sessionID {
+	if !s.showPullRequests && !s.showSettings && !s.showWorkspaces && s.activeQuickRequestID != "" && s.quickPage.SessionID == sessionID {
 		return true
 	}
 	return s.workTerminalSurfaceVisible() && s.work.ActiveToolID == "" && s.activeWorkSessionID() == sessionID

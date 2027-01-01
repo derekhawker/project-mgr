@@ -25,6 +25,7 @@ type Workspace = app.Workspace
 
 const (
 	DefaultModelKey              = "openai/gpt-6-luna"
+	DefaultProposalModelKey      = "opencode/deepseek-v4.1-flash-free"
 	DefaultRepositoryLibraryRoot = "~/OpenCode Projects/Repositories/"
 )
 
@@ -84,13 +85,25 @@ func WriteSetting(dbPath, key, value string) error {
 }
 
 func ConfiguredDefaultModel(dbPath string) (ModelReference, error) {
-	raw, found, err := ReadSetting(dbPath, "default_model")
+	return configuredModel(dbPath, "default_model", DefaultModelKey)
+}
+
+func ConfiguredProposalModel(dbPath string) (ModelReference, error) {
+	return configuredModel(dbPath, "proposal_model", DefaultProposalModelKey)
+}
+
+func configuredModel(dbPath, settingKey, fallback string) (ModelReference, error) {
+	raw, found, err := ReadSetting(dbPath, settingKey)
 	if err != nil {
 		return ModelReference{}, err
 	}
 	if !found || strings.TrimSpace(raw) == "" {
-		raw = DefaultModelKey
+		raw = fallback
 	}
+	return parseConfiguredModel(raw)
+}
+
+func parseConfiguredModel(raw string) (ModelReference, error) {
 	providerID, id, ok := strings.Cut(raw, "/")
 	if !ok || strings.TrimSpace(providerID) == "" || strings.TrimSpace(id) == "" {
 		return ModelReference{}, fmt.Errorf("Invalid configured OpenCode model `%s`.", raw)

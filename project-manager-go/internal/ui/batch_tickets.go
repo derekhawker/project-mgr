@@ -298,11 +298,11 @@ func (s *appState) batchRequestProposal(window *gui.Window) {
 			if err != nil {
 				return ticketBatchProposal{}, err
 			}
-			client, err := opencode.NewOpenCodeClient()
+			client, err := newOpenCodeClient()
 			if err != nil {
 				return ticketBatchProposal{}, err
 			}
-			model, err := managementdb.ConfiguredDefaultModel(dbPath)
+			model, err := managementdb.ConfiguredProposalModel(dbPath)
 			if err != nil {
 				return ticketBatchProposal{}, err
 			}

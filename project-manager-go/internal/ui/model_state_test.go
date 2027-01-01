@@ -26,9 +26,7 @@ func TestDefaultModelMenuUsesLargePane(t *testing.T) {
 		model:      modelState{loaded: true, current: "openrouter/model-00", catalog: catalog},
 	}
 	w := navigationTestWindow(t, state)
-	navigationTestClick(t, w, "nav-workspaces")
-	navigationTestClick(t, w, "workspace-alpha-id")
-	navigationTestWaitWorkspace(t, w, state, "alpha-id")
+	navigationTestOpenSettingsModels(t, w)
 	navigationTestClick(t, w, "default-model")
 
 	layout := w.TestRender(nil)

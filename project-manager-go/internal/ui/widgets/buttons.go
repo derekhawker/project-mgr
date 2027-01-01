@@ -598,8 +598,9 @@ type AppIconButtonConfig struct {
 	Icon      string
 	A11YLabel string
 	Variant   gui.ButtonVariant
-	// Flat renders an in-row/tree/disclosure icon control without the raised
-	// action-button shell (no perimeter or outset edge).
+	// Flat bypasses the raised action-button shell for a manual user-requested
+	// look-and-feel override. Never set Flat unless the user explicitly asks to
+	// override the default shell, and document that override at the call site.
 	Flat      bool
 	Size      float32
 	IconSize  float32

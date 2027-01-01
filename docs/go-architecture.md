@@ -3,7 +3,8 @@
 This is the direction for the Go replacement, including capabilities not yet
 implemented. The current app has a thin `package main` entry point with go-gui
 application code in `internal/ui` (shell, screens and state), pure ticket
-presentation helpers in `internal/ui/views`, shared theme, controls,
+presentation helpers in `internal/ui/views` and unified Settings presentation
+in `internal/ui/views/settings`, shared theme, controls,
 page/modal layout and loading components in `internal/ui/widgets`, and
 GUI-free domain/storage/adapter packages under `internal/` (`app`,
 `changereview`, `gitcli`, `managementdb`, `opencode`, `ports`, `prtools`,

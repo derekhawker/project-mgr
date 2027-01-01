@@ -66,11 +66,10 @@ automated tests:
   Work/Resume inline and puts Change label and eligible Cancel or Restore
   actions in a hamburger menu, with active-session cancellation explained in
   the menu. The split between
-  list and reader is resizable and retains its ratio. An app-wide OpenCode
-  default model selector from the enabled catalog uses a filterable combobox
-  when the list exceeds seven items; long selected model labels truncate with
-  an ellipsis inside the trigger instead of overflowing into neighboring
-  header controls. Selected Workspace ticket rows use the neutral
+  list and reader is resizable and retains its ratio. Model selection lives in
+  **Settings > Models** for both the default session model and the separate
+  proposal model; the Workspace ticket header no longer carries a model
+  selector. Selected Workspace ticket rows use the neutral
   `#CCCCC6` selection fill without a selected border or focus perimeter, even
   after clicking the row. Work/Resume binds the exact session with
   instruction preparation and opens a session workbench showing history
@@ -129,33 +128,38 @@ performing Tauri's metadata backfill.
 The Go screen uses a far-left **navigation rail** that defaults to short text
 labels and remembers its expansion to icons with full labels. Rail
 destinations and Create show no hover tooltips, expanded icons stay on a fixed
-left column, and Create keeps a full-width `+` trigger when collapsed. The top-level destinations are Tickets,
-Quick requests, Workspaces, Pull requests, Ports, and Repositories, with the
-**Create…** menu at the bottom of the rail. The Tickets view title is
+left column, and Create keeps a full-width `+` trigger when collapsed. The rail links Tickets,
+Quick requests, Workspaces, Pull requests, and the Settings group (a
+**Settings** heading with a gear action opening Models, followed by Ports and
+Repositories shortcuts in sidebar order), with the **Create…** menu at the
+bottom of the rail. Ports and Repositories are unified Settings sections: their
+rail shortcuts open the same Settings page with the Settings sidebar and that
+section selected. The Tickets view title is
 **Tickets** with a small destination-accent vertical bar and standard dark
 title text on the flat page grey, placed above both the
 ticket sidebar and right-side content using the same shared page-heading frame
 as other destinations (with a **Browse Workspaces** action before a
 Workspace is selected). Top-level destination pages use consistent single-level
 destination breadcrumbs (**Tickets**, **Quick Requests**, **Workspaces**,
-**Pull requests**, **Ports**, **Repositories**), while nested views add
-ancestors: a selected Workspace's browser reads
+**Pull requests**), while nested views add ancestors: unified Settings
+sections read `Settings / Models`, `Settings / Ports`, or
+`Settings / Repositories` even when opened from the Ports or Repositories rail
+shortcut; a selected Workspace's browser reads
 `Workspaces / <name> / Tickets` with **Workspaces** clickable back to the
 Workspaces page. Ticket
-actions sit in each list row; the header row holds Create ticket and the default
-model control, while the list toolbar right-aligns the icon-only Refresh button
+actions sit in each list row; the header row holds Create ticket and Tools,
+while the list toolbar right-aligns the icon-only Refresh button
 and the sorted sort selection beside a neutral Active/Archived segmented switch
 (Active first, Archived second) with a white selected button value and ghost
-inactive value. The default model selector keeps a compact 240px trigger while
-its menu pane opens 600px wide and up to 550px tall for long model names. Shared icon-only buttons and compact
+inactive value. Settings > Models model selectors keep compact triggers while
+their menu panes open 600px wide and up to 550px tall for long model names. Shared icon-only buttons and compact
 labeled/icon actions live in `buttons.go`; fixed-size icon buttons center a
 glyph inside a stable square hit target, while labeled icon actions size to
 their content so icons never clip, and SVG icons use dark label ink for non-default
 variants and labeled buttons (only icon-only default buttons keep the quieter
 opacity), while menu-list icons stay black. At narrow widths (below 1000px) the
 browser stacks its list above the reader instead of clipping row actions, and
-its header wraps long model errors onto a separate line while keeping Tools
-right-aligned. Selecting a ticket in the browser shows its reader. Starting or
+its header keeps Tools right-aligned. Selecting a ticket in the browser shows its reader. Starting or
 resuming work replaces the ticket browser with a dedicated ticket work page; its
 breadcrumb reads `Workspaces / <name> / Tickets / <ticket title>`, and selecting
 the Workspaces crumb opens the Workspaces page while the Workspace name or
@@ -296,8 +300,9 @@ partial bottom separators, extra row left padding, and group spacing, a flat
 destination heading on the `#DDDDDD` page with standard dark title text on the
 shared page-heading frame with zero masthead top padding
 spanning above the sidebar and content, single-level top-level destination
-breadcrumbs and nested workspace breadcrumb navigation, shared top action bar
-alignment across Workspaces/Repositories/Ports/Quick Requests/Tickets, ticket
+breadcrumbs and nested Settings/workspace breadcrumb navigation, shared top
+action bar alignment across Workspaces/Quick Requests/Tickets and separately
+across unified Settings Ports/Repositories, ticket
 sidebar auto-collapse only on Change Review with auto-expand on other tabs,
 ticket-sidebar panel edges and content inset matching the shared Pull Requests
 and Workspaces pane padding, Tools menu section headings and indented

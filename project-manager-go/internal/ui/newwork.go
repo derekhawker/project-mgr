@@ -247,9 +247,9 @@ func (s *appState) requestQuickRequestProposal(window *gui.Window) {
 	generation := p.generation
 	p.busy = true
 	p.error = nil
-	dbPath, modelKey := s.dataPath, p.modelKey
+	dbPath := s.dataPath
 	go func() {
-		proposal, err := proposeQuickRequest(dbPath, prompt, explicitDirectory, modelKey, nil)
+		proposal, err := proposeQuickRequest(dbPath, prompt, explicitDirectory, nil)
 		window.QueueCommand(func(window *gui.Window) {
 			defer window.InvalidateLayout()
 			st := gui.State[appState](window)
@@ -267,7 +267,6 @@ func (s *appState) requestQuickRequestProposal(window *gui.Window) {
 			p.suggested = proposal.Suggested
 			p.directory = proposal.Directory
 			p.repositoryID = proposal.RepositoryID
-			p.modelKey = proposal.SelectedModel
 			p.promptChoice = "suggested"
 			p.step = "review"
 			p.focusTarget = "quick-request-directory"
@@ -563,9 +562,9 @@ func (s *appState) runQuickRequestStartupBody(window *gui.Window, record quickRe
 			st.closePullRequestToolTerminal()
 			st.leaveChangeReview(window)
 			st.activeQuickRequestID = rec.TaskID
-			st.showRepositories = false
 			st.showPullRequests = false
-			st.showPorts = false
+			st.showSettings = false
+			st.settingsSection = ""
 			st.showWorkspaces = false
 			st.showQuickRequests = true
 			st.showWorkPage = false
@@ -669,9 +668,9 @@ func (s *appState) submitWorkspaceCreation(window *gui.Window) {
 			window.DialogDismiss()
 			st.closePullRequestToolTerminal()
 			st.activeQuickRequestID = ""
-			st.showRepositories = false
 			st.showPullRequests = false
-			st.showPorts = false
+			st.showSettings = false
+			st.settingsSection = ""
 			st.showWorkspaces = false
 			st.showQuickRequests = false
 			st.leaveQuickRequestPage(window)
@@ -996,8 +995,8 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			)
 			options := newWorkModelOptions(s, p.modelKey)
 			body = append(body, appSelect(gui.SelectCfg{
-				ID: "proposal-model", A11YCfg: gui.A11YCfg{A11YLabel: "Model"},
-				Label: "Model", Options: options, Selected: selectedValue(p.modelKey), Sizing: gui.FillFit,
+				ID: "proposal-model", A11YCfg: gui.A11YCfg{A11YLabel: "Session model"},
+				Label: "Session model", Options: options, Selected: selectedValue(p.modelKey), Sizing: gui.FillFit,
 				Disabled: p.busy || s.model.loading && !s.model.loaded,
 				OnSelect: func(values []string, ctx gui.EventCtx) {
 					if len(values) > 0 {

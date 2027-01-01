@@ -28,10 +28,12 @@ the selected ticket title appears in the reader, not in this container heading.
 Place the Workspace name edit action beside this masthead title and keep it
 available when a ticket is selected. Do not place it in the post-Work masthead.
 
-Above the browser, show the app-wide **Default Model** control from OpenCode's
-enabled catalog. Use the shared ActionMenu for the model dropdown. If its saved
-value is unavailable, show an explicit choose-model state instead of silently
-selecting another model. The primary **Create ticket** action opens a two-step
+Model choices live in **Settings > Models** rather than the Workspace ticket
+browser header: **Default model** selects the session model and **Proposal
+model** selects the internal ticket/Quick Request proposal model, both from
+OpenCode's enabled catalog. If a saved model is unavailable, Settings > Models
+shows an explicit unavailable state and keeps the value visible instead of
+silently selecting another model. The primary **Create ticket** action opens a two-step
 dialog. Its progress indicator shows connected numbered circles **1** and **2**,
 fills both circles, colors the active circle with the primary accent, leaves the
 other grey, and places one summary below:

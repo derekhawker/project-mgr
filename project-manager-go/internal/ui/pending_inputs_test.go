@@ -466,9 +466,9 @@ func TestPendingInputOrphanClickOpensStandaloneTerminalWorkbench(t *testing.T) {
 	if !work.Active || !work.Standalone || !current.showWorkPage {
 		t.Fatalf("standalone workbench not active: %+v showWorkPage=%v", work, current.showWorkPage)
 	}
-	if current.showRepositories || current.showPullRequests || current.showPorts || current.activeQuickRequestID != "" {
-		t.Fatalf("other destinations remained active: repos=%v prs=%v ports=%v quick=%q",
-			current.showRepositories, current.showPullRequests, current.showPorts, current.activeQuickRequestID)
+	if current.showPullRequests || current.showSettings || current.activeQuickRequestID != "" {
+		t.Fatalf("other destinations remained active: prs=%v settings=%v quick=%q",
+			current.showPullRequests, current.showSettings, current.activeQuickRequestID)
 	}
 	if work.SessionID != "ses_orphan" || work.ActiveSessionID != "ses_orphan" ||
 		work.Directory != orphanDir || work.ActiveTab != "terminal" || work.TicketName != "" ||
@@ -602,10 +602,10 @@ func TestPendingInputSessionButtonsOpenTicketWorkbenchAndQuickRequestPage(t *tes
 			t.Fatalf("ticket workbench not open from pending input row: show=%v work=%+v", current.showWorkPage, current.work)
 		}
 		if current.selectedWorkspace != ws.ID || current.activeQuickRequestID != "" || current.showQuickRequests ||
-			current.showRepositories || current.showPullRequests || current.showPorts {
-			t.Fatalf("ticket click left extra destinations active: selected=%q quick=%q showQuick=%v repos=%v prs=%v ports=%v",
+			current.showPullRequests || current.showSettings {
+			t.Fatalf("ticket click left extra destinations active: selected=%q quick=%q showQuick=%v prs=%v settings=%v",
 				current.selectedWorkspace, current.activeQuickRequestID, current.showQuickRequests,
-				current.showRepositories, current.showPullRequests, current.showPorts)
+				current.showPullRequests, current.showSettings)
 		}
 	})
 
@@ -652,10 +652,10 @@ func TestPendingInputSessionButtonsOpenTicketWorkbenchAndQuickRequestPage(t *tes
 			current.quickPage.generation == 0 {
 			t.Fatalf("Quick Request page state: %+v", current.quickPage)
 		}
-		if current.showRepositories || current.showPullRequests || current.showPorts || current.showWorkspaces ||
+		if current.showPullRequests || current.showSettings || current.showWorkspaces ||
 			current.showWorkPage || current.showTicketsDestination {
-			t.Fatalf("Quick Request click left extra destinations active: repos=%v prs=%v ports=%v workspaces=%v work=%v tickets=%v",
-				current.showRepositories, current.showPullRequests, current.showPorts, current.showWorkspaces,
+			t.Fatalf("Quick Request click left extra destinations active: prs=%v settings=%v workspaces=%v work=%v tickets=%v",
+				current.showPullRequests, current.showSettings, current.showWorkspaces,
 				current.showWorkPage, current.showTicketsDestination)
 		}
 		deadline := time.Now().Add(3 * time.Second)

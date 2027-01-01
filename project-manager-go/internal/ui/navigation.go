@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	"github.com/go-gui-org/go-gui/gui"
 )
 
@@ -11,12 +13,10 @@ const (
 
 func (s *appState) currentDestination() string {
 	switch {
-	case s.showRepositories:
-		return destinationRepositories
+	case s.showSettings:
+		return destinationSettings
 	case s.showPullRequests:
 		return destinationPullRequests
-	case s.showPorts:
-		return destinationPorts
 	case s.showWorkspaces:
 		return destinationWorkspaces
 	case s.showQuickRequests:
@@ -30,13 +30,17 @@ func (s *appState) selectDestination(id string, window *gui.Window) {
 	if id == "" {
 		id = destinationTickets
 	}
+	if section, ok := settingsSectionForDestination(id); ok {
+		s.selectSettingsSection(window, section)
+		return
+	}
 	previous := s.currentDestination()
 	if id != destinationPullRequests {
 		s.closePullRequestToolTerminal()
 	}
-	s.showRepositories = id == destinationRepositories
 	s.showPullRequests = id == destinationPullRequests
-	s.showPorts = id == destinationPorts
+	s.showSettings = false
+	s.settingsSection = ""
 	s.showWorkspaces = id == destinationWorkspaces
 	s.showQuickRequests = id == destinationQuickRequests
 	s.showTicketsDestination = id == destinationTickets
@@ -50,14 +54,8 @@ func (s *appState) selectDestination(id string, window *gui.Window) {
 		s.showWorkPage = false
 		s.loadRecentTickets(window)
 	}
-	if id == destinationRepositories && !s.repositoryState.loaded && !s.repositoryState.loading {
-		s.loadRepositories(window)
-	}
 	if id == destinationPullRequests && previous != destinationPullRequests {
 		s.openPullRequests(window)
-	}
-	if id == destinationPorts && previous != destinationPorts {
-		s.openPorts(window)
 	}
 	if id == destinationWorkspaces {
 		s.loadWorkspaceCounts(window)
@@ -69,6 +67,24 @@ func (s *appState) selectDestination(id string, window *gui.Window) {
 	if id == destinationTickets {
 		s.focusActiveWorkspaceTerminal(window)
 	}
+}
+
+// currentNavigationDestination reports which rail control represents the
+// current page. Unified Settings sections keep their original destination ids
+// for the Ports and Repositories shortcuts; Models is represented by the gear
+// action on the Settings group heading rather than a separate rail row.
+func (s *appState) currentNavigationDestination() string {
+	if s.showSettings {
+		switch s.currentSettingsSection() {
+		case settingsSectionPorts:
+			return destinationPorts
+		case settingsSectionRepositories:
+			return destinationRepositories
+		default:
+			return destinationSettings
+		}
+	}
+	return s.currentDestination()
 }
 
 func (s *appState) navigationRailWidth() float32 {
@@ -146,8 +162,17 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 		})
 	})
 	itemsColumn := gui.Themed(appNavigationTheme, func(w *gui.Window) gui.View {
-		items := make([]gui.View, 0, len(appNavigationDestinations))
+		items := make([]gui.View, 0, len(appNavigationDestinations)+1)
+		currentGroup := ""
 		for _, destination := range appNavigationDestinations {
+			if destination.Group != "" && destination.Group != currentGroup {
+				action, hasAction := navigationGroupAction(destination.Group)
+				items = append(items, appNavigationGroupHeading(w, state, destination.Group, expanded, action, hasAction))
+				currentGroup = destination.Group
+			}
+			if destination.GroupAction {
+				continue
+			}
 			items = append(items, appNavigationItem(w, state, destination, expanded))
 		}
 		return gui.Column(gui.ContainerCfg{
@@ -183,8 +208,71 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 	})
 }
 
+func navigationGroupAction(group string) (navigationDestination, bool) {
+	for _, destination := range appNavigationDestinations {
+		if destination.Group == group && destination.GroupAction {
+			return destination, true
+		}
+	}
+	return navigationDestination{}, false
+}
+
+func appNavigationGroupHeading(w *gui.Window, state *appState, group string, expanded bool, action navigationDestination, hasAction bool) gui.View {
+	id := "navigation-group-" + strings.ToLower(strings.TrimSpace(group))
+	if !expanded {
+		return gui.Row(gui.ContainerCfg{
+			ID: id + "-divider", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 4, 6, 4),
+			VAlign: gui.VAlignMiddle,
+			Content: []gui.View{gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFixed, Height: 2, Color: torOSDivider,
+				Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
+			})},
+		})
+	}
+	var actionView gui.View
+	if hasAction {
+		var a11yState gui.AccessState
+		if state.currentNavigationDestination() == action.ID {
+			a11yState = gui.AccessStateSelected
+		}
+		actionView = appIconButton(appIconButtonConfig{
+			ID: "nav-" + action.ID, Icon: action.Icon, A11YLabel: action.Label,
+			A11YState: a11yState, Variant: gui.ButtonGhost,
+			Size: 26, IconSize: 18, IconColor: torOSRailInk,
+			OnClick: func(ctx gui.EventCtx) {
+				gui.State[appState](ctx.Window).selectDestination(action.ID, ctx.Window)
+				ctx.Consume()
+			},
+		})
+	}
+	style := gui.CurrentTheme().TextStyleBodySmall.Bold()
+	style.Size = 11
+	style.Color = torOSMuted
+	style.LetterSpacing = 0.3
+	label := gui.Text(gui.TextCfg{
+		ID: id + "-label", Text: group, TextStyle: style,
+		Sizing: gui.FitFit, Focusable: true, FocusSkip: true,
+	})
+	content := []gui.View{label}
+	if actionView != nil {
+		content = []gui.View{
+			gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFill, Padding: gui.NoPadding, VAlign: gui.VAlignMiddle,
+				Content: []gui.View{label},
+			}),
+			actionView,
+		}
+	}
+	return gui.Row(gui.ContainerCfg{
+		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(2, 8, 2, 10),
+		Spacing: gui.SpacingPx(4), VAlign: gui.VAlignMiddle,
+		A11YRole: gui.AccessRoleHeading, A11YCfg: gui.A11YCfg{A11YLabel: group},
+		Content: content,
+	})
+}
+
 func appNavigationItem(w *gui.Window, state *appState, destination navigationDestination, expanded bool) gui.View {
-	selected := state.currentDestination() == destination.ID
+	selected := state.currentNavigationDestination() == destination.ID
 	ink := torOSRailInk
 	cfg := gui.ButtonCfg{
 		ID: "nav-" + destination.ID, A11YCfg: gui.A11YCfg{A11YLabel: destination.Label},

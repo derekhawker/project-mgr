@@ -136,15 +136,11 @@ func TestTopLevelDestinationBreadcrumbsUseSingleDestinationTitle(t *testing.T) {
 		{"quick requests", destinationQuickRequests, "Quick Requests"},
 		{"workspaces", destinationWorkspaces, "Workspaces"},
 		{"pull requests", destinationPullRequests, "Pull requests"},
-		{"ports", destinationPorts, "Ports"},
-		{"repositories", destinationRepositories, "Repositories"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := navigationTestState(t)
 			state.showTicketsDestination = tc.destination == destinationTickets
 			state.showWorkspaces = tc.destination == destinationWorkspaces
-			state.showRepositories = tc.destination == destinationRepositories
-			state.showPorts = tc.destination == destinationPorts
 			state.showQuickRequests = tc.destination == destinationQuickRequests
 			state.showPullRequests = tc.destination == destinationPullRequests
 			state.repositoryState.loaded = true

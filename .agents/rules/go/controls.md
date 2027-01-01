@@ -19,6 +19,7 @@ paths:
   - "project-manager-go/internal/ui/recent_tickets_page.go"
   - "project-manager-go/internal/ui/repository_page.go"
   - "project-manager-go/internal/ui/repo_tools.go"
+  - "project-manager-go/internal/ui/settings.go"
   - "project-manager-go/internal/ui/sidebar.go"
   - "project-manager-go/internal/ui/ticket_actions.go"
   - "project-manager-go/internal/ui/ticket_management.go"
@@ -98,8 +99,10 @@ paths:
   `appFlatButton` for other flat row/tab/menu/navigation controls, and
   `appSelectedButton` for selected clickable buttons/tabs/rows. Never pass
   `ButtonGhost` to `appActionButton`; use the explicit flat or raised ghost
-  wrapper. The icon-only `appIconButton` accepts `Flat: true` for in-row,
-  tree, and disclosure controls so they skip the raised shell. Use
+  wrapper. The icon-only `appIconButton` accepts `Flat: true` **only** as a
+  manual user-requested look-and-feel override that bypasses the raised shell;
+  never set `Flat: true` unless the user specifically asks to override the
+  look and feel, and leave a comment saying it is a manual user override. Use
   `appActionIconCfg` (or the primary/danger helpers) for shared 13px action
   icons matching the label ink. Default (`ButtonSecondary`) is a raised white
   control with 2px radius, a 1px light perimeter border (`torOSControlBorder`

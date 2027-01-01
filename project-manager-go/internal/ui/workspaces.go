@@ -63,10 +63,10 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	s.leaveChangeReview(window)
 	s.showWorkPage = false
 	s.showTicketsDestination = false
-	s.showRepositories = false
 	s.showPullRequests = false
 	s.showWorkspaces = false
-	s.showPorts = false
+	s.showSettings = false
+	s.settingsSection = ""
 	s.beginWorkspaceTicketLoad(window, w)
 }
 

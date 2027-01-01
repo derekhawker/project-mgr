@@ -381,7 +381,6 @@ type quickRequestProposal struct {
 	Suggested      string
 	RepositoryID   string
 	Directory      string
-	SelectedModel  string
 	ProposalResult string
 }
 
@@ -448,7 +447,7 @@ func parseQuickRequestProposal(raw string) (summary, suggested string, directory
 	return summary, suggested, directory, nil
 }
 
-func proposeQuickRequest(dbPath, originalPrompt, explicitDirectory, modelKey string, progress func(callID, tool, status string)) (quickRequestProposal, error) {
+func proposeQuickRequest(dbPath, originalPrompt, explicitDirectory string, progress func(callID, tool, status string)) (quickRequestProposal, error) {
 	page, err := readRepositoryPage(dbPath)
 	if err != nil {
 		return quickRequestProposal{}, err
@@ -472,16 +471,11 @@ func proposeQuickRequest(dbPath, originalPrompt, explicitDirectory, modelKey str
 	if err != nil {
 		return quickRequestProposal{}, err
 	}
-	model, err := managementdb.ConfiguredDefaultModel(dbPath)
+	model, err := managementdb.ConfiguredProposalModel(dbPath)
 	if err != nil {
 		return quickRequestProposal{}, err
 	}
-	if modelKey != "" {
-		if selected, parseErr := opencode.ModelReferenceFromKey(modelKey); parseErr == nil {
-			model = selected
-		}
-	}
-	client, err := opencode.NewOpenCodeClient()
+	client, err := newOpenCodeClient()
 	if err != nil {
 		return quickRequestProposal{}, err
 	}
@@ -490,7 +484,7 @@ func proposeQuickRequest(dbPath, originalPrompt, explicitDirectory, modelKey str
 		return quickRequestProposal{}, fmt.Errorf("Could not create proposal session directory: %v", err)
 	}
 	defer os.RemoveAll(root)
-	permissions := []opencode.PermissionRule{{Action: "*", Resource: "*", Effect: "deny"}}
+	permissions := opencode.ProposalReadPermissions(root)
 	sessionID, err := client.CreateSession("New work proposal", root, model, permissions)
 	if err != nil {
 		return quickRequestProposal{}, err
@@ -503,7 +497,7 @@ func proposeQuickRequest(dbPath, originalPrompt, explicitDirectory, modelKey str
 	if err != nil {
 		return quickRequestProposal{}, err
 	}
-	result := quickRequestProposal{Summary: summary, Suggested: suggested, SelectedModel: model.Key()}
+	result := quickRequestProposal{Summary: summary, Suggested: suggested}
 	if explicitResolved != "" {
 		if directory == nil || filepath.Clean(*directory) != explicitResolved {
 			return quickRequestProposal{}, errors.New("Proposal did not preserve the chosen directory.")
@@ -891,9 +885,9 @@ func (s *appState) openQuickRequestPage(window *gui.Window, record quickRequestR
 	s.quickPage.generation++
 	generation := s.quickPage.generation
 	s.activeQuickRequestID = record.TaskID
-	s.showRepositories = false
 	s.showPullRequests = false
-	s.showPorts = false
+	s.showSettings = false
+	s.settingsSection = ""
 	s.showWorkspaces = false
 	s.showQuickRequests = true
 	s.showTicketsDestination = false
@@ -1234,7 +1228,9 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 					}
 					rowContent = append(rowContent, appIconButton(appIconButtonConfig{
 						ID: stableWidgetID("quick-pin", rec.TaskID), Icon: icon, A11YLabel: pinLabel,
-						Variant: gui.ButtonGhost, Flat: true, Size: 24, IconSize: 13,
+						Variant: gui.ButtonGhost,
+						// Manual user-requested look-and-feel override; never set Flat unless explicitly asked.
+						Flat: true, Size: 24, IconSize: 13,
 						Disabled: p.pendingPinID != "",
 						OnClick: func(ctx gui.EventCtx) {
 							gui.State[appState](ctx.Window).toggleQuickRequestPinned(ctx.Window, rec)
@@ -1371,9 +1367,9 @@ func (s *appState) quickRequestPageParts(w *gui.Window) (pageHeadingSpec, gui.Vi
 				cur.closePullRequestToolTerminal()
 				cur.leaveChangeReview(ctx.Window)
 				cur.leaveQuickRequestPage(ctx.Window)
-				cur.showRepositories = false
 				cur.showPullRequests = false
-				cur.showPorts = false
+				cur.showSettings = false
+				cur.settingsSection = ""
 				cur.showWorkspaces = false
 				cur.showQuickRequests = true
 				cur.loadQuickRequests(ctx.Window)

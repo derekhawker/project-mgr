@@ -122,9 +122,9 @@ func (s *appState) openTicketForWork(window *gui.Window, w workspace, filename s
 	s.quickRequests.selectedDelete = nil
 	s.closePullRequestToolTerminal()
 	s.leaveChangeReview(window)
-	s.showRepositories = false
 	s.showPullRequests = false
-	s.showPorts = false
+	s.showSettings = false
+	s.settingsSection = ""
 	s.showWorkspaces = false
 	s.showTicketsDestination = false
 	s.workspaceTerminal.Visible = false

@@ -147,6 +147,7 @@ test("repository rules activate only their intended source files", async () => {
     "internal/ui/widgets/modal_component.go": ["go/controls.md", "go/development.md", "go/modals.md"],
     "internal/ui/widgets/loading_region.go": ["go/controls.md", "go/development.md", "go/loading-states.md"],
     "internal/ui/views/ticket_views.go": ["go/controls.md", "go/development.md", "go/page-layout.md", "go/ticket-files.md"],
+    "internal/ui/views/settings/settings.go": ["go/controls.md", "go/development.md", "go/page-layout.md", "go/sidebar.md"],
     "internal/ui/theme_test.go": ["go/development.md", "testing/behavioral-tests.md"],
     "internal/ui/modal_escape.go": ["go/development.md", "go/modals.md"],
     "internal/prtools/pr_tool_discovery.go": ["go/architecture.md", "go/pull-request-tools.md"],

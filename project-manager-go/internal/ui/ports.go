@@ -405,7 +405,7 @@ func formatPortSelectionForDisplay(value string) string {
 	return strings.Join(display, ", ")
 }
 
-func portsPage(w *gui.Window, state *appState) gui.View {
+func portsPageContent(w *gui.Window, state *appState) gui.View {
 	p := &state.ports
 	if p.expanded == nil {
 		p.expanded = map[string]bool{}
@@ -520,7 +520,7 @@ func portsPage(w *gui.Window, state *appState) gui.View {
 		ID: "ports-page-content", Sizing: gui.FillFill, Padding: gui.NoPadding,
 		Spacing: gui.SpacingPx(8), SizeBorder: gui.NoBorder, Content: []gui.View{toolbar, info, list},
 	})
-	return pageLayout(destinationPorts, "Ports", nil, content)
+	return content
 }
 
 func portRowView(w *gui.Window, p *portsState, row portops.PortListener) gui.View {

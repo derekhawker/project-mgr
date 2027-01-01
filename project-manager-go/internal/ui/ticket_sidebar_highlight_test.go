@@ -509,16 +509,18 @@ func TestNavigationRailBorderStaysFullyVisibleAcrossPages(t *testing.T) {
 			state.showWorkspaces = false
 			state.showPullRequests = true
 		}},
-		{"ports destination", func() {
+		{"ports settings section", func() {
 			state.showPullRequests = false
-			state.showPorts = true
+			state.showSettings = true
+			state.settingsSection = settingsSectionPorts
 		}},
-		{"repositories destination", func() {
-			state.showPorts = false
-			state.showRepositories = true
+		{"repositories settings section", func() {
+			state.showSettings = true
+			state.settingsSection = settingsSectionRepositories
 		}},
 		{"quick requests destination", func() {
-			state.showRepositories = false
+			state.showSettings = false
+			state.settingsSection = ""
 			state.showQuickRequests = true
 		}},
 	} {

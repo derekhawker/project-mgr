@@ -1,6 +1,6 @@
 ---
 paths:
-  - "project-manager-go/internal/ui/views/**/*.go"
+  - "project-manager-go/internal/ui/views/*.go"
   - "project-manager-go/internal/ui/ticket_watcher.go"
   - "project-manager-go/internal/ui/ticket_management.go"
   - "project-manager-go/internal/ui/ticket_actions.go"

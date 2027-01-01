@@ -74,11 +74,13 @@ The edit action appears beside the Workspace name in the ticket-list/reader
 heading, including when a ticket is selected; it is not shown in the ticket
 workbench masthead.
 
-The ticket browser shows the app-wide remembered OpenCode default used for
-ticket work. Its model list comes from OpenCode's enabled catalog. Work on a
-ticket uses the saved model only when Rust creates a new session; a valid
-recorded session is resumed without model lookup or change. If the saved model
-is no longer available, the user must select an available model.
+The ticket browser uses the app-wide remembered OpenCode default configured
+under Settings > Models. Its model list comes from OpenCode's enabled catalog.
+Work on a ticket uses the saved model only when Rust creates a new session; a
+valid recorded session is resumed without model lookup or change. If the saved
+model is no longer available, Settings > Models shows it as unavailable and the
+user must select an available model there. Proposal generation uses the separate
+Proposal model setting under Settings > Models rather than the session default.
 
 The Workspace ticket browser's **Tools** menu is available even when no ticket is
 selected. Under **Open in…** it offers **Open in terminal**, **Open in external
@@ -521,7 +523,8 @@ Workspaces, preserve the existing status rules too: show `in_progress`,
 tickets to Workspace groups. Keep the existing grouped presentation and
 spacing. Label editing remains available from both tabs. Keep
 the Ticket Sidebar as its own scroll area; Ports, Repositories, and New work
-remain pinned in navigation.
+remain in navigation, with the Ports and Repositories shortcuts opening the
+unified Settings sections, including the Settings sub-navigation sidebar.
 
 ## 4. Core Invariants
 
@@ -571,11 +574,14 @@ session API and launches the root TUI against the returned session ID and exact
 directory. See [`opencode-v2-contract.md`](opencode-v2-contract.md) for the
 versioned route and response details. The session is associated with its owner
 before generation starts. The GUI must show an explicit model choice from the
-enabled OpenCode model catalog. The app-owned default setting
-(`openai/gpt-6-luna` in the Quick Request prototype) preselects the choice; it
-must never trigger fallback to OpenCode's model default. Rust validates the
-chosen model and binds it to the session both at creation and immediately before
-the initial prompt.
+enabled OpenCode model catalog. The app-owned default setting (`default_model`,
+fallback `openai/gpt-6-luna`) preselects the choice; it must never trigger
+fallback to OpenCode's model default. A separate `proposal_model` setting
+(fallback `opencode/deepseek-v4.1-flash-free`) selects the model for internal
+Quick Request and ticket proposals without changing the interactive session
+model. Settings > Models edits both settings from the enabled catalog. Rust
+validates the chosen model and binds it to the session both at creation and
+immediately before the initial prompt.
 
 ```http
 POST /api/session
@@ -698,8 +704,9 @@ runtime or report a recoverable conflict for the user.
 
 ### 7.0 Inspect listening ports
 
-The Ports destination inspects TCP listeners on Linux and macOS without
-elevation. It refreshes on open and on explicit refresh. The OS may hide process
+The unified Settings > Ports section (opened from the Ports rail shortcut or
+Settings > Ports, always with the Settings sidebar) inspects TCP listeners on Linux and macOS without elevation. It
+refreshes on open and on explicit refresh. The OS may hide process
 details from the current user; unknown or inaccessible fields remain explicitly
 unavailable. Results group sockets by PID and expose only fields reported by the
 OS. Bind wildcard addresses are marked as listening on all interfaces, not as
@@ -724,7 +731,7 @@ inferred.
 
 | Step | Actor    | Action                                                                                                                                                                                                        | Result                                                                                                                                                                                                                              |
 | ---: | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|    1 | User     | Opens **Repositories** from top navigation and uses **Add directories** to select one or more folders with the native folder picker.                                                                          | The GUI sends only those explicit paths to Rust.                                                                                                                                                                                    |
+|    1 | User     | Opens the unified **Settings > Repositories** section from the Repositories rail shortcut or Settings and uses **Add directories** to select one or more folders with the native folder picker.                                                      | The GUI sends only those explicit paths to Rust.                                                                                                                                                                                    |
 |    2 | Rust     | Runs traversal and Git discovery on a bounded blocking worker; canonicalizes selected roots, but does not follow child directory symlinks.                                                                    | The UI/startup thread remains available while filesystem work runs.                                                                                                                                                                 |
 |    3 | Rust/Git | Prunes common dependency, generated-output, and build directory names during broad traversal; stops at Git markers and verifies candidates with one `git rev-parse --show-toplevel --git-common-dir` process. | The managed project and repository-library trees are excluded; invalid or ambiguous/non-UTF-8 Git output is not cataloged; linked worktrees and submodules are excluded, while independent separate-Git-dir checkouts are eligible. |
 |    4 | Rust     | De-duplicates by canonical repository path and retires absent active entries only after a complete scan; incomplete roots do not trigger cleanup.                                                             | A move creates a path-keyed entry at the new location; old catalog history and workspace bindings remain attached to the old entry. Repository files are never deleted.                                                             |
@@ -795,9 +802,12 @@ cleanup checks still preserve dirty or in-use Workspace/task worktrees.
 
 **New** opens a modal over the current destination and captures the original
 prompt. Rust sends it to an internal, request/response-only OpenCode proposal
-step. This is the one exception to the rule that OpenCode sessions use an
-interactive terminal. The proposal step does not create a terminal tab, product
-record, repository change, or normal session association.
+step using the configured `proposal_model`. Proposal sessions grant only the
+scoped read access free models need (the temporary proposal root or the source
+session directory); all other actions remain denied. This is the one exception
+to the rule that OpenCode sessions use an interactive terminal. The proposal
+step does not create a terminal tab, product record, repository change, or
+normal session association.
 
 For a Workspace, the proposal returns the proposed name, description, selected
 repository IDs and reasons. Rust validates the proposal before showing it for
@@ -1004,8 +1014,8 @@ recreates a missing worktree automatically.
 | Step | Actor                     | Action                                                                                                                                                                                                                                                                                           | Result                                                                                                                                      |
 | ---: | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 |    1 | User                      | Chooses **Quick Request**, reviews the prefilled default directory, optionally types or chooses another existing directory, and enters an original prompt.                                                                                                                                       | The directory choice applies only to this request; the shared New-work modal preserves the current destination.                             |
-|    2 | GUI/Rust/OpenCode         | Runs an internal proposal that creates a descriptive summary of fewer than 15 words, lightly rewrites the prompt, and resolves a directory. An explicit directory must be returned unchanged, without supplying the repository catalog; otherwise the proposal may choose an enabled repository. | Rust validates the summary and exact path or repository; no record or terminal is created.                                                  |
-|    3 | User                      | Reviews the original and suggested prompts and directory; chooses which prompt to send, may edit the directory, then confirms. If no directory was explicitly chosen and no repository is identified, the default is `<configured OpenCode Projects root>/Quick Requests/`.                      | The suggested prompt is selected by default; the original remains available and unchanged.                                                  |
+|    2 | GUI/Rust/OpenCode         | Runs an internal proposal using the configured `proposal_model` that creates a descriptive summary of fewer than 15 words, lightly rewrites the prompt, and resolves a directory. An explicit directory must be returned unchanged, without supplying the repository catalog; otherwise the proposal may choose an enabled repository. | Rust validates the summary and exact path or repository; no record or terminal is created.                                                  |
+|    3 | User                      | Reviews the original and suggested prompts and directory; chooses which prompt to send, may edit the directory and session model, then confirms. If no directory was explicitly chosen and no repository is identified, the default is `<configured OpenCode Projects root>/Quick Requests/`.     | The suggested prompt is selected by default; the original remains available and unchanged. The **Session model** choice applies only to the created session, not proposal generation. |
 |    4 | Rust                      | Ensures the special Quick Requests workspace and resolved directory, then connects to the shared OpenCode service (starting it only if absent).                                                                                                                                                  | The working directory is the identified repository or shared default.                                                                       |
 |    5 | Rust                      | Creates the Quick Request task using the generated summary as its task name, stores its original and selected starting prompts in `quick_request_prompts`, and records the OpenCode session ID, working directory, and creation time in one transaction.                                         | The request title, original and selected prompts, and exact session association are durable; the task's generic description remains unused. |
 |    6 | Rust/GUI                  | Attaches the exact session in a PTY without revealing its terminal or reconciling owner evidence yet.                                                                                                                                                                                            | The saved request/session remains associated while startup is incomplete.                                                                   |

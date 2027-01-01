@@ -3118,7 +3118,9 @@ func (s *appState) reviewPanelLayerGroupView(window *gui.Window, cr *changeRevie
 		headingParts = append(headingParts, appIconButton(appIconButtonConfig{
 			ID:   stableWidgetID("change-review-layer-disclose", string(layer)),
 			Icon: disclosureIcon, A11YLabel: disclosureLabel, A11YState: disclosureState,
-			Variant: gui.ButtonGhost, Flat: true, Size: 22, IconSize: 12, Disabled: count == 0,
+			Variant: gui.ButtonGhost,
+			// Manual user-requested look-and-feel override; never set Flat unless explicitly asked.
+			Flat: true, Size: 22, IconSize: 12, Disabled: count == 0,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).toggleChangeReviewLayerExpanded(layer)
 				ctx.Consume()

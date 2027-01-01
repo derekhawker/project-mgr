@@ -35,6 +35,7 @@ into `internal/ui`, and the root entry point is now a thin wiring wrapper.
 | `internal/ticketfiles` | ticket Markdown/frontmatter, safe moves, worktree resolution, origin helpers, and ticket tests | `architecture.md` (plus `behavioral-tests.md` on tests) |
 | `internal/ui` | feature screens, state, workbench wiring, watchers, stateful ticket row wiring, and remaining UI/mixed tests | per-rule positive scopes in the follow-up section (plus `behavioral-tests.md` on tests) |
 | `internal/ui/views` | state-independent ticket presentation helpers (status badges, indicators, row action menu, metadata, reader) | `controls.md`, `page-layout.md`, `ticket-files.md`, and `development.md` |
+| `internal/ui/views/settings` | state-independent unified Settings section metadata, breadcrumb heading spec, and sub-navigation sidebar (Models, Ports, Repositories) | `controls.md`, `page-layout.md`, `sidebar.md`, and `development.md` |
 | `internal/ui/widgets` | shared theme, controls, layout, modal, loading, alert, and scrollbar components | `controls.md` plus matching shared-component rules and `development.md` |
 
 Rule paths now live in `.agents/rules/go/`. The initial review used
@@ -284,8 +285,14 @@ The folder layout adapts the common SPA layering to Go packages:
 - `views/` → `project-manager-go/internal/ui/views/` for state-independent
   ticket presentation helpers moved out of `internal/ui/ticket_views.go`:
   status labels/badges, session and blocked indicators, row action menu,
-  metadata pairs/view, ticket reader header/body/column/items. Stateful ticket
-  row/list wiring and `appState` session lookup remain in `internal/ui`.
+  metadata pairs/view, ticket reader header/body/column/items. Its
+  `views/settings/` subpackage owns the unified Settings presentation:
+  section ids/titles, `Settings / <section>` heading spec, visible sidebar
+  heading, and sub-navigation sidebar for Models, Ports, and Repositories.
+  Ports and Repositories rail shortcuts map to those same Settings sections
+  instead of separate pages, so `internal/ui/settings.go` owns only the
+  shared `appState` routing and page composition. Stateful ticket row/list
+  wiring and `appState` session lookup remain in `internal/ui`.
 - `services/` → `project-manager-go/internal/repotools/` for GUI-free
   repository tool discovery/parsing, launch specs, and executable resolution,
   and `project-manager-go/internal/prtools/` for pull request tool discovery,
@@ -366,6 +373,7 @@ rules:
 | `internal/ui/widgets/modal_component.go` | controls, modals, development |
 | `internal/ui/widgets/loading_region.go` | controls, loading-states, development |
 | `internal/ui/views/ticket_views.go` | controls, development, page-layout, ticket-files |
+| `internal/ui/views/settings/settings.go` | controls, development, page-layout, sidebar |
 | `internal/ui/theme_test.go` | development, behavioral-tests |
 | `internal/ui/modal_escape.go` | development, modals |
 | `internal/ui/ticket_views.go` | controls, development, ticket-files |

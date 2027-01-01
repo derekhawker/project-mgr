@@ -15,6 +15,7 @@ paths:
   - "project-manager-go/internal/ui/quick_requests.go"
   - "project-manager-go/internal/ui/recent_tickets_page.go"
   - "project-manager-go/internal/ui/repository_page.go"
+  - "project-manager-go/internal/ui/settings.go"
   - "project-manager-go/internal/ui/sidebar.go"
   - "project-manager-go/internal/ui/ticket_actions.go"
   - "project-manager-go/internal/ui/workspace_terminal.go"
@@ -28,10 +29,14 @@ paths:
   context. Keep the heading outside the page's loading, error, and content
   branches so changes to those states do not remove or move it. Top-level
   destination landing pages use single-level destination breadcrumbs with no
-  ancestors: **Tickets**, **Quick Requests**, **Workspaces**, **Pull requests**,
-  **Ports**, and **Repositories**. Do not give a top-level page a second
-  `Settings` / `Browse` / `All` / `Listening ports` level. Nested views add
-  ancestors: `Quick Requests / <name>`, `Pull requests / Pull request review`,
+  ancestors: **Tickets**, **Quick Requests**, **Workspaces**, and **Pull
+  requests**. **Ports** and **Repositories** are unified Settings sections
+  even when opened from their rail shortcuts; they always use the Settings
+  sidebar and `Settings / Ports` or `Settings / Repositories` breadcrumbs. Do
+  not give a top-level page a second `Browse` / `All` / `Listening ports`
+  level. Nested views add ancestors: Settings sections use
+  `Settings / Models`, `Settings / Ports`, or `Settings / Repositories`,
+  `Quick Requests / <name>`, `Pull requests / Pull request review`,
   `Workspaces / <name> / Tickets`, `Workspaces / <name> / Tickets / Terminal`,
   and `Workspaces / <name> / Tickets / <ticket title>`. The top-level Tickets destination shows the Recent Tickets
   screen with title **Tickets**, while a Workspace's ticket browser keeps its
@@ -43,10 +48,11 @@ paths:
   toolbar. Toolbar panels such as `workspaces-page` and `recent-tickets-page`
   sit below the action bar, not around it. Do not reserve an empty message row
   above an action bar; show errors/notices below the controls when present.
-  The primary button shape aligns on the same inset across Workspaces,
-  Repositories, Ports, and Quick Requests; use `SizeBorder: gui.NoBorder` on the
-  page body wrapper and action row so default 1px container borders do not
-  shift panel or button origins.
+  The primary button shape aligns on the same inset across the top-level
+  Workspaces and Quick Requests pages and separately across the side-by-side
+  unified Settings sections (Ports and Repositories); use
+  `SizeBorder: gui.NoBorder` on the page body wrapper and action row so default
+  1px container borders do not shift panel or button origins.
 - Component-owned padding: outer panes, terminal surfaces, list backgrounds,
   row highlights and dividers stay full-width with zero padding. Forms, text,
   toolbars inside panels, loading/empty/error messages, and page content apply
@@ -60,7 +66,7 @@ paths:
   subtle 12px status badges on a `torOSPage` light-grey face, 1px colored border, 4px radius,
   and 1px/4px vertical/horizontal padding (see `ticketStatusBadge` and the
   status palette in `controls.md`).
-- Workspaces, Pull Requests, and Tickets share the flush second-sidebar geometry
+- Workspaces, Pull Requests, Settings, and Tickets share the flush second-sidebar geometry
   from `internal/ui/widgets/second_sidebar.go`: `secondSidebarWidth` (280),
   `secondSidebarPadding` (8, internal content inset), `secondSidebarGap` (0),
   and `secondSidebarInset` (0, no outer page frame). Use `secondSidebarPane`,
@@ -124,7 +130,7 @@ paths:
   content. Accent colors come from the supplied destination id, never from
   user-written title or breadcrumb text. Destination accents are Tickets blue,
   Quick requests ochre, Workspaces green, Pull requests lavender, Ports cyan,
-  and Repositories purple.
+  Repositories purple, and Settings ochre.
 - Use `workspaceTicketsHeadingSpec` for a Workspace's ticket browser and
   `workPageHeadingSpec` for its ticket work page so the **Workspaces**,
   Workspace name, and **Tickets** crumbs stay clickable. On the work page the
