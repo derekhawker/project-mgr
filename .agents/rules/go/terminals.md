@@ -1,8 +1,16 @@
 ---
 paths:
-  - "project-manager-go/internal/ui/**/*.go"
-  - "project-manager-go/third_party/go-term/**/*.go"
+  - "project-manager-go/internal/ui/terminal.go"
+  - "project-manager-go/internal/ui/workspace_terminal.go"
+  - "project-manager-go/internal/ui/pull_request_tools.go"
+  - "project-manager-go/internal/prtools/pull_request_worktree.go"
+  - "project-manager-go/internal/ui/ticket_actions.go"
+  - "project-manager-go/internal/ui/workflow.go"
+  - "project-manager-go/internal/ui/quick_requests.go"
+  - "project-manager-go/internal/ui/repo_tools.go"
+  - "project-manager-go/internal/ui/main.go"
   - "project-manager-go/go.mod"
+  - "project-manager-go/third_party/go-term/term/widget_mouse.go"
 ---
 
 # Embedded terminals

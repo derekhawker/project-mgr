@@ -407,8 +407,9 @@ native visual checks, and live interactive validation where applicable.
   without cleaning or advancing it, stop the terminal on Back or when leaving
   Pull Requests, and omit PR shell/OS handoffs and persistent workbench tabs.
   Sources: `app/src-tauri/src/pull_request_worktree.rs`,
-  `project-manager-go/internal/ui/pull_request_worktree.go`,
-  `pull_request_tools.go`, `pr_tool_discovery.go`, `terminal.go`, and
+  `project-manager-go/internal/prtools/pull_request_worktree.go`,
+  `project-manager-go/internal/prtools/pr_tool_discovery.go`,
+  `project-manager-go/internal/ui/pull_request_tools.go`, `terminal.go`, and
   `pull_request_tools_test.go`.
 - [ ] **Pending input attention:** Poll all tracked non-missing OpenCode
   sessions for pending permissions/forms, show a dismissible top alert
@@ -672,7 +673,7 @@ remain unchecked pending user final review.
 ## Top alert redesign (implemented and validated 2026-12-31)
 
 Top alerts stay as separate stacked strips at the top of the content column
-using the shared `appAlertBanner` (`internal/ui/alerts.go`):
+using the shared `appAlertBanner` (`internal/ui/widgets/alerts.go`):
 
 | Alert | Trigger | Clearing |
 | --- | --- | --- |

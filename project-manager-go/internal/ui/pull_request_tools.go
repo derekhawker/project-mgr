@@ -415,7 +415,7 @@ func pullRequestToolPage(w *gui.Window, state *appState) gui.View {
 		Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
 		Content: items,
 	})
-	return simplePageHeading(destinationPullRequests, "Pull request review", []string{"Pull requests"}).layout(content, true)
+	return simplePageHeading(destinationPullRequests, "Pull request review", []string{"Pull requests"}).Layout(content, true)
 }
 
 func pullRequestToolBusyText(r *pullRequestReviewState) string {

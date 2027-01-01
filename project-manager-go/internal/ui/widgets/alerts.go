@@ -1,26 +1,26 @@
-package ui
+package widgets
 
 import "github.com/go-gui-org/go-gui/gui"
 
-// appAlertSeverity selects the semantic surface and leading icon for a shared
+// AppAlertSeverity selects the semantic surface and leading icon for a shared
 // app-wide alert strip. Attention alerts use the warm ochre warning fill;
 // error alerts use the soft brick-red danger fill. Both keep dark ink so text
 // contrast stays above 4.5:1.
-type appAlertSeverity int
+type AppAlertSeverity int
 
 const (
-	appAlertAttention appAlertSeverity = iota
-	appAlertError
+	AppAlertAttention AppAlertSeverity = iota
+	AppAlertError
 )
 
-// appAlertBannerConfig describes one full-width alert strip rendered at the
+// AppAlertBannerConfig describes one full-width alert strip rendered at the
 // top of the content column. Title is bold; Detail is an optional wrapped
 // line; Rows hold optional structured content (for example waiting-session
 // rows or per-failure detail lines). When DismissID is set a ghost close X
 // matching the modal header close appears in the top-right corner.
-type appAlertBannerConfig struct {
+type AppAlertBannerConfig struct {
 	ID           string
-	Severity     appAlertSeverity
+	Severity     AppAlertSeverity
 	Title        string
 	TitleID      string
 	Detail       string
@@ -32,17 +32,17 @@ type appAlertBannerConfig struct {
 	A11YLabel    string
 }
 
-func appAlertBanner(cfg appAlertBannerConfig) gui.View {
+func AppAlertBanner(cfg AppAlertBannerConfig) gui.View {
 	theme := gui.CurrentTheme()
-	fill, border, iconName := torOSAlertWarningFill, torOSAlertWarningBorder, "caution"
-	if cfg.Severity == appAlertError {
-		fill, border, iconName = torOSAlertErrorFill, torOSAlertErrorBorder, "circleX"
+	fill, border, iconName := TorOSAlertWarningFill, TorOSAlertWarningBorder, "caution"
+	if cfg.Severity == AppAlertError {
+		fill, border, iconName = TorOSAlertErrorFill, TorOSAlertErrorBorder, "circleX"
 	}
 
 	titleStyle := theme.TextStyleBodySmall.Bold()
-	titleStyle.Color = torOSText
+	titleStyle.Color = TorOSText
 	detailStyle := theme.TextStyleBodySmall
-	detailStyle.Color = torOSText
+	detailStyle.Color = TorOSText
 
 	titleID := cfg.TitleID
 	if titleID == "" {
@@ -69,13 +69,13 @@ func appAlertBanner(cfg appAlertBannerConfig) gui.View {
 		}))
 	}
 	headerItems := []gui.View{
-		appIcon(iconName, 16, border),
+		AppIcon(iconName, 16, border),
 		gui.Column(gui.ContainerCfg{
 			Sizing: gui.FillFill, Padding: gui.NoPadding, SizeBorder: gui.NoBorder, Spacing: gui.SpacingPx(2), Content: textItems,
 		}),
 	}
 	if cfg.DismissID != "" {
-		headerItems = append(headerItems, appAlertCloseButton(cfg.DismissID, cfg.DismissLabel, cfg.OnDismiss))
+		headerItems = append(headerItems, AppAlertCloseButton(cfg.DismissID, cfg.DismissLabel, cfg.OnDismiss))
 	}
 	items := []gui.View{
 		gui.Row(gui.ContainerCfg{
@@ -105,23 +105,23 @@ func appAlertBanner(cfg appAlertBannerConfig) gui.View {
 		ID: cfg.ID, Sizing: gui.FillFit,
 		Padding: gui.NewPadding(8, 12, 8, 12),
 		Spacing: gui.SpacingPx(6),
-		Color:   fill, SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: border,
+		Color:   fill, SizeBorder: gui.BorderPx(TorOSDividerWidth), ColorBorder: border,
 		A11YRole: gui.AccessRoleGroup, A11YCfg: gui.A11YCfg{A11YLabel: label},
 		Content: items,
 	})
 }
 
-// appAlertCloseButton is the shared top-alert dismiss control: a 24px ghost
+// AppAlertCloseButton is the shared top-alert dismiss control: a 24px ghost
 // icon button carrying the 14px close glyph, matching the modal header close
 // footprint.
-func appAlertCloseButton(id, label string, onDismiss func(gui.EventCtx)) gui.View {
+func AppAlertCloseButton(id, label string, onDismiss func(gui.EventCtx)) gui.View {
 	if label == "" {
 		label = "Dismiss alert"
 	}
-	return appIconButton(appIconButtonConfig{
+	return AppIconButton(AppIconButtonConfig{
 		ID: id, Icon: "close", A11YLabel: label,
 		Variant: gui.ButtonGhost, Size: 24, IconSize: 14,
-		IconColor: torOSText,
+		IconColor: TorOSText,
 		OnClick: func(ctx gui.EventCtx) {
 			if onDismiss != nil {
 				onDismiss(ctx)
@@ -131,11 +131,11 @@ func appAlertCloseButton(id, label string, onDismiss func(gui.EventCtx)) gui.Vie
 	})
 }
 
-// appAlertTextLine renders one wrapped, selectable detail line inside an
+// AppAlertTextLine renders one wrapped, selectable detail line inside an
 // alert strip.
-func appAlertTextLine(id, text string) gui.View {
+func AppAlertTextLine(id, text string) gui.View {
 	style := gui.CurrentTheme().TextStyleBodySmall
-	style.Color = torOSText
+	style.Color = TorOSText
 	return gui.Text(gui.TextCfg{
 		ID: id, Text: text, TextStyle: style,
 		Mode: gui.TextModeWrap, Sizing: gui.FillFit,

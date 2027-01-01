@@ -1,11 +1,37 @@
 ---
 paths:
-  - "project-manager-go/internal/ui/**/*.go"
+  - "project-manager-go/internal/ui/widgets/**/*.go"
+  - "project-manager-go/internal/ui/views/**/*.go"
+  - "project-manager-go/internal/ui/batch_tickets.go"
+  - "project-manager-go/internal/ui/change_review_ui.go"
+  - "project-manager-go/internal/ui/create_ticket.go"
+  - "project-manager-go/internal/ui/docs.go"
+  - "project-manager-go/internal/ui/main.go"
+  - "project-manager-go/internal/ui/model_state.go"
+  - "project-manager-go/internal/ui/navigation.go"
+  - "project-manager-go/internal/ui/newwork.go"
+  - "project-manager-go/internal/ui/pending_inputs.go"
+  - "project-manager-go/internal/ui/ports_editor.go"
+  - "project-manager-go/internal/ui/ports.go"
+  - "project-manager-go/internal/ui/pull_requests.go"
+  - "project-manager-go/internal/ui/pull_request_tools.go"
+  - "project-manager-go/internal/ui/quick_requests.go"
+  - "project-manager-go/internal/ui/recent_tickets_page.go"
+  - "project-manager-go/internal/ui/repository_page.go"
+  - "project-manager-go/internal/ui/repo_tools.go"
+  - "project-manager-go/internal/ui/sidebar.go"
+  - "project-manager-go/internal/ui/ticket_actions.go"
+  - "project-manager-go/internal/ui/ticket_management.go"
+  - "project-manager-go/internal/ui/ticket_views.go"
+  - "project-manager-go/internal/ui/window_commands.go"
+  - "project-manager-go/internal/ui/workspaces_page.go"
+  - "project-manager-go/internal/ui/workspace_terminal.go"
+  - "project-manager-go/internal/ui/work_ticket.go"
 ---
 
 # Go control components
 
-- Use `appIconButton` in `buttons.go` for icon-only actions such as Refresh,
+- Use `appIconButton` (implemented in `internal/ui/widgets/buttons.go`) for icon-only actions such as Refresh,
   modal close, and disclosure toggles. Supply an accessible `A11YLabel` and
   keep the square control size fixed so loading and disabled states do not jump
   or clip the glyph. Exception: the collapsed navigation-rail Create trigger is
@@ -40,7 +66,7 @@ paths:
 - Follow [the TorOS design system](../../../docs/toros-design-system.md) for
   the palette, elevation, geometry, and control treatments.
 - Top-of-content alerts (preference, archive, and waiting-input) use the
-  shared `appAlertBanner` in `alerts.go` as separate stacked strips in the
+  shared `appAlertBanner` (implemented in `internal/ui/widgets/alerts.go`) as separate stacked strips in the
   content column; do not hand-roll neutral banners or add toasts. Attention
   alerts use `torOSAlertWarningFill` with a `caution` icon; error alerts use
   `torOSAlertErrorFill` with a `circleX` icon, both with dark `torOSText` ink
@@ -179,7 +205,7 @@ paths:
   or grey inner bevel); add the former 2px inset to the horizontal/vertical
   padding (`4,9`) so the bevel toggle stays on the shared rail icon column
   alongside destination icons and the Create trigger.
-- Route every text field through `appInput` (`inputs.go`) so inputs stay
+- Route every text field through `appInput` (`internal/ui/widgets/inputs.go`) so inputs stay
   white (`torOSInputFill`) everywhere, including inside sidebars, with a
   1px blue-grey outline (`torOSInputBorder` `#5668AC`), a darker recessed
   top/left border (`torOSInputRecess` `#5A5A55`), a dark focus border, and
@@ -189,7 +215,7 @@ paths:
   `torOSInputPlaceholder`, while labels keep the enclosing theme color (muted
   dark ink in sidebars). Multiline inputs use the transparent
   `appInputScrollTheme` / `appSidebarInputScrollTheme` stock track plus the
-  non-interactive `gui.DrawCanvas` overlay in `scrollbars.go`, which draws the
+  non-interactive `gui.DrawCanvas` overlay in `internal/ui/widgets/scrollbars.go`, which draws the
   TorOS track, groove, arrows, and ridged thumb from the stock scrollbar
   geometry and palette. Multiline `AccessRoleTextArea` bars in the local
   go-gui fork are laid inside the field border and stop at the other visible
@@ -201,7 +227,7 @@ paths:
   which overlays the field without overflow.
   Keep caller labels, sizing, validation, and handlers; do not call
   `gui.Input` directly for new fields. Route selects and
-  comboboxes through `appSelect` / `appCombobox` (`icons.go`); both convert
+  comboboxes through `appSelect` / `appCombobox` (`internal/ui/widgets/icons.go`); both convert
   into the one shared `appDropdown` Popover primitive. The closed trigger
   uses the shared raised default shell (`ButtonSecondary`: white face, 1px
   `torOSControlBorder` `#C8C8C4`, 2px darker outset, 2px radius) and is the
@@ -293,7 +319,7 @@ paths:
   thin default bar, and route dropdown/combobox option lists through
   `appScrollable` so their scrollbars match every other surface and full-width
   menu dividers reach the right edge.
-- Every stacked list uses the shared full-width dividers in `components.go`:
+- Every stacked list uses the shared full-width dividers in `internal/ui/widgets/components.go`:
   `appListDivider` for one rule and `appJoinListDividers` between adjacent
   items. Rules are subtle 2px `torOSRowLine`, touch both sides, and carry no
   horizontal padding or inset. `sidebarRowDivider` delegates to the shared
@@ -382,7 +408,7 @@ paths:
   as port detail fields focusable, outside the row/action button.
 - Multiline modal text fields should grow with content instead of pinning one
   fixed height: build them with `appInput(autoGrowMultilineInput(...))` in
-  `modal_component.go` (`Mode: gui.InputMultiline`, `Scrollable: true`,
+  `internal/ui/widgets/modal_component.go` (`Mode: gui.InputMultiline`, `Scrollable: true`,
   `Sizing: gui.FillFit`, cleared `Height`, explicit `MinHeight`/`MaxHeight`), so
   the field starts compact, expands as wrapped text is added, and caps before
   scrolling internally. Never put an explicit `Height` on a `FillFit` multiline

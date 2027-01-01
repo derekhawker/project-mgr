@@ -1,4 +1,4 @@
-package ui
+package widgets
 
 import (
 	"time"
@@ -7,46 +7,46 @@ import (
 )
 
 const (
-	torOSControlSize           float32 = 14
-	torOSControlRecessWidth    float32 = 1
-	torOSRadioCircleRatio      float32 = 0.85
-	torOSRadioInnerRadiusInset float32 = 2
-	torOSCheckboxXSvg                  = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M2.5 2.5 L7.5 7.5 M7.5 2.5 L2.5 7.5"/></svg>`
+	TorOSControlSize           float32 = 14
+	TorOSControlRecessWidth    float32 = 1
+	TorOSRadioCircleRatio      float32 = 0.85
+	TorOSRadioInnerRadiusInset float32 = 2
+	TorOSCheckboxXSvg                  = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M2.5 2.5 L7.5 7.5 M7.5 2.5 L2.5 7.5"/></svg>`
 )
 
-// appCheckbox renders the TorOS hardware checkbox: a recessed light-grey
+// AppCheckbox renders the TorOS hardware checkbox: a recessed light-grey
 // square well with a darker left/top edge, a 1px blue outline, and a crisp
 // 2px black X when selected. Callers keep their own IDs, labels, and handlers.
-func appCheckbox(cfg gui.CheckboxCfg) gui.View {
-	size := torOSControlSize
+func AppCheckbox(cfg gui.CheckboxCfg) gui.View {
+	size := TorOSControlSize
 	if cfg.Size.IsSet() && cfg.Size.Get(size) > 0 {
 		size = cfg.Size.Get(size)
 	}
-	baseFill := torOSControlWell
+	baseFill := TorOSControlWell
 	if cfg.ColorSelect.IsSet() {
 		baseFill = cfg.ColorSelect
 	} else if cfg.Colors.Base.IsSet() {
 		baseFill = cfg.Colors.Base
 	}
-	hoverFill := torOSControlWellHover
+	hoverFill := TorOSControlWellHover
 	if cfg.Colors.Hover.IsSet() {
 		hoverFill = cfg.Colors.Hover
 	}
-	pressedFill := torOSControlWellPressed
+	pressedFill := TorOSControlWellPressed
 	if cfg.Colors.Click.IsSet() {
 		pressedFill = cfg.Colors.Click
 	}
-	border := torOSControlBlue
+	border := TorOSControlBlue
 	if cfg.Colors.Border.IsSet() {
 		border = cfg.Colors.Border
 	}
-	focusBorder := torOSControlBlue
+	focusBorder := TorOSControlBlue
 	if cfg.Colors.BorderFocus.IsSet() {
 		focusBorder = cfg.Colors.BorderFocus
 	}
 	var markContent []gui.View
 	if cfg.Selected {
-		markContent = []gui.View{gui.Icon(gui.IconCfg{SvgData: torOSCheckboxXSvg, Size: 10, Color: torOSControlMark})}
+		markContent = []gui.View{gui.Icon(gui.IconCfg{SvgData: TorOSCheckboxXSvg, Size: 10, Color: TorOSControlMark})}
 	}
 	well := gui.Column(gui.ContainerCfg{
 		Sizing: gui.FillFill, Padding: gui.NoPadding, Color: baseFill,
@@ -55,8 +55,8 @@ func appCheckbox(cfg gui.CheckboxCfg) gui.View {
 	})
 	box := gui.Column(gui.ContainerCfg{
 		Sizing: gui.FixedFixed, Width: size, Height: size,
-		Padding: gui.NewPadding(torOSControlRecessWidth, 0, 0, torOSControlRecessWidth),
-		Color:   torOSControlRecess, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+		Padding: gui.NewPadding(TorOSControlRecessWidth, 0, 0, TorOSControlRecessWidth),
+		Color:   TorOSControlRecess, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
 		Content: []gui.View{well},
 	})
 	content := []gui.View{box}
@@ -117,7 +117,7 @@ func appCheckbox(cfg gui.CheckboxCfg) gui.View {
 		SizeBorder: gui.NoBorder, Padding: gui.NoPadding, VAlign: gui.VAlignMiddle,
 		A11YRole: gui.AccessRoleCheckbox, A11YState: a11yState,
 		A11YCfg:      gui.A11YCfg{A11YLabel: a11yLabel, A11YDescription: cfg.A11YDescription},
-		ClickOnSpace: true, ClickOnEnter: true, OnClick: appClickOnRelease(nil, cfg.OnClick), MinWidth: cfg.MinWidth,
+		ClickOnSpace: true, ClickOnEnter: true, OnClick: AppClickOnRelease(nil, cfg.OnClick), MinWidth: cfg.MinWidth,
 		Hover: hover,
 		AmendLayout: func(ctx gui.EventCtx) {
 			if cfg.Disabled || cfg.OnClick == nil {
@@ -130,51 +130,51 @@ func appCheckbox(cfg gui.CheckboxCfg) gui.View {
 	})
 }
 
-// appRadio renders the TorOS hardware radio: a recessed circular well with
+// AppRadio renders the TorOS hardware radio: a recessed circular well with
 // only a circular 1px blue outline and a circular darker left/top inset edge
 // (no square backing), and a black selection circle that fills 85% of the
 // well minus the shared 2px radius inset when selected.
-func appRadio(cfg gui.RadioCfg) gui.View {
-	size := torOSControlSize
+func AppRadio(cfg gui.RadioCfg) gui.View {
+	size := TorOSControlSize
 	if cfg.Size.IsSet() && cfg.Size.Get(size) > 0 {
 		size = cfg.Size.Get(size)
 	}
-	baseFill := torOSControlWell
+	baseFill := TorOSControlWell
 	if cfg.ColorUnselect.IsSet() {
 		baseFill = cfg.ColorUnselect
 	} else if cfg.ColorSelect.IsSet() {
 		baseFill = cfg.ColorSelect
 	}
-	hoverFill := torOSControlWellHover
-	pressedFill := torOSControlWellPressed
-	border := torOSControlBlue
+	hoverFill := TorOSControlWellHover
+	pressedFill := TorOSControlWellPressed
+	border := TorOSControlBlue
 	if cfg.Colors.Border.IsSet() {
 		border = cfg.Colors.Border
 	}
-	focusBorder := torOSAccent
+	focusBorder := TorOSAccent
 	if cfg.Colors.BorderFocus.IsSet() {
 		focusBorder = cfg.Colors.BorderFocus
 	}
-	hoverBorder := torOSControlBlue
+	hoverBorder := TorOSControlBlue
 	if cfg.Colors.Hover.IsSet() {
 		hoverBorder = cfg.Colors.Hover
 	}
-	pressedBorder := torOSControlBlue
+	pressedBorder := TorOSControlBlue
 	if cfg.Colors.Click.IsSet() {
 		pressedBorder = cfg.Colors.Click
 	}
 	var dotContent []gui.View
 	if cfg.Selected {
-		dotSize := size*torOSRadioCircleRatio - 2*torOSRadioInnerRadiusInset
+		dotSize := size*TorOSRadioCircleRatio - 2*TorOSRadioInnerRadiusInset
 		if dotSize < 2 {
 			dotSize = 2
 		}
 		dotContent = []gui.View{gui.Circle(gui.ContainerCfg{
 			Sizing: gui.FixedFixed, Width: dotSize, Height: dotSize,
-			Padding: gui.NoPadding, Color: torOSControlMark, SizeBorder: gui.NoBorder,
+			Padding: gui.NoPadding, Color: TorOSControlMark, SizeBorder: gui.NoBorder,
 		})}
 	}
-	innerSize := size - torOSControlRecessWidth
+	innerSize := size - TorOSControlRecessWidth
 	circle := gui.Circle(gui.ContainerCfg{
 		Sizing: gui.FixedFixed, Width: innerSize, Height: innerSize,
 		Padding: gui.NoPadding, Color: baseFill, SizeBorder: gui.BorderThin,
@@ -186,8 +186,8 @@ func appRadio(cfg gui.RadioCfg) gui.View {
 	// left/top edge while the blue outline wraps the circular well.
 	box := gui.Circle(gui.ContainerCfg{
 		Sizing: gui.FixedFixed, Width: size, Height: size,
-		Padding: gui.NewPadding(torOSControlRecessWidth, 0, 0, torOSControlRecessWidth),
-		Color:   torOSControlRecess, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+		Padding: gui.NewPadding(TorOSControlRecessWidth, 0, 0, TorOSControlRecessWidth),
+		Color:   TorOSControlRecess, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
 		Content: []gui.View{circle},
 	})
 	content := []gui.View{box}
@@ -242,7 +242,7 @@ func appRadio(cfg gui.RadioCfg) gui.View {
 		circleShape.ColorBorder = color
 	}
 	// Static hover cursor plus hover fill from the recorded hover target keeps
-	// interior moves idle (see appCheckbox).
+	// interior moves idle (see AppCheckbox).
 	hover := gui.HoverStyle{}
 	if !cfg.Disabled && cfg.OnClick != nil {
 		hover.Cursor = gui.CursorPointingHand
@@ -252,7 +252,7 @@ func appRadio(cfg gui.RadioCfg) gui.View {
 		SizeBorder: gui.NoBorder, Padding: gui.NoPadding, VAlign: gui.VAlignMiddle,
 		A11YRole: gui.AccessRoleRadioButton, A11YState: a11yState,
 		A11YCfg:      gui.A11YCfg{A11YLabel: a11yLabel, A11YDescription: cfg.A11YDescription},
-		ClickOnSpace: true, ClickOnEnter: true, OnClick: appClickOnRelease(nil, cfg.OnClick),
+		ClickOnSpace: true, ClickOnEnter: true, OnClick: AppClickOnRelease(nil, cfg.OnClick),
 		Hover: hover,
 		AmendLayout: func(ctx gui.EventCtx) {
 			if cfg.Disabled || cfg.OnClick == nil {
@@ -266,26 +266,26 @@ func appRadio(cfg gui.RadioCfg) gui.View {
 }
 
 const (
-	appSwitchWidth          float32 = 34
-	appSwitchHeight         float32 = 20
-	appSwitchThumbInset     float32 = 2
-	appSwitchTransitionDur          = 180 * time.Millisecond
-	appSwitchStateNamespace         = "app-switch-state"
+	AppSwitchWidth          float32 = 34
+	AppSwitchHeight         float32 = 20
+	AppSwitchThumbInset     float32 = 2
+	AppSwitchTransitionDur          = 180 * time.Millisecond
+	AppSwitchStateNamespace         = "app-switch-state"
 )
 
-type appSwitchState struct {
+type AppSwitchState struct {
 	displayed float32
 	target    float32
 }
 
-// appSwitchTrackColor interpolates the switch pill between its grey off face
+// AppSwitchTrackColor interpolates the switch pill between its grey off face
 // and black on face.
-func appSwitchTrackColor(v float32) gui.Color {
+func AppSwitchTrackColor(v float32) gui.Color {
 	if v <= 0 {
-		return torOSControlWell
+		return TorOSControlWell
 	}
 	if v >= 1 {
-		return torOSControlMark
+		return TorOSControlMark
 	}
 	lerp := func(a, b uint8) uint8 {
 		if b >= a {
@@ -294,42 +294,42 @@ func appSwitchTrackColor(v float32) gui.Color {
 		return uint8(float32(a) - float32(a-b)*v + 0.5)
 	}
 	return gui.RGBA(
-		lerp(torOSControlWell.R, torOSControlMark.R),
-		lerp(torOSControlWell.G, torOSControlMark.G),
-		lerp(torOSControlWell.B, torOSControlMark.B),
-		lerp(torOSControlWell.A, torOSControlMark.A),
+		lerp(TorOSControlWell.R, TorOSControlMark.R),
+		lerp(TorOSControlWell.G, TorOSControlMark.G),
+		lerp(TorOSControlWell.B, TorOSControlMark.B),
+		lerp(TorOSControlWell.A, TorOSControlMark.A),
 	)
 }
 
-// appSwitchTrackColorState applies hover/press feedback to the off track while
+// AppSwitchTrackColorState applies hover/press feedback to the off track while
 // leaving the black on track unchanged.
-func appSwitchTrackColorState(v float32, pressed, hovered bool) gui.Color {
+func AppSwitchTrackColorState(v float32, pressed, hovered bool) gui.Color {
 	if v <= 0 {
 		if pressed {
-			return torOSControlWellPressed
+			return TorOSControlWellPressed
 		}
 		if hovered {
-			return torOSControlWellHover
+			return TorOSControlWellHover
 		}
 	}
-	return appSwitchTrackColor(v)
+	return AppSwitchTrackColor(v)
 }
 
-// appSwitch renders the TorOS hardware switch: a recessed pill with a 1px
+// AppSwitch renders the TorOS hardware switch: a recessed pill with a 1px
 // blue inset outline, a darkened grey off track (hover/press darkened further),
 // a black on track, and one light thumb in both states. The track color
 // transitions when the state changes. Focus never adds an outline around the
 // control.
-func appSwitch(cfg gui.SwitchCfg) gui.View {
+func AppSwitch(cfg gui.SwitchCfg) gui.View {
 	if cfg.ID == "" && !cfg.FocusDisabled {
 		return gui.Switch(cfg)
 	}
 	return gui.ViewFunc(func(win *gui.Window) gui.View {
-		width := appSwitchWidth
+		width := AppSwitchWidth
 		if cfg.Width.IsSet() && cfg.Width.Get(width) > 0 {
 			width = cfg.Width.Get(width)
 		}
-		height := appSwitchHeight
+		height := AppSwitchHeight
 		if cfg.Height.IsSet() && cfg.Height.Get(height) > 0 {
 			height = cfg.Height.Get(height)
 		}
@@ -337,14 +337,14 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 		if cfg.Selected {
 			target = 1
 		}
-		var state *appSwitchState
+		var state *AppSwitchState
 		if win != nil {
-			states := gui.StateMap[string, *appSwitchState](win, appSwitchStateNamespace, 64)
+			states := gui.StateMap[string, *AppSwitchState](win, AppSwitchStateNamespace, 64)
 			key := win.EffID(cfg.ID)
 			if existing, ok := states.Get(key); ok && existing != nil {
 				state = existing
 			} else {
-				state = &appSwitchState{displayed: target, target: target}
+				state = &AppSwitchState{displayed: target, target: target}
 				states.Set(key, state)
 			}
 			if state.target != target {
@@ -354,18 +354,18 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 						func(value float32, _ *gui.Window) {
 							state.displayed = value
 						})
-					tween.Duration = appSwitchTransitionDur
+					tween.Duration = AppSwitchTransitionDur
 					win.AnimationAdd(tween)
 				} else {
 					state.displayed = target
 				}
 			}
 		} else {
-			state = &appSwitchState{displayed: target, target: target}
+			state = &AppSwitchState{displayed: target, target: target}
 		}
 
 		radius := gui.RadiusPx(height / 2)
-		thumbSize := height - torOSControlRecessWidth - 2 - 2*appSwitchThumbInset
+		thumbSize := height - TorOSControlRecessWidth - 2 - 2*AppSwitchThumbInset
 		if thumbSize < 2 {
 			thumbSize = 2
 		}
@@ -374,19 +374,19 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 			hAlign = gui.HAlignEnd
 		}
 		pill := gui.Row(gui.ContainerCfg{
-			Sizing: gui.FillFill, Padding: gui.NewPadding(appSwitchThumbInset, appSwitchThumbInset, appSwitchThumbInset, appSwitchThumbInset),
-			Color: appSwitchTrackColor(state.displayed), ColorBorder: torOSControlBlue,
+			Sizing: gui.FillFill, Padding: gui.NewPadding(AppSwitchThumbInset, AppSwitchThumbInset, AppSwitchThumbInset, AppSwitchThumbInset),
+			Color: AppSwitchTrackColor(state.displayed), ColorBorder: TorOSControlBlue,
 			SizeBorder: gui.BorderThin, Radius: radius,
 			HAlign: hAlign, VAlign: gui.VAlignMiddle,
 			Content: []gui.View{gui.Circle(gui.ContainerCfg{
 				Sizing: gui.FixedFixed, Width: thumbSize, Height: thumbSize,
-				Padding: gui.NoPadding, Color: torOSControlHover, SizeBorder: gui.NoBorder,
+				Padding: gui.NoPadding, Color: TorOSControlHover, SizeBorder: gui.NoBorder,
 			})},
 		})
 		backing := gui.Row(gui.ContainerCfg{
 			Sizing: gui.FixedFixed, Width: width, Height: height,
-			Padding: gui.NewPadding(torOSControlRecessWidth, 0, 0, torOSControlRecessWidth),
-			Color:   torOSControlRecess, SizeBorder: gui.NoBorder, Radius: radius,
+			Padding: gui.NewPadding(TorOSControlRecessWidth, 0, 0, TorOSControlRecessWidth),
+			Color:   TorOSControlRecess, SizeBorder: gui.NoBorder, Radius: radius,
 			Content: []gui.View{pill},
 		})
 		content := []gui.View{backing}
@@ -419,10 +419,10 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 				pressed = ctx.Window.IsPressed(ctx.EffID(cfg.ID))
 			}
 			pillShape := ctx.Layout.Children[0].Children[0].Shape
-			pillShape.Color = appSwitchTrackColorState(state.displayed, pressed, hovered)
+			pillShape.Color = AppSwitchTrackColorState(state.displayed, pressed, hovered)
 		}
 		// Static hover cursor plus hover fill from the recorded hover target
-		// keeps interior moves idle (see appCheckbox).
+		// keeps interior moves idle (see AppCheckbox).
 		hover := gui.HoverStyle{}
 		if !cfg.Disabled && cfg.OnClick != nil {
 			hover.Cursor = gui.CursorPointingHand
@@ -432,7 +432,7 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 			Sizing: gui.FitFit, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
 			VAlign: gui.VAlignMiddle, A11YRole: gui.AccessRoleSwitchToggle, A11YState: a11yState,
 			A11YCfg:      gui.A11YCfg{A11YLabel: a11yLabel, A11YDescription: cfg.A11YDescription},
-			ClickOnSpace: true, ClickOnEnter: true, OnClick: appClickOnRelease(nil, cfg.OnClick),
+			ClickOnSpace: true, ClickOnEnter: true, OnClick: AppClickOnRelease(nil, cfg.OnClick),
 			Hover: hover,
 			AmendLayout: func(ctx gui.EventCtx) {
 				if cfg.Disabled || cfg.OnClick == nil {
@@ -446,15 +446,15 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 	})
 }
 
-// appProgressBar applies the TorOS hardware bar treatment: a chunky grey
+// AppProgressBar applies the TorOS hardware bar treatment: a chunky grey
 // track and squared light-blue hardware fill with the shared 2px maximum
 // radius.
-func appProgressBar(cfg gui.ProgressBarCfg) gui.View {
+func AppProgressBar(cfg gui.ProgressBarCfg) gui.View {
 	if !cfg.Color.IsSet() {
-		cfg.Color = torOSProgressTrack
+		cfg.Color = TorOSProgressTrack
 	}
 	if !cfg.ColorBar.IsSet() {
-		cfg.ColorBar = torOSProgressFill
+		cfg.ColorBar = TorOSProgressFill
 	}
 	if !cfg.Radius.IsSet() {
 		cfg.Radius = gui.RadiusPx(1)
@@ -465,28 +465,28 @@ func appProgressBar(cfg gui.ProgressBarCfg) gui.View {
 	return gui.ProgressBar(cfg)
 }
 
-// appSegmentOption is one half of the shared two-state TorOS hardware
+// AppSegmentOption is one half of the shared two-state TorOS hardware
 // segmented control.
-type appSegmentOption struct {
+type AppSegmentOption struct {
 	ID       string
 	Label    string
 	Value    string
 	Selected bool
 }
 
-type appSegmentedControlConfig struct {
+type AppSegmentedControlConfig struct {
 	ID        string
 	A11YLabel string
 	Width     float32
-	Options   []appSegmentOption
+	Options   []AppSegmentOption
 	Disabled  bool
 	OnSelect  func(value string, ctx gui.EventCtx)
 }
 
-// appSegmentedControl renders a quiet neutral toggle track. The selected
+// AppSegmentedControl renders a quiet neutral toggle track. The selected
 // segment uses the shared white default button style; inactive segments stay
 // flat and pick up the standard hover/press fill.
-func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
+func AppSegmentedControl(cfg AppSegmentedControlConfig) gui.View {
 	width := cfg.Width
 	if width <= 0 {
 		width = 164
@@ -506,7 +506,7 @@ func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
 	for _, option := range cfg.Options {
 		option := option
 		labelStyle := gui.CurrentTheme().TextStyleBody
-		labelStyle.Color = torOSMenuInk
+		labelStyle.Color = TorOSMenuInk
 		labelStyle.Size = 12
 		if option.Selected {
 			labelStyle = labelStyle.Bold()
@@ -535,7 +535,7 @@ func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
 			A11YRole: gui.AccessRoleRadioButton, A11YState: a11yState,
 			FocusDisabled: true, Disabled: cfg.Disabled,
 			Sizing: gui.FixedFixed, Width: segmentWidth, Height: segmentHeight,
-			Padding: gui.NoPadding, Radius: gui.RadiusPx(appButtonCornerRadius),
+			Padding: gui.NoPadding, Radius: gui.RadiusPx(AppButtonCornerRadius),
 			HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
 			Content: []gui.View{gui.Row(gui.ContainerCfg{
 				Sizing: gui.FillFill, Padding: gui.NoPadding,
@@ -547,15 +547,15 @@ func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
 		var segment gui.View
 		if option.Selected {
 			buttonCfg.Variant = gui.ButtonSecondary
-			buttonCfg.Shadow = appNoShadow
-			segment = appButton(buttonCfg)
+			buttonCfg.Shadow = AppNoShadow
+			segment = AppButton(buttonCfg)
 		} else {
 			buttonCfg.Colors = gui.ColorSet{
-				Base: gui.ColorTransparent, Hover: torOSControlHover, Click: torOSActive,
+				Base: gui.ColorTransparent, Hover: TorOSControlHover, Click: TorOSActive,
 				Focus: gui.ColorTransparent, Border: gui.ColorTransparent,
 				BorderFocus: gui.ColorTransparent,
 			}
-			segment = appFlatButton(buttonCfg)
+			segment = AppFlatButton(buttonCfg)
 		}
 		segments = append(segments, segment)
 	}
@@ -563,9 +563,9 @@ func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
 	track := gui.Row(gui.ContainerCfg{
 		ID: cfg.ID, Sizing: gui.FixedFixed, Width: width, Height: height,
 		Padding: gui.NewPadding(inset, inset, inset, inset), Spacing: gui.NoSpacing,
-		VAlign: gui.VAlignMiddle, Color: torOSPage,
-		SizeBorder: gui.BorderThin, ColorBorder: torOSControlBorder,
-		Radius:    gui.RadiusPx(appButtonCornerRadius),
+		VAlign: gui.VAlignMiddle, Color: TorOSPage,
+		SizeBorder: gui.BorderThin, ColorBorder: TorOSControlBorder,
+		Radius:    gui.RadiusPx(AppButtonCornerRadius),
 		Focusable: !cfg.Disabled, Disabled: cfg.Disabled,
 		A11YRole: gui.AccessRoleRadioGroup, A11YCfg: gui.A11YCfg{A11YLabel: cfg.A11YLabel},
 		OnKeyDown: func(ctx gui.EventCtx) {
@@ -610,7 +610,7 @@ func appSegmentedControl(cfg appSegmentedControlConfig) gui.View {
 				return
 			}
 			if ctx.Window.IsFocus(ctx.EffID(cfg.ID)) {
-				ctx.Layout.Shape.ColorBorder = torOSAccent
+				ctx.Layout.Shape.ColorBorder = TorOSAccent
 			}
 		},
 		Content: segments,

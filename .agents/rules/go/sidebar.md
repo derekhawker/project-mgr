@@ -1,6 +1,24 @@
 ---
 paths:
-  - "project-manager-go/internal/ui/**/*.go"
+  - "project-manager-go/internal/ui/widgets/second_sidebar.go"
+  - "project-manager-go/internal/ui/widgets/destinations.go"
+  - "project-manager-go/internal/ui/change_review_prefs.go"
+  - "project-manager-go/internal/ui/change_review_ui.go"
+  - "project-manager-go/internal/ui/docs.go"
+  - "project-manager-go/internal/ui/main.go"
+  - "project-manager-go/internal/ui/navigation.go"
+  - "project-manager-go/internal/ui/pull_requests.go"
+  - "project-manager-go/internal/ui/quick_requests.go"
+  - "project-manager-go/internal/ui/recent.go"
+  - "project-manager-go/internal/ui/recent_tickets_page.go"
+  - "project-manager-go/internal/ui/repo_tools.go"
+  - "project-manager-go/internal/ui/sidebar.go"
+  - "project-manager-go/internal/ui/terminal.go"
+  - "project-manager-go/internal/ui/ticket_actions.go"
+  - "project-manager-go/internal/ui/workflow.go"
+  - "project-manager-go/internal/ui/workspace_terminal.go"
+  - "project-manager-go/internal/ui/workspaces.go"
+  - "project-manager-go/internal/ui/workspaces_page.go"
 ---
 
 # Sidebar, destinations, and navigation
@@ -177,7 +195,7 @@ paths:
   **Workspaces**, **Repositories**, **Ports**, **Pull requests**, **Quick
   Requests**, **Tickets**); do not add a second crumb to a top-level page.
 - Workspaces, Pull Requests, and the Tickets shell share the flush
-  second-sidebar geometry from `second_sidebar.go`: no outer page frame
+  second-sidebar geometry from `internal/ui/widgets/second_sidebar.go`: no outer page frame
   (`secondSidebarInset` 0), 280px sidebar pane (fixed beside content for
   Tickets/Pull Requests; Workspaces uses one full-width pane), 8px internal pane
   padding, and no sidebar/content gap (`secondSidebarGap` 0). Distinct panes

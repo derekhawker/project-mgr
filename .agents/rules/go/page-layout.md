@@ -1,6 +1,24 @@
 ---
 paths:
-  - "project-manager-go/internal/ui/**/*.go"
+  - "project-manager-go/internal/ui/widgets/page_layout.go"
+  - "project-manager-go/internal/ui/widgets/second_sidebar.go"
+  - "project-manager-go/internal/ui/widgets/destinations.go"
+  - "project-manager-go/internal/ui/views/**/*.go"
+  - "project-manager-go/internal/ui/change_review_prefs.go"
+  - "project-manager-go/internal/ui/change_review_ui.go"
+  - "project-manager-go/internal/ui/docs.go"
+  - "project-manager-go/internal/ui/main.go"
+  - "project-manager-go/internal/ui/navigation.go"
+  - "project-manager-go/internal/ui/ports.go"
+  - "project-manager-go/internal/ui/pull_requests.go"
+  - "project-manager-go/internal/ui/pull_request_tools.go"
+  - "project-manager-go/internal/ui/quick_requests.go"
+  - "project-manager-go/internal/ui/recent_tickets_page.go"
+  - "project-manager-go/internal/ui/repository_page.go"
+  - "project-manager-go/internal/ui/sidebar.go"
+  - "project-manager-go/internal/ui/ticket_actions.go"
+  - "project-manager-go/internal/ui/workspace_terminal.go"
+  - "project-manager-go/internal/ui/workspaces_page.go"
 ---
 
 # Page layout
@@ -32,7 +50,7 @@ paths:
 - Component-owned padding: outer panes, terminal surfaces, list backgrounds,
   row highlights and dividers stay full-width with zero padding. Forms, text,
   toolbars inside panels, loading/empty/error messages, and page content apply
-  their inset **once** through the shared helpers in `page_layout.go`:
+  their inset **once** through the shared helpers in `internal/ui/widgets/page_layout.go`:
   `pageContentInset` and `pageMessageInset` use 8px all sides/left-right, and
   `pageMessageInsetWide` aligns messages to a 12px row inset. Do not stack pane,
   scroll, and row padding. Main ticket rows carry 8px vertical and 12px
@@ -43,7 +61,7 @@ paths:
   and 1px/4px vertical/horizontal padding (see `ticketStatusBadge` and the
   status palette in `controls.md`).
 - Workspaces, Pull Requests, and Tickets share the flush second-sidebar geometry
-  from `second_sidebar.go`: `secondSidebarWidth` (280),
+  from `internal/ui/widgets/second_sidebar.go`: `secondSidebarWidth` (280),
   `secondSidebarPadding` (8, internal content inset), `secondSidebarGap` (0),
   and `secondSidebarInset` (0, no outer page frame). Use `secondSidebarPane`,
   `secondSidebarLayout`, and `secondSidebarSinglePane` rather than hand-rolled
@@ -100,7 +118,7 @@ paths:
   shadow.
   Keep the masthead row's top padding at zero with compact horizontal padding.
   All pages share `pageHeadingFrame`/`pageBodyInset`/`pageFrame` from
-  `page_layout.go`; do not hand-roll a shell heading wrapper. The shared frame
+  `internal/ui/widgets/page_layout.go`; do not hand-roll a shell heading wrapper. The shared frame
   gives every destination heading the same 8px top and side inset (zero bottom
   inset), including workspace-shell pages whose heading spans the sidebar and
   content. Accent colors come from the supplied destination id, never from

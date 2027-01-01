@@ -1,4 +1,4 @@
-package ui
+package widgets
 
 import "github.com/go-gui-org/go-gui/gui"
 
@@ -8,20 +8,22 @@ import "github.com/go-gui-org/go-gui/gui"
 // Distinct panes separate with their own 2px border and elevation shadow
 // rather than loose outer whitespace.
 const (
-	secondSidebarWidth   float32 = 280
-	secondSidebarPadding float32 = 8
-	secondSidebarGap     float32 = 0
-	secondSidebarInset   float32 = 0
+	TicketWorkSidebarGutterWidth float32 = 24
 
-	// secondSidebarColumnWidth is the horizontal space consumed by the
+	SecondSidebarWidth   float32 = 280
+	SecondSidebarPadding float32 = 8
+	SecondSidebarGap     float32 = 0
+	SecondSidebarInset   float32 = 0
+
+	// SecondSidebarColumnWidth is the horizontal space consumed by the
 	// padded sidebar pane and the gap before content on flush pages.
-	secondSidebarColumnWidth = secondSidebarInset + secondSidebarWidth + secondSidebarGap
-	// ticketWorkSidebarColumnWidth includes the collapsed 24px ticket-work
+	SecondSidebarColumnWidth = SecondSidebarInset + SecondSidebarWidth + SecondSidebarGap
+	// TicketWorkSidebarColumnWidth includes the collapsed 24px ticket-work
 	// gutter in the same shared frame/gap geometry.
-	ticketWorkSidebarColumnWidth = secondSidebarInset + ticketWorkSidebarGutterWidth + secondSidebarGap
+	TicketWorkSidebarColumnWidth = SecondSidebarInset + TicketWorkSidebarGutterWidth + SecondSidebarGap
 )
 
-type secondSidebarPaneConfig struct {
+type SecondSidebarPaneConfig struct {
 	ID         string
 	FixedWidth bool
 	// FitHeight lets a stacked panel size to its content instead of filling
@@ -36,18 +38,18 @@ type secondSidebarPaneConfig struct {
 	Content  []gui.View
 }
 
-// secondSidebarPane is the shared panel surface for a second sidebar or a
+// SecondSidebarPane is the shared panel surface for a second sidebar or a
 // single-pane destination list. Sidebars use the warm-grey TorOS file-pane
 // fill; framed panes carry the shared 2px border and shadow border, with
-// caller-supplied padding and spacing (use secondSidebarPadding for the
+// caller-supplied padding and spacing (use SecondSidebarPadding for the
 // standard 8px inset). Sidebar/file panes frame themselves with the sidebar seam
-// so they never get a light outline; other light panes keep torOSDivider.
-func secondSidebarPane(cfg secondSidebarPaneConfig) gui.View {
+// so they never get a light outline; other light panes keep TorOSDivider.
+func SecondSidebarPane(cfg SecondSidebarPaneConfig) gui.View {
 	padding := cfg.Padding
 	spacing := cfg.Spacing
 	fill := cfg.Fill
 	if !fill.IsSet() {
-		fill = torOSSidebar
+		fill = TorOSSidebar
 	}
 	paddingCfg := gui.NoPadding
 	if padding > 0 {
@@ -57,12 +59,12 @@ func secondSidebarPane(cfg secondSidebarPaneConfig) gui.View {
 	colorBorder := gui.ColorTransparent
 	var shadow *gui.BoxShadow
 	if !cfg.Unframed {
-		sizeBorder = gui.BorderPx(torOSDividerWidth)
-		colorBorder = torOSDivider
-		if fill.Eq(torOSSidebar) || fill.Eq(torOSSidebarSeam) {
-			colorBorder = torOSSidebarSeam
+		sizeBorder = gui.BorderPx(TorOSDividerWidth)
+		colorBorder = TorOSDivider
+		if fill.Eq(TorOSSidebar) || fill.Eq(TorOSSidebarSeam) {
+			colorBorder = TorOSSidebarSeam
 		}
-		shadow = torOSElevationShadow
+		shadow = TorOSElevationShadow
 	}
 	container := gui.ContainerCfg{
 		ID: cfg.ID, Sizing: gui.FillFill,
@@ -72,7 +74,7 @@ func secondSidebarPane(cfg secondSidebarPaneConfig) gui.View {
 		Content: cfg.Content,
 	}
 	if cfg.FixedWidth {
-		container.Width = secondSidebarWidth
+		container.Width = SecondSidebarWidth
 		if cfg.FitHeight {
 			container.Sizing = gui.FixedFit
 		} else {
@@ -84,10 +86,10 @@ func secondSidebarPane(cfg secondSidebarPaneConfig) gui.View {
 	return gui.Column(container)
 }
 
-// secondSidebarLayout places a fixed-width sidebar beside its content pane
+// SecondSidebarLayout places a fixed-width sidebar beside its content pane
 // with the shared flush edge. The ID may be empty for shell containers that
 // wrap terminals, because go-term focus IDs are unscoped.
-func secondSidebarLayout(id string, sidebar, content gui.View) gui.View {
+func SecondSidebarLayout(id string, sidebar, content gui.View) gui.View {
 	items := make([]gui.View, 0, 2)
 	if sidebar != nil {
 		items = append(items, sidebar)
@@ -97,34 +99,34 @@ func secondSidebarLayout(id string, sidebar, content gui.View) gui.View {
 	}
 	return gui.Row(gui.ContainerCfg{
 		ID: id, Sizing: gui.FillFill, Padding: gui.NoPadding,
-		Spacing: gui.SpacingPx(secondSidebarGap), SizeBorder: gui.NoBorder,
+		Spacing: gui.SpacingPx(SecondSidebarGap), SizeBorder: gui.NoBorder,
 		Content: items,
 	})
 }
 
-// secondSidebarFlushSidebar keeps a sidebar on a flush terminal page aligned
-// with the shared pageBodyInset frame while leaving the content flush to the
+// SecondSidebarFlushSidebar keeps a sidebar on a flush terminal page aligned
+// with the shared PageBodyInset frame while leaving the content flush to the
 // right and bottom window edges.
-func secondSidebarFlushSidebar(sidebar gui.View) gui.View {
+func SecondSidebarFlushSidebar(sidebar gui.View) gui.View {
 	if sidebar == nil {
 		return nil
 	}
 	return gui.Column(gui.ContainerCfg{
 		Sizing:     gui.FitFill,
-		Padding:    gui.NewPadding(0, 0, secondSidebarInset, secondSidebarInset),
+		Padding:    gui.NewPadding(0, 0, SecondSidebarInset, SecondSidebarInset),
 		SizeBorder: gui.NoBorder,
 		Content:    []gui.View{sidebar},
 	})
 }
 
-// secondSidebarSinglePane wraps a single-pane destination in the same shared
+// SecondSidebarSinglePane wraps a single-pane destination in the same shared
 // pane treatment, filling the available body width.
-func secondSidebarSinglePane(id string, content ...gui.View) gui.View {
+func SecondSidebarSinglePane(id string, content ...gui.View) gui.View {
 	// Single-pane destinations are full-bleed scrollable panels: their
 	// scrollbar sits flush at the panel edge while the scroll content carries
-	// the shared secondSidebarPadding inset.
-	return secondSidebarPane(secondSidebarPaneConfig{
-		ID: id, Fill: torOSPage, Padding: 0,
+	// the shared SecondSidebarPadding inset.
+	return SecondSidebarPane(SecondSidebarPaneConfig{
+		ID: id, Fill: TorOSPage, Padding: 0,
 		Spacing: 0, Content: content,
 	})
 }

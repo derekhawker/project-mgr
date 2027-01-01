@@ -27,21 +27,6 @@ type opencodeTerminal struct {
 	Err       error
 }
 
-type toolInstallSpec struct {
-	Executable string
-	Directory  string
-}
-
-type toolTermSpec struct {
-	Label       string
-	Executable  string
-	Args        []string
-	Directory   string
-	Checkout    string
-	Interactive bool
-	Install     *toolInstallSpec
-}
-
 type toolTerminal struct {
 	ID          string
 	Spec        toolTermSpec
@@ -606,19 +591,6 @@ func (s *appState) shutdownTerminals() {
 	s.closeWorkspaceToolTerminals()
 }
 
-// defaultShell returns an absolute shell path for in-app tool terminals.
-func defaultShell() string {
-	if shell := os.Getenv("SHELL"); shell != "" && filepath.IsAbs(shell) {
-		if info, err := os.Stat(shell); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
-			return shell
-		}
-	}
-	if info, err := os.Stat("/bin/sh"); err == nil && info.Mode().IsRegular() {
-		return "/bin/sh"
-	}
-	return "sh"
-}
-
 // waitOpenCodeTerminalReady mirrors Tauri's terminal readiness contract: wait a
 // short startup grace period for the TUI to connect, then require the attached
 // PTY to still be alive. Callers run it off the GUI thread.
@@ -638,33 +610,6 @@ type terminalLaunchResult struct {
 	Args       []string
 	Env        []string
 	Directory  string
-}
-
-func findExecutableOnPath(program string) (string, bool) {
-	for _, directory := range filepath.SplitList(os.Getenv("PATH")) {
-		if directory == "" {
-			continue
-		}
-		candidate := filepath.Join(directory, program)
-		info, err := os.Stat(candidate)
-		if err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
-			return candidate, true
-		}
-	}
-	return "", false
-}
-
-func resolveExecutable(program string) (string, error) {
-	if strings.ContainsRune(program, filepath.Separator) {
-		if info, err := os.Stat(program); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
-			return program, nil
-		}
-		return "", fmt.Errorf("executable %s was not found", program)
-	}
-	if path, ok := findExecutableOnPath(program); ok {
-		return path, nil
-	}
-	return "", fmt.Errorf("%s was not found on PATH", program)
 }
 
 // externalLaunch returns the platform OS handoff command without logging it.

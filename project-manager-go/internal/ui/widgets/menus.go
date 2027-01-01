@@ -1,24 +1,24 @@
-package ui
+package widgets
 
 import "github.com/go-gui-org/go-gui/gui"
 
-// appMenuPopoverColors returns the TorOS pale-yellow menu pane fill with the
+// AppMenuPopoverColors returns the TorOS pale-yellow menu pane fill with the
 // 1px blue hardware outline used by app Popover menus.
-func appMenuPopoverColors() gui.ColorSet {
-	return gui.ColorSet{Base: torOSMenuPanel, Border: torOSMenuBorder}
+func AppMenuPopoverColors() gui.ColorSet {
+	return gui.ColorSet{Base: TorOSMenuPanel, Border: TorOSMenuBorder}
 }
 
-// appMenuSeparator is the 1px golden rule between adjacent TorOS menu items.
-func appMenuSeparator() gui.View {
+// AppMenuSeparator is the 1px golden rule between adjacent TorOS menu items.
+func AppMenuSeparator() gui.View {
 	return gui.Separator(gui.SeparatorCfg{
-		Color: torOSMenuSeparator, Size: 1, Inset: gui.NoPadding,
+		Color: TorOSMenuSeparator, Size: 1, Inset: gui.NoPadding,
 	})
 }
 
-// appMenuSeparatedItems inserts the 1px golden TorOS item rule between
+// AppMenuSeparatedItems inserts the 1px golden TorOS item rule between
 // adjacent native menu entries while preserving any separators the caller
 // already placed.
-func appMenuSeparatedItems(items []gui.MenuItemCfg) []gui.MenuItemCfg {
+func AppMenuSeparatedItems(items []gui.MenuItemCfg) []gui.MenuItemCfg {
 	if len(items) < 2 {
 		return items
 	}
@@ -32,24 +32,24 @@ func appMenuSeparatedItems(items []gui.MenuItemCfg) []gui.MenuItemCfg {
 	return out
 }
 
-// appPopover wraps a go-gui Popover so the floating pane gets the TorOS yellow
+// AppPopover wraps a go-gui Popover so the floating pane gets the TorOS yellow
 // surface, 1px blue outline, hard 2px black right/bottom border, and golden
 // keyboard focus/selection palette while the trigger keeps its own control
 // treatment. The go-gui Popover remains the focus/placement/A11Y host, but its
-// panel is transparent and borderless; appPopover paints an inner pane that
+// panel is transparent and borderless; AppPopover paints an inner pane that
 // fades and scales in on open.
-func appPopover(w *gui.Window, cfg gui.PopoverCfg) gui.View {
+func AppPopover(w *gui.Window, cfg gui.PopoverCfg) gui.View {
 	if !cfg.Colors.Base.IsSet() && !cfg.Color.IsSet() {
-		cfg.Colors.Base = torOSMenuPanel
+		cfg.Colors.Base = TorOSMenuPanel
 	}
 	if !cfg.Colors.Border.IsSet() {
-		cfg.Colors.Border = torOSMenuBorder
+		cfg.Colors.Border = TorOSMenuBorder
 	}
 	if !cfg.SizeBorder.IsSet() {
 		cfg.SizeBorder = gui.BorderThin
 	}
 	if !cfg.Radius.IsSet() {
-		cfg.Radius = gui.RadiusPx(appButtonCornerRadius)
+		cfg.Radius = gui.RadiusPx(AppButtonCornerRadius)
 	}
 	if !cfg.Padding.IsSet() {
 		cfg.Padding = gui.PaddingSmall
@@ -64,19 +64,19 @@ func appPopover(w *gui.Window, cfg gui.PopoverCfg) gui.View {
 	panelRadius := cfg.Radius
 	content := cfg.Content
 	popoverID := cfg.ID
-	return gui.Themed(appPopoverHostTheme, func(win *gui.Window) gui.View {
+	return gui.Themed(AppPopoverHostTheme, func(win *gui.Window) gui.View {
 		if win == nil {
 			return nil
 		}
-		popoverKey := appMotionKey(win, popoverID)
-		motion := appMotionFor(win, appPopoverMotionNamespace, popoverKey)
-		open := popoverID != "" && appPopoverIsOpen(win, popoverID)
-		animID := appMotionAnimID("app-popover-", popoverKey)
+		popoverKey := AppMotionKey(win, popoverID)
+		motion := AppMotionFor(win, AppPopoverMotionNamespace, popoverKey)
+		open := popoverID != "" && AppPopoverIsOpen(win, popoverID)
+		animID := AppMotionAnimID("app-popover-", popoverKey)
 		if open && !motion.open {
 			motion.open = true
 			motion.initialized = true
 			motion.value = 0
-			appStartMotionTween(win, animID, motion, 0, 1, appPopoverOpenDuration)
+			AppStartMotionTween(win, animID, motion, 0, 1, AppPopoverOpenDuration)
 		} else if !open && motion.open {
 			motion.open = false
 			motion.value = 0
@@ -92,21 +92,21 @@ func appPopover(w *gui.Window, cfg gui.PopoverCfg) gui.View {
 			Sizing: gui.FitFit, Padding: panelPadding,
 			Color: panelFill, ColorBorder: panelBorder,
 			SizeBorder: panelSizeBorder, Radius: panelRadius,
-			Shadow:      torOSMenuShadow,
-			Transform:   gui.Scale(appMotionScale(motion.value, appPopoverOpenScale)),
-			TransformFn: func() gui.Transform { return gui.Scale(appMotionScale(motion.value, appPopoverOpenScale)) },
-			AmendLayout: func(ctx gui.EventCtx) { appApplySubtreeOpacity(ctx.Layout, motion.value) },
+			Shadow:      TorOSMenuShadow,
+			Transform:   gui.Scale(AppMotionScale(motion.value, AppPopoverOpenScale)),
+			TransformFn: func() gui.Transform { return gui.Scale(AppMotionScale(motion.value, AppPopoverOpenScale)) },
+			AmendLayout: func(ctx gui.EventCtx) { AppApplySubtreeOpacity(ctx.Layout, motion.value) },
 			Content:     content,
 		})}
 		return gui.Popover(win, hostCfg)
 	})
 }
 
-// appPopoverMenuTriggerConfig describes the shared menu-button trigger used
+// AppPopoverMenuTriggerConfig describes the shared menu-button trigger used
 // by Tools, global Create, and Workspace Create popovers. Every trigger uses
 // the same inline button face, label, optional leading icon, and trailing
 // chevron; only placement direction, width/icon, and open behavior vary.
-type appPopoverMenuTriggerConfig struct {
+type AppPopoverMenuTriggerConfig struct {
 	ID               string
 	Label            string
 	A11YLabel        string
@@ -129,14 +129,14 @@ type appPopoverMenuTriggerConfig struct {
 	OnOpen           func(gui.EventCtx)
 }
 
-func appPopoverMenuTriggerColors(open bool, variant gui.ButtonVariant, closed gui.ColorSet) gui.ColorSet {
+func AppPopoverMenuTriggerColors(open bool, variant gui.ButtonVariant, closed gui.ColorSet) gui.ColorSet {
 	if open {
-		return appDropdownButtonColors(true)
+		return AppDropdownButtonColors(true)
 	}
-	palette := appButtonPaletteFor(variant)
+	palette := AppButtonPaletteFor(variant)
 	colors := gui.ColorSet{
 		Base: palette.base, Hover: palette.hover, Click: palette.click,
-		Focus: palette.focus, Border: palette.border, BorderFocus: torOSAccent,
+		Focus: palette.focus, Border: palette.border, BorderFocus: TorOSAccent,
 	}
 	if closed.Base.IsSet() {
 		colors.Base = closed.Base
@@ -159,11 +159,11 @@ func appPopoverMenuTriggerColors(open bool, variant gui.ButtonVariant, closed gu
 	return colors
 }
 
-// appPopoverIsOpen reports whether the popover identified by a leaf ID is
+// AppPopoverIsOpen reports whether the popover identified by a leaf ID is
 // open, resolving the scoped effective ID used by the rendered tree. Trigger
 // views can be built before their ID scope is active, so the bare EffID lookup
 // can miss an open popover.
-func appPopoverIsOpen(win *gui.Window, leaf string) bool {
+func AppPopoverIsOpen(win *gui.Window, leaf string) bool {
 	if win == nil || leaf == "" {
 		return false
 	}
@@ -178,17 +178,17 @@ func appPopoverIsOpen(win *gui.Window, leaf string) bool {
 	return false
 }
 
-// appPopoverTriggerHandlers returns paired press and release handlers for an
+// AppPopoverTriggerHandlers returns paired press and release handlers for an
 // app popover trigger. The press hook records whether the popover was open
 // before go-gui moved focus on the press; the click hook runs on release and
 // only then opens or closes the popover. Keyboard and assistive activation
 // skip the press hook and act immediately.
-func appPopoverTriggerHandlers(popoverID string, toggle func(gui.EventCtx), onOpen func(gui.EventCtx)) (func(gui.EventCtx), func(gui.EventCtx)) {
+func AppPopoverTriggerHandlers(popoverID string, toggle func(gui.EventCtx), onOpen func(gui.EventCtx)) (func(gui.EventCtx), func(gui.EventCtx)) {
 	activatedByPress := false
 	wasOpen := false
 	onPress := func(ctx gui.EventCtx) {
 		activatedByPress = true
-		wasOpen = appPopoverIsOpen(ctx.Window, popoverID)
+		wasOpen = AppPopoverIsOpen(ctx.Window, popoverID)
 	}
 	onClick := func(ctx gui.EventCtx) {
 		// Only a real mouse release carries the press state recorded by
@@ -201,7 +201,7 @@ func appPopoverTriggerHandlers(popoverID string, toggle func(gui.EventCtx), onOp
 			if opened {
 				// A trigger press moves focus out of the panel, so the
 				// popover may already have closed during the press frame.
-				if appPopoverIsOpen(ctx.Window, popoverID) {
+				if AppPopoverIsOpen(ctx.Window, popoverID) {
 					toggle(ctx)
 				}
 				ctx.Consume()
@@ -216,7 +216,7 @@ func appPopoverTriggerHandlers(popoverID string, toggle func(gui.EventCtx), onOp
 		}
 		activatedByPress = false
 		wasOpen = false
-		if appPopoverIsOpen(ctx.Window, popoverID) {
+		if AppPopoverIsOpen(ctx.Window, popoverID) {
 			toggle(ctx)
 			ctx.Consume()
 			return
@@ -230,13 +230,13 @@ func appPopoverTriggerHandlers(popoverID string, toggle func(gui.EventCtx), onOp
 	return onPress, onClick
 }
 
-// appPopoverMenuTrigger builds the shared chevron menu trigger. The chevron
+// AppPopoverMenuTrigger builds the shared chevron menu trigger. The chevron
 // points down for menus opening below the button and up for menus opening
 // above it, matching the Tools popover and the main-nav Create action.
-func appPopoverMenuTrigger(popoverID string, cfg appPopoverMenuTriggerConfig, toggle func(gui.EventCtx)) gui.View {
+func AppPopoverMenuTrigger(popoverID string, cfg AppPopoverMenuTriggerConfig, toggle func(gui.EventCtx)) gui.View {
 	return gui.ViewFunc(func(win *gui.Window) gui.View {
-		open := appPopoverIsOpen(win, popoverID)
-		onPress, onClick := appPopoverTriggerHandlers(popoverID, toggle, cfg.OnOpen)
+		open := AppPopoverIsOpen(win, popoverID)
+		onPress, onClick := AppPopoverTriggerHandlers(popoverID, toggle, cfg.OnOpen)
 		if cfg.Disabled {
 			onPress, onClick = nil, nil
 		}
@@ -245,23 +245,23 @@ func appPopoverMenuTrigger(popoverID string, cfg appPopoverMenuTriggerConfig, to
 			variant = gui.ButtonSecondary
 		}
 		hasLabel := cfg.Label != "" && !cfg.HideLabel
-		chevronColor := appButtonIconColor(variant)
+		chevronColor := AppButtonIconColor(variant)
 		if open || hasLabel {
-			chevronColor = appButtonTextColor()
+			chevronColor = AppButtonTextColor()
 		}
 		content := make([]gui.View, 0, 4)
 		if cfg.LeadingIcon != "" {
 			color := cfg.LeadingIconColor
 			if hasLabel {
-				color = appButtonTextColor()
+				color = AppButtonTextColor()
 			} else if !color.IsSet() {
-				color = appButtonIconColor(variant)
+				color = AppButtonIconColor(variant)
 			}
 			iconSize := cfg.IconSize
 			if iconSize <= 0 {
-				iconSize = appActionIconSize
+				iconSize = AppActionIconSize
 			}
-			content = append(content, appIcon(cfg.LeadingIcon, iconSize, color))
+			content = append(content, AppIcon(cfg.LeadingIcon, iconSize, color))
 		}
 		if hasLabel {
 			content = append(content, gui.Text(gui.TextCfg{Text: cfg.Label, Sizing: gui.FitFit}))
@@ -270,14 +270,14 @@ func appPopoverMenuTrigger(popoverID string, cfg appPopoverMenuTriggerConfig, to
 			content = append(content, gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}))
 		}
 		if !cfg.HideChevron {
-			content = append(content, appChevronIcon(win, popoverID+"-chevron", 12, chevronColor, cfg.ChevronUp, open))
+			content = append(content, AppChevronIcon(win, popoverID+"-chevron", 12, chevronColor, cfg.ChevronUp, open))
 		}
 		buttonCfg := gui.ButtonCfg{
 			ID: cfg.ID, A11YCfg: gui.A11YCfg{A11YLabel: cfg.A11YLabel},
-			A11YState: appDropdownA11YState(open), Disabled: cfg.Disabled,
+			A11YState: AppDropdownA11YState(open), Disabled: cfg.Disabled,
 			Variant: variant, Sizing: cfg.Sizing, Width: cfg.Width, Height: cfg.Height,
 			Padding: cfg.Padding, HAlign: cfg.HAlign, VAlign: cfg.VAlign,
-			Colors: appPopoverMenuTriggerColors(open, variant, cfg.ClosedColors),
+			Colors: AppPopoverMenuTriggerColors(open, variant, cfg.ClosedColors),
 			Content: []gui.View{gui.Row(gui.ContainerCfg{
 				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4),
 				HAlign: cfg.HAlign.Get(gui.HAlignCenter), VAlign: cfg.VAlign.Get(gui.VAlignMiddle),
@@ -286,21 +286,21 @@ func appPopoverMenuTrigger(popoverID string, cfg appPopoverMenuTriggerConfig, to
 			OnClick: onClick,
 		}
 		if open {
-			buttonCfg.Shadow = appNoShadow
+			buttonCfg.Shadow = AppNoShadow
 		} else if variant == gui.ButtonPrimary {
-			buttonCfg.Shadow = appPrimaryButtonShadow
+			buttonCfg.Shadow = AppPrimaryButtonShadow
 		}
-		return appActionButtonWithPress(buttonCfg, onPress)
+		return AppActionButtonWithPress(buttonCfg, onPress)
 	})
 }
 
-// appPopoverActionRow renders one clickable menu row inside an appPopover and
+// AppPopoverActionRow renders one clickable menu row inside an AppPopover and
 // closes that popover before running the item action. Use it for popover
 // menus that only carry plain actions; menus with headings or icons keep their
 // existing custom rows.
-func appPopoverActionRow(popoverID string, item gui.MenuItemCfg) gui.View {
+func AppPopoverActionRow(popoverID string, item gui.MenuItemCfg) gui.View {
 	row := item
-	return appMenuButton(gui.ButtonCfg{
+	return AppMenuButton(gui.ButtonCfg{
 		ID: row.ID, Label: row.Text, A11YCfg: gui.A11YCfg{A11YLabel: row.Text},
 		Sizing: gui.FillFit, HAlign: gui.Some(gui.HAlignStart),
 		Padding: gui.NewPadding(4, 8, 4, 8),
@@ -316,25 +316,25 @@ func appPopoverActionRow(popoverID string, item gui.MenuItemCfg) gui.View {
 	})
 }
 
-// appContextMenu wraps a go-gui ContextMenu in the scoped yellow menu theme so
+// AppContextMenu wraps a go-gui ContextMenu in the scoped yellow menu theme so
 // its pane uses the TorOS menu fill, golden item rules, and hard right/bottom
 // border. Native menu separators share the menu border color, so context
 // menus use the golden rule color for both.
-func appContextMenu(_ *gui.Window, cfg gui.ContextMenuCfg) gui.View {
+func AppContextMenu(_ *gui.Window, cfg gui.ContextMenuCfg) gui.View {
 	if !cfg.Colors.Base.IsSet() && !cfg.Color.IsSet() {
-		cfg.Colors.Base = torOSMenuPanel
+		cfg.Colors.Base = TorOSMenuPanel
 	}
-	cfg.Colors.Border = torOSMenuSeparator
+	cfg.Colors.Border = TorOSMenuSeparator
 	if !cfg.ColorSelect.IsSet() {
-		cfg.ColorSelect = torOSMenuHighlight
+		cfg.ColorSelect = TorOSMenuHighlight
 	}
 	if !cfg.ColorTextOnSelect.IsSet() {
-		cfg.ColorTextOnSelect = torOSMenuInk
+		cfg.ColorTextOnSelect = TorOSMenuInk
 	}
 	if !cfg.SizeBorder.IsSet() {
 		cfg.SizeBorder = gui.BorderThin
 	}
-	return gui.Themed(appMenuTheme, func(win *gui.Window) gui.View {
+	return gui.Themed(AppMenuTheme, func(win *gui.Window) gui.View {
 		return gui.ContextMenu(win, cfg)
 	})
 }

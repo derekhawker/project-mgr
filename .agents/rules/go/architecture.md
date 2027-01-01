@@ -6,7 +6,9 @@ paths:
   - "project-manager-go/internal/managementdb/**/*.go"
   - "project-manager-go/internal/opencode/**/*.go"
   - "project-manager-go/internal/ports/**/*.go"
+  - "project-manager-go/internal/prtools/**/*.go"
   - "project-manager-go/internal/repositories/**/*.go"
+  - "project-manager-go/internal/repotools/**/*.go"
   - "project-manager-go/internal/ticketfiles/**/*.go"
 ---
 

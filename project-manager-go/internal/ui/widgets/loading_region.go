@@ -1,15 +1,15 @@
-package ui
+package widgets
 
 import (
 	"github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-term/term"
 )
 
-// terminalLoadingSkeleton occupies the FillFill area of an embedded terminal
+// TerminalLoadingSkeleton occupies the FillFill area of an embedded terminal
 // while its session opens. Use one large skeleton block so it reads as a
 // pending terminal surface rather than fake text lines; keeping the same
 // terminal-colored footprint avoids layout drift when the live terminal mounts.
-func terminalLoadingSkeleton(label string) gui.View {
+func TerminalLoadingSkeleton(label string) gui.View {
 	bg := term.DefaultTheme.DefaultBG
 	bar := gui.RGB(42, 43, 50)
 	labelStyle := gui.TextStyle{Family: "monospace", Size: 13, Color: gui.RGB(150, 152, 160)}
@@ -27,9 +27,9 @@ func terminalLoadingSkeleton(label string) gui.View {
 	})
 }
 
-// loadingInline is a compact skeleton for small loading regions such as a
+// LoadingInline is a compact skeleton for small loading regions such as a
 // header control or a modal field.
-func loadingInline(label string) gui.View {
+func LoadingInline(label string) gui.View {
 	theme := gui.CurrentTheme()
 	rows := []gui.View{gui.Label(label, theme.TextStyleBodySmall)}
 	for i := 0; i < 2; i++ {
@@ -45,9 +45,9 @@ func loadingInline(label string) gui.View {
 	})
 }
 
-// loadingRows is a static, region-level skeleton. Individual bars are
+// LoadingRows is a static, region-level skeleton. Individual bars are
 // decorative; the single label describes the pending content.
-func loadingRows(label string, count int) gui.View {
+func LoadingRows(label string, count int) gui.View {
 	rows := []gui.View{gui.Label(label, gui.CurrentTheme().TextStyleBodySmall)}
 	for i := 0; i < count; i++ {
 		rows = append(rows, gui.Row(gui.ContainerCfg{

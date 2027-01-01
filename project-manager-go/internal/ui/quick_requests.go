@@ -1121,12 +1121,6 @@ func (s *appState) quickRequestsRail() gui.View {
 	})
 }
 
-func mutedStyle() gui.TextStyle {
-	style := gui.CurrentTheme().TextStyleBodySmall
-	style.Color = mutedIconColor()
-	return style
-}
-
 func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 	p := &s.quickRequests
 	topItems := []gui.View{pageActionBar("quick-request-controls",
@@ -1370,8 +1364,8 @@ func (s *appState) quickRequestPageParts(w *gui.Window) (pageHeadingSpec, gui.Vi
 		{ID: "title", Label: q.Name},
 	}
 	spec := pageHeadingSpec{
-		destinationID: destinationQuickRequests, items: itemsBreadcrumb, selected: "title",
-		focusable: true, onSelect: func(id string, ctx gui.EventCtx) {
+		DestinationID: destinationQuickRequests, Items: itemsBreadcrumb, Selected: "title",
+		Focusable: true, OnSelect: func(id string, ctx gui.EventCtx) {
 			if id == "ancestor-0" {
 				cur := gui.State[appState](ctx.Window)
 				cur.closePullRequestToolTerminal()

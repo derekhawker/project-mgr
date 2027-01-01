@@ -15,7 +15,7 @@ func TestTerminalWorkPageFlushesContentToWindowEdges(t *testing.T) {
 		State: state, Width: 1000, Height: 700,
 		OnInit: func(w *gui.Window) {
 			w.SetView(func(w *gui.Window) gui.View {
-				return workPageHeadingSpec(destinationTickets, "Work", "Workspace", nil, nil).layout(probe("terminal-probe"), true)
+				return workPageHeadingSpec(destinationTickets, "Work", "Workspace", nil, nil).Layout(probe("terminal-probe"), true)
 			})
 		},
 	})

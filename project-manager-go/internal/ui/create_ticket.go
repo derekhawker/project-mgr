@@ -18,6 +18,41 @@ type proposalActivityItem struct {
 	Status string
 }
 
+func proposalProgressRows(items []proposalActivityItem) []wizardProgressRow {
+	var rows []wizardProgressRow
+	for _, item := range items {
+		rows = append(rows, wizardProgressRow{Label: proposalToolSummary(item.Tool), Status: item.Status})
+	}
+	if len(rows) == 0 {
+		rows = []wizardProgressRow{{Label: "Preparing proposal", Status: "started"}}
+	}
+	return rows
+}
+
+// proposalToolSummary turns raw OpenCode tool activity into short, human
+// progress summaries for the modal progress panel.
+func proposalToolSummary(tool string) string {
+	normalized := strings.ToLower(strings.TrimSpace(tool))
+	switch normalized {
+	case "preparing ticket", "preparing tickets", "preparing":
+		return "Preparing proposal"
+	case "skill", "read":
+		return "Reviewing project guidance"
+	case "websearch", "webfetch":
+		return "Checking references"
+	case "write", "edit", "bash", "shell":
+		return "Researching workspace context"
+	case "":
+		return "Preparing proposal"
+	default:
+		summary := strings.ReplaceAll(strings.ReplaceAll(normalized, "_", " "), "-", " ")
+		if len(summary) > 40 {
+			summary = summary[:37] + "…"
+		}
+		return strings.ToUpper(summary[:1]) + summary[1:]
+	}
+}
+
 type createTicketState struct {
 	open             bool
 	steps            string // "idea", "review"

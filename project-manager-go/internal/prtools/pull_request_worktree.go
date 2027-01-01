@@ -1,4 +1,4 @@
-package ui
+package prtools
 
 import (
 	"bytes"
@@ -14,24 +14,25 @@ import (
 	"time"
 
 	app "github.com/derekhawker/project-mgr/project-manager-go/internal/app"
+	"github.com/derekhawker/project-mgr/project-manager-go/internal/repotools"
 	ticketfiles "github.com/derekhawker/project-mgr/project-manager-go/internal/ticketfiles"
 )
 
 const (
-	pullRequestWorktreesDirectoryName = "pull-request-worktrees"
-	pullRequestWorktreeLockName       = "provision.lock"
-	pullRequestWorktreeOwnershipName  = "owner.json"
-	pullRequestOwnershipFileLimit     = 4096
+	WorktreesDirectoryName = "pull-request-worktrees"
+	WorktreeLockName       = "provision.lock"
+	WorktreeOwnershipName  = "owner.json"
+	OwnershipFileLimit     = 4096
 )
 
-type pullRequestWorktreeOwnership struct {
+type WorktreeOwnership struct {
 	CommonDir  string `json:"common_dir"`
 	Repository string `json:"repository"`
 	Number     uint64 `json:"number"`
 	Head       string `json:"head"`
 }
 
-type pullRequestWorktreePaths struct {
+type WorktreePaths struct {
 	PrDir    string
 	HeadDir  string
 	Checkout string
@@ -39,7 +40,7 @@ type pullRequestWorktreePaths struct {
 	Marker   string
 }
 
-func validPullRequestRepositoryID(repositoryID string) bool {
+func ValidRepositoryID(repositoryID string) bool {
 	if repositoryID == "" || len(repositoryID) > 128 {
 		return false
 	}
@@ -51,13 +52,13 @@ func validPullRequestRepositoryID(repositoryID string) bool {
 	return true
 }
 
-func validPullRequestPathComponent(value string) bool {
+func ValidPathComponent(value string) bool {
 	return value != "" && value != "." && value != ".." && !strings.ContainsAny(value, `/\`) && filepath.Base(value) == value
 }
 
-// canonicalPullRequestAppData resolves the existing application-data directory.
+// CanonicalAppData resolves the existing application-data directory.
 // Provisioning refuses to create paths through symbolic links beneath it.
-func canonicalPullRequestAppData(appData string) (string, error) {
+func CanonicalAppData(appData string) (string, error) {
 	if strings.TrimSpace(appData) == "" {
 		return "", errors.New("Application data directory is unavailable.")
 	}
@@ -76,37 +77,37 @@ func canonicalPullRequestAppData(appData string) (string, error) {
 	return resolved, nil
 }
 
-func resolvePullRequestWorktreePaths(appData, repositoryID string, number uint64, head string) (pullRequestWorktreePaths, error) {
+func ResolveWorktreePaths(appData, repositoryID string, number uint64, head string) (WorktreePaths, error) {
 	head = strings.ToLower(head)
 	if strings.TrimSpace(appData) == "" {
-		return pullRequestWorktreePaths{}, errors.New("Application data directory is unavailable.")
+		return WorktreePaths{}, errors.New("Application data directory is unavailable.")
 	}
-	if !validPullRequestRepositoryID(repositoryID) {
-		return pullRequestWorktreePaths{}, errors.New("Invalid repository identifier for pull request tooling.")
+	if !ValidRepositoryID(repositoryID) {
+		return WorktreePaths{}, errors.New("Invalid repository identifier for pull request tooling.")
 	}
 	if number == 0 {
-		return pullRequestWorktreePaths{}, errors.New("Invalid pull request number.")
+		return WorktreePaths{}, errors.New("Invalid pull request number.")
 	}
-	if !validPullRequestCommitID(head) {
-		return pullRequestWorktreePaths{}, errors.New("Invalid pull request commit ID.")
+	if !ValidCommitID(head) {
+		return WorktreePaths{}, errors.New("Invalid pull request commit ID.")
 	}
-	prDir := filepath.Join(appData, pullRequestWorktreesDirectoryName, repositoryID, "pr-"+strconv.FormatUint(number, 10))
+	prDir := filepath.Join(appData, WorktreesDirectoryName, repositoryID, "pr-"+strconv.FormatUint(number, 10))
 	headDir := filepath.Join(prDir, "head-"+head)
-	return pullRequestWorktreePaths{
+	return WorktreePaths{
 		PrDir:    prDir,
 		HeadDir:  headDir,
 		Checkout: filepath.Join(headDir, "checkout"),
-		Lock:     filepath.Join(prDir, pullRequestWorktreeLockName),
-		Marker:   filepath.Join(headDir, pullRequestWorktreeOwnershipName),
+		Lock:     filepath.Join(prDir, WorktreeLockName),
+		Marker:   filepath.Join(headDir, WorktreeOwnershipName),
 	}, nil
 }
 
-// ensureSafePullRequestDirectories walks and creates the named directory chain
+// EnsureSafeDirectories walks and creates the named directory chain
 // beneath appData. Existing components must be real directories, not symlinks.
-func ensureSafePullRequestDirectories(appData string, components ...string) (string, error) {
+func EnsureSafeDirectories(appData string, components ...string) (string, error) {
 	current := appData
 	for _, component := range components {
-		if !validPullRequestPathComponent(component) {
+		if !ValidPathComponent(component) {
 			return "", errors.New("Invalid pull request worktree path component.")
 		}
 		current = filepath.Join(current, component)
@@ -136,7 +137,7 @@ func ensureSafePullRequestDirectories(appData string, components ...string) (str
 	return current, nil
 }
 
-func canonicalPullRequestRepository(repositoryName string) (string, bool) {
+func CanonicalRepository(repositoryName string) (string, bool) {
 	normalized := ticketfiles.NormalizeGitHubOrigin("https://github.com/" + repositoryName)
 	if normalized == "" {
 		return "", false
@@ -144,7 +145,7 @@ func canonicalPullRequestRepository(repositoryName string) (string, bool) {
 	return strings.TrimPrefix(normalized, "https://github.com/"), true
 }
 
-func canonicalPullRequestSourceRoot(root string) (string, error) {
+func CanonicalSourceRoot(root string) (string, error) {
 	resolved, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return "", errors.New("Workspace repository is unavailable.")
@@ -157,7 +158,7 @@ func canonicalPullRequestSourceRoot(root string) (string, error) {
 	if err != nil || !info.IsDir() {
 		return "", errors.New("Workspace repository is unavailable.")
 	}
-	output, err := runGitPRInspect(resolved, 20*time.Second, 4096, "rev-parse", "--show-toplevel")
+	output, err := RunGitInspect(resolved, 20*time.Second, 4096, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", errors.New("Workspace repository is unavailable.")
 	}
@@ -172,8 +173,8 @@ func canonicalPullRequestSourceRoot(root string) (string, error) {
 	return resolved, nil
 }
 
-func pullRequestGitCommonDir(directory string) (string, error) {
-	output, err := runGitPRInspect(directory, 20*time.Second, 4096, "rev-parse", "--git-common-dir")
+func GitCommonDir(directory string) (string, error) {
+	output, err := RunGitInspect(directory, 20*time.Second, 4096, "rev-parse", "--git-common-dir")
 	if err != nil {
 		return "", errors.New("Could not verify the Git common directory.")
 	}
@@ -196,17 +197,17 @@ func pullRequestGitCommonDir(directory string) (string, error) {
 	return resolved, nil
 }
 
-// verifyPullRequestToolHead re-checks GitHub for the displayed head before any
+// VerifyToolHead re-checks GitHub for the displayed head before any
 // checkout is provisioned or a tool is launched.
-func verifyPullRequestToolHead(runner ghRunner, repositoryName string, number uint64, expectedHead string) error {
-	repository, ok := canonicalPullRequestRepository(repositoryName)
+func VerifyToolHead(runner GHRunner, repositoryName string, number uint64, expectedHead string) error {
+	repository, ok := CanonicalRepository(repositoryName)
 	if !ok {
 		return errors.New("Invalid GitHub repository.")
 	}
-	if number == 0 || !validPullRequestCommitID(expectedHead) {
+	if number == 0 || !ValidCommitID(expectedHead) {
 		return errors.New("Invalid pull request identity.")
 	}
-	_, head, err := fetchGitHubPullRequestCommits(runner, repository, number)
+	_, head, err := FetchGitHubPullRequestCommits(runner, repository, number)
 	if err != nil {
 		return err
 	}
@@ -216,8 +217,8 @@ func verifyPullRequestToolHead(runner ghRunner, repositoryName string, number ui
 	return nil
 }
 
-func verifyPullRequestSourceOrigin(root, repository string) error {
-	output, err := runGitPRInspect(root, 20*time.Second, 4096, "remote", "get-url", "origin")
+func VerifySourceOrigin(root, repository string) error {
+	output, err := RunGitInspect(root, 20*time.Second, 4096, "remote", "get-url", "origin")
 	if err != nil {
 		return errors.New("Workspace repository has no verified GitHub origin.")
 	}
@@ -229,60 +230,60 @@ func verifyPullRequestSourceOrigin(root, repository string) error {
 	return nil
 }
 
-// ensurePullRequestToolCheckout verifies the current GitHub head, ensures the
+// EnsureToolCheckout verifies the current GitHub head, ensures the
 // exact pinned commit is present in the source repository, and lazily creates
 // or reuses only a verified application-owned detached worktree.
-func ensurePullRequestToolCheckout(appData, root, repositoryID, repositoryName string, number uint64, expectedHead string, runner ghRunner) (string, error) {
+func EnsureToolCheckout(appData, root, repositoryID, repositoryName string, number uint64, expectedHead string, runner GHRunner) (string, error) {
 	expectedHead = strings.ToLower(expectedHead)
-	repository, ok := canonicalPullRequestRepository(repositoryName)
+	repository, ok := CanonicalRepository(repositoryName)
 	if !ok {
 		return "", errors.New("Invalid GitHub repository.")
 	}
-	if err := verifyPullRequestToolHead(runner, repository, number, expectedHead); err != nil {
+	if err := VerifyToolHead(runner, repository, number, expectedHead); err != nil {
 		return "", err
 	}
-	canonicalRoot, err := canonicalPullRequestSourceRoot(root)
+	canonicalRoot, err := CanonicalSourceRoot(root)
 	if err != nil {
 		return "", err
 	}
-	if err := ensurePullRequestCommit(canonicalRoot, number, expectedHead, fmt.Sprintf("refs/pull/%d/head", number)); err != nil {
+	if err := EnsurePullRequestCommit(canonicalRoot, number, expectedHead, fmt.Sprintf("refs/pull/%d/head", number)); err != nil {
 		return "", err
 	}
-	return ensurePullRequestWorktree(appData, canonicalRoot, repositoryID, repository, number, expectedHead)
+	return EnsureWorktree(appData, canonicalRoot, repositoryID, repository, number, expectedHead)
 }
 
-func ensurePullRequestWorktree(appData, root, repositoryID, repositoryName string, number uint64, head string) (string, error) {
+func EnsureWorktree(appData, root, repositoryID, repositoryName string, number uint64, head string) (string, error) {
 	head = strings.ToLower(head)
-	if !validPullRequestCommitID(head) {
+	if !ValidCommitID(head) {
 		return "", errors.New("Invalid pull request commit ID.")
 	}
-	repository, ok := canonicalPullRequestRepository(repositoryName)
+	repository, ok := CanonicalRepository(repositoryName)
 	if !ok {
 		return "", errors.New("Invalid GitHub repository.")
 	}
-	canonicalRoot, err := canonicalPullRequestSourceRoot(root)
+	canonicalRoot, err := CanonicalSourceRoot(root)
 	if err != nil {
 		return "", err
 	}
-	if _, err := runGitPRInspect(canonicalRoot, 20*time.Second, 4096, "cat-file", "-e", head+"^{commit}"); err != nil {
+	if _, err := RunGitInspect(canonicalRoot, 20*time.Second, 4096, "cat-file", "-e", head+"^{commit}"); err != nil {
 		return "", errors.New("Pull request commit is unavailable in the repository.")
 	}
-	if err := verifyPullRequestSourceOrigin(canonicalRoot, repository); err != nil {
+	if err := VerifySourceOrigin(canonicalRoot, repository); err != nil {
 		return "", err
 	}
-	commonDir, err := pullRequestGitCommonDir(canonicalRoot)
+	commonDir, err := GitCommonDir(canonicalRoot)
 	if err != nil {
 		return "", err
 	}
-	canonicalAppData, err := canonicalPullRequestAppData(appData)
+	canonicalAppData, err := CanonicalAppData(appData)
 	if err != nil {
 		return "", err
 	}
-	paths, err := resolvePullRequestWorktreePaths(canonicalAppData, repositoryID, number, head)
+	paths, err := ResolveWorktreePaths(canonicalAppData, repositoryID, number, head)
 	if err != nil {
 		return "", err
 	}
-	registeredRoots, err := pullRequestRegisteredWorktreeRoots(canonicalRoot)
+	registeredRoots, err := RegisteredWorktreeRoots(canonicalRoot)
 	if err != nil {
 		return "", err
 	}
@@ -292,7 +293,7 @@ func ensurePullRequestWorktree(appData, root, repositoryID, repositoryName strin
 		}
 	}
 	prDirName := "pr-" + strconv.FormatUint(number, 10)
-	if _, err := ensureSafePullRequestDirectories(canonicalAppData, pullRequestWorktreesDirectoryName, repositoryID, prDirName); err != nil {
+	if _, err := EnsureSafeDirectories(canonicalAppData, WorktreesDirectoryName, repositoryID, prDirName); err != nil {
 		return "", err
 	}
 	lockFile, err := os.OpenFile(paths.Lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -324,7 +325,7 @@ func ensurePullRequestWorktree(appData, root, repositoryID, repositoryName strin
 			return "", errors.New("Could not inspect the pull request checkout path.")
 		}
 		if markerErr == nil || checkoutErr == nil {
-			if err := verifyPullRequestWorktree(canonicalRoot, paths, commonDir, repository, number, head); err != nil {
+			if err := VerifyWorktree(canonicalRoot, paths, commonDir, repository, number, head); err != nil {
 				return "", err
 			}
 			return paths.Checkout, nil
@@ -356,36 +357,36 @@ func ensurePullRequestWorktree(appData, root, repositoryID, repositoryName strin
 	default:
 		return "", errors.New("Could not inspect the pull request checkout path.")
 	}
-	if _, err := runGitPR(canonicalRoot, 60*time.Second, 1024*1024, "worktree", "add", "--detach", paths.Checkout, head); err != nil {
+	if _, err := RunGit(canonicalRoot, 60*time.Second, 1024*1024, "worktree", "add", "--detach", paths.Checkout, head); err != nil {
 		return "", fmt.Errorf("Could not create the pull request checkout: %v", err)
 	}
-	if err := verifyPullRequestCheckoutGitState(canonicalRoot, paths.Checkout, commonDir, repository, head, true); err != nil {
+	if err := VerifyCheckoutGitState(canonicalRoot, paths.Checkout, commonDir, repository, head, true); err != nil {
 		return "", err
 	}
-	ownership := pullRequestWorktreeOwnership{
+	ownership := WorktreeOwnership{
 		CommonDir: commonDir, Repository: repository, Number: number, Head: head,
 	}
-	if err := writePullRequestWorktreeOwnership(paths.Marker, ownership); err != nil {
+	if err := WriteWorktreeOwnership(paths.Marker, ownership); err != nil {
 		return "", err
 	}
 	return paths.Checkout, nil
 }
 
-func verifyPullRequestWorktree(root string, paths pullRequestWorktreePaths, commonDir, repository string, number uint64, head string) error {
-	ownership, err := readPullRequestWorktreeOwnership(paths.Marker)
+func VerifyWorktree(root string, paths WorktreePaths, commonDir, repository string, number uint64, head string) error {
+	ownership, err := ReadWorktreeOwnership(paths.Marker)
 	if err != nil {
 		return errors.New("Pull request checkout is not owned by this application.")
 	}
-	expected := pullRequestWorktreeOwnership{
+	expected := WorktreeOwnership{
 		CommonDir: commonDir, Repository: repository, Number: number, Head: head,
 	}
 	if ownership != expected {
 		return errors.New("Pull request checkout ownership does not match this pull request.")
 	}
-	return verifyPullRequestCheckoutGitState(root, paths.Checkout, commonDir, repository, head, false)
+	return VerifyCheckoutGitState(root, paths.Checkout, commonDir, repository, head, false)
 }
 
-func verifyPullRequestCheckoutGitState(root, checkout, commonDir, repository, head string, requireClean bool) error {
+func VerifyCheckoutGitState(root, checkout, commonDir, repository, head string, requireClean bool) error {
 	info, err := os.Lstat(checkout)
 	if err != nil {
 		return errors.New("Pull request checkout is incomplete.")
@@ -408,11 +409,11 @@ func verifyPullRequestCheckoutGitState(root, checkout, commonDir, repository, he
 	if err != nil || filepath.Clean(resolved) != filepath.Clean(expectedPath) {
 		return errors.New("Pull request checkout path is not canonical.")
 	}
-	actualCommon, err := pullRequestGitCommonDir(checkout)
+	actualCommon, err := GitCommonDir(checkout)
 	if err != nil || filepath.Clean(actualCommon) != filepath.Clean(commonDir) {
 		return errors.New("Pull request checkout belongs to a different Git repository.")
 	}
-	originOut, err := runGitPRInspect(checkout, 20*time.Second, 4096, "remote", "get-url", "origin")
+	originOut, err := RunGitInspect(checkout, 20*time.Second, 4096, "remote", "get-url", "origin")
 	if err != nil {
 		return errors.New("Pull request checkout has no verified GitHub origin.")
 	}
@@ -421,15 +422,15 @@ func verifyPullRequestCheckoutGitState(root, checkout, commonDir, repository, he
 	if origin == "" || origin != expectedOrigin {
 		return errors.New("Pull request checkout origin does not match the repository.")
 	}
-	headOut, err := runGitPRInspect(checkout, 20*time.Second, 4096, "rev-parse", "--verify", "HEAD^{commit}")
+	headOut, err := RunGitInspect(checkout, 20*time.Second, 4096, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil || !strings.EqualFold(strings.TrimSpace(string(headOut)), head) {
 		return errors.New("Pull request checkout HEAD does not match the pinned pull request head.")
 	}
-	branchOut, err := runGitPRInspect(checkout, 20*time.Second, 4096, "rev-parse", "--abbrev-ref", "HEAD")
+	branchOut, err := RunGitInspect(checkout, 20*time.Second, 4096, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil || strings.TrimSpace(string(branchOut)) != "HEAD" {
 		return errors.New("Pull request checkout must be detached.")
 	}
-	gitDirOut, err := runGitPRInspect(checkout, 20*time.Second, 4096, "rev-parse", "--absolute-git-dir")
+	gitDirOut, err := RunGitInspect(checkout, 20*time.Second, 4096, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return errors.New("Could not verify pull request checkout Git directory.")
 	}
@@ -456,7 +457,7 @@ func verifyPullRequestCheckoutGitState(root, checkout, commonDir, repository, he
 		}
 	}
 	if requireClean {
-		statusOut, err := runGitPRInspect(checkout, 30*time.Second, 1024*1024, "status", "--porcelain=v1", "--untracked-files=normal")
+		statusOut, err := RunGitInspect(checkout, 30*time.Second, 1024*1024, "status", "--porcelain=v1", "--untracked-files=normal")
 		if err != nil {
 			return errors.New("Could not verify pull request checkout status.")
 		}
@@ -464,15 +465,15 @@ func verifyPullRequestCheckoutGitState(root, checkout, commonDir, repository, he
 			return errors.New("Pull request checkout contains local changes.")
 		}
 	}
-	registered, err := pullRequestWorktreeRegistered(root, checkout)
+	registered, err := WorktreeRegistered(root, checkout)
 	if err != nil || !registered {
 		return errors.New("Pull request checkout is not a registered Git worktree.")
 	}
 	return nil
 }
 
-func pullRequestRegisteredWorktreeRoots(root string) ([]string, error) {
-	output, err := runGitPRInspect(root, 30*time.Second, 1024*1024, "worktree", "list", "--porcelain", "-z")
+func RegisteredWorktreeRoots(root string) ([]string, error) {
+	output, err := RunGitInspect(root, 30*time.Second, 1024*1024, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return nil, errors.New("Could not verify registered Git worktrees.")
 	}
@@ -500,7 +501,7 @@ func pullRequestRegisteredWorktreeRoots(root string) ([]string, error) {
 	return roots, nil
 }
 
-func pullRequestWorktreeRegistered(root, checkout string) (bool, error) {
+func WorktreeRegistered(root, checkout string) (bool, error) {
 	expected, err := filepath.EvalSymlinks(checkout)
 	if err != nil {
 		return false, err
@@ -509,7 +510,7 @@ func pullRequestWorktreeRegistered(root, checkout string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	roots, err := pullRequestRegisteredWorktreeRoots(root)
+	roots, err := RegisteredWorktreeRoots(root)
 	if err != nil {
 		return false, err
 	}
@@ -521,34 +522,34 @@ func pullRequestWorktreeRegistered(root, checkout string) (bool, error) {
 	return false, nil
 }
 
-func readPullRequestWorktreeOwnership(markerPath string) (pullRequestWorktreeOwnership, error) {
+func ReadWorktreeOwnership(markerPath string) (WorktreeOwnership, error) {
 	info, err := os.Lstat(markerPath)
 	if err != nil {
-		return pullRequestWorktreeOwnership{}, err
+		return WorktreeOwnership{}, err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return pullRequestWorktreeOwnership{}, errors.New("Pull request checkout ownership marker is invalid.")
+		return WorktreeOwnership{}, errors.New("Pull request checkout ownership marker is invalid.")
 	}
-	if info.Size() <= 0 || info.Size() > pullRequestOwnershipFileLimit {
-		return pullRequestWorktreeOwnership{}, errors.New("Pull request checkout ownership marker is invalid.")
+	if info.Size() <= 0 || info.Size() > OwnershipFileLimit {
+		return WorktreeOwnership{}, errors.New("Pull request checkout ownership marker is invalid.")
 	}
 	file, err := os.OpenFile(markerPath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return pullRequestWorktreeOwnership{}, err
+		return WorktreeOwnership{}, err
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, pullRequestOwnershipFileLimit+1))
-	if err != nil || len(data) > pullRequestOwnershipFileLimit {
-		return pullRequestWorktreeOwnership{}, errors.New("Pull request checkout ownership marker is invalid.")
+	data, err := io.ReadAll(io.LimitReader(file, OwnershipFileLimit+1))
+	if err != nil || len(data) > OwnershipFileLimit {
+		return WorktreeOwnership{}, errors.New("Pull request checkout ownership marker is invalid.")
 	}
-	var ownership pullRequestWorktreeOwnership
+	var ownership WorktreeOwnership
 	if err := json.Unmarshal(data, &ownership); err != nil {
-		return pullRequestWorktreeOwnership{}, errors.New("Pull request checkout ownership marker is invalid.")
+		return WorktreeOwnership{}, errors.New("Pull request checkout ownership marker is invalid.")
 	}
 	return ownership, nil
 }
 
-func writePullRequestWorktreeOwnership(markerPath string, ownership pullRequestWorktreeOwnership) error {
+func WriteWorktreeOwnership(markerPath string, ownership WorktreeOwnership) error {
 	if info, err := os.Lstat(markerPath); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			return errors.New("Pull request checkout ownership marker is invalid.")
@@ -590,7 +591,7 @@ func writePullRequestWorktreeOwnership(markerPath string, ownership pullRequestW
 	return nil
 }
 
-var pullRequestLockfiles = []struct {
+var Lockfiles = []struct {
 	name    string
 	manager string
 }{
@@ -600,14 +601,14 @@ var pullRequestLockfiles = []struct {
 	{name: "npm-shrinkwrap.json", manager: "npm"},
 }
 
-type pullRequestPackageManager struct {
+type PackageManager struct {
 	Manager    string
 	InstallDir string
 	Lockfile   string
 }
 
-func pullRequestLockfileManager(name string) (string, bool) {
-	for _, lockfile := range pullRequestLockfiles {
+func LockfileManager(name string) (string, bool) {
+	for _, lockfile := range Lockfiles {
 		if lockfile.name == name {
 			return lockfile.manager, true
 		}
@@ -615,7 +616,7 @@ func pullRequestLockfileManager(name string) (string, bool) {
 	return "", false
 }
 
-func canonicalPullRequestCheckout(checkout string) (string, error) {
+func CanonicalCheckout(checkout string) (string, error) {
 	if strings.TrimSpace(checkout) == "" {
 		return "", errors.New("Pull request checkout is unavailable.")
 	}
@@ -634,31 +635,31 @@ func canonicalPullRequestCheckout(checkout string) (string, error) {
 	return resolved, nil
 }
 
-// detectPullRequestPackageManager finds the supported pnpm/yarn/npm lockfile
+// DetectPackageManager finds the supported pnpm/yarn/npm lockfile
 // for a package directory, walking up to the checkout root. It never reads
 // lockfiles outside the checkout, rejects symlinks and non-regular lockfiles,
 // and fails closed when a directory contains multiple lockfiles.
-func detectPullRequestPackageManager(checkout, packageDirectory string) (pullRequestPackageManager, error) {
-	root, err := canonicalPullRequestCheckout(checkout)
+func DetectPackageManager(checkout, packageDirectory string) (PackageManager, error) {
+	root, err := CanonicalCheckout(checkout)
 	if err != nil {
-		return pullRequestPackageManager{}, err
+		return PackageManager{}, err
 	}
 	if packageDirectory == "" {
 		packageDirectory = root
 	}
 	if !filepath.IsAbs(packageDirectory) {
-		return pullRequestPackageManager{}, errors.New("Pull request tool directory must be absolute.")
+		return PackageManager{}, errors.New("Pull request tool directory must be absolute.")
 	}
 	resolved, err := filepath.EvalSymlinks(packageDirectory)
 	if err != nil {
-		return pullRequestPackageManager{}, errors.New("Pull request tool directory is unavailable.")
+		return PackageManager{}, errors.New("Pull request tool directory is unavailable.")
 	}
 	resolved, err = filepath.Abs(resolved)
 	if err != nil || !app.PathWithin(resolved, root) {
-		return pullRequestPackageManager{}, errors.New("Pull request tool directory must be inside the checkout.")
+		return PackageManager{}, errors.New("Pull request tool directory must be inside the checkout.")
 	}
 	if info, err := os.Stat(resolved); err != nil || !info.IsDir() {
-		return pullRequestPackageManager{}, errors.New("Pull request tool directory is unavailable.")
+		return PackageManager{}, errors.New("Pull request tool directory is unavailable.")
 	}
 	for current := resolved; ; {
 		var found []struct {
@@ -666,20 +667,20 @@ func detectPullRequestPackageManager(checkout, packageDirectory string) (pullReq
 			manager string
 			path    string
 		}
-		for _, lockfile := range pullRequestLockfiles {
+		for _, lockfile := range Lockfiles {
 			lockPath := filepath.Join(current, lockfile.name)
 			info, err := os.Lstat(lockPath)
 			if os.IsNotExist(err) {
 				continue
 			}
 			if err != nil {
-				return pullRequestPackageManager{}, fmt.Errorf("Could not inspect package manager lockfile %s.", lockPath)
+				return PackageManager{}, fmt.Errorf("Could not inspect package manager lockfile %s.", lockPath)
 			}
 			if info.Mode()&os.ModeSymlink != 0 {
-				return pullRequestPackageManager{}, fmt.Errorf("Package manager lockfile %s must not be a symbolic link.", lockPath)
+				return PackageManager{}, fmt.Errorf("Package manager lockfile %s must not be a symbolic link.", lockPath)
 			}
 			if !info.Mode().IsRegular() {
-				return pullRequestPackageManager{}, fmt.Errorf("Package manager lockfile %s must be a regular file.", lockPath)
+				return PackageManager{}, fmt.Errorf("Package manager lockfile %s must be a regular file.", lockPath)
 			}
 			found = append(found, struct {
 				name    string
@@ -692,10 +693,10 @@ func detectPullRequestPackageManager(checkout, packageDirectory string) (pullReq
 			for _, item := range found {
 				names = append(names, item.name)
 			}
-			return pullRequestPackageManager{}, fmt.Errorf("Multiple package manager lockfiles were found in %s: %s. Remove or resolve them before running pull request tools.", current, strings.Join(names, ", "))
+			return PackageManager{}, fmt.Errorf("Multiple package manager lockfiles were found in %s: %s. Remove or resolve them before running pull request tools.", current, strings.Join(names, ", "))
 		}
 		if len(found) == 1 {
-			return pullRequestPackageManager{Manager: found[0].manager, InstallDir: current, Lockfile: found[0].path}, nil
+			return PackageManager{Manager: found[0].manager, InstallDir: current, Lockfile: found[0].path}, nil
 		}
 		if filepath.Clean(current) == filepath.Clean(root) {
 			break
@@ -706,39 +707,39 @@ func detectPullRequestPackageManager(checkout, packageDirectory string) (pullReq
 		}
 		current = parent
 	}
-	return pullRequestPackageManager{Manager: "npm", InstallDir: resolved}, nil
+	return PackageManager{Manager: "npm", InstallDir: resolved}, nil
 }
 
-func pullRequestDependenciesMissing(installDirectory string) bool {
+func DependenciesMissing(installDirectory string) bool {
 	modules, err := os.Lstat(filepath.Join(installDirectory, "node_modules"))
 	return err != nil || modules.Mode()&os.ModeSymlink != 0 || !modules.IsDir()
 }
 
-// pullRequestInstallState reports the root package manager and whether the
+// InstallState reports the root package manager and whether the
 // verified managed checkout lacks root node_modules. Discovery never creates a
 // checkout, so a missing managed checkout reports dependencies absent.
-func pullRequestInstallState(appData, repositoryID, repositoryName string, number uint64, head, commonDir, fallbackManager string) (string, bool, error) {
+func InstallState(appData, repositoryID, repositoryName string, number uint64, head, commonDir, fallbackManager string) (string, bool, error) {
 	manager := fallbackManager
 	if manager == "" {
 		manager = "npm"
 	}
-	repository, ok := canonicalPullRequestRepository(repositoryName)
+	repository, ok := CanonicalRepository(repositoryName)
 	if !ok || commonDir == "" {
 		return manager, true, nil
 	}
-	canonicalAppData, err := canonicalPullRequestAppData(appData)
+	canonicalAppData, err := CanonicalAppData(appData)
 	if err != nil {
 		return manager, true, nil
 	}
-	paths, err := resolvePullRequestWorktreePaths(canonicalAppData, repositoryID, number, strings.ToLower(head))
+	paths, err := ResolveWorktreePaths(canonicalAppData, repositoryID, number, strings.ToLower(head))
 	if err != nil {
 		return manager, true, nil
 	}
-	ownership, err := readPullRequestWorktreeOwnership(paths.Marker)
+	ownership, err := ReadWorktreeOwnership(paths.Marker)
 	if err != nil {
 		return manager, true, nil
 	}
-	expected := pullRequestWorktreeOwnership{
+	expected := WorktreeOwnership{
 		CommonDir: commonDir, Repository: repository, Number: number, Head: strings.ToLower(head),
 	}
 	if ownership != expected {
@@ -748,61 +749,61 @@ func pullRequestInstallState(appData, repositoryID, repositoryName string, numbe
 	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 		return manager, true, nil
 	}
-	detected, err := detectPullRequestPackageManager(paths.Checkout, paths.Checkout)
+	detected, err := DetectPackageManager(paths.Checkout, paths.Checkout)
 	if err != nil {
 		return "", false, err
 	}
-	return detected.Manager, pullRequestDependenciesMissing(paths.Checkout), nil
+	return detected.Manager, DependenciesMissing(paths.Checkout), nil
 }
 
-func pullRequestInstallNeeded(appData, repositoryID, repositoryName string, number uint64, head, commonDir string) bool {
-	_, needed, _ := pullRequestInstallState(appData, repositoryID, repositoryName, number, head, commonDir, "npm")
+func InstallNeeded(appData, repositoryID, repositoryName string, number uint64, head, commonDir string) bool {
+	_, needed, _ := InstallState(appData, repositoryID, repositoryName, number, head, commonDir, "npm")
 	return needed
 }
 
-// pullRequestToolLaunchSpec restricts PR tools to repository commands and maps
+// ToolLaunchSpec restricts PR tools to repository commands and maps
 // the discovered command to an interactive argv launch. Package scripts also
 // carry a lockfile-detected dependency install prerequisite when node_modules is
 // missing in the lockfile's directory.
-func pullRequestToolLaunchSpec(checkout, kind, directory, name string) (toolTermSpec, error) {
+func ToolLaunchSpec(checkout, kind, directory, name string) (repotools.TermSpec, error) {
 	switch kind {
 	case "npm_install", "npm_script", "make_target":
 	default:
-		return toolTermSpec{}, errors.New("Unknown pull request tool.")
+		return repotools.TermSpec{}, errors.New("Unknown pull request tool.")
 	}
-	canonicalCheckout, target, err := resolveRepoToolTarget(checkout, directory)
+	canonicalCheckout, target, err := repotools.ResolveToolTarget(checkout, directory)
 	if err != nil {
-		return toolTermSpec{}, err
+		return repotools.TermSpec{}, err
 	}
 	switch kind {
 	case "make_target":
-		spec, err := repoLaunchSpec(canonicalCheckout, directory, kind, name)
+		spec, err := repotools.LaunchSpec(canonicalCheckout, directory, kind, name)
 		if err != nil {
-			return toolTermSpec{}, err
+			return repotools.TermSpec{}, err
 		}
-		if _, err := detectPullRequestPackageManager(canonicalCheckout, spec.Directory); err != nil {
-			return toolTermSpec{}, err
+		if _, err := DetectPackageManager(canonicalCheckout, spec.Directory); err != nil {
+			return repotools.TermSpec{}, err
 		}
 		spec.Checkout = canonicalCheckout
 		spec.Interactive = true
 		return spec, nil
 	case "npm_install":
 		if filepath.Clean(target) != filepath.Clean(canonicalCheckout) ||
-			!fileExists(filepath.Join(target, "package.json")) {
-			return toolTermSpec{}, errors.New("The selected pull request tool is no longer available.")
+			!repotools.FileExists(filepath.Join(target, "package.json")) {
+			return repotools.TermSpec{}, errors.New("The selected pull request tool is no longer available.")
 		}
-		detected, err := detectPullRequestPackageManager(canonicalCheckout, target)
+		detected, err := DetectPackageManager(canonicalCheckout, target)
 		if err != nil {
-			return toolTermSpec{}, err
+			return repotools.TermSpec{}, err
 		}
-		if !pullRequestDependenciesMissing(detected.InstallDir) {
-			return toolTermSpec{}, errors.New("The selected pull request tool is no longer available.")
+		if !DependenciesMissing(detected.InstallDir) {
+			return repotools.TermSpec{}, errors.New("The selected pull request tool is no longer available.")
 		}
-		executable, err := resolveExecutable(detected.Manager)
+		executable, err := repotools.ResolveExecutable(detected.Manager)
 		if err != nil {
-			return toolTermSpec{}, err
+			return repotools.TermSpec{}, err
 		}
-		return toolTermSpec{
+		return repotools.TermSpec{
 			Label:       detected.Manager + " install",
 			Executable:  executable,
 			Args:        []string{"install"},
@@ -811,31 +812,31 @@ func pullRequestToolLaunchSpec(checkout, kind, directory, name string) (toolTerm
 			Interactive: true,
 		}, nil
 	case "npm_script":
-		spec, err := repoLaunchSpec(canonicalCheckout, directory, kind, name)
+		spec, err := repotools.LaunchSpec(canonicalCheckout, directory, kind, name)
 		if err != nil {
-			return toolTermSpec{}, err
+			return repotools.TermSpec{}, err
 		}
-		detected, err := detectPullRequestPackageManager(canonicalCheckout, spec.Directory)
+		detected, err := DetectPackageManager(canonicalCheckout, spec.Directory)
 		if err != nil {
-			return toolTermSpec{}, err
+			return repotools.TermSpec{}, err
 		}
 		spec.Checkout = canonicalCheckout
 		spec.Interactive = true
-		if pullRequestDependenciesMissing(detected.InstallDir) {
-			executable, err := resolveExecutable(detected.Manager)
+		if DependenciesMissing(detected.InstallDir) {
+			executable, err := repotools.ResolveExecutable(detected.Manager)
 			if err != nil {
-				return toolTermSpec{}, err
+				return repotools.TermSpec{}, err
 			}
-			spec.Install = &toolInstallSpec{Executable: executable, Directory: detected.InstallDir}
+			spec.Install = &repotools.InstallSpec{Executable: executable, Directory: detected.InstallDir}
 		}
 		return spec, nil
 	}
-	return toolTermSpec{}, errors.New("Unknown pull request tool.")
+	return repotools.TermSpec{}, errors.New("Unknown pull request tool.")
 }
 
-// verifyPullRequestToolDefinitionClean ensures the selected tool executes the
+// VerifyToolDefinitionClean ensures the selected tool executes the
 // pinned head's package.json/Makefile definitions rather than local edits.
-func verifyPullRequestToolDefinitionClean(checkout, kind, targetDirectory string) error {
+func VerifyToolDefinitionClean(checkout, kind, targetDirectory string) error {
 	if checkout == "" || targetDirectory == "" {
 		return errors.New("Pull request checkout is unavailable.")
 	}
@@ -855,7 +856,7 @@ func verifyPullRequestToolDefinitionClean(checkout, kind, targetDirectory string
 			if relative != "." {
 				relativePath = filepath.ToSlash(filepath.Join(relative, name))
 			}
-			output, err := runGitPRInspect(checkout, 20*time.Second, 4096, "ls-tree", "-z", "HEAD", "--", ":(literal)"+relativePath)
+			output, err := RunGitInspect(checkout, 20*time.Second, 4096, "ls-tree", "-z", "HEAD", "--", ":(literal)"+relativePath)
 			if err == nil && len(output) > 0 {
 				chosen = index
 				break
@@ -876,7 +877,7 @@ func verifyPullRequestToolDefinitionClean(checkout, kind, targetDirectory string
 		}
 		args = append(args, ":(literal)"+relativePath)
 	}
-	output, err := runGitPRInspect(checkout, 30*time.Second, 1024*1024, args...)
+	output, err := RunGitInspect(checkout, 30*time.Second, 1024*1024, args...)
 	if err != nil {
 		return errors.New("Could not verify pull request tool definitions.")
 	}
@@ -886,7 +887,7 @@ func verifyPullRequestToolDefinitionClean(checkout, kind, targetDirectory string
 	return nil
 }
 
-func pullRequestToolEntryLabel(entry repoToolEntry) string {
+func ToolEntryLabel(entry repotools.Entry) string {
 	if entry.Directory == "" || entry.Directory == "." {
 		return entry.Name + " · repository root"
 	}

@@ -1,6 +1,10 @@
 ---
 paths:
-  - "project-manager-go/**"
+  - "project-manager-go/internal/ui/**/*.go"
+  - "project-manager-go/main.go"
+  - "project-manager-go/Makefile"
+  - "project-manager-go/scripts/**"
+  - "project-manager-go/third_party/go-gui/**/*.go"
 ---
 
 # Go preview loop

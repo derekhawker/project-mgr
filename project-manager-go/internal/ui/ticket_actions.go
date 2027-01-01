@@ -211,7 +211,7 @@ func workspaceTicketToolbar(window *gui.Window, state *appState) gui.View {
 
 func ticketWorkPage(w *gui.Window, state *appState) gui.View {
 	spec, content, flush := ticketWorkPageParts(w, state)
-	return spec.layout(content, flush)
+	return spec.Layout(content, flush)
 }
 
 // ticketWorkPageParts returns the masthead and full-bleed terminal body for a

@@ -90,7 +90,6 @@ type appState struct {
 	ticketArchive             ticketAutoArchiveState
 	workspaceLoading          bool
 	pendingTicketRefresh      bool
-	dropdownQueries           map[string]string
 }
 
 func Main() {
@@ -218,8 +217,6 @@ func appTicketArchiveNoticeBanner(message string) gui.View {
 		},
 	})
 }
-
-const ticketWorkSidebarGutterWidth float32 = 24
 
 func ticketWorkChromeActive(state *appState) bool {
 	return state != nil && state.activeQuickRequestID == "" &&

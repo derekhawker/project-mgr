@@ -168,10 +168,10 @@ func TestMultilineInputReservesScrollbarPaddingAndOverlayGeometry(t *testing.T) 
 	longWrapped := strings.TrimSuffix(strings.Repeat("wrapped line content\n", 60), "\n")
 	longLine := strings.Repeat("x", 1200)
 	for _, tc := range []struct {
-		name            string
-		text            string
-		wantVertical    bool
-		wantHorizontal  bool
+		name           string
+		text           string
+		wantVertical   bool
+		wantHorizontal bool
 	}{
 		{"both", longWide, true, true},
 		{"verticalOnly", longWrapped, true, false},
@@ -237,18 +237,18 @@ func TestMultilineInputReservesScrollbarPaddingAndOverlayGeometry(t *testing.T) 
 			}
 			// The frame's AmendLayout closure must populate the overlay during
 			// the live render path, not only via a manual sync call.
-			if overlay.vertical.visible != tc.wantVertical {
+			if overlay.Vertical.Visible != tc.wantVertical {
 				t.Fatalf("vertical scrollbar visible = %v, want %v (state=%+v)",
-					overlay.vertical.visible, tc.wantVertical, overlay.vertical)
+					overlay.Vertical.Visible, tc.wantVertical, overlay.Vertical)
 			}
-			if overlay.horizontal.visible != tc.wantHorizontal {
+			if overlay.Horizontal.Visible != tc.wantHorizontal {
 				t.Fatalf("horizontal scrollbar visible = %v, want %v (state=%+v)",
-					overlay.horizontal.visible, tc.wantHorizontal, overlay.horizontal)
+					overlay.Horizontal.Visible, tc.wantHorizontal, overlay.Horizontal)
 			}
 			if !tc.wantVertical && !tc.wantHorizontal {
 				return
 			}
-			h, v := overlay.horizontal, overlay.vertical
+			h, v := overlay.Horizontal, overlay.Vertical
 			fieldLeft := field.Shape.X - overlayShape.X
 			fieldTop := field.Shape.Y - overlayShape.Y
 			innerLeft := fieldLeft + field.Shape.SizeBorder
@@ -257,62 +257,62 @@ func TestMultilineInputReservesScrollbarPaddingAndOverlayGeometry(t *testing.T) 
 			innerBottom := fieldTop + field.Shape.Height - field.Shape.SizeBorder
 			contentRight := fieldLeft + field.Shape.Width - field.Shape.SizeBorder - field.Shape.Padding.Right
 			if tc.wantVertical {
-				if inputTestAbs((v.barX+v.barW)-innerRight) > 0.5 {
+				if inputTestAbs((v.BarX+v.BarW)-innerRight) > 0.5 {
 					t.Fatalf("vertical bar right = %.2f, want inner field right %.2f (preserve input border)",
-						v.barX+v.barW, innerRight)
+						v.BarX+v.BarW, innerRight)
 				}
-				if inputTestAbs(v.barX-contentRight) > 0.5 {
-					t.Fatalf("vertical bar left = %.2f, want field content right edge %.2f", v.barX, contentRight)
+				if inputTestAbs(v.BarX-contentRight) > 0.5 {
+					t.Fatalf("vertical bar left = %.2f, want field content right edge %.2f", v.BarX, contentRight)
 				}
-				if inputTestAbs(v.barY-innerTop) > 0.5 {
-					t.Fatalf("vertical bar top = %.2f, want inner field top %.2f", v.barY, innerTop)
+				if inputTestAbs(v.BarY-innerTop) > 0.5 {
+					t.Fatalf("vertical bar top = %.2f, want inner field top %.2f", v.BarY, innerTop)
 				}
 				wantBottom := innerBottom
 				if tc.wantHorizontal {
-					wantBottom -= h.barH
+					wantBottom -= h.BarH
 				}
-				if inputTestAbs((v.barY+v.barH)-wantBottom) > 0.5 {
+				if inputTestAbs((v.BarY+v.BarH)-wantBottom) > 0.5 {
 					t.Fatalf("vertical bar bottom = %.2f, want %.2f (full inner edge when horizontal bar hidden)",
-						v.barY+v.barH, wantBottom)
+						v.BarY+v.BarH, wantBottom)
 				}
-				if v.thumbW != v.barW || v.thumbH > v.barH {
+				if v.ThumbW != v.BarW || v.ThumbH > v.BarH {
 					t.Fatalf("vertical thumb geometry = %+v in bar %+v", v, v)
 				}
-				if v.thumbY < v.barY-0.5 || v.thumbY+v.thumbH > v.barY+v.barH+0.5 {
+				if v.ThumbY < v.BarY-0.5 || v.ThumbY+v.ThumbH > v.BarY+v.BarH+0.5 {
 					t.Fatalf("vertical thumb escapes bar: thumb=%+v bar=%+v", v, v)
 				}
 			}
 			if tc.wantHorizontal {
-				if inputTestAbs(h.barX-innerLeft) > 0.5 {
-					t.Fatalf("horizontal bar left = %.2f, want inner field left %.2f", h.barX, innerLeft)
+				if inputTestAbs(h.BarX-innerLeft) > 0.5 {
+					t.Fatalf("horizontal bar left = %.2f, want inner field left %.2f", h.BarX, innerLeft)
 				}
-				if inputTestAbs((h.barY+h.barH)-innerBottom) > 0.5 {
+				if inputTestAbs((h.BarY+h.BarH)-innerBottom) > 0.5 {
 					t.Fatalf("horizontal bar bottom = %.2f, want inner field bottom %.2f (preserve input border)",
-						h.barY+h.barH, innerBottom)
+						h.BarY+h.BarH, innerBottom)
 				}
 				wantRight := innerRight
 				if tc.wantVertical {
-					wantRight -= v.barW
+					wantRight -= v.BarW
 				}
-				if inputTestAbs((h.barX+h.barW)-wantRight) > 0.5 {
+				if inputTestAbs((h.BarX+h.BarW)-wantRight) > 0.5 {
 					t.Fatalf("horizontal bar right = %.2f, want %.2f (full inner edge when vertical bar hidden)",
-						h.barX+h.barW, wantRight)
+						h.BarX+h.BarW, wantRight)
 				}
-				if h.thumbH != h.barH || h.thumbW > h.barW {
+				if h.ThumbH != h.BarH || h.ThumbW > h.BarW {
 					t.Fatalf("horizontal thumb geometry = %+v in bar %+v", h, h)
 				}
-				if h.thumbX < h.barX-0.5 || h.thumbX+h.thumbW > h.barX+h.barW+0.5 {
+				if h.ThumbX < h.BarX-0.5 || h.ThumbX+h.ThumbW > h.BarX+h.BarW+0.5 {
 					t.Fatalf("horizontal thumb escapes bar: thumb=%+v bar=%+v", h, h)
 				}
 			}
 			if tc.wantVertical && tc.wantHorizontal {
-				if inputTestAbs((h.barX+h.barW)-v.barX) > 0.5 {
+				if inputTestAbs((h.BarX+h.BarW)-v.BarX) > 0.5 {
 					t.Fatalf("horizontal bar right = %.2f, vertical bar left = %.2f; bars should meet at the corner",
-						h.barX+h.barW, v.barX)
+						h.BarX+h.BarW, v.BarX)
 				}
-				if inputTestAbs((v.barY+v.barH)-h.barY) > 0.5 {
+				if inputTestAbs((v.BarY+v.BarH)-h.BarY) > 0.5 {
 					t.Fatalf("vertical bar bottom = %.2f, horizontal bar top = %.2f; bars should meet at the corner",
-						v.barY+v.barH, h.barY)
+						v.BarY+v.BarH, h.BarY)
 				}
 			}
 			assertStockBarMatchesOverlay := func(axis string, barLayout *gui.Layout, bar appInputScrollbarBar) {
@@ -321,25 +321,25 @@ func TestMultilineInputReservesScrollbarPaddingAndOverlayGeometry(t *testing.T) 
 					t.Fatalf("%s stock bar missing", axis)
 				}
 				got := barLayout.Shape
-				if inputTestAbs(got.X-overlayShape.X-bar.barX) > 0.5 ||
-					inputTestAbs(got.Y-overlayShape.Y-bar.barY) > 0.5 ||
-					inputTestAbs(got.Width-bar.barW) > 0.5 ||
-					inputTestAbs(got.Height-bar.barH) > 0.5 {
+				if inputTestAbs(got.X-overlayShape.X-bar.BarX) > 0.5 ||
+					inputTestAbs(got.Y-overlayShape.Y-bar.BarY) > 0.5 ||
+					inputTestAbs(got.Width-bar.BarW) > 0.5 ||
+					inputTestAbs(got.Height-bar.BarH) > 0.5 {
 					t.Fatalf("%s stock hit region = (%.1f,%.1f %.1fx%.1f), want overlay bar (%.1f,%.1f %.1fx%.1f)",
 						axis, got.X-overlayShape.X, got.Y-overlayShape.Y, got.Width, got.Height,
-						bar.barX, bar.barY, bar.barW, bar.barH)
+						bar.BarX, bar.BarY, bar.BarW, bar.BarH)
 				}
 				if len(barLayout.Children) == 0 || barLayout.Children[0].Shape == nil {
 					t.Fatalf("%s stock thumb missing", axis)
 				}
 				thumb := barLayout.Children[0].Shape
-				if inputTestAbs(thumb.X-overlayShape.X-bar.thumbX) > 0.5 ||
-					inputTestAbs(thumb.Y-overlayShape.Y-bar.thumbY) > 0.5 ||
-					inputTestAbs(thumb.Width-bar.thumbW) > 0.5 ||
-					inputTestAbs(thumb.Height-bar.thumbH) > 0.5 {
+				if inputTestAbs(thumb.X-overlayShape.X-bar.ThumbX) > 0.5 ||
+					inputTestAbs(thumb.Y-overlayShape.Y-bar.ThumbY) > 0.5 ||
+					inputTestAbs(thumb.Width-bar.ThumbW) > 0.5 ||
+					inputTestAbs(thumb.Height-bar.ThumbH) > 0.5 {
 					t.Fatalf("%s stock thumb = (%.1f,%.1f %.1fx%.1f), want overlay thumb (%.1f,%.1f %.1fx%.1f)",
 						axis, thumb.X-overlayShape.X, thumb.Y-overlayShape.Y, thumb.Width, thumb.Height,
-						bar.thumbX, bar.thumbY, bar.thumbW, bar.thumbH)
+						bar.ThumbX, bar.ThumbY, bar.ThumbW, bar.ThumbH)
 				}
 			}
 			if tc.wantHorizontal {
@@ -354,11 +354,11 @@ func TestMultilineInputReservesScrollbarPaddingAndOverlayGeometry(t *testing.T) 
 			if tc.wantVertical != tc.wantHorizontal {
 				var x, y float32
 				if tc.wantVertical {
-					x = field.Shape.X + field.Shape.Width - field.Shape.SizeBorder - v.barW/2
+					x = field.Shape.X + field.Shape.Width - field.Shape.SizeBorder - v.BarW/2
 					y = field.Shape.Y + field.Shape.Height - field.Shape.SizeBorder - 3
 				} else {
 					x = field.Shape.X + field.Shape.Width - field.Shape.SizeBorder - 3
-					y = field.Shape.Y + field.Shape.Height - field.Shape.SizeBorder - h.barH/2
+					y = field.Shape.Y + field.Shape.Height - field.Shape.SizeBorder - h.BarH/2
 				}
 				down := &gui.Event{Type: gui.EventMouseDown, MouseButton: gui.MouseLeft, MouseX: x, MouseY: y}
 				w.EventFn(down)
@@ -381,10 +381,10 @@ func TestMultilineInputReservesScrollbarPaddingAndOverlayGeometry(t *testing.T) 
 
 func TestInputScrollbarOverlayUsesTorOSHardwarePalette(t *testing.T) {
 	palette := appScrollbarLightPalette
-	if palette.track == gui.White || palette.groove == gui.White || palette.thumb == gui.White || palette.thumbBorder == gui.White {
+	if palette.Track == gui.White || palette.Groove == gui.White || palette.Thumb == gui.White || palette.ThumbBorder == gui.White {
 		t.Fatalf("input scrollbar palette = %+v, want TorOS hardware colors without white tracks", palette)
 	}
-	if !palette.track.Eq(torOSScrollTrack) || !palette.thumb.Eq(torOSScrollThumb) {
+	if !palette.Track.Eq(torOSScrollTrack) || !palette.Thumb.Eq(torOSScrollThumb) {
 		t.Fatalf("input scrollbar palette = %+v, want shared light TorOS palette", palette)
 	}
 }

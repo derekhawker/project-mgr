@@ -5,53 +5,9 @@ import (
 )
 
 const (
-	destinationTickets       = "tickets"
-	destinationQuickRequests = "quickRequests"
-	destinationWorkspaces    = "workspaces"
-	destinationPullRequests  = "pullRequests"
-	destinationPorts         = "ports"
-	destinationRepositories  = "repositories"
-
 	navigationRailCollapsedWidth float32 = 76
 	navigationRailExpandedWidth  float32 = 196
 )
-
-type navigationDestination struct {
-	ID     string
-	Accent appAccent
-	Short  string
-	Label  string
-	Icon   string
-}
-
-// appNavigationDestinations is the single source of truth for destination
-// labels, shortcuts, icons, and accents. Page breadcrumb icons derive their
-// accent from the destination id, never from user-written titles; the active
-// navigation item uses the neutral light-surface selection fill.
-var appNavigationDestinations = []navigationDestination{
-	{ID: destinationTickets, Accent: appAccentBlue, Short: "Tix", Label: "Tickets", Icon: "ticket"},
-	{ID: destinationQuickRequests, Accent: appAccentOchre, Short: "QRs", Label: "Quick requests", Icon: "list"},
-	{ID: destinationWorkspaces, Accent: appAccentGreen, Short: "Wksp", Label: "Workspaces", Icon: "folder"},
-	{ID: destinationPullRequests, Accent: appAccentLavender, Short: "PRs", Label: "Pull requests", Icon: "branch"},
-	{ID: destinationPorts, Accent: appAccentCyan, Short: "Ports", Label: "Ports", Icon: "ports"},
-	{ID: destinationRepositories, Accent: appAccentPurple, Short: "Repo", Label: "Repositories", Icon: "folderOpen"},
-}
-
-func findNavigationDestination(id string) (navigationDestination, bool) {
-	for _, destination := range appNavigationDestinations {
-		if destination.ID == id {
-			return destination, true
-		}
-	}
-	return navigationDestination{}, false
-}
-
-func appAccentForDestination(id string) appAccent {
-	if destination, ok := findNavigationDestination(id); ok {
-		return destination.Accent
-	}
-	return appAccentBlue
-}
 
 func (s *appState) currentDestination() string {
 	switch {

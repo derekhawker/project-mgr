@@ -1,4 +1,4 @@
-package ui
+package widgets
 
 import (
 	"fmt"
@@ -9,9 +9,11 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 )
 
+const dropdownQueryNamespace = "app-dropdown-query"
+
 // Icon paths mirror app/packages/ui-lib/Icon.jsx so native controls carry the
 // same glyphs as the Tauri application.
-var appIconPaths = map[string]string{
+var AppIconPaths = map[string]string{
 	"plus":           "M8 3v10M3 8h10",
 	"chevron":        "M4 6l4 4 4-4",
 	"chevronUp":      "M4 10l4-4 4 4",
@@ -43,8 +45,8 @@ var appIconPaths = map[string]string{
 	"ports":          "M2 4h12v8H2zM5 4v3h6V4M5 10h.1M8 10h.1M11 10h.1",
 }
 
-func appIconSvg(name string) string {
-	path := appIconPaths[name]
+func AppIconSvg(name string) string {
+	path := AppIconPaths[name]
 	if path == "" {
 		return ""
 	}
@@ -53,115 +55,115 @@ func appIconSvg(name string) string {
 	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="%s"/></svg>`, path)
 }
 
-func appIconCfg(name string, size float32, color gui.Color) gui.IconCfg {
-	cfg := gui.IconCfg{SvgData: appIconSvg(name), Size: size}
+func AppIconCfg(name string, size float32, color gui.Color) gui.IconCfg {
+	cfg := gui.IconCfg{SvgData: AppIconSvg(name), Size: size}
 	if color.IsSet() {
 		cfg.Color = color
 	}
 	return cfg
 }
 
-func appIcon(name string, size float32, color gui.Color) gui.View {
-	return gui.Icon(appIconCfg(name, size, color))
+func AppIcon(name string, size float32, color gui.Color) gui.View {
+	return gui.Icon(AppIconCfg(name, size, color))
 }
 
-func mutedIconColor() gui.Color {
+func MutedIconColor() gui.Color {
 	return gui.CurrentTheme().TextStyleBodySmall.Color
 }
 
-// appDecorativeIconColor gives file, folder, status, and tab icons the
+// AppDecorativeIconColor gives file, folder, status, and tab icons the
 // colorful TorOS hardware palette while structural chevrons stay muted. On
 // the sidebar scope the accents switch to darker variants so icons keep
 // clear contrast against the slate ground.
-func appDecorativeIconColor(name string) gui.Color {
-	sidebar := appIsSidebarTheme()
+func AppDecorativeIconColor(name string) gui.Color {
+	sidebar := AppIsSidebarTheme()
 	switch name {
 	case "folder", "folderOpen":
-		return appSidebarAwareColor(torOSIconFolder, torOSSidebarIconFolder)
+		return AppSidebarAwareColor(TorOSIconFolder, TorOSSidebarIconFolder)
 	case "fileText":
-		return appSidebarAwareColor(torOSIconFile, torOSSidebarIconBlue)
+		return AppSidebarAwareColor(TorOSIconFile, TorOSSidebarIconBlue)
 	case "terminal":
-		return appSidebarAwareColor(torOSIconGreen, torOSSidebarIconGreen)
+		return AppSidebarAwareColor(TorOSIconGreen, TorOSSidebarIconGreen)
 	case "ticket", "questionBubble", "questionMark", "refresh", "plus":
-		return appSidebarAwareColor(torOSBlue, torOSSidebarIconBlue)
+		return AppSidebarAwareColor(TorOSBlue, TorOSSidebarIconBlue)
 	case "branch":
-		return appSidebarAwareColor(torOSLavender, torOSSidebarIconLavender)
+		return AppSidebarAwareColor(TorOSLavender, TorOSSidebarIconLavender)
 	case "ports":
-		return appSidebarAwareColor(torOSCyan, torOSSidebarIconCyan)
+		return AppSidebarAwareColor(TorOSCyan, TorOSSidebarIconCyan)
 	case "list", "caution":
-		return appSidebarAwareColor(torOSIconAmber, torOSSidebarIconAmber)
+		return AppSidebarAwareColor(TorOSIconAmber, TorOSSidebarIconAmber)
 	case "trash", "circleX":
-		return appSidebarAwareColor(torOSRed, torOSSidebarIconRed)
+		return AppSidebarAwareColor(TorOSRed, TorOSSidebarIconRed)
 	case "pencil":
-		return appSidebarAwareColor(torOSPurple, torOSSidebarIconPurple)
+		return AppSidebarAwareColor(TorOSPurple, TorOSSidebarIconPurple)
 	case "pause":
-		return appSidebarAwareColor(torOSOchre, torOSSidebarIconAmber)
+		return AppSidebarAwareColor(TorOSOchre, TorOSSidebarIconAmber)
 	case "check", "checkmark-o":
-		return appSidebarAwareColor(torOSIconGreen, torOSSidebarIconGreen)
+		return AppSidebarAwareColor(TorOSIconGreen, TorOSSidebarIconGreen)
 	default:
 		if sidebar {
-			return torOSSidebarInk
+			return TorOSSidebarInk
 		}
-		return mutedIconColor()
+		return MutedIconColor()
 	}
 }
 
-// appDecorativeIcon renders a non-button icon with its semantic TorOS accent.
-func appDecorativeIcon(name string, size float32) gui.View {
-	return appIcon(name, size, appDecorativeIconColor(name))
+// AppDecorativeIcon renders a non-button icon with its semantic TorOS accent.
+func AppDecorativeIcon(name string, size float32) gui.View {
+	return AppIcon(name, size, AppDecorativeIconColor(name))
 }
 
-// appButtonIconOpacity keeps an icon-only default-variant button's glyph
+// AppButtonIconOpacity keeps an icon-only default-variant button's glyph
 // slightly quieter than its label color. Every other button icon uses full
 // label ink.
-const appButtonIconOpacity float32 = 0.75
+const AppButtonIconOpacity float32 = 0.75
 
-// appButtonTextColor is the dark label ink shared by TorOS action buttons.
+// AppButtonTextColor is the dark label ink shared by TorOS action buttons.
 // Primary and danger faces also keep dark ink labels, so an icon paired with
 // button text matches this color across every variant.
-func appButtonTextColor() gui.Color {
+func AppButtonTextColor() gui.Color {
 	theme := gui.CurrentTheme()
 	color := theme.TextStyleDef.Color
 	if !color.IsSet() {
 		color = theme.TextStyleBodySmall.Color
 	}
 	if !color.IsSet() {
-		color = torOSText
+		color = TorOSText
 	}
 	return color
 }
 
-// appButtonIconColor returns a set icon tint for an icon-only button variant.
+// AppButtonIconColor returns a set icon tint for an icon-only button variant.
 // Icons are full label ink whenever the button is not the default variant
 // (secondary); only a default icon-only control keeps the slightly quieter
-// opacity. Callers whose button carries text use appButtonTextColor so the
+// opacity. Callers whose button carries text use AppButtonTextColor so the
 // icon matches the label.
-func appButtonIconColor(variant gui.ButtonVariant) gui.Color {
-	color := appButtonTextColor()
+func AppButtonIconColor(variant gui.ButtonVariant) gui.Color {
+	color := AppButtonTextColor()
 	if variant != gui.ButtonSecondary {
 		return color
 	}
-	return color.WithOpacity(appButtonIconOpacity)
+	return color.WithOpacity(AppButtonIconOpacity)
 }
 
-// appMenuIconColor is the black ink required for every icon inside a menu
+// AppMenuIconColor is the black ink required for every icon inside a menu
 // list, independent of the menu row's text or hover state.
-func appMenuIconColor() gui.Color {
-	return torOSMenuInk
+func AppMenuIconColor() gui.Color {
+	return TorOSMenuInk
 }
 
-// appMenuIcon renders a black menu-list icon.
-func appMenuIcon(name string, size float32) gui.View {
-	return appIcon(name, size, appMenuIconColor())
+// AppMenuIcon renders a black menu-list icon.
+func AppMenuIcon(name string, size float32) gui.View {
+	return AppIcon(name, size, AppMenuIconColor())
 }
 
-func stableWidgetID(prefix, key string) string {
+func StableWidgetID(prefix, key string) string {
 	hasher := fnv.New64a()
 	_, _ = hasher.Write([]byte(key))
 	return fmt.Sprintf("%s-%x", prefix, hasher.Sum64())
 }
 
-func sortedSelectOptions(options []gui.SelectOption) []gui.SelectOption {
+func SortedSelectOptions(options []gui.SelectOption) []gui.SelectOption {
 	sorted := append([]gui.SelectOption(nil), options...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		left := strings.ToLower(sorted[i].Label)
@@ -174,7 +176,7 @@ func sortedSelectOptions(options []gui.SelectOption) []gui.SelectOption {
 	return sorted
 }
 
-type optionDropdownConfig struct {
+type OptionDropdownConfig struct {
 	ID        string
 	A11YLabel string
 	Options   []gui.SelectOption
@@ -187,16 +189,16 @@ type optionDropdownConfig struct {
 	OnSelect  func(string, gui.EventCtx)
 }
 
-// optionDropdown uses a filterable menu when a list is long enough that
+// OptionDropdown uses a filterable menu when a list is long enough that
 // scanning it becomes work, and a plain select otherwise. PaneWidth and
 // MaxHeight size the menu pane independently from the trigger.
-func optionDropdown(cfg optionDropdownConfig) gui.View {
-	options := sortedSelectOptions(cfg.Options)
+func OptionDropdown(cfg OptionDropdownConfig) gui.View {
+	options := SortedSelectOptions(cfg.Options)
 	var selectedValues []string
 	if cfg.Selected != "" {
 		selectedValues = []string{cfg.Selected}
 	}
-	return appDropdown(appDropdownConfig{
+	return AppDropdown(AppDropdownConfig{
 		ID: cfg.ID, A11YLabel: cfg.A11YLabel,
 		Options: options, Selected: selectedValues,
 		Filterable: len(options) > 7, Disabled: cfg.Disabled,
@@ -210,15 +212,15 @@ func optionDropdown(cfg optionDropdownConfig) gui.View {
 	})
 }
 
-// appDropdownConfig is the single shared dropdown implementation used by
-// appSelect and appCombobox. Every dropdown renders through the same scoped
-// TorOS menu popover, the same shared appScrollable list wrapper, full-width
+// AppDropdownConfig is the single shared dropdown implementation used by
+// AppSelect and AppCombobox. Every dropdown renders through the same scoped
+// TorOS menu popover, the same shared AppScrollable list wrapper, full-width
 // golden item dividers, highlighted selected rows, yellow open trigger state,
 // and the same default button chrome as ordinary actions. The default
 // ButtonSecondary variant keeps repository/workspace pickers visually matched
 // to neighboring buttons. Keeping one primitive prevents the styling and
 // scrollbar drift that per-widget go-gui selects allowed.
-type appDropdownConfig struct {
+type AppDropdownConfig struct {
 	ID          string
 	Label       string
 	A11YLabel   string
@@ -237,7 +239,7 @@ type appDropdownConfig struct {
 	OnPick      func(values []string, ctx gui.EventCtx)
 }
 
-func appDropdown(cfg appDropdownConfig) gui.View {
+func AppDropdown(cfg AppDropdownConfig) gui.View {
 	if cfg.ID == "" {
 		cfg.ID = "dropdown"
 	}
@@ -277,17 +279,17 @@ func appDropdown(cfg appDropdownConfig) gui.View {
 	// yellow menu theme: a dropdown field in a sidebar keeps dark label
 	// ink while its popover remains a yellow menu.
 	outerLabelStyle := gui.CurrentTheme().TextStyleBodySmall
-	field := gui.Themed(appMenuTheme, func(win *gui.Window) gui.View {
+	field := gui.Themed(AppMenuTheme, func(win *gui.Window) gui.View {
 		if win == nil {
 			return nil
 		}
-		open := appPopoverIsOpen(win, popoverID)
-		selectedLabel := appDropdownSelectedLabel(cfg.Options, cfg.Selected, cfg.Placeholder)
+		open := AppPopoverIsOpen(win, popoverID)
+		selectedLabel := AppDropdownSelectedLabel(cfg.Options, cfg.Selected, cfg.Placeholder)
 		textStyle := gui.CurrentTheme().TextStyleBody
 		if selectedLabel == cfg.Placeholder {
 			textStyle = gui.CurrentTheme().TextStylePlaceholder
 		} else {
-			textStyle.Color = torOSMenuInk
+			textStyle.Color = TorOSMenuInk
 		}
 		const (
 			appDropdownTriggerSpacing float32 = 6
@@ -295,10 +297,10 @@ func appDropdown(cfg appDropdownConfig) gui.View {
 		)
 		labelMaxWidth := width - padding.Width() - 2*gui.CurrentTheme().SizeBorder -
 			(2 * appDropdownTriggerSpacing) - appDropdownChevronSize
-		selectedLabel = appTruncateTextEnd(win, selectedLabel, textStyle, labelMaxWidth)
+		selectedLabel = AppTruncateTextEnd(win, selectedLabel, textStyle, labelMaxWidth)
 		chevronColor := textStyle.Color
 		if !chevronColor.IsSet() {
-			chevronColor = appButtonTextColor()
+			chevronColor = AppButtonTextColor()
 		}
 		variant := cfg.Variant
 		if variant == 0 {
@@ -306,12 +308,12 @@ func appDropdown(cfg appDropdownConfig) gui.View {
 		}
 		fieldCfg := gui.ButtonCfg{
 			ID: cfg.ID, A11YCfg: gui.A11YCfg{A11YLabel: cfg.A11YLabel},
-			A11YState: appDropdownA11YState(open),
+			A11YState: AppDropdownA11YState(open),
 			Sizing:    gui.FixedFit, Width: width, MinHeight: 28,
 			Padding: padding, HAlign: gui.Some(gui.HAlignStart), VAlign: gui.Some(gui.VAlignMiddle),
-			Variant: variant, Radius: gui.RadiusPx(appButtonCornerRadius),
+			Variant: variant, Radius: gui.RadiusPx(AppButtonCornerRadius),
 			SizeBorder: gui.BorderThin, Disabled: cfg.Disabled,
-			Colors: appDropdownButtonColors(open),
+			Colors: AppDropdownButtonColors(open),
 			Content: []gui.View{
 				gui.Row(gui.ContainerCfg{
 					Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(appDropdownTriggerSpacing),
@@ -319,31 +321,31 @@ func appDropdown(cfg appDropdownConfig) gui.View {
 					Content: []gui.View{
 						gui.Text(gui.TextCfg{Text: selectedLabel, TextStyle: textStyle, Mode: gui.TextModeSingleLine, Sizing: gui.FillFit}),
 						gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
-						appChevronIcon(win, cfg.ID+"-chevron", appDropdownChevronSize, chevronColor, false, open),
+						AppChevronIcon(win, cfg.ID+"-chevron", appDropdownChevronSize, chevronColor, false, open),
 					},
 				}),
 			},
 		}
 		if open {
-			fieldCfg.Shadow = appNoShadow
+			fieldCfg.Shadow = AppNoShadow
 		}
 		var trigger gui.View
-		trigger = appPopover(win, gui.PopoverCfg{
+		trigger = AppPopover(win, gui.PopoverCfg{
 			ID: popoverID, A11YCfg: gui.A11YCfg{A11YLabel: cfg.A11YLabel},
 			OverlayCfg: gui.OverlayCfg{Placement: gui.PlacementBottomStart}, Padding: gui.NoPadding,
-			Colors: appMenuPopoverColors(), SizeBorder: gui.BorderThin,
-			Radius: gui.RadiusPx(appButtonCornerRadius),
+			Colors: AppMenuPopoverColors(), SizeBorder: gui.BorderThin,
+			Radius: gui.RadiusPx(AppButtonCornerRadius),
 			Trigger: func(toggle func(gui.EventCtx)) gui.View {
-				// appPopover's generic trigger toggle is the same state
+				// AppPopover's generic trigger toggle is the same state
 				// transition; wire it through OnClick on the field button
 				// and wait for release before opening or closing.
-				onPress, onClick := appPopoverTriggerHandlers(popoverID, toggle, func(ctx gui.EventCtx) {
-					appSetDropdownQuery(ctx.Window, cfg.ID, "")
+				onPress, onClick := AppPopoverTriggerHandlers(popoverID, toggle, func(ctx gui.EventCtx) {
+					AppSetDropdownQuery(ctx.Window, cfg.ID, "")
 				})
 				fieldCfg.OnClick = onClick
-				return appButtonWithPress(fieldCfg, onPress)
+				return AppButtonWithPress(fieldCfg, onPress)
 			},
-			Content: []gui.View{appDropdownPane(win, cfg, popoverID, paneWidth)},
+			Content: []gui.View{AppDropdownPane(win, cfg, popoverID, paneWidth)},
 		})
 		if cfg.Label == "" {
 			return trigger
@@ -360,10 +362,10 @@ func appDropdown(cfg appDropdownConfig) gui.View {
 	return field
 }
 
-// appTruncateTextEnd fits text within maxWidth by cutting at a rune boundary
+// AppTruncateTextEnd fits text within maxWidth by cutting at a rune boundary
 // and appending an ellipsis. It measures against the window's text layout so
 // dropdown labels stay within their trigger field on every platform.
-func appTruncateTextEnd(window *gui.Window, text string, style gui.TextStyle, maxWidth float32) string {
+func AppTruncateTextEnd(window *gui.Window, text string, style gui.TextStyle, maxWidth float32) string {
 	if window == nil || maxWidth <= 0 || window.TextWidth(text, style) <= maxWidth {
 		return text
 	}
@@ -387,29 +389,29 @@ func appTruncateTextEnd(window *gui.Window, text string, style gui.TextStyle, ma
 	return best
 }
 
-// appDropdownButtonColors returns the shared default-button trigger palette
+// AppDropdownButtonColors returns the shared default-button trigger palette
 // while closed and the yellow menu-open state while the pane is open.
-func appDropdownButtonColors(open bool) gui.ColorSet {
+func AppDropdownButtonColors(open bool) gui.ColorSet {
 	if open {
 		return gui.ColorSet{
-			Base: torOSMenuHighlight, Hover: torOSMenuHighlight, Click: torOSMenuPressed,
-			Focus: torOSMenuHighlight, Border: torOSMenuBorder, BorderFocus: torOSMenuBorder,
+			Base: TorOSMenuHighlight, Hover: TorOSMenuHighlight, Click: TorOSMenuPressed,
+			Focus: TorOSMenuHighlight, Border: TorOSMenuBorder, BorderFocus: TorOSMenuBorder,
 		}
 	}
 	return gui.ColorSet{
-		Base: torOSControlWhite, Hover: torOSControlHover, Click: torOSActive,
-		Focus: torOSControlWhite, Border: torOSControlBorder, BorderFocus: gui.ColorTransparent,
+		Base: TorOSControlWhite, Hover: TorOSControlHover, Click: TorOSActive,
+		Focus: TorOSControlWhite, Border: TorOSControlBorder, BorderFocus: gui.ColorTransparent,
 	}
 }
 
-func appDropdownA11YState(open bool) gui.AccessState {
+func AppDropdownA11YState(open bool) gui.AccessState {
 	if open {
 		return gui.AccessStateExpanded
 	}
 	return 0
 }
 
-func appDropdownSelectedLabel(options []gui.SelectOption, selected []string, placeholder string) string {
+func AppDropdownSelectedLabel(options []gui.SelectOption, selected []string, placeholder string) string {
 	if len(selected) == 0 || selected[0] == "" {
 		return placeholder
 	}
@@ -421,27 +423,27 @@ func appDropdownSelectedLabel(options []gui.SelectOption, selected []string, pla
 	return selected[0]
 }
 
-// appDropdownPane builds the shared yellow dropdown menu: optional type-to-
+// AppDropdownPane builds the shared yellow dropdown menu: optional type-to-
 // filter input, full-width golden dividers between rows, golden highlight on
-// the selected row, and the shared appScrollable wrapper (including arrows)
+// the selected row, and the shared AppScrollable wrapper (including arrows)
 // for long option lists.
-func appDropdownPane(win *gui.Window, cfg appDropdownConfig, popoverID string, width float32) gui.View {
+func AppDropdownPane(win *gui.Window, cfg AppDropdownConfig, popoverID string, width float32) gui.View {
 	var content []gui.View
 	query := ""
 	if cfg.Filterable {
-		query = appDropdownQuery(win, cfg.ID)
+		query = AppDropdownQuery(win, cfg.ID)
 		content = append(content, gui.Column(gui.ContainerCfg{
 			Sizing: gui.FillFit, Padding: gui.NewPadding(4, 4, 4, 4),
 			SizeBorder: gui.NoBorder,
-			Content: []gui.View{appInput(gui.InputCfg{
+			Content: []gui.View{AppInput(gui.InputCfg{
 				ID: cfg.ID + "-filter", A11YCfg: gui.A11YCfg{A11YLabel: "Filter options"},
 				Placeholder: "Type to filter…", Text: query, Sizing: gui.FillFit,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
-					appSetDropdownQuery(ctx.Window, cfg.ID, value)
+					AppSetDropdownQuery(ctx.Window, cfg.ID, value)
 					ctx.Window.InvalidateLayout()
 				},
 			})},
-		}), appMenuSeparator())
+		}), AppMenuSeparator())
 	}
 	selectedSet := map[string]bool{}
 	for _, value := range cfg.Selected {
@@ -456,21 +458,21 @@ func appDropdownPane(win *gui.Window, cfg appDropdownConfig, popoverID string, w
 		option := option
 		selected := selectedSet[option.Value]
 		textStyle := gui.CurrentTheme().TextStyleBody
-		textStyle.Color = torOSMenuInk
+		textStyle.Color = TorOSMenuInk
 		if selected {
 			textStyle = textStyle.Bold()
 		}
 		rowColors := gui.ColorSet{
-			Base: gui.ColorTransparent, Hover: torOSMenuHighlight, Click: torOSMenuPressed,
-			Focus: torOSMenuHighlight, Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+			Base: gui.ColorTransparent, Hover: TorOSMenuHighlight, Click: TorOSMenuPressed,
+			Focus: TorOSMenuHighlight, Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
 		}
 		if selected {
-			rowColors.Base = torOSMenuHighlight
-			rowColors.Hover = torOSMenuPressed
+			rowColors.Base = TorOSMenuHighlight
+			rowColors.Hover = TorOSMenuPressed
 		}
 		var icon gui.View
 		if option.Icon.Glyph != "" || option.Icon.SvgData != "" {
-			option.Icon.Color = appMenuIconColor()
+			option.Icon.Color = AppMenuIconColor()
 			icon = gui.Icon(option.Icon)
 		}
 		rowContent := []gui.View{}
@@ -480,9 +482,9 @@ func appDropdownPane(win *gui.Window, cfg appDropdownConfig, popoverID string, w
 		rowContent = append(rowContent, gui.Text(gui.TextCfg{
 			Text: option.Label, TextStyle: textStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 		}))
-		row := appMenuButton(gui.ButtonCfg{
-			ID:      stableWidgetID("dropdown-option", cfg.ID+"\x00"+option.Value),
-			A11YCfg: gui.A11YCfg{A11YLabel: option.Label}, A11YState: appDropdownOptionA11Y(selected),
+		row := AppMenuButton(gui.ButtonCfg{
+			ID:      StableWidgetID("dropdown-option", cfg.ID+"\x00"+option.Value),
+			A11YCfg: gui.A11YCfg{A11YLabel: option.Label}, A11YState: AppDropdownOptionA11Y(selected),
 			Variant: gui.ButtonGhost, Sizing: gui.FillFit, HAlign: gui.Some(gui.HAlignStart),
 			Padding: gui.NewPadding(4, 8, 4, 8), Colors: rowColors,
 			Content: []gui.View{gui.Row(gui.ContainerCfg{
@@ -492,7 +494,7 @@ func appDropdownPane(win *gui.Window, cfg appDropdownConfig, popoverID string, w
 			OnClick: func(ctx gui.EventCtx) {
 				ctx.Consume()
 				if cfg.OnPick == nil {
-					gui.PopoverDismiss(appDropdownPopoverID(ctx.Window, popoverID), ctx.Window)
+					gui.PopoverDismiss(AppDropdownPopoverID(ctx.Window, popoverID), ctx.Window)
 					return
 				}
 				if cfg.Multiple {
@@ -511,8 +513,8 @@ func appDropdownPane(win *gui.Window, cfg appDropdownConfig, popoverID string, w
 					cfg.OnPick(next, ctx)
 					return
 				}
-				appSetDropdownQuery(ctx.Window, cfg.ID, "")
-				gui.PopoverDismiss(appDropdownPopoverID(ctx.Window, popoverID), ctx.Window)
+				AppSetDropdownQuery(ctx.Window, cfg.ID, "")
+				gui.PopoverDismiss(AppDropdownPopoverID(ctx.Window, popoverID), ctx.Window)
 				cfg.OnPick([]string{option.Value}, ctx)
 			},
 		})
@@ -522,12 +524,12 @@ func appDropdownPane(win *gui.Window, cfg appDropdownConfig, popoverID string, w
 		rows = append(rows, gui.Column(gui.ContainerCfg{
 			Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 6, 8),
 			Content: []gui.View{gui.Text(gui.TextCfg{
-				Text: "No options match.", TextStyle: mutedStyle(), Sizing: gui.FillFit,
+				Text: "No options match.", TextStyle: MutedStyle(), Sizing: gui.FillFit,
 			})},
 		}))
 	}
-	listRows := appDropdownSeparatedRows(rows)
-	content = append(content, appScrollable(gui.ContainerCfg{
+	listRows := AppDropdownSeparatedRows(rows)
+	content = append(content, AppScrollable(gui.ContainerCfg{
 		ID: popoverID + "-list", Sizing: gui.FillFit, MaxHeight: cfg.MaxHeight,
 		ScrollMode: gui.ScrollVerticalOnly,
 	}, gui.NoPadding, 0, listRows))
@@ -537,7 +539,7 @@ func appDropdownPane(win *gui.Window, cfg appDropdownConfig, popoverID string, w
 	})
 }
 
-func appDropdownPopoverID(window *gui.Window, id string) string {
+func AppDropdownPopoverID(window *gui.Window, id string) string {
 	if window == nil {
 		return id
 	}
@@ -547,59 +549,49 @@ func appDropdownPopoverID(window *gui.Window, id string) string {
 	return id
 }
 
-func appDropdownOptionA11Y(selected bool) gui.AccessState {
+func AppDropdownOptionA11Y(selected bool) gui.AccessState {
 	if selected {
 		return gui.AccessStateSelected
 	}
 	return 0
 }
 
-func appDropdownSeparatedRows(rows []gui.View) []gui.View {
+func AppDropdownSeparatedRows(rows []gui.View) []gui.View {
 	if len(rows) < 2 {
 		return rows
 	}
 	out := make([]gui.View, 0, 2*len(rows)-1)
 	for index, row := range rows {
 		if index > 0 {
-			out = append(out, appMenuSeparator())
+			out = append(out, AppMenuSeparator())
 		}
 		out = append(out, row)
 	}
 	return out
 }
 
-func appDropdownQuery(window *gui.Window, id string) string {
+func AppDropdownQuery(window *gui.Window, id string) string {
 	if window == nil {
 		return ""
 	}
-	state := gui.State[appState](window)
-	if state == nil || state.dropdownQueries == nil {
-		return ""
-	}
-	return state.dropdownQueries[id]
+	return gui.StateReadOr[string, string](window, dropdownQueryNamespace, id, "")
 }
 
-func appSetDropdownQuery(window *gui.Window, id, value string) {
+func AppSetDropdownQuery(window *gui.Window, id, value string) {
 	if window == nil {
 		return
 	}
-	state := gui.State[appState](window)
-	if state == nil {
-		return
-	}
-	if state.dropdownQueries == nil {
-		state.dropdownQueries = map[string]string{}
-	}
+	queries := gui.StateMap[string, string](window, dropdownQueryNamespace, 32)
 	if value == "" {
-		delete(state.dropdownQueries, id)
+		queries.Delete(id)
 		return
 	}
-	state.dropdownQueries[id] = value
+	queries.Set(id, value)
 }
 
-// appSelect renders a single/multi select through the shared appDropdown
+// AppSelect renders a single/multi select through the shared AppDropdown
 // primitive.
-func appSelect(cfg gui.SelectCfg) gui.View {
+func AppSelect(cfg gui.SelectCfg) gui.View {
 	options := cfg.Options
 	if len(cfg.Items) > 0 {
 		options = make([]gui.SelectOption, 0, len(cfg.Items))
@@ -611,7 +603,7 @@ func appSelect(cfg gui.SelectCfg) gui.View {
 		}
 	}
 	fill := cfg.Sizing.Width == gui.SizingFill
-	return appDropdown(appDropdownConfig{
+	return AppDropdown(AppDropdownConfig{
 		ID: cfg.ID, Label: cfg.Label, A11YLabel: cfg.A11YLabel,
 		Placeholder: cfg.Placeholder, Options: options, Selected: cfg.Selected,
 		Multiple: cfg.SelectMultiple, Fill: fill, Disabled: cfg.Disabled,
@@ -624,9 +616,9 @@ func appSelect(cfg gui.SelectCfg) gui.View {
 	})
 }
 
-// appCombobox renders a filterable choice field through the shared
-// appDropdown primitive.
-func appCombobox(cfg gui.ComboboxCfg) gui.View {
+// AppCombobox renders a filterable choice field through the shared
+// AppDropdown primitive.
+func AppCombobox(cfg gui.ComboboxCfg) gui.View {
 	options := cfg.Options
 	if len(cfg.Items) > 0 {
 		options = make([]gui.SelectOption, 0, len(cfg.Items))
@@ -639,7 +631,7 @@ func appCombobox(cfg gui.ComboboxCfg) gui.View {
 		selected = []string{cfg.Value}
 	}
 	fill := cfg.Sizing.Width == gui.SizingFill
-	return appDropdown(appDropdownConfig{
+	return AppDropdown(AppDropdownConfig{
 		ID: cfg.ID, Label: cfg.Label, A11YLabel: cfg.A11YLabel,
 		Placeholder: cfg.Placeholder, Options: options, Selected: selected,
 		Fill: fill, Filterable: true, Disabled: cfg.Disabled,
@@ -650,4 +642,11 @@ func appCombobox(cfg gui.ComboboxCfg) gui.View {
 			}
 		},
 	})
+}
+
+// MutedStyle is the muted body-small text style used for secondary labels.
+func MutedStyle() gui.TextStyle {
+	style := gui.CurrentTheme().TextStyleBodySmall
+	style.Color = MutedIconColor()
+	return style
 }

@@ -7,10 +7,12 @@ neutral-grey sidebar selection, crisp hardware controls, and strong
 borders/elevation between distinct features. Inputs and default buttons stay
 white. The reference is a visual guide, not a copied asset set.
 
-Source of truth: `project-manager-go/internal/ui/theme.go` holds the palette and
+Source of truth: `project-manager-go/internal/ui/widgets/theme.go` holds the palette and
 shadow tokens; `components.go`, `buttons.go`, `toros_controls.go`, `menus.go`,
-`icons.go`, `inputs.go`, `scrollbars.go`, `navigation.go`, `sidebar.go`,
-`second_sidebar.go`, and `page_layout.go` hold the shared wrappers and geometry.
+`icons.go`, `inputs.go`, `scrollbars.go`, `second_sidebar.go`, and `page_layout.go`
+in `internal/ui/widgets/` hold the shared wrappers and geometry, while
+`internal/ui/navigation.go` and `internal/ui/sidebar.go` hold the app navigation
+and ticket sidebar.
 
 ## Palette
 
@@ -76,7 +78,7 @@ no selection border.
   to separate panes.
 - **Within a feature**, use the 2px warm-grey separator (`torOSDivider`,
   `SizeSeparator = 2`). Every list routes inter-item rules through the shared
-  full-width `appListDivider` / `appJoinListDividers` helpers in `components.go`:
+  full-width `appListDivider` / `appJoinListDividers` helpers in `internal/ui/widgets/components.go`:
   subtle 2px `torOSRowLine` rules that touch both sides with no horizontal
   padding or inset.
 - **Menu panes** use the hard `torOSMenuShadow` (2px right/down, opaque black,
@@ -144,7 +146,7 @@ seamless strip instead of a framed tile:
 - Change Review and Docs file navigators, the Pull Requests workspace pane,
   and the Quick Requests rail use the same warm-grey framed pane treatment.
   Workspaces, Pull Requests, and Tickets share the same geometry through
-  `second_sidebar.go`.
+  `internal/ui/widgets/second_sidebar.go`.
 
 ## Page layout and density
 
@@ -272,7 +274,7 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
 
 ## Alerts
 
-Top-of-content alerts use the shared `appAlertBanner` component in `alerts.go`
+Top-of-content alerts use the shared `appAlertBanner` component in `internal/ui/widgets/alerts.go`
 and stay as separate stacked strips in the content column:
 
 - **Attention** (waiting-for-input rows) uses the warm ochre

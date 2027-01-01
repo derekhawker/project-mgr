@@ -1,8 +1,7 @@
 ---
 paths:
+  - "project-manager-go/internal/prtools/**/*.go"
   - "project-manager-go/internal/ui/pull_request_tools.go"
-  - "project-manager-go/internal/ui/pull_request_worktree.go"
-  - "project-manager-go/internal/ui/pr_tool_discovery.go"
   - "project-manager-go/internal/ui/terminal.go"
 ---
 

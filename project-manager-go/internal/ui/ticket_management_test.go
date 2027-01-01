@@ -553,12 +553,12 @@ func TestAppModalSizesAndLabelModalUsesDisabledCurrentInput(t *testing.T) {
 		{"large fixed height", appModalOptions{Size: appModalSizeLarge, Height: 520}, 760, 520},
 		{"unspecified fallback", appModalOptions{}, 600, 0},
 	} {
-		gotW, gotH := tc.options.dimensions()
+		gotW, gotH := tc.options.Dimensions()
 		if gotW != tc.wantW || gotH != tc.wantH {
 			t.Fatalf("%s: dimensions = %vx%v, want %vx%v", tc.name, gotW, gotH, tc.wantW, tc.wantH)
 		}
 	}
-	if appModalSizeExtraLarge.width <= appModalSizeLarge.width {
+	if appModalSizeExtraLarge.Width <= appModalSizeLarge.Width {
 		t.Fatal("extra-large modal should leave create workflows more horizontal room than large")
 	}
 

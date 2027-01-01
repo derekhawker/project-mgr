@@ -2,9 +2,12 @@
 
 This is the direction for the Go replacement, including capabilities not yet
 implemented. The current app has a thin `package main` entry point with go-gui
-application code in `internal/ui` and GUI-free domain/storage/adapter packages
-under `internal/` (`app`, `changereview`, `gitcli`, `managementdb`, `opencode`,
-`ports`, `repositories`, `ticketfiles`). The structure below remains the
+application code in `internal/ui` (shell, screens and state), pure ticket
+presentation helpers in `internal/ui/views`, shared theme, controls,
+page/modal layout and loading components in `internal/ui/widgets`, and
+GUI-free domain/storage/adapter packages under `internal/` (`app`,
+`changereview`, `gitcli`, `managementdb`, `opencode`, `ports`, `prtools`,
+`repositories`, `repotools`, `ticketfiles`). The structure below remains the
 responsibility target; split further when a real journey or boundary needs it.
 Grow it through complete user journeys, preserving the existing Tauri app and
 its data. Use [application workflows](application-workflows.md) and the

@@ -1,6 +1,21 @@
 ---
 paths:
-  - "project-manager-go/internal/ui/**/*.go"
+  - "project-manager-go/internal/ui/views/**/*.go"
+  - "project-manager-go/internal/ui/ticket_watcher.go"
+  - "project-manager-go/internal/ui/ticket_management.go"
+  - "project-manager-go/internal/ui/ticket_actions.go"
+  - "project-manager-go/internal/ui/ticket_views.go"
+  - "project-manager-go/internal/ui/ticket_status.go"
+  - "project-manager-go/internal/ui/ticket_auto_archive.go"
+  - "project-manager-go/internal/ui/work_ticket.go"
+  - "project-manager-go/internal/ui/workspaces.go"
+  - "project-manager-go/internal/ui/workspaces_page.go"
+  - "project-manager-go/internal/ui/workspace_counts.go"
+  - "project-manager-go/internal/ui/recent.go"
+  - "project-manager-go/internal/ui/recent_tickets_page.go"
+  - "project-manager-go/internal/ui/sidebar.go"
+  - "project-manager-go/internal/ui/main.go"
+  - "project-manager-go/internal/ui/workflow.go"
 ---
 
 # Go ticket files and watching

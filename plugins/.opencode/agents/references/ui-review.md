@@ -8,7 +8,7 @@ Load these sources yourself before inspecting the diff; do not rely on the imple
 
 1. `docs/toros-design-system.md` — shared TorOS palette, geometry, wrappers, controls, menus, scrollbars, and tooltips.
 2. Every `.agents/rules/go/*.md` file whose YAML `paths` match the changed Go UI files (at minimum `controls.md`, `page-layout.md`, `sidebar.md`, and `modals.md` when those areas change).
-3. `project-manager-go/internal/ui/theme.go`, `components.go`, `buttons.go`, and the shared wrappers touched by the change.
+3. `project-manager-go/internal/ui/widgets/theme.go`, `components.go`, `buttons.go`, the shared wrappers touched by the change, and pure ticket presentation helpers under `project-manager-go/internal/ui/views/` when relevant.
 
 ## Wrapper and design-system checklist
 

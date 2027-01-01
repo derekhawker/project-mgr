@@ -1,4 +1,4 @@
-package ui
+package widgets
 
 import (
 	"time"
@@ -7,45 +7,45 @@ import (
 )
 
 const (
-	appPopoverMotionNamespace = "app.motion.popover"
-	appModalMotionNamespace   = "app.motion.modal"
-	appChevronMotionNamespace = "app.motion.chevron"
+	AppPopoverMotionNamespace = "app.motion.popover"
+	AppModalMotionNamespace   = "app.motion.modal"
+	AppChevronMotionNamespace = "app.motion.chevron"
 
-	appPopoverOpenDuration = 140 * time.Millisecond
-	appModalOpenDuration   = 180 * time.Millisecond
-	appChevronDuration     = 160 * time.Millisecond
+	AppPopoverOpenDuration = 140 * time.Millisecond
+	AppModalOpenDuration   = 180 * time.Millisecond
+	AppChevronDuration     = 160 * time.Millisecond
 
-	appPopoverOpenScale float32 = 0.96
-	appModalOpenScale   float32 = 0.96
+	AppPopoverOpenScale float32 = 0.96
+	AppModalOpenScale   float32 = 0.96
 
-	// appSubtreeOpacityDepthCap keeps the recursive opacity pass bounded even
+	// AppSubtreeOpacityDepthCap keeps the recursive opacity pass bounded even
 	// if a malformed tree is deeper than any real control hierarchy.
-	appSubtreeOpacityDepthCap = 64
+	AppSubtreeOpacityDepthCap = 64
 )
 
-// appMotionState is one animated 0..1 progress value. A pointer to it lives in
+// AppMotionState is one animated 0..1 progress value. A pointer to it lives in
 // the window's state map so tween callbacks and TransformFn can read the live
 // value without extra allocation.
-type appMotionState struct {
+type AppMotionState struct {
 	value       float32
 	open        bool
 	initialized bool
 }
 
-func appMotionFor(win *gui.Window, namespace, key string) *appMotionState {
+func AppMotionFor(win *gui.Window, namespace, key string) *AppMotionState {
 	if win == nil {
-		return &appMotionState{value: 1}
+		return &AppMotionState{value: 1}
 	}
-	states := gui.StateMap[string, *appMotionState](win, namespace, 128)
+	states := gui.StateMap[string, *AppMotionState](win, namespace, 128)
 	if state, ok := states.Get(key); ok && state != nil {
 		return state
 	}
-	state := &appMotionState{}
+	state := &AppMotionState{}
 	states.Set(key, state)
 	return state
 }
 
-func appMotionKey(win *gui.Window, leaf string) string {
+func AppMotionKey(win *gui.Window, leaf string) string {
 	if leaf == "" || win == nil {
 		return leaf
 	}
@@ -55,11 +55,11 @@ func appMotionKey(win *gui.Window, leaf string) string {
 	return leaf
 }
 
-func appMotionAnimID(prefix, key string) string {
+func AppMotionAnimID(prefix, key string) string {
 	return prefix + key
 }
 
-func appStartMotionTween(win *gui.Window, animID string, state *appMotionState, from, to float32, duration time.Duration) {
+func AppStartMotionTween(win *gui.Window, animID string, state *AppMotionState, from, to float32, duration time.Duration) {
 	if win == nil || state == nil {
 		return
 	}
@@ -71,12 +71,12 @@ func appStartMotionTween(win *gui.Window, animID string, state *appMotionState, 
 	win.AnimationAdd(tween)
 }
 
-func appMotionScale(progress, start float32) float32 {
-	progress = appClampUnit(progress)
+func AppMotionScale(progress, start float32) float32 {
+	progress = AppClampUnit(progress)
 	return start + (1-start)*progress
 }
 
-func appClampUnit(value float32) float32 {
+func AppClampUnit(value float32) float32 {
 	switch {
 	case value < 0:
 		return 0
@@ -87,14 +87,14 @@ func appClampUnit(value float32) float32 {
 	}
 }
 
-// appApplySubtreeOpacity scales the opacity of a shaped layout and every
+// AppApplySubtreeOpacity scales the opacity of a shaped layout and every
 // descendant. Go GUI applies Shape.Opacity per shape rather than inheriting it
 // through the tree, so fading a group has to multiply each painted shape.
-func appApplySubtreeOpacity(layout *gui.Layout, alpha float32) {
-	alpha = appClampUnit(alpha)
+func AppApplySubtreeOpacity(layout *gui.Layout, alpha float32) {
+	alpha = AppClampUnit(alpha)
 	var walk func(*gui.Layout, int)
 	walk = func(node *gui.Layout, depth int) {
-		if node == nil || depth > appSubtreeOpacityDepthCap {
+		if node == nil || depth > AppSubtreeOpacityDepthCap {
 			return
 		}
 		if shape := node.Shape; shape != nil {
@@ -107,10 +107,10 @@ func appApplySubtreeOpacity(layout *gui.Layout, alpha float32) {
 	walk(layout, 0)
 }
 
-// appChevronIcon renders a menu-button chevron that rotates smoothly between
+// AppChevronIcon renders a menu-button chevron that rotates smoothly between
 // its closed and open angles. opensUp menus start at 180° (pointing up) and
 // settle at 0° (pointing down) once open; below menus use the reverse.
-func appChevronIcon(win *gui.Window, key string, size float32, color gui.Color, opensUp, open bool) gui.View {
+func AppChevronIcon(win *gui.Window, key string, size float32, color gui.Color, opensUp, open bool) gui.View {
 	closedAngle, openAngle := float32(0), float32(180)
 	if opensUp {
 		closedAngle, openAngle = 180, 0
@@ -123,10 +123,10 @@ func appChevronIcon(win *gui.Window, key string, size float32, color gui.Color, 
 		return gui.Column(gui.ContainerCfg{
 			Sizing: gui.FitFit, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
 			Transform: gui.Rotate(angle),
-			Content:   []gui.View{appIcon("chevron", size, color)},
+			Content:   []gui.View{AppIcon("chevron", size, color)},
 		})
 	}
-	state := appMotionFor(win, appChevronMotionNamespace, key)
+	state := AppMotionFor(win, AppChevronMotionNamespace, key)
 	target := float32(0)
 	if open {
 		target = 1
@@ -137,8 +137,8 @@ func appChevronIcon(win *gui.Window, key string, size float32, color gui.Color, 
 		state.value = target
 	} else if state.open != open {
 		state.open = open
-		appStartMotionTween(win, appMotionAnimID("app-chevron-", key),
-			state, state.value, target, appChevronDuration)
+		AppStartMotionTween(win, AppMotionAnimID("app-chevron-", key),
+			state, state.value, target, AppChevronDuration)
 	}
 	angle := func() float32 {
 		return closedAngle + (openAngle-closedAngle)*state.value
@@ -147,6 +147,6 @@ func appChevronIcon(win *gui.Window, key string, size float32, color gui.Color, 
 		Sizing: gui.FitFit, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
 		Transform:   gui.Rotate(angle()),
 		TransformFn: func() gui.Transform { return gui.Rotate(angle()) },
-		Content:     []gui.View{appIcon("chevron", size, color)},
+		Content:     []gui.View{AppIcon("chevron", size, color)},
 	})
 }

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -16,15 +15,12 @@ import (
 	"unicode/utf8"
 
 	changereview "github.com/derekhawker/project-mgr/project-manager-go/internal/changereview"
-	"github.com/derekhawker/project-mgr/project-manager-go/internal/gitcli"
 	managementdb "github.com/derekhawker/project-mgr/project-manager-go/internal/managementdb"
-	repoops "github.com/derekhawker/project-mgr/project-manager-go/internal/repositories"
 	ticketfiles "github.com/derekhawker/project-mgr/project-manager-go/internal/ticketfiles"
 	"github.com/go-gui-org/go-gui/gui"
 )
 
 const pullRequestPageSize = 50
-const ghResponseLimit int64 = 8 * 1024 * 1024
 const pullRequestPatchLimit = 1024 * 1024
 const pullRequestTotalPatchLimit = 8 * 1024 * 1024
 const pullRequestPatchCountLimit = 1000
@@ -385,42 +381,6 @@ func parsePullRequestSearchResponse(data []byte) (pullRequestPage, error) {
 	return result, nil
 }
 
-// runBoundedCommand captures command output in a temporary file so an
-// inherited stdout pipe or descendant cannot block reaping. It runs the child
-// in its own process group and kills that group at completion or timeout.
-func runBoundedCommand(command *exec.Cmd, timeout time.Duration, maxBytes int64, startMessage, failMessage string) ([]byte, error) {
-	return gitcli.RunBoundedCommandWithInput(command, timeout, maxBytes, nil, startMessage, failMessage,
-		"GitHub CLI request timed out. Check network connectivity and try again.",
-		"GitHub CLI response was too large or could not be read.",
-		"Could not read GitHub CLI response.")
-}
-
-type ghRunner func(args []string) ([]byte, error)
-
-func ghCommandEnvironment() []string {
-	env := os.Environ()
-	result := make([]string, 0, len(env)+1)
-	for _, entry := range env {
-		if strings.HasPrefix(entry, "GH_PROMPT_DISABLED=") {
-			continue
-		}
-		result = append(result, entry)
-	}
-	return append(result, "GH_PROMPT_DISABLED=1")
-}
-
-func runGHBounded(args []string) ([]byte, error) {
-	executable, err := repoops.GithubCLIPath()
-	if err != nil {
-		return nil, errors.New("Could not start GitHub CLI. Install gh and sign in to github.com.")
-	}
-	command := exec.Command(executable, args...)
-	command.Env = ghCommandEnvironment()
-	return runBoundedCommand(command, 30*time.Second, ghResponseLimit,
-		"Could not start GitHub CLI. Install gh and sign in to github.com.",
-		"GitHub CLI request failed. Check authentication, repository access, and network connectivity.")
-}
-
 func listPullRequestsWithRunner(runner ghRunner, owner, repo string, filters pullRequestFilters, cursor string) (pullRequestPage, error) {
 	query, err := pullRequestSearchQuery(owner, repo, filters)
 	if err != nil {
@@ -697,117 +657,6 @@ func pullRequestBinding(dbPath, workspaceID, repositoryID string) (string, strin
 		return "", "", errors.New("Workspace repository must have a public GitHub origin.")
 	}
 	return root, name, nil
-}
-
-func validPullRequestCommitID(id string) bool {
-	if len(id) != 40 && len(id) != 64 {
-		return false
-	}
-	for index := 0; index < len(id); index++ {
-		b := id[index]
-		if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f' || b >= 'A' && b <= 'F') {
-			return false
-		}
-	}
-	return true
-}
-
-type gitHubPullRequestCommits struct {
-	Base struct {
-		SHA string `json:"sha"`
-	} `json:"base"`
-	Head struct {
-		SHA string `json:"sha"`
-	} `json:"head"`
-}
-
-func fetchGitHubPullRequestCommits(runner ghRunner, name string, number uint64) (string, string, error) {
-	if number == 0 {
-		return "", "", errors.New("Invalid pull request number.")
-	}
-	if runner == nil {
-		return "", "", errors.New("GitHub CLI is unavailable.")
-	}
-	output, err := runner([]string{"api", "--hostname", "github.com", fmt.Sprintf("repos/%s/pulls/%d", name, number)})
-	if err != nil {
-		return "", "", err
-	}
-	var commits gitHubPullRequestCommits
-	if err := json.Unmarshal(output, &commits); err != nil {
-		return "", "", errors.New("GitHub returned an invalid pull request response.")
-	}
-	if !validPullRequestCommitID(commits.Base.SHA) || !validPullRequestCommitID(commits.Head.SHA) {
-		return "", "", errors.New("GitHub returned an invalid pull request response.")
-	}
-	return strings.ToLower(commits.Base.SHA), strings.ToLower(commits.Head.SHA), nil
-}
-
-func verifyPullRequestCommits(runner ghRunner, name string, number uint64, expectedBase, expectedHead string) (string, string, error) {
-	if number == 0 {
-		return "", "", errors.New("Invalid pull request number.")
-	}
-	if !validPullRequestCommitID(expectedBase) || !validPullRequestCommitID(expectedHead) {
-		return "", "", errors.New("Invalid pull request commit ID.")
-	}
-	base, head, err := fetchGitHubPullRequestCommits(runner, name, number)
-	if err != nil {
-		return "", "", err
-	}
-	if !strings.EqualFold(base, expectedBase) || !strings.EqualFold(head, expectedHead) {
-		return "", "", errors.New("The pull request changed. Refresh the list and try again.")
-	}
-	return base, head, nil
-}
-
-// ---- Read-only pull request review ----------------------------------------
-
-func gitInspectionEnv(noLazyFetch bool) []string {
-	return gitcli.GitInspectionEnvFor(noLazyFetch, true)
-}
-
-func runGitPRCommand(root string, timeout time.Duration, maxBytes int64, noLazyFetch bool, args ...string) ([]byte, error) {
-	command := exec.Command("git", gitcli.GitInspectionArgs(root, noLazyFetch, args...)...)
-	command.Env = gitInspectionEnv(noLazyFetch)
-	data, err := runBoundedCommand(command, timeout, maxBytes,
-		"Could not run Git.", "Git inspection failed.")
-	if err != nil && strings.Contains(err.Error(), "timed out") {
-		return nil, errors.New("Git inspection timed out. Check network connectivity and try again.")
-	}
-	return data, err
-}
-
-func runGitPR(root string, timeout time.Duration, maxBytes int64, args ...string) ([]byte, error) {
-	return runGitPRCommand(root, timeout, maxBytes, false, args...)
-}
-
-func runGitPRInspect(root string, timeout time.Duration, maxBytes int64, args ...string) ([]byte, error) {
-	return runGitPRCommand(root, timeout, maxBytes, true, args...)
-}
-
-func ensurePullRequestCommit(root string, number uint64, id, source string) error {
-	if !validPullRequestCommitID(id) {
-		return errors.New("Invalid pull request commit ID.")
-	}
-	if _, err := runGitPRInspect(root, 30*time.Second, 4096, "cat-file", "-e", id+"^{commit}"); err == nil {
-		return nil
-	}
-	if number == 0 {
-		return errors.New("Invalid pull request number.")
-	}
-	args := []string{
-		"-c", "fetch.writeCommitGraph=false", "fetch", "--no-tags", "--no-recurse-submodules",
-		"--no-write-fetch-head", "--no-auto-maintenance", "--refmap=", "origin", source,
-	}
-	if _, err := runGitPR(root, 30*time.Second, 1024*1024, args...); err != nil {
-		if strings.Contains(err.Error(), "timed out") {
-			return errors.New("Pull request fetch timed out. Check network connectivity and try again.")
-		}
-		return errors.New("Could not fetch the exact pull request commits from origin; the pull request may have changed or the remote may be unavailable.")
-	}
-	if _, err := runGitPRInspect(root, 30*time.Second, 4096, "cat-file", "-e", id+"^{commit}"); err != nil {
-		return errors.New("Could not fetch the exact pull request commits from origin; the pull request may have changed or the remote may be unavailable.")
-	}
-	return nil
 }
 
 func computePullRequestReview(root, repositoryID, name string, number uint64, base, head string, rules []changereview.CompiledWorkspaceRule, overrides []changereview.PathCategoryOverride, pathRules []changereview.CompiledPathRule) (changereview.ReviewRepository, error) {

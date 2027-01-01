@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { discoverRules, matchesPath, observedFilePaths, parseRule } from "./rules.js";
 
@@ -120,4 +121,72 @@ test("retries rule injection after synthetic admission fails", async (t) => {
   assert.equal(messages.length, 1);
   assert.equal(messages[0].description, "Rule loaded: .agents/rules/rule.md");
   await cleanup();
+});
+
+async function goTestFiles(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    if (entry.name.startsWith(".")) continue;
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...await goTestFiles(path));
+    else if (entry.isFile() && entry.name.endsWith("_test.go")) files.push(path);
+  }
+  return files;
+}
+
+test("repository rules activate only their intended source files", async () => {
+  const directory = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
+  const rules = await discoverRules(directory);
+  const activated = (file) => rules
+    .filter((rule) => matchesPath(rule, `project-manager-go/${file}`, directory))
+    .map((rule) => relative(directory, rule.filePath).replaceAll("\\", "/").replace(/^\.agents\/rules\//, ""))
+    .sort();
+  const expected = {
+    "internal/ui/widgets/theme.go": ["go/controls.md", "go/development.md"],
+    "internal/ui/widgets/modal_component.go": ["go/controls.md", "go/development.md", "go/modals.md"],
+    "internal/ui/widgets/loading_region.go": ["go/controls.md", "go/development.md", "go/loading-states.md"],
+    "internal/ui/views/ticket_views.go": ["go/controls.md", "go/development.md", "go/page-layout.md", "go/ticket-files.md"],
+    "internal/ui/theme_test.go": ["go/development.md", "testing/behavioral-tests.md"],
+    "internal/ui/modal_escape.go": ["go/development.md", "go/modals.md"],
+    "internal/prtools/pr_tool_discovery.go": ["go/architecture.md", "go/pull-request-tools.md"],
+    "internal/prtools/pull_request_worktree.go": ["go/architecture.md", "go/pull-request-tools.md", "go/terminals.md"],
+    "third_party/go-term/term/widget_mouse.go": ["go/terminals.md"],
+    "internal/repotools/discovery.go": ["go/architecture.md"],
+    "internal/ui/ticket_views.go": ["go/controls.md", "go/development.md", "go/ticket-files.md"],
+    "internal/ui/ticket_watcher.go": ["go/development.md", "go/ticket-files.md"],
+    "internal/ui/ports.go": ["go/controls.md", "go/development.md", "go/loading-states.md", "go/page-layout.md"],
+    "internal/ui/workspace_counts.go": ["go/development.md", "go/loading-states.md", "go/ticket-files.md"],
+  };
+  for (const [file, want] of Object.entries(expected)) {
+    assert.deepEqual(activated(file), want, file);
+  }
+  assert.deepEqual(activated("internal/changereview/change_review.go"), ["go/architecture.md"]);
+  assert.deepEqual(activated("internal/ports/ports_test.go"), ["go/architecture.md", "testing/behavioral-tests.md"]);
+});
+
+test("repository Go tests never activate production UI rules", async () => {
+  const directory = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
+  const rules = await discoverRules(directory);
+  const productionUIRules = new Set([
+    "go/controls.md",
+    "go/loading-states.md",
+    "go/modals.md",
+    "go/page-layout.md",
+    "go/pull-request-tools.md",
+    "go/sidebar.md",
+    "go/terminals.md",
+    "go/ticket-files.md",
+  ]);
+  const files = await goTestFiles(join(directory, "project-manager-go"));
+  assert.ok(files.length > 0, "expected repository Go test files");
+  for (const file of files) {
+    const observed = relative(directory, file).split("\\").join("/");
+    const activated = rules
+      .filter((rule) => matchesPath(rule, observed, directory))
+      .map((rule) => relative(directory, rule.filePath).replaceAll("\\", "/").replace(/^\.agents\/rules\//, ""))
+      .sort();
+    assert.ok(activated.includes("testing/behavioral-tests.md"), observed);
+    assert.deepEqual(activated.filter((name) => productionUIRules.has(name)), [], observed);
+  }
 });

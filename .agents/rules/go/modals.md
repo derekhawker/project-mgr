@@ -1,12 +1,21 @@
 ---
 paths:
-  - "project-manager-go/internal/ui/**/*.go"
+  - "project-manager-go/internal/ui/widgets/modal_component.go"
+  - "project-manager-go/internal/ui/widgets/modal_wizard.go"
+  - "project-manager-go/internal/ui/widgets/components.go"
+  - "project-manager-go/internal/ui/modal_escape.go"
+  - "project-manager-go/internal/ui/batch_tickets.go"
+  - "project-manager-go/internal/ui/change_review_ui.go"
+  - "project-manager-go/internal/ui/create_ticket.go"
+  - "project-manager-go/internal/ui/newwork.go"
+  - "project-manager-go/internal/ui/quick_requests.go"
+  - "project-manager-go/internal/ui/ticket_management.go"
 ---
 
 # Go application modals
 
 - Compose custom dialogs through the shared `appModalView`/`openAppModal`
-  frame in `modal_component.go` instead of duplicating chrome. Set
+  frame in `internal/ui/widgets/modal_component.go` instead of duplicating chrome. Set
   `DialogCfg.Padding` to `gui.NoPadding` and `Title` to empty so the frame owns
   compact padding, the title row with close control, optional pinned top and
   bottom regions, the scrollable body, and the fixed footer. `PinnedTop` and
