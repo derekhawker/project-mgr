@@ -444,30 +444,29 @@ unchecked pending native visual review:
   Create trigger width, flush page-layout expectations, and the removed Tauri
   migration fixture).
 
-## Create modal input, scrollbar, step, and dismissal fixes (implemented, pending validation)
+## Create modal input, scrollbar, step, and dismissal fixes (implemented and validated 2026-12-31)
 
-Implemented in the ticket worktree with focused headless/backend tests and
-unchecked pending native visual review:
+Implemented and verified with focused tests and native review:
 
-- [ ] Keep text input fills static at `torOSInputFill` across hover, press, and
+- [x] Keep text input fills static at `torOSInputFill` across hover, press, and
   focus, with no yellow hover background; render multiline textarea scrollbars
   through a transparent stock track plus a non-interactive `gui.DrawCanvas`
   TorOS overlay; the local go-gui fork fits textarea hit and draw geometry
   inside the input border with full-span single-axis tracks, and trailing
   padding keeps text clear of the bar.
-- [ ] Route input workflow modals through the reusable `openInputModal` wrapper
+- [x] Route input workflow modals through the reusable `openInputModal` wrapper
   so outside clicks do not dismiss them by default, while Escape, Cancel, and
   close actions still work.
-- [ ] Replace the circular modal step indicator with shared
+- [x] Replace the circular modal step indicator with shared
   `wizardStepBreadcrumb` navigation: previous steps click back, completed steps
   show `checkmark-o`, future steps are plain and unbolded, and the active step
   uses a light-blue badge; wire back navigation across Create ticket, Create
   multiple tickets, Quick Request, and Workspace deletion flows.
-- [ ] Keep the cursor stable over modals: modal inputs preserve the I-beam
+- [x] Keep the cursor stable over modals: modal inputs preserve the I-beam
   across interior pointer moves via the local go-gui hover-static deviation,
   and custom controls/breadcrumbs use static hover cursors with hover fills
   from `IsHovered` in `AmendLayout`.
-- [ ] Remove checkmark icons from modal footer action buttons, including
+- [x] Remove checkmark icons from modal footer action buttons, including
   Generate Proposal, while keeping non-check action icons intact. Sources:
   `inputs.go`, `scrollbars.go`, `theme.go`, `modal_component.go`,
   `modal_wizard.go`, `toros_controls.go`, `third_party/go-gui/gui/view_input.go`,
