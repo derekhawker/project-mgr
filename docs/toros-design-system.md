@@ -313,8 +313,10 @@ and stay as separate stacked strips in the content column:
   `torOSInputPlaceholder`, while labels keep their enclosing theme color
   (muted dark ink in sidebars). Multiline inputs use transparent
   `appInputScrollTheme` / `appSidebarInputScrollTheme` stock tracks plus a
-  non-interactive `gui.DrawCanvas` TorOS scrollbar overlay, and reserve
-  trailing `torOSScrollbarSize` padding so text clears the bar.
+  non-interactive `gui.DrawCanvas` TorOS scrollbar overlay; the local go-gui
+  fork fits textarea hit geometry and drawing inside the input border
+  (single-axis tracks span the full inner edge), and trailing
+  `torOSScrollbarSize` padding keeps text clear of the bar.
 - Route selects/comboboxes through `appSelect` / `appCombobox` and the shared
   `appDropdown` popover. Repository and Workspace pickers use the default
   raised trigger and menu states below. Keep any filter above the scrolling

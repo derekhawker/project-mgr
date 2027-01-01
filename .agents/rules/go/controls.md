@@ -191,9 +191,14 @@ paths:
   `appInputScrollTheme` / `appSidebarInputScrollTheme` stock track plus the
   non-interactive `gui.DrawCanvas` overlay in `scrollbars.go`, which draws the
   TorOS track, groove, arrows, and ridged thumb from the stock scrollbar
-  geometry and palette; `appInput` reserves trailing `torOSScrollbarSize`
-  padding on the right and bottom so text clears the overlay. Never restore a
-  painted white stock input track, which overlays the field without overflow.
+  geometry and palette. Multiline `AccessRoleTextArea` bars in the local
+  go-gui fork are laid inside the field border and stop at the other visible
+  axis, so hit/drag geometry matches the overlay: the border stays visible and
+  a single visible bar spans the full inner height/width instead of leaving
+  the reserved opposite-axis padding as a gap. `appInput` reserves trailing
+  `torOSScrollbarSize` padding on the right and bottom so text clears the
+  overlay. Never restore a painted white stock input track,
+  which overlays the field without overflow.
   Keep caller labels, sizing, validation, and handlers; do not call
   `gui.Input` directly for new fields. Route selects and
   comboboxes through `appSelect` / `appCombobox` (`icons.go`); both convert

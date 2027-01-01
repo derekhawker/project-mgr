@@ -452,7 +452,9 @@ unchecked pending native visual review:
 - [ ] Keep text input fills static at `torOSInputFill` across hover, press, and
   focus, with no yellow hover background; render multiline textarea scrollbars
   through a transparent stock track plus a non-interactive `gui.DrawCanvas`
-  TorOS overlay and reserve trailing padding so text is never covered.
+  TorOS overlay; the local go-gui fork fits textarea hit and draw geometry
+  inside the input border with full-span single-axis tracks, and trailing
+  padding keeps text clear of the bar.
 - [ ] Route input workflow modals through the reusable `openInputModal` wrapper
   so outside clicks do not dismiss them by default, while Escape, Cancel, and
   close actions still work.

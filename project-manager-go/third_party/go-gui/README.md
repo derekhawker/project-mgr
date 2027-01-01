@@ -28,3 +28,14 @@ I-beam cursor until the next frame.
 When updating go-gui, carry this deviation forward (or drop this copy once
 upstream marks the Input field hover static). Run focused cursor tests in
 `project-manager-go/internal/ui` after any change.
+
+## Multiline input scrollbar geometry deviation
+
+Stock scrollbar layout sizes bars from the parent's content padding, so a
+multiline `TextArea` that reserves right/bottom padding for its bars cut the
+opposite bar short when it was hidden and painted over the input border.
+`gui/view_scrollbar.go` lays scrollable `AccessRoleTextArea` bars inside the
+field border and stops each bar at the other visible axis, keeping go-gui's
+hit/drag geometry aligned with the app's `gui.DrawCanvas` TorOS overlay. Run
+the focused multiline scrollbar tests in `project-manager-go/internal/ui`
+after any change and carry this deviation forward when updating go-gui.

@@ -264,16 +264,34 @@ func scrollbarAmendLayout(
 	// Both bars follow it: the vertical bar moves to the left edge, and
 	// the horizontal bar starts after that gutter instead of under it.
 	rtl := effectiveTextDir(parent.Shape) == TextDirRTL
+	// Local deviation: multiline text areas reserve padding for the bar
+	// hardware, so the stock padding-based bar bounds cut the opposite bar
+	// short and paint over the input border. Lay those bars inside the
+	// field border and stop them at the other visible bar so the overlay's
+	// drawn track and go-gui's hit/drag geometry stay aligned.
+	fullInner := parent.Shape.Scrollable &&
+		parent.Shape.A11YRole == AccessRoleTextArea
 
 	if cfg.Orientation == ScrollbarHorizontal {
-		padStart := parent.Shape.Padding.Left
-		if rtl {
-			padStart = parent.Shape.Padding.Right
+		if fullInner {
+			inset := parent.Shape.SizeBorder
+			layout.Shape.X = parent.Shape.X + inset
+			layout.Shape.Y = parent.Shape.Y + parent.Shape.Height - inset - cfg.Size
+			layout.Shape.Width = parent.Shape.Width - 2*inset
+			if scrollbarOtherAxisOverflows(parent, false) {
+				layout.Shape.Width -= cfg.Size
+			}
+			layout.Shape.Height = cfg.Size
+		} else {
+			padStart := parent.Shape.Padding.Left
+			if rtl {
+				padStart = parent.Shape.Padding.Right
+			}
+			layout.Shape.X = parent.Shape.X + padStart
+			layout.Shape.Y = parent.Shape.Y + parent.Shape.Height - cfg.Size
+			layout.Shape.Width = parent.Shape.Width - parent.Shape.Padding.Width()
+			layout.Shape.Height = cfg.Size
 		}
-		layout.Shape.X = parent.Shape.X + padStart
-		layout.Shape.Y = parent.Shape.Y + parent.Shape.Height - cfg.Size
-		layout.Shape.Width = parent.Shape.Width - parent.Shape.Padding.Width()
-		layout.Shape.Height = cfg.Size
 		// A bottom group-box title takes the box's bottom edge; the bar
 		// goes above the whole label, as the vertical bar starts below a
 		// top one (its top padding). A box too short for both keeps the
@@ -323,18 +341,33 @@ func scrollbarAmendLayout(
 			layout.Children[thumbAt].Shape.Color = ColorTransparent
 		}
 	} else {
-		// The bar sits on the end edge, inset by GapEdge: the right in
-		// LTR, the left in RTL. A bar left on the right under RTL
-		// covered the content. Set once, before the no-content return,
-		// so an empty bar keeps the same inset.
-		if rtl {
-			layout.Shape.X = parent.Shape.X + gapEdge
+		if fullInner {
+			inset := parent.Shape.SizeBorder
+			if rtl {
+				layout.Shape.X = parent.Shape.X + inset + gapEdge
+			} else {
+				layout.Shape.X = parent.Shape.X + parent.Shape.Width - inset - cfg.Size - gapEdge
+			}
+			layout.Shape.Y = parent.Shape.Y + inset
+			layout.Shape.Width = cfg.Size
+			layout.Shape.Height = parent.Shape.Height - 2*inset
+			if scrollbarOtherAxisOverflows(parent, true) {
+				layout.Shape.Height -= cfg.Size
+			}
 		} else {
-			layout.Shape.X = parent.Shape.X + parent.Shape.Width - cfg.Size - gapEdge
+			// The bar sits on the end edge, inset by GapEdge: the right in
+			// LTR, the left in RTL. A bar left on the right under RTL
+			// covered the content. Set once, before the no-content return,
+			// so an empty bar keeps the same inset.
+			if rtl {
+				layout.Shape.X = parent.Shape.X + gapEdge
+			} else {
+				layout.Shape.X = parent.Shape.X + parent.Shape.Width - cfg.Size - gapEdge
+			}
+			layout.Shape.Y = parent.Shape.Y + parent.Shape.Padding.Top
+			layout.Shape.Width = cfg.Size
+			layout.Shape.Height = parent.Shape.Height - parent.Shape.Padding.Height()
 		}
-		layout.Shape.Y = parent.Shape.Y + parent.Shape.Padding.Top
-		layout.Shape.Width = cfg.Size
-		layout.Shape.Height = parent.Shape.Height - parent.Shape.Padding.Height()
 
 		cHeight := contentHeight(parent)
 		if cHeight == 0 {
@@ -381,6 +414,23 @@ func scrollbarAmendLayout(
 // pointer only with travel: without, its thumb filled the track and
 // covered the content. And a bar with no travel takes no press, so the
 // press reaches the control under it (#1451).
+// scrollbarOtherAxisOverflows reports whether the sibling axis of a
+// full-inner-edge text area scrollable has content to scroll. The stock
+// bar geometry reserves a corner for the other bar even when it has no
+// travel; checking the actual content keeps a lone bar spanning the full
+// inner edge.
+func scrollbarOtherAxisOverflows(parent *Layout, horizontal bool) bool {
+	if parent == nil || parent.Shape == nil {
+		return false
+	}
+	if horizontal {
+		view := parent.Shape.Width - parent.Shape.paddingWidth()
+		return view > 0 && contentWidth(parent) > view+0.1
+	}
+	view := parent.Shape.Height - parent.Shape.paddingHeight()
+	return view > 0 && contentHeight(parent) > view+0.1
+}
+
 func scrollbarHasTravel(orientation ScrollbarOrientation, minThumb float32, bar *Layout) bool {
 	if bar == nil || bar.Parent == nil {
 		return true

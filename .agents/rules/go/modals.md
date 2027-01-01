@@ -79,8 +79,10 @@ paths:
   body 140–280px, Workspace description 72–160px, New work prompt 140–280px,
   and Quick Request original/suggested prompts 120–240px. Multiline inputs
   use the transparent stock scroll track plus the non-interactive `gui.DrawCanvas`
-  TorOS scrollbar overlay; `appInput` reserves trailing right/bottom
-  `torOSScrollbarSize` padding so the bar never covers text.
+  TorOS scrollbar overlay; the local go-gui fork fits textarea bar geometry
+  inside the input border with full-height or full-width single-axis bars, and
+  `appInput` reserves trailing right/bottom `torOSScrollbarSize` padding so the
+  bar never covers text.
 - Use `appModalCancelButton` for every modal footer cancel (quiet ghost style,
   not the default white action face) and `appModalCloseButton` for the header
   close (compact default bordered icon button). Keep Cancel on the left,
