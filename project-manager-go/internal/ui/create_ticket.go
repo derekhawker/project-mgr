@@ -35,6 +35,7 @@ type createTicketState struct {
 	saving           bool
 	generation       uint64
 	activity         []proposalActivityItem
+	focusTarget      string
 }
 
 func (s *appState) openCreateDialog(window *gui.Window, w workspace) {
@@ -43,7 +44,7 @@ func (s *appState) openCreateDialog(window *gui.Window, w workspace) {
 	s.create = createTicketState{
 		open: true, steps: "idea", workspaceID: w.ID, workspace: w, generation: generation,
 	}
-	openAppModal(window, appModalOptions{
+	openInputModal(window, appModalOptions{
 		ID: "create-ticket-modal", Size: appModalSizeExtraLarge,
 		OnCancel: func(window *gui.Window) {
 			gui.State[appState](window).closeCreateDialog(window)
@@ -100,7 +101,7 @@ func (s *appState) openCreateDialogFromSession(window *gui.Window, sourceSession
 			}
 		})
 	}()
-	openAppModal(window, appModalOptions{
+	openInputModal(window, appModalOptions{
 		ID: "create-ticket-modal", Size: appModalSizeExtraLarge,
 		OnCancel: func(window *gui.Window) {
 			gui.State[appState](window).closeCreateDialog(window)
@@ -350,12 +351,12 @@ func (s *appState) confirmCreateTicket(window *gui.Window) {
 	}()
 }
 
-func createTicketStepIndicator(step string) gui.View {
+func ticketStepBreadcrumb(id, step string, onSelect func(int, gui.EventCtx)) gui.View {
 	active := 1
 	if step == "review" {
 		active = 2
 	}
-	return wizardStepIndicator("create-ticket-steps", active, "Description", "Review")
+	return wizardStepBreadcrumb(id, active, onSelect, "Description", "Review")
 }
 
 func createTicketWorkspaceOptions(options []workspace) []gui.SelectOption {
@@ -382,7 +383,19 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 	} else if c.saving {
 		pinnedTop = append(pinnedTop, wizardProgressPanel("create-proposal-progress", "Creating ticket", []wizardProgressRow{{Label: "Saving draft ticket", Status: "started"}}))
 	}
-	pinnedTop = append(pinnedTop, createTicketStepIndicator(c.steps))
+	var navigateBack func(int, gui.EventCtx)
+	if c.steps == "review" && !c.saving && !c.generating {
+		navigateBack = func(step int, ctx gui.EventCtx) {
+			current := &gui.State[appState](ctx.Window).create
+			if step >= 2 || current.saving || current.generating {
+				return
+			}
+			current.steps = "idea"
+			current.focusTarget = "create-ticket-idea"
+			current.error = nil
+		}
+	}
+	pinnedTop = append(pinnedTop, ticketStepBreadcrumb("create-ticket-steps", c.steps, navigateBack))
 	if c.error != nil {
 		pinnedTop = append(pinnedTop, gui.Text(gui.TextCfg{
 			ID: "create-ticket-error", Text: c.error.Error(), TextStyle: gui.CurrentTheme().TextStyleError,
@@ -472,13 +485,13 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 			OnClick: func(ctx gui.EventCtx) {
 				s := gui.State[appState](ctx.Window)
 				s.create.steps = "idea"
+				s.create.focusTarget = "create-ticket-idea"
 				s.create.error = nil
 				ctx.Consume()
 			},
 		})
 		primary := appActionButton(gui.ButtonCfg{
 			ID: "create-ticket-confirm", Label: map[bool]string{true: "Create and start work", false: "Create ticket"}[c.startWork],
-			Icon:     appActionIconCfg("check", gui.ButtonPrimary),
 			Variant:  gui.ButtonPrimary,
 			Disabled: c.saving || (c.sourceSessionID != "" && c.workspaceID == ""), Loading: c.saving,
 			OnClick: func(ctx gui.EventCtx) {
@@ -490,7 +503,6 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 	} else {
 		primary := appActionButton(gui.ButtonCfg{
 			ID: "create-ticket-generate", Label: "Generate proposal",
-			Icon:    appActionIconCfg("check", gui.ButtonPrimary),
 			Variant: gui.ButtonPrimary, Disabled: c.generating || c.saving, Loading: c.generating,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).requestTicketProposal(ctx.Window)
@@ -499,5 +511,6 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 		})
 		cfg.Footer = modalFooterLayout([]gui.View{cancel}, []gui.View{primary})
 	}
+	applyModalFocusTarget(window, &c.focusTarget, "create-ticket-modal-body")
 	return cfg
 }

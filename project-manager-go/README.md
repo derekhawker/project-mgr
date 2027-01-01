@@ -5,7 +5,9 @@ application while the replacement is developed.
 
 ## Development
 
-Requires Go 1.26 or newer and Python 3. go-gui is pinned in `go.mod`.
+Requires Go 1.26 or newer and Python 3. go-gui is pinned in `go.mod` and
+replaced by the minimal local copy in `third_party/go-gui`; see its README for
+the carried cursor-hover deviation.
 
 From this directory:
 

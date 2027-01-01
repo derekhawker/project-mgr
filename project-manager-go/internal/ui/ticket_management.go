@@ -186,7 +186,7 @@ func (s *appState) openTicketLabelEditor(window *gui.Window, w workspace, t tick
 			p.options = options
 		})
 	}()
-	openAppModal(window, appModalOptions{
+	openInputModal(window, appModalOptions{
 		ID: "ticket-label-modal", Size: appModalSizeMedium,
 		OnCancel: func(window *gui.Window) { gui.State[appState](window).closeTicketLabelEditor(window) },
 	}, ticketLabelModalConfig)
@@ -346,7 +346,7 @@ func ticketLabelModalConfig(window *gui.Window) appModalConfig {
 			gui.State[appState](ctx.Window).closeTicketLabelEditor(ctx.Window)
 			ctx.Consume()
 		}})},
-		[]gui.View{appActionButton(gui.ButtonCfg{ID: "ticket-label-apply", Label: "Apply label", Icon: appActionIconCfg("check", gui.ButtonPrimary), Variant: gui.ButtonPrimary, Disabled: p.busy || p.loading || strings.TrimSpace(p.pending) == "", Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
+		[]gui.View{appActionButton(gui.ButtonCfg{ID: "ticket-label-apply", Label: "Apply label", Variant: gui.ButtonPrimary, Disabled: p.busy || p.loading || strings.TrimSpace(p.pending) == "", Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).applyTicketLabel(ctx.Window)
 			ctx.Consume()
 		}})},
@@ -387,7 +387,7 @@ func (s *appState) openWorkspaceRename(window *gui.Window) {
 	}
 	s.workspaceRename.generation++
 	s.workspaceRename = workspaceRenameState{open: true, workspace: w, name: w.Name, generation: s.workspaceRename.generation}
-	openAppModal(window, appModalOptions{
+	openInputModal(window, appModalOptions{
 		ID: "workspace-rename-modal", Size: appModalSizeSmall,
 		OnCancel: func(window *gui.Window) { gui.State[appState](window).closeWorkspaceRename(window) },
 	}, workspaceRenameModalConfig)
@@ -495,7 +495,7 @@ func workspaceRenameModalConfig(window *gui.Window) appModalConfig {
 			gui.State[appState](ctx.Window).closeWorkspaceRename(ctx.Window)
 			ctx.Consume()
 		}})},
-		[]gui.View{appActionButton(gui.ButtonCfg{ID: "workspace-rename-save", Label: "Save", Icon: appActionIconCfg("check", gui.ButtonPrimary), Variant: gui.ButtonPrimary, Disabled: p.busy || strings.TrimSpace(p.name) == "", Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
+		[]gui.View{appActionButton(gui.ButtonCfg{ID: "workspace-rename-save", Label: "Save", Variant: gui.ButtonPrimary, Disabled: p.busy || strings.TrimSpace(p.name) == "", Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).submitWorkspaceRename(ctx.Window)
 			ctx.Consume()
 		}})},
@@ -651,6 +651,7 @@ type workspaceDeleteState struct {
 	busy          bool
 	err           error
 	generation    uint64
+	focusTarget   string
 }
 
 func previewWorkspaceRemoval(ticketRoot string, w workspace) ([]workspaceRemovalTicket, error) {
@@ -955,7 +956,19 @@ func workspaceDeleteModalConfig(window *gui.Window) appModalConfig {
 	small := gui.CurrentTheme().TextStyleBodySmall
 	muted := small
 	muted.Color = mutedIconColor()
-	body := []gui.View{wizardStepIndicator("workspace-delete-steps", p.step, "Archive tickets", "Delete")}
+	var navigateBack func(int, gui.EventCtx)
+	if p.step == 2 && !p.busy && !p.loading {
+		navigateBack = func(step int, ctx gui.EventCtx) {
+			st := gui.State[appState](ctx.Window)
+			if st.workspaceDelete.busy || st.workspaceDelete.loading || step != 1 {
+				return
+			}
+			st.workspaceDelete.step = 1
+			st.workspaceDelete.focusTarget = "workspace-delete-archive"
+			st.workspaceDelete.err = nil
+		}
+	}
+	body := []gui.View{wizardStepBreadcrumb("workspace-delete-steps", p.step, navigateBack, "Archive tickets", "Delete")}
 	if p.err != nil {
 		body = append(body, gui.Text(gui.TextCfg{ID: "workspace-delete-error", Text: p.err.Error(), TextStyle: gui.CurrentTheme().TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
 	}
@@ -997,15 +1010,16 @@ func workspaceDeleteModalConfig(window *gui.Window) appModalConfig {
 	var right gui.View
 	if p.step == 1 {
 		label := "Archive tickets"
-		icon := "folder"
-		if len(p.tickets) == 0 {
-			label = "Continue"
-			icon = "check"
-		}
-		right = appPrimaryButton(gui.ButtonCfg{ID: "workspace-delete-archive", Label: label, Icon: appActionIconCfg(icon, gui.ButtonPrimary), Disabled: p.busy || p.loading || !p.ticketsLoaded, Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
+		archiveCfg := gui.ButtonCfg{ID: "workspace-delete-archive", Label: label, Disabled: p.busy || p.loading || !p.ticketsLoaded, Loading: p.busy, OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).archiveWorkspaceForDeletion(ctx.Window)
 			ctx.Consume()
-		}})
+		}}
+		if len(p.tickets) > 0 {
+			archiveCfg.Icon = appActionIconCfg("folder", gui.ButtonPrimary)
+		} else {
+			archiveCfg.Label = "Continue"
+		}
+		right = appPrimaryButton(archiveCfg)
 	} else {
 		right = appDangerButton(gui.ButtonCfg{
 			ID: "workspace-delete-confirm-button", Label: "Delete workspace",
@@ -1018,5 +1032,6 @@ func workspaceDeleteModalConfig(window *gui.Window) appModalConfig {
 		})
 	}
 	cfg.Footer = modalFooterLayout(left, []gui.View{right})
+	applyModalFocusTarget(window, &p.focusTarget, "")
 	return cfg
 }

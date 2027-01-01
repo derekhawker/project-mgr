@@ -1462,7 +1462,7 @@ func (s *appState) openChangeReviewRuleEditor(window *gui.Window, repoID, path, 
 		rationale: "",
 	}
 	cr.ruleEditor = editor
-	openAppModal(window, appModalOptions{
+	openInputModal(window, appModalOptions{
 		ID: "change-review-rule-modal", Size: appModalSizeLarge,
 		OnCancel: func(win *gui.Window) {
 			gui.State[appState](win).closeChangeReviewRuleEditor(win)
@@ -1487,7 +1487,7 @@ func (s *appState) editChangeReviewPathRule(window *gui.Window, ruleID string) {
 			category: rule.CategoryID, pattern: rule.Pattern, rationale: rule.Rationale,
 		}
 		cr.ruleEditor = editor
-		openAppModal(window, appModalOptions{
+		openInputModal(window, appModalOptions{
 			ID: "change-review-rule-modal", Size: appModalSizeLarge,
 			OnCancel: func(win *gui.Window) {
 				gui.State[appState](win).closeChangeReviewRuleEditor(win)
@@ -2746,7 +2746,6 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 	}
 	save := appActionButton(gui.ButtonCfg{
 		ID: "change-review-rule-save", Label: saveLabel,
-		Icon:    appActionIconCfg("check", gui.ButtonPrimary),
 		Variant: gui.ButtonPrimary, Disabled: cr.ruleBusy, Loading: cr.ruleBusy,
 		Padding: gui.NewPadding(3, 10, 3, 10),
 		OnClick: func(ctx gui.EventCtx) {
@@ -2837,7 +2836,6 @@ func changeReviewRulesModalConfig(window *gui.Window) appModalConfig {
 	})
 	replace := appActionButton(gui.ButtonCfg{
 		ID: "change-review-rules-replace", Label: "Replace Workspace rules",
-		Icon:    appActionIconCfg("check", gui.ButtonPrimary),
 		Variant: gui.ButtonPrimary, Disabled: cr.rulesBusy, Padding: gui.NewPadding(3, 10, 3, 10),
 		OnClick: func(ctx gui.EventCtx) {
 			gui.State[appState](ctx.Window).acceptChangeReviewRules(ctx.Window)

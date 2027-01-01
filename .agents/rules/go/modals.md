@@ -14,6 +14,12 @@ paths:
   so their controls stay visible while the form scrolls; keep the frame's
   header/pinned-top/body/pinned-bottom/footer ordering and do not place pinned
   content inside `Body`.
+- Open every workflow modal containing an editable input through
+  `openInputModal` rather than `openAppModal` directly. The wrapper delegates
+  to `openAppModal` and centralizes the no-outside-dismiss policy, so clicking
+  the curtain or outside the dialog never closes an input workflow by accident;
+  keep Escape, Cancel, and explicit close controls. Use `openAppModal` for
+  confirmations and non-input dialogs.
 - The modal root, body, optional pinned top/bottom regions, title bar, and
   fixed footer use the light-grey `torOSPage` / `torOSPanel` `#DDDDDD`
   surface with 12px content insets on the body and 2px `torOSDivider` rules;
@@ -28,12 +34,16 @@ paths:
   `DialogCfg` transparent, borderless, unpadded, and square; the animated modal
   root paints the `torOSPage` (`#DDDDDD`) fill, 1px `torOSDivider` (`#B4B4AE`) border,
   and 2px corners under the curtain. Direct `appModalView` callers stay settled.
-- Wizard progress uses the shared circular `wizardStepIndicator`: 36×36
-  `gui.Circle` steps with a 3px border. The active step has a soft
-  `torOSPrimaryHover` (`#B7DBF6`) face with a border matching that fill and a
-  dark active number; inactive steps use the `torOSInterior` (`#DDDDDD`) face
-  with the active fill (`torOSPrimaryHover`) as their 3px border and muted
-  labels, so inactive steps remain visible on the grey modal surface.
+- Wizard progress uses the shared `wizardStepBreadcrumb` row instead of a
+  circular stepper: previous steps are clickable and navigate back to their
+  step, completed steps show `checkmark-o` before the label, future steps use
+  plain unbolded muted text, and the active step uses a light-blue badge with a
+  dark label. Previous-step callbacks receive the 1-based step number; clear
+  step-scoped errors when navigating back and restore the step's primary focus
+  target. While a workflow guard blocks going back (saving, loading, recovery,
+  or saved tickets), pass a nil callback so the completed step stays static
+  text with no button role, hover fill, or pointing-hand cursor. Use the shared
+  slanted `pageBreadcrumbSeparator()` between steps.
 - **Choose a Workspace** uses `appModalSizeMedium` (600px where space permits)
   with the 28px filter input pinned above the scrolling results (do not pin a
   `Height` on a `FillFit` input: go-gui adds height to content; use padding for
@@ -68,9 +78,9 @@ paths:
   idea 120–220px, Create ticket body 140–320px, batch idea 140–260px, batch
   body 140–280px, Workspace description 72–160px, New work prompt 140–280px,
   and Quick Request original/suggested prompts 120–240px. Multiline inputs
-  use the scoped white-track stock scrollbar (`appInputScrollTheme` /
-  `appSidebarInputScrollTheme`) so their track and gutters stay white and the
-  thumb uses `torOSScrollThumb`, never a grey page gutter inside the field.
+  use the transparent stock scroll track plus the non-interactive `gui.DrawCanvas`
+  TorOS scrollbar overlay; `appInput` reserves trailing right/bottom
+  `torOSScrollbarSize` padding so the bar never covers text.
 - Use `appModalCancelButton` for every modal footer cancel (quiet ghost style,
   not the default white action face) and `appModalCloseButton` for the header
   close (compact default bordered icon button). Keep Cancel on the left,
@@ -85,13 +95,16 @@ paths:
   removes its old row and appends it at the end; terminal updates for an evicted
   call are ignored. Group suppressed preparation reads under the general
   preparation row instead of showing their inputs or outputs.
-- Wizard modals use the shared `wizardStepIndicator` (compact 36×36 circular
-  numbered steps with 3px borders; the active circle and its border share the
-  soft-blue fill, and inactive circles keep the active fill as their border),
-  `wizardProgressPanel` directly under the heading
+- Wizard modals use the shared `wizardStepBreadcrumb` navigation row
+  (previous steps clickable/back, completed `checkmark-o`, active badge, plain
+  unbolded future labels), `wizardProgressPanel` directly under the heading
   (above all inputs) with short human summaries, and `modalFooterLayout` with
   quiet Cancel/Close on the left and Back + primary Continue/Create on the
   right; never place Back adjacent to Cancel. Prefer segmented controls for
   exclusive choices such as `Prompt to send`, and keep optional choices such as
   Create ticket's start-work switch in `PinnedBottom` above the footer in every
   step so it stays visible without belonging to the footer's action row.
+- Modal footer action buttons (including Generate Proposal, Create, Save, and
+  Apply actions) do not show a checkmark icon; keep non-check icons such as
+  folder, plus, chevron, refresh, or trash where they communicate a different
+  action.

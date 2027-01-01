@@ -7,6 +7,14 @@ import "github.com/go-gui-org/go-gui/gui"
 // border. Callers keep their own IDs, labels, sizing, validation, and
 // handlers.
 func appInput(cfg gui.InputCfg) gui.View {
+	view, _ := appInputWithScrollState(cfg)
+	return view
+}
+
+// appInputWithScrollState builds the shared input and returns the scrollbar
+// overlay state wired into its frame. Tests use the returned state to verify
+// the live AmendLayout/render path populates the overlay.
+func appInputWithScrollState(cfg gui.InputCfg) (gui.View, *appInputScrollbarState) {
 	label := cfg.Label
 	explicitLabelColor := cfg.TextStyle.Color
 	cfg.Label = ""
@@ -26,10 +34,10 @@ func appInput(cfg gui.InputCfg) gui.View {
 		cfg.Colors.Base = torOSInputFill
 	}
 	if !cfg.Colors.Hover.IsSet() {
-		cfg.Colors.Hover = torOSInputHover
+		cfg.Colors.Hover = torOSInputFill
 	}
 	if !cfg.Colors.Click.IsSet() {
-		cfg.Colors.Click = torOSInputPressed
+		cfg.Colors.Click = torOSInputFill
 	}
 	if !cfg.Colors.Focus.IsSet() {
 		cfg.Colors.Focus = torOSInputFill
@@ -73,15 +81,30 @@ func appInput(cfg gui.InputCfg) gui.View {
 		cfg.Sizing = gui.FitFit
 	}
 	var field gui.View
+	var scrollOverlay *appInputScrollbarState
 	if cfg.Scrollable {
 		scrollTheme := appInputScrollTheme
 		if appIsSidebarTheme() {
 			scrollTheme = appSidebarInputScrollTheme
 		}
+		// The stock Input scrollbar overlays the field text, so reserve its
+		// trailing thickness inside the field padding. The bars meet at the
+		// corner because the horizontal bar stops at the right padding and the
+		// vertical bar stops at the bottom padding, so both trailing insets are
+		// normalized to exactly the bar thickness; larger trailing space belongs
+		// outside the field.
+		padding := cfg.Padding
+		if !padding.IsSet() {
+			padding = gui.NewPadding(5, torOSScrollbarSize, torOSScrollbarSize, 10)
+		}
+		padding.Right = torOSScrollbarSize
+		padding.Bottom = torOSScrollbarSize
+		cfg.Padding = padding
 		inputCfg := cfg
 		field = gui.Themed(scrollTheme, func(*gui.Window) gui.View {
 			return gui.Input(inputCfg)
 		})
+		scrollOverlay = &appInputScrollbarState{}
 	} else {
 		field = gui.Input(cfg)
 	}
@@ -92,13 +115,34 @@ func appInput(cfg gui.InputCfg) gui.View {
 	if heightFill && label == "" {
 		frameSizing = gui.FillFill
 	}
-	frame := gui.Column(gui.ContainerCfg{
+	frameCfg := gui.ContainerCfg{
 		Sizing: frameSizing, Padding: gui.NewPadding(1, 0, 0, 1), Spacing: gui.SpacingPx(0),
 		Color: torOSInputRecess, Radius: gui.RadiusPx(appButtonCornerRadius),
 		SizeBorder: gui.NoBorder, Content: []gui.View{field},
-	})
+	}
+	var frame gui.View
+	if cfg.Scrollable {
+		overlayID := ""
+		if cfg.ID != "" {
+			overlayID = cfg.ID + "-scrollbar-overlay"
+		}
+		overlay := gui.DrawCanvas(gui.DrawCanvasCfg{
+			ID: overlayID, Sizing: gui.FillFill, Padding: gui.NoPadding,
+			AlwaysRedraw: true, Clip: true,
+			OnDraw: func(dc *gui.DrawContext) {
+				appDrawInputScrollbars(dc, scrollOverlay)
+			},
+		})
+		frameCfg.Content = []gui.View{field, overlay}
+		frameCfg.AmendLayout = func(ctx gui.EventCtx) {
+			appSyncInputScrollbarOverlay(ctx, scrollOverlay)
+		}
+		frame = gui.Stack(frameCfg)
+	} else {
+		frame = gui.Column(frameCfg)
+	}
 	if label == "" {
-		return frame
+		return frame, scrollOverlay
 	}
 	labelStyle := gui.CurrentTheme().TextStyleLabel
 	if explicitLabelColor.IsSet() {
@@ -115,5 +159,5 @@ func appInput(cfg gui.InputCfg) gui.View {
 			gui.Text(gui.TextCfg{Text: label, TextStyle: labelStyle}),
 			frame,
 		},
-	})
+	}), scrollOverlay
 }

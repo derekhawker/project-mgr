@@ -97,8 +97,6 @@ var (
 	torOSDangerEdge           = gui.Hex(0xCF9084) // 1px light-red danger perimeter
 	torOSDangerBorder         = torOSRed          // dark red danger outset edge/outline
 	torOSInputFill            = gui.White
-	torOSInputHover           = gui.Hex(0xFAFAF6)
-	torOSInputPressed         = gui.Hex(0xEFEFEA)
 	torOSInputBorder          = gui.Hex(0x5668AC)
 	torOSInputRecess          = gui.Hex(0x5A5A55) // darker left/top recessed input border
 	torOSMarkdownSurface      = gui.Hex(0xEFECE4) // soft warm-grey Markdown reading surface
@@ -195,9 +193,11 @@ var appSidebarSelectedControlTheme = buildAppSidebarTheme(false)
 var appSidebarSelectedFillTheme = buildAppSidebarTheme(true)
 
 // Multiline inputs use go-gui's stock scrollbar, which has no per-field
-// ScrollbarCfg and reads the active theme's ScrollbarStyle instead. Scoping
-// those fields to a white-track input theme keeps the whole textarea white
-// (no grey gutter strips) while the thumb keeps the TorOS light-blue hardware.
+// ScrollbarCfg and reads the active theme's ScrollbarStyle instead. The stock
+// bar still owns drag/hover and geometry, but paints its track and thumb
+// directly over the text. Scoping input fields to a transparent-track theme
+// suppresses that stock paint so the app's non-interactive draw overlay can
+// paint TorOS scrollbar hardware without covering the white field.
 var appInputScrollTheme = buildInputScrollTheme(appTheme())
 var appSidebarInputScrollTheme = buildInputScrollTheme(appSidebarTheme)
 
@@ -205,7 +205,7 @@ func buildInputScrollTheme(base gui.Theme) gui.Theme {
 	cfg := base.Cfg
 	cfg.ColorActive = torOSScrollThumb
 	theme := gui.ThemeMaker(cfg)
-	theme.ScrollbarStyle.ColorBackground = torOSInputFill
+	theme.ScrollbarStyle.ColorBackground = gui.ColorTransparent
 	return theme
 }
 

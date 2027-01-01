@@ -170,13 +170,18 @@ paths:
 - Route every text field through `appInput` (`inputs.go`) so inputs stay
   white (`torOSInputFill`) everywhere, including inside sidebars, with a
   1px blue-grey outline (`torOSInputBorder` `#5668AC`), a darker recessed
-  top/left border (`torOSInputRecess` `#5A5A55`), subtle hover/pressed fills,
-  a dark focus border, and crisp 2px corners. Input text and placeholders
-  always resolve dark `torOSText` / `torOSInputPlaceholder`, while labels keep
-  the enclosing theme color (muted dark ink in sidebars). Multiline inputs are
-  wrapped in `appInputScrollTheme` / `appSidebarInputScrollTheme` so their
-  stock scrollbar track is white (`torOSInputFill`) with a light-blue
-  `torOSScrollThumb` thumb, leaving no grey gutter inside the white field.
+  top/left border (`torOSInputRecess` `#5A5A55`), a dark focus border, and
+  crisp 2px corners. Input fills stay `torOSInputFill` in every state; do not
+  add hover/active/focus fill tints or restore yellow hover backgrounds. Input
+  text and placeholders always resolve dark `torOSText` /
+  `torOSInputPlaceholder`, while labels keep the enclosing theme color (muted
+  dark ink in sidebars). Multiline inputs use the transparent
+  `appInputScrollTheme` / `appSidebarInputScrollTheme` stock track plus the
+  non-interactive `gui.DrawCanvas` overlay in `scrollbars.go`, which draws the
+  TorOS track, groove, arrows, and ridged thumb from the stock scrollbar
+  geometry and palette; `appInput` reserves trailing `torOSScrollbarSize`
+  padding on the right and bottom so text clears the overlay. Never restore a
+  painted white stock input track, which overlays the field without overflow.
   Keep caller labels, sizing, validation, and handlers; do not call
   `gui.Input` directly for new fields. Route selects and
   comboboxes through `appSelect` / `appCombobox` (`icons.go`); both convert
@@ -261,8 +266,11 @@ paths:
   (`torOSScrollThumbDark`), so dark surfaces do not get a bright scrollbar stripe
   without a named-theme override; the light `#C2C2BC` sidebar uses the light
   palette, and theme `ScrollbarStyle` uses the same surface rule. Multiline
-  `appInput` fields scope a white-track stock scrollbar with a
-  `torOSScrollThumb` thumb so textareas have no grey gutter.
+  `appInput` fields keep the stock scroll system for dragging/scrolling but
+  paint the TorOS hardware through the non-interactive `gui.DrawCanvas` overlay
+  instead of the stock track; reserve trailing input padding so text never sits
+  under the overlay. Shared `appScrollable` surfaces use the same TorOS hooks
+  directly.
   `appScrollbarThumbWith`/`appScrollbarTrackWith` build the shared hook views
   for both palettes; do not add raw `Scrollable: true` containers or go-gui's
   thin default bar, and route dropdown/combobox option lists through
@@ -368,13 +376,21 @@ paths:
 - Leave `gui.WindowCfg.OnEvent` nil. go-gui disables idle pointer-move handling
   whenever `OnEvent` is non-nil, so every interior pointer move resets the
   cursor to an arrow before the next frame restores the hover cursor and
-  flickers over buttons and selectable text. Deliver app fallback keyboard
-  behavior through guarded, non-global `gui.Command`s registered in
-  `window_commands.go` (`registerAppWindowCommands`), not a window event
-  handler. When adding an unhandled-key fallback, register a command with a
-  `CanExecute` guard; if a dependency offers an `OnEvent`-chaining option (for
-  example go-term's standalone mode), keep it disabled so it cannot
-  re-introduce the handler.
+  flickers over buttons and selectable text. Keep app custom controls
+  (`appCheckbox`, `appRadio`, `appSwitch`) on a static `gui.HoverStyle` cursor
+  plus a hover fill read from `ctx.Window.IsHovered(ctx.EffID(id))` in
+  `AmendLayout`, and breadcrumbs on static
+  `gui.HoverStyle{Color: torOSHover, Cursor: gui.CursorPointingHand}`, so
+  interior moves stay idle. Keep the local go-gui fork's `hoverStatic: true`
+  deviation on the stock Input field
+  (`third_party/go-gui/gui/view_input.go`); moving inside a modal input must
+  keep the I-beam cursor without a pre-frame reset. Deliver app
+  fallback keyboard behavior through guarded, non-global `gui.Command`s
+  registered in `window_commands.go` (`registerAppWindowCommands`), not a
+  window event handler. When adding an unhandled-key fallback, register a
+  command with a `CanExecute` guard; if a dependency offers an
+  `OnEvent`-chaining option (for example go-term's standalone mode), keep it
+  disabled so it cannot re-introduce the handler.
 - Labels inside clickable go-gui controls (buttons, menu items, tabs, select
   options) are painted by the widget and are not selectable/copyable in the
   pinned go-gui version. Do not try to force selection there; document the

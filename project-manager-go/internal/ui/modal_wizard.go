@@ -1,62 +1,82 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/go-gui-org/go-gui/gui"
 )
 
-// wizardStepIndicator renders the shared numbered stepper used by modal
-// wizards. Active numbers fill with a soft primary blue inside a 36px
-// (2.25rem) circle with a 3px border matching its fill; inactive steps keep
-// the neutral grey fill with the same 3px light-blue border so they stay
-// visible against the modal surface. A 1px connector links the steps and
-// labels sit beneath them.
-func wizardStepIndicator(id string, active int, labels ...string) gui.View {
+// wizardStepBreadcrumb renders modal workflow progress as a breadcrumb trail.
+// Previous steps are clickable back-navigation targets with the completion
+// checkmark-o icon, future steps stay plain and unbolded, and the active step
+// sits in a light-blue badge. onSelect receives the 1-based step number; it is
+// only wired for previous steps. Slanted separators match the page breadcrumb.
+func wizardStepBreadcrumb(id string, active int, onSelect func(int, gui.EventCtx), labels ...string) gui.View {
 	theme := gui.CurrentTheme()
-	var parts []gui.View
+	content := make([]gui.View, 0, len(labels)*2)
 	for index, label := range labels {
-		number := index + 1
-		isActive := number == active
-		numberStyle := theme.TextStyleBodySmall.Bold()
-		circleColor := theme.ColorInterior
-		// Both states use the active fill as their border color: active steps
-		// have a border matching their own fill, and inactive steps get a
-		// clearly visible light-blue perimeter against the grey modal surface.
-		borderColor := torOSPrimaryHover
-		labelStyle := theme.TextStyleBodySmall
-		if isActive {
-			numberStyle.Color = theme.TextStyleBodySmall.Color
-			circleColor = torOSPrimaryHover
-			labelStyle = labelStyle.Bold()
-		} else {
-			numberStyle.Color = theme.TextStyleBodySmall.Color
-			labelStyle.Color = mutedIconColor()
+		step := index + 1
+		stepID := fmt.Sprintf("%s-step-%d", id, step)
+		if index > 0 {
+			content = append(content, pageBreadcrumbSeparator())
 		}
-		circle := gui.Circle(gui.ContainerCfg{
-			Sizing: gui.FixedFixed, Width: 36, Height: 36,
-			Color: circleColor, ColorBorder: borderColor, SizeBorder: gui.BorderPx(3),
-			Padding: gui.NoPadding, HAlign: gui.HAlignCenter, VAlign: gui.VAlignMiddle,
-			A11YCfg: gui.A11YCfg{A11YLabel: "Step " + string(rune('0'+number)) + ": " + label},
-			Content: []gui.View{gui.Text(gui.TextCfg{Text: string(rune('0' + number)), TextStyle: numberStyle, Sizing: gui.FitFit})},
-		})
-		step := gui.Column(gui.ContainerCfg{
-			Sizing: gui.FixedFit, Width: 96, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4),
-			HAlign: gui.HAlignCenter, VAlign: gui.VAlignTop,
-			Content: []gui.View{circle, gui.Text(gui.TextCfg{Text: label, TextStyle: labelStyle, Sizing: gui.FitFit})},
-		})
-		parts = append(parts, step)
-		if index < len(labels)-1 {
-			line := gui.Row(gui.ContainerCfg{Sizing: gui.FillFixed, Height: 1, Color: theme.ColorBorder, Padding: gui.NoPadding, SizeBorder: gui.NoBorder})
-			parts = append(parts, gui.Row(gui.ContainerCfg{
-				Sizing: gui.FixedFixed, Width: 32, Height: 36, Padding: gui.NoPadding,
-				VAlign: gui.VAlignMiddle, Content: []gui.View{line},
+		switch {
+		case step < active:
+			labelStyle := theme.TextStyleBodySmall
+			icon := appIcon("checkmark-o", pageBreadcrumbIconSize, appDecorativeIconColor("checkmark-o"))
+			stepCfg := gui.ContainerCfg{
+				ID: stepID, Sizing: gui.FitFit, Padding: gui.NewPadding(pageBreadcrumbPadY, pageBreadcrumbPadX, pageBreadcrumbPadY, pageBreadcrumbPadX),
+				Spacing: gui.SpacingPx(pageBreadcrumbIconGap), VAlign: gui.VAlignMiddle,
+				Color: gui.ColorTransparent, SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(appButtonCornerRadius),
+				A11YCfg: gui.A11YCfg{A11YLabel: fmt.Sprintf("Step %d: %s, completed", step, label)},
+				Content: []gui.View{
+					icon,
+					gui.Text(gui.TextCfg{Text: label, TextStyle: labelStyle, Sizing: gui.FitFit, Mode: gui.TextModeSingleLine}),
+				},
+			}
+			if onSelect != nil {
+				stepCfg.A11YRole = gui.AccessRoleButton
+				stepCfg.Hover = gui.HoverStyle{Color: torOSHover, Cursor: gui.CursorPointingHand}
+				stepCfg.OnClick = appClickOnRelease(nil, func(ctx gui.EventCtx) {
+					onSelect(step, ctx)
+					ctx.Consume()
+				})
+			} else {
+				stepCfg.A11YRole = gui.AccessRoleStaticText
+			}
+			content = append(content, gui.Row(stepCfg))
+		case step == active:
+			labelStyle := theme.TextStyleBodySmall.Bold()
+			content = append(content, gui.Row(gui.ContainerCfg{
+				ID: stepID, Sizing: gui.FitFit, Padding: gui.NewPadding(1, 8, 1, 8),
+				Spacing: gui.SpacingPx(pageBreadcrumbIconGap), VAlign: gui.VAlignMiddle,
+				Color: torOSPrimaryHover, ColorBorder: torOSPrimaryEdge, SizeBorder: gui.BorderThin,
+				Radius:   gui.RadiusPx(appButtonCornerRadius),
+				A11YRole: gui.AccessRoleStaticText,
+				A11YCfg:  gui.A11YCfg{A11YLabel: fmt.Sprintf("Step %d: %s, current step", step, label)},
+				Content: []gui.View{gui.Text(gui.TextCfg{
+					Text: label, TextStyle: labelStyle, Sizing: gui.FitFit, Mode: gui.TextModeSingleLine,
+				})},
+			}))
+		default:
+			labelStyle := theme.TextStyleBodySmall
+			labelStyle.Color = mutedIconColor()
+			content = append(content, gui.Row(gui.ContainerCfg{
+				ID: stepID, Sizing: gui.FitFit, Padding: gui.NewPadding(pageBreadcrumbPadY, pageBreadcrumbPadX, pageBreadcrumbPadY, pageBreadcrumbPadX),
+				VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder,
+				A11YCfg: gui.A11YCfg{A11YLabel: fmt.Sprintf("Step %d: %s", step, label)},
+				Content: []gui.View{gui.Text(gui.TextCfg{
+					Text: label, TextStyle: labelStyle, Sizing: gui.FitFit, Mode: gui.TextModeSingleLine,
+				})},
 			}))
 		}
 	}
 	return gui.Row(gui.ContainerCfg{
-		ID: id, Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
-		HAlign: gui.HAlignCenter, VAlign: gui.VAlignTop, Content: parts,
+		ID: id, Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(pageBreadcrumbGap),
+		HAlign: gui.HAlignStart, VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder,
+		A11YRole: gui.AccessRoleToolbar, A11YCfg: gui.A11YCfg{A11YLabel: "Workflow steps"},
+		Content: content,
 	})
 }
 

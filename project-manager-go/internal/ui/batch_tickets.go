@@ -47,6 +47,7 @@ type batchTicketState struct {
 	incompleteFilename string
 	recovering         bool
 	confirmDiscard     bool
+	focusTarget        string
 }
 
 func (s *appState) resetBatchState() {
@@ -79,7 +80,7 @@ func (s *appState) openBatchDialog(window *gui.Window, w workspace) {
 			generation: generation, selected: "draft:0",
 		}
 	}
-	openAppModal(window, appModalOptions{
+	openInputModal(window, appModalOptions{
 		ID: "batch-tickets-modal", Size: appModalSizeExtraLarge,
 		OnCancel: func(window *gui.Window) {
 			gui.State[appState](window).closeBatchDialog(window)
@@ -616,7 +617,19 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 	} else if b.saving {
 		body = append(body, wizardProgressPanel("batch-proposal-progress", "Saving tickets", []wizardProgressRow{{Label: "Saving draft tickets", Status: "started"}}))
 	}
-	body = append(body, createTicketStepIndicator(b.step))
+	var navigateBack func(int, gui.EventCtx)
+	if b.step == "review" && !busy && b.incompleteFilename == "" && !b.recovering && len(b.saved) == 0 {
+		navigateBack = func(step int, ctx gui.EventCtx) {
+			st := &gui.State[appState](ctx.Window).batch
+			if step >= 2 || st.generating || st.saving || st.incompleteFilename != "" || st.recovering || len(st.saved) > 0 {
+				return
+			}
+			st.step = "idea"
+			st.focusTarget = "batch-ticket-idea"
+			st.error = nil
+		}
+	}
+	body = append(body, ticketStepBreadcrumb("batch-tickets-steps", b.step, navigateBack))
 	if b.error != nil {
 		body = append(body, gui.Text(gui.TextCfg{
 			ID: "batch-ticket-error", Text: b.error.Error(), TextStyle: gui.CurrentTheme().TextStyleError,
@@ -701,6 +714,7 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 		}, 140, 260)))
 	}
 	cfg.Body = body
+	applyModalFocusTarget(window, &b.focusTarget, "batch-tickets-modal-body")
 
 	if b.confirmDiscard {
 		cfg.Footer = modalFooterLayout(
@@ -744,6 +758,7 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 			OnClick: func(ctx gui.EventCtx) {
 				st := gui.State[appState](ctx.Window)
 				st.batch.step = "idea"
+				st.batch.focusTarget = "batch-ticket-idea"
 				st.batch.error = nil
 				ctx.Consume()
 			},
@@ -752,7 +767,6 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 	if b.step == "idea" {
 		right = append(right, appActionButton(gui.ButtonCfg{
 			ID: "batch-generate", Label: "Generate proposals",
-			Icon:    appActionIconCfg("check", gui.ButtonPrimary),
 			Variant: gui.ButtonPrimary, Disabled: busy || strings.TrimSpace(b.idea) == "", Loading: b.generating,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).batchRequestProposal(ctx.Window)
@@ -762,7 +776,6 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 	} else if len(b.drafts) > 0 {
 		right = append(right, appActionButton(gui.ButtonCfg{
 			ID: "batch-create", Label: "Create tickets",
-			Icon:    appActionIconCfg("check", gui.ButtonPrimary),
 			Variant: gui.ButtonPrimary, Disabled: busy || b.incompleteFilename != "" || !batchAllDraftsValid(b.drafts), Loading: b.saving,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).batchConfirmCreate(ctx.Window)

@@ -1,0 +1,162 @@
+package gui
+
+import "strconv"
+
+// BadgeVariant selects the badge color preset.
+type BadgeVariant uint8
+
+// BadgeVariant values.
+const (
+	BadgeDefault BadgeVariant = iota
+	BadgeInfo
+	BadgeSuccess
+	BadgeWarning
+	BadgeError
+)
+
+// BadgeCfg configures a Badge view.
+type BadgeCfg struct {
+	// TextStyle styles the label. Zero takes the theme default. An unset
+	// text color is chosen to read on the fill.
+	TextStyle TextStyle
+	// Label is the text. A dot badge ignores it.
+	Label string
+
+	// Accessibility: the label is Label (after Max), or the locale's
+	// "status" for a dot, when A11YLabel is empty.
+	A11YCfg
+	// Max caps a count. 0 is no cap. A Label of only digits that is more
+	// than Max shows as "Max+". A Label with a non-digit after the digits
+	// that pass Max is capped too, so use Max with a plain count. Any other
+	// Label is shown as it is.
+	Max int
+	// Padding insets the label in the pill. Unset takes the theme
+	// default. The pill's radius is half of the label's height with it.
+	Padding Padding
+	// DotSize is the dot badge's diameter. Unset takes the theme
+	// default.
+	// exportaudit:keep — caller-facing config (issue #372)
+	DotSize Opt[float32]
+
+	// Color is the fill for BadgeDefault. A variant other than
+	// BadgeDefault uses its own theme color and ignores Color.
+	Color Color
+	// Variant picks a theme color: Info, Success, Warning or Error.
+	Variant BadgeVariant
+	// Dot draws a small circle with no text, sized by DotSize.
+	Dot bool
+}
+
+// Badge creates a badge view. Dot mode renders a fixed-size
+// circle; labeled mode renders text inside a rounded row.
+func Badge(cfg BadgeCfg) View {
+	// A dot takes its name from the locale. Building it at layout
+	// generation lets a view the app keeps follow a locale switch.
+	if cfg.Dot {
+		return deferCfg(cfg, badgeBuild)
+	}
+	return badgeBuild(nil, cfg)
+}
+
+func badgeBuild(_ *Window, cfg BadgeCfg) View {
+	if !cfg.Color.IsSet() {
+		cfg.Color = guiTheme.badgeStyle.Colors.Base
+	}
+	if !cfg.Padding.IsSet() {
+		cfg.Padding = guiTheme.badgeStyle.Padding
+	}
+	style := guiTheme.badgeStyle
+	// A caller with no text color gets the paired label for the
+	// fill this badge actually paints. Full-zero still takes the
+	// theme's whole style; a partial style keeps its fields and
+	// only the color pairs, so Size:20 on an error fill stays 20
+	// and readable.
+	pairLabel := !cfg.TextStyle.Color.IsSet()
+	if cfg.TextStyle == (TextStyle{}) {
+		cfg.TextStyle = style.TextStyle
+	}
+	pad := cfg.Padding.Or(style.Padding)
+	radius := (cfg.TextStyle.Size + pad.Top + pad.Bottom) / 2
+	dotSize := cfg.DotSize.Get(style.dotSize)
+	bg := cfg.Color
+	switch cfg.Variant {
+	case BadgeInfo:
+		bg = style.colorInfo
+	case BadgeSuccess:
+		bg = style.ColorSuccess
+	case BadgeWarning:
+		bg = style.ColorWarning
+	case BadgeError:
+		bg = style.ColorError
+	}
+	if pairLabel {
+		// The fill and the text on it are one decision (issue #373).
+		// bg is whatever this badge actually paints — a variant color
+		// or the caller's own — so the label pairs with that, not
+		// with the neutral fill the theme resolved its label against.
+		cfg.TextStyle.Color = textOnFor(bg)
+	}
+
+	if cfg.Dot {
+		sz := dotSize
+		return Row(ContainerCfg{
+			A11YRole: AccessRoleStaticText,
+			A11YCfg: A11YCfg{
+				A11YLabel:       a11yProseLabel(cfg.A11YLabel, CurrentLocale().StrStatus),
+				A11YDescription: cfg.A11YDescription,
+			},
+			Color:      bg,
+			Radius:     RadiusPx(sz / 2),
+			Width:      sz,
+			Height:     sz,
+			Sizing:     FixedFixed,
+			Padding:    NoPadding,
+			SizeBorder: NoBorder,
+		})
+	}
+
+	label := badgeLabel(cfg.Label, cfg.Max)
+	return Row(ContainerCfg{
+		A11YRole: AccessRoleStaticText,
+		A11YCfg: A11YCfg{
+			A11YLabel:       a11yProseLabel(cfg.A11YLabel, label),
+			A11YDescription: cfg.A11YDescription,
+		},
+		Color:      bg,
+		Radius:     RadiusPx(radius),
+		Sizing:     FitFit,
+		Padding:    pad,
+		SizeBorder: NoBorder,
+		HAlign:     HAlignCenter,
+		VAlign:     VAlignMiddle,
+		// A badge carries a count or a short tag it renders itself, so
+		// the reserved descent below a cap-only label is what makes an
+		// uncorrected badge read high in its pill (issue #346). The
+		// label is measured, so "128" centres exactly and a tag with a
+		// descender keeps metric centring instead of sinking.
+		AmendLayout: OpticalCenterText,
+		Content: []View{
+			Text(TextCfg{
+				Text:      label,
+				TextStyle: cfg.TextStyle,
+			}),
+		},
+	})
+}
+
+func badgeLabel(label string, maxVal int) string {
+	if maxVal <= 0 || len(label) == 0 {
+		return label
+	}
+	n := 0
+	for _, c := range label {
+		if c < '0' || c > '9' {
+			return label
+		}
+		n = n*10 + int(c-'0')
+		if n > maxVal {
+			return strconv.Itoa(maxVal) + "+"
+		}
+	}
+	return label
+}

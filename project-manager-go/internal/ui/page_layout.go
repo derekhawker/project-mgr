@@ -146,21 +146,14 @@ func (spec pageHeadingSpec) breadcrumbTrail(ancestorStyle, selectedStyle gui.Tex
 		}
 		icon, iconColor := pageBreadcrumbIcon(item, spec.destinationID, isSelected)
 		var onClick func(gui.EventCtx)
-		var onHover func(gui.EventCtx)
+		var hover gui.HoverStyle
 		if !disabled && spec.onSelect != nil {
 			itemID := item.ID
 			onClick = func(ctx gui.EventCtx) {
 				spec.onSelect(itemID, ctx)
 				ctx.Consume()
 			}
-			onHover = func(ctx gui.EventCtx) {
-				if ctx.Window != nil {
-					ctx.Window.SetMouseCursorPointingHand()
-				}
-				if ctx.Layout != nil && ctx.Layout.Shape != nil {
-					ctx.Layout.Shape.Color = torOSHover
-				}
-			}
+			hover = gui.HoverStyle{Color: torOSHover, Cursor: gui.CursorPointingHand}
 		}
 		a11yRole := gui.AccessRoleNone
 		if !disabled {
@@ -173,7 +166,7 @@ func (spec pageHeadingSpec) breadcrumbTrail(ancestorStyle, selectedStyle gui.Tex
 			Color: gui.ColorTransparent, ColorBorder: gui.ColorTransparent,
 			SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
 			A11YRole: a11yRole, A11YCfg: gui.A11YCfg{A11YLabel: item.Label},
-			OnClick: appClickOnRelease(nil, onClick), OnHover: onHover,
+			OnClick: appClickOnRelease(nil, onClick), Hover: hover,
 			Content: []gui.View{
 				gui.Column(gui.ContainerCfg{
 					Sizing: gui.FixedFixed, Width: pageBreadcrumbIconSize, Height: pageBreadcrumbIconSize,

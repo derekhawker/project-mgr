@@ -273,15 +273,15 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
 - Route text fields through `appInput`: white (`torOSInputFill`) face
   everywhere, including inside sidebars, 1px blue-grey `torOSInputBorder`
   outline (`#5668AC`), darker recessed top/left border (`torOSInputRecess`),
-  subtle hover/pressed whites, dark `torOSAccent` focus border, 2px corners.
-  Inputs use dark ink and placeholder roles in every scope; inside
-  sidebars `appInput` explicitly forces `torOSText` and
+  dark `torOSAccent` focus border, 2px corners. Input fills stay
+  `torOSInputFill` across hover, press, and focus; no yellow or white hover
+  tint is shown. Inputs use dark ink and placeholder roles in every scope;
+  inside sidebars `appInput` explicitly forces `torOSText` and
   `torOSInputPlaceholder`, while labels keep their enclosing theme color
-  (muted dark ink in sidebars). Multiline inputs are scoped to
-  `appInputScrollTheme` / `appSidebarInputScrollTheme` so their stock
-  scrollbar tracks stay white (`torOSInputFill`) with a light-blue
-  `torOSScrollThumb` thumb, leaving no grey gutter strips inside the white
-  field.
+  (muted dark ink in sidebars). Multiline inputs use transparent
+  `appInputScrollTheme` / `appSidebarInputScrollTheme` stock tracks plus a
+  non-interactive `gui.DrawCanvas` TorOS scrollbar overlay, and reserve
+  trailing `torOSScrollbarSize` padding so text clears the bar.
 - Route selects/comboboxes through `appSelect` / `appCombobox` and the shared
   `appDropdown` popover. Repository and Workspace pickers use the default
   raised trigger and menu states below. Keep any filter above the scrolling
@@ -360,13 +360,13 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
   (`rgba(21,21,15,192)`, 75% opacity); the scrim separates the dialog instead of a shadow.
   Use `appModalCloseButton` (24×24px default) and `appModalCancelButton`
   (ghost). Keep header and footer fixed on resize.
-- Wizard steps use `wizardStepIndicator`: 36×36 `gui.Circle` numbered steps
-  connected by a 1px light-grey rule, each with a 3px border. The active circle
-  uses the soft `torOSPrimaryHover` blue (`#B7DBF6`) face and a border matching
-  that fill, with a bold dark number; inactive circles use the `torOSInterior`
-  (`#DDDDDD`) face with the active fill (`torOSPrimaryHover`) as their 3px
-  border and a muted label, so inactive steps stay visible on the grey modal
-  surface.
+- Wizard steps use the shared `wizardStepBreadcrumb` row rather than a
+  circular stepper: previous steps are clickable and navigate back, completed
+  steps show `checkmark-o` before their label, future steps use plain unbolded
+  muted text, and the active step uses a light-blue badge.
+- Workflow modals containing inputs open through `openInputModal` and do not
+  dismiss when clicking outside the dialog; modal footer action buttons omit
+  checkmark icons.
 - In **Choose a Workspace** (600px wide where space permits), pin the 28px
   white filter above the scrolling results. Use 36–40px flat rows. Highlight
   the entire current result with the neutral `torOSSelectionFill` (`#CCCCC6`)
@@ -446,9 +446,10 @@ Keep the distinctive TorOS scrollbar on every scrollable surface via
   blue outline and ridges), so the bar recedes into any dark surface instead of
   forming a light stripe. Theme scrollbar tracks use the same surface rule;
   the `#C2C2BC` sidebar is light enough to take the light palette. Multiline
-  `appInput` fields use the scoped white-track stock scrollbar (white gutter
-  with light-blue thumb) instead of the page track, so textareas are fully
-  white inside.
+  `appInput` fields keep the stock scroll system for interaction but hide its
+  track with `appInputScrollTheme` and paint the same TorOS track, groove,
+  arrows, and ridged thumb through a non-interactive `gui.DrawCanvas` overlay,
+  reserving right/bottom padding so the overlay never covers text.
 - Scrollbars overlay the trailing edge with no reserved gutter, so list
   dividers, row highlights, and dropdown rules reach the right edge. Colors
   stay constant across hover/press; idle bars hide when content fits; excluded

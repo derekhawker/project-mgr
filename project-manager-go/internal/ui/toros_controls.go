@@ -105,26 +105,26 @@ func appCheckbox(cfg gui.CheckboxCfg) gui.View {
 			wellShape.ColorBorder = border
 		}
 	}
+	// Hover is a static style so interior pointer moves stay idle and keep the
+	// hand cursor without a pre-frame arrow reset. The hovered fill is painted
+	// from the recorded hover target in AmendLayout.
+	hover := gui.HoverStyle{}
+	if !cfg.Disabled && cfg.OnClick != nil {
+		hover.Cursor = gui.CursorPointingHand
+	}
 	return gui.Row(gui.ContainerCfg{
 		ID: id, Focusable: !cfg.FocusDisabled, Disabled: cfg.Disabled, Invisible: cfg.Invisible,
 		SizeBorder: gui.NoBorder, Padding: gui.NoPadding, VAlign: gui.VAlignMiddle,
 		A11YRole: gui.AccessRoleCheckbox, A11YState: a11yState,
 		A11YCfg:      gui.A11YCfg{A11YLabel: a11yLabel, A11YDescription: cfg.A11YDescription},
 		ClickOnSpace: true, ClickOnEnter: true, OnClick: appClickOnRelease(nil, cfg.OnClick), MinWidth: cfg.MinWidth,
-		OnHover: func(ctx gui.EventCtx) {
-			if cfg.Disabled || cfg.OnClick == nil {
-				return
-			}
-			if ctx.Window != nil {
-				ctx.Window.SetMouseCursorPointingHand()
-			}
-			paint(ctx, true)
-		},
+		Hover: hover,
 		AmendLayout: func(ctx gui.EventCtx) {
 			if cfg.Disabled || cfg.OnClick == nil {
 				return
 			}
-			paint(ctx, false)
+			hovered := ctx.Window != nil && ctx.Window.IsHovered(ctx.EffID(id))
+			paint(ctx, hovered)
 		},
 		Content: content,
 	})
@@ -241,26 +241,25 @@ func appRadio(cfg gui.RadioCfg) gui.View {
 		circleShape.Color = fill
 		circleShape.ColorBorder = color
 	}
+	// Static hover cursor plus hover fill from the recorded hover target keeps
+	// interior moves idle (see appCheckbox).
+	hover := gui.HoverStyle{}
+	if !cfg.Disabled && cfg.OnClick != nil {
+		hover.Cursor = gui.CursorPointingHand
+	}
 	return gui.Row(gui.ContainerCfg{
 		ID: id, Focusable: !cfg.FocusDisabled, Disabled: cfg.Disabled, Invisible: cfg.Invisible,
 		SizeBorder: gui.NoBorder, Padding: gui.NoPadding, VAlign: gui.VAlignMiddle,
 		A11YRole: gui.AccessRoleRadioButton, A11YState: a11yState,
 		A11YCfg:      gui.A11YCfg{A11YLabel: a11yLabel, A11YDescription: cfg.A11YDescription},
 		ClickOnSpace: true, ClickOnEnter: true, OnClick: appClickOnRelease(nil, cfg.OnClick),
-		OnHover: func(ctx gui.EventCtx) {
-			if cfg.Disabled || cfg.OnClick == nil {
-				return
-			}
-			if ctx.Window != nil {
-				ctx.Window.SetMouseCursorPointingHand()
-			}
-			paint(ctx, true)
-		},
+		Hover: hover,
 		AmendLayout: func(ctx gui.EventCtx) {
 			if cfg.Disabled || cfg.OnClick == nil {
 				return
 			}
-			paint(ctx, false)
+			hovered := ctx.Window != nil && ctx.Window.IsHovered(ctx.EffID(id))
+			paint(ctx, hovered)
 		},
 		Content: content,
 	})
@@ -422,24 +421,25 @@ func appSwitch(cfg gui.SwitchCfg) gui.View {
 			pillShape := ctx.Layout.Children[0].Children[0].Shape
 			pillShape.Color = appSwitchTrackColorState(state.displayed, pressed, hovered)
 		}
+		// Static hover cursor plus hover fill from the recorded hover target
+		// keeps interior moves idle (see appCheckbox).
+		hover := gui.HoverStyle{}
+		if !cfg.Disabled && cfg.OnClick != nil {
+			hover.Cursor = gui.CursorPointingHand
+		}
 		return gui.Row(gui.ContainerCfg{
 			ID: cfg.ID, Focusable: !cfg.FocusDisabled, Disabled: cfg.Disabled, Invisible: cfg.Invisible,
 			Sizing: gui.FitFit, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
 			VAlign: gui.VAlignMiddle, A11YRole: gui.AccessRoleSwitchToggle, A11YState: a11yState,
 			A11YCfg:      gui.A11YCfg{A11YLabel: a11yLabel, A11YDescription: cfg.A11YDescription},
 			ClickOnSpace: true, ClickOnEnter: true, OnClick: appClickOnRelease(nil, cfg.OnClick),
-			OnHover: func(ctx gui.EventCtx) {
-				if cfg.Disabled || cfg.OnClick == nil || ctx.Window == nil {
-					return
-				}
-				ctx.Window.SetMouseCursorPointingHand()
-				paint(ctx, true)
-			},
+			Hover: hover,
 			AmendLayout: func(ctx gui.EventCtx) {
 				if cfg.Disabled || cfg.OnClick == nil {
 					return
 				}
-				paint(ctx, false)
+				hovered := ctx.Window != nil && ctx.Window.IsHovered(ctx.EffID(cfg.ID))
+				paint(ctx, hovered)
 			},
 			Content: content,
 		})

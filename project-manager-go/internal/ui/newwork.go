@@ -141,7 +141,7 @@ func (s *appState) openNewWorkQuickRequest(window *gui.Window) {
 			}
 		})
 	}()
-	openAppModal(window, appModalOptions{
+	openInputModal(window, appModalOptions{
 		ID: "new-work-modal", Size: appModalSizeLarge,
 		OnCancel: func(window *gui.Window) {
 			gui.State[appState](window).closeNewWorkDialog(window)
@@ -180,7 +180,7 @@ func (s *appState) openNewWorkWorkspace(window *gui.Window) {
 			st.newWork.repositories = repos
 		})
 	}()
-	openAppModal(window, appModalOptions{
+	openInputModal(window, appModalOptions{
 		ID: "new-work-modal", Size: appModalSizeLarge,
 		OnCancel: func(window *gui.Window) {
 			s := gui.State[appState](window)
@@ -837,6 +837,18 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 		if p.step != "capture" {
 			activeStep = 2
 		}
+		var navigateQuickRequestBack func(int, gui.EventCtx)
+		if !p.busy && !p.recoveryBusy {
+			navigateQuickRequestBack = func(_ int, ctx gui.EventCtx) {
+				st := gui.State[appState](ctx.Window)
+				if st.newWork.busy || st.newWork.recoveryBusy {
+					return
+				}
+				st.newWork.step = "capture"
+				st.newWork.focusTarget = "new-work-prompt"
+				st.newWork.error = nil
+			}
+		}
 		if p.step == "capture" {
 			if p.busy {
 				body = append(body, wizardProgressPanel("quick-request-progress", "Preparing Quick Request", []wizardProgressRow{
@@ -845,7 +857,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 					{Label: "Choosing a working directory", Status: "waiting"},
 				}))
 			}
-			body = append(body, wizardStepIndicator("quick-request-steps", activeStep, "Prompt", "Review"))
+			body = append(body, wizardStepBreadcrumb("quick-request-steps", activeStep, navigateQuickRequestBack, "Prompt", "Review"))
 			body = append(body, gui.Label("What do you want OpenCode to do?", gui.CurrentTheme().TextStyleBodySmall))
 			body = append(body,
 				appInput(gui.InputCfg{
@@ -908,7 +920,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 					{Label: "Saving request and starting session", Status: "started"},
 				}))
 			}
-			body = append(body, wizardStepIndicator("quick-request-steps", activeStep, "Prompt", "Review"))
+			body = append(body, wizardStepBreadcrumb("quick-request-steps", activeStep, navigateQuickRequestBack, "Prompt", "Review"))
 			body = append(body,
 				appInput(gui.InputCfg{
 					ID: "quick-request-title", Label: "Title", A11YCfg: gui.A11YCfg{A11YLabel: "Quick Request title"},
@@ -1016,22 +1028,11 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 	}
 	cfg.Body = body
 	cfg.Footer = footer
-	if p.focusTarget != "" {
-		target := p.focusTarget
-		p.focusTarget = ""
-		window.QueueCommand(func(win *gui.Window) {
-			ids := win.ResolveID(target)
-			if len(ids) == 0 {
-				return
-			}
-			win.SetFocus(ids[0])
-			if target == "new-work-prompt" {
-				if bodies := win.ResolveID("new-work-modal-body"); len(bodies) > 0 {
-					win.ScrollVerticalTo(bodies[0], 0)
-				}
-			}
-		})
+	scrollBodyID := ""
+	if p.focusTarget == "new-work-prompt" {
+		scrollBodyID = "new-work-modal-body"
 	}
+	applyModalFocusTarget(window, &p.focusTarget, scrollBodyID)
 	return cfg
 }
 
@@ -1263,7 +1264,7 @@ func (s *appState) openWorkspacePicker(window *gui.Window, mode string) {
 			st.picker.selectedIndex = 0
 		})
 	}()
-	openAppModal(window, appModalOptions{
+	openInputModal(window, appModalOptions{
 		ID: "workspace-picker-modal", Size: appModalSizeMedium, Height: 500,
 		OnCancel: func(window *gui.Window) {
 			cur := gui.State[appState](window)

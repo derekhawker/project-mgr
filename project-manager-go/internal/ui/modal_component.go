@@ -183,6 +183,40 @@ func appModalViewWithMotion(cfg appModalConfig, fixedHeight, maxHeight float32, 
 	return gui.Column(root)
 }
 
+// openInputModal is the required entry point for workflow modals containing
+// editable inputs. It delegates to openAppModal and centralizes the
+// no-outside-dismiss policy: clicking the dialog curtain must never discard
+// typed text or an in-progress proposal. The pinned go-gui DialogCustom blocks
+// outside presses instead of dismissing; if a future go-gui version adds
+// curtain dismissal, this wrapper is where input modals must opt out.
+func openInputModal(window *gui.Window, options appModalOptions, build func(*gui.Window) appModalConfig) {
+	openAppModal(window, options, build)
+}
+
+// applyModalFocusTarget consumes a queued focus target after the next layout
+// and focuses its resolved shape, scrolling the named modal body to the top
+// when restoring a step's primary input. It is shared by workflow modals that
+// navigate back to an earlier step through a breadcrumb or Back action.
+func applyModalFocusTarget(window *gui.Window, target *string, scrollBodyID string) {
+	if window == nil || target == nil || *target == "" {
+		return
+	}
+	id := *target
+	*target = ""
+	window.QueueCommand(func(win *gui.Window) {
+		ids := win.ResolveID(id)
+		if len(ids) == 0 {
+			return
+		}
+		win.SetFocus(ids[0])
+		if scrollBodyID != "" {
+			if bodies := win.ResolveID(scrollBodyID); len(bodies) > 0 {
+				win.ScrollVerticalTo(bodies[0], 0)
+			}
+		}
+	})
+}
+
 // openAppModal shows a DialogCustom with no built-in chrome or padding; the
 // reusable appModalView supplies the header, scrolling body and footer.
 // Escape is disabled on the built-in dialog and handled centrally by

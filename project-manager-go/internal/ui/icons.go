@@ -20,6 +20,7 @@ var appIconPaths = map[string]string{
 	"copy":           "M5.5 5.5h8v8h-8zM3 10.5V2.5h7",
 	"external":       "M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9v4.5H2.5V4H7",
 	"check":          "M3 8.5 6.5 12 13 4",
+	"checkmark-o":    "M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM5 8.2 7.2 10.4 11 6.2",
 	"close":          "M4 4l8 8M12 4l-8 8",
 	"branch":         "M4 3v10m8-10v3a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 0 4 11m8-4a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM4 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
 	"folder":         "M1.5 4.5h5l1.5 1.5h6.5v7h-13zM1.5 4.5v-2h4l1.5 2",
@@ -95,7 +96,7 @@ func appDecorativeIconColor(name string) gui.Color {
 		return appSidebarAwareColor(torOSPurple, torOSSidebarIconPurple)
 	case "pause":
 		return appSidebarAwareColor(torOSOchre, torOSSidebarIconAmber)
-	case "check":
+	case "check", "checkmark-o":
 		return appSidebarAwareColor(torOSIconGreen, torOSSidebarIconGreen)
 	default:
 		if sidebar {

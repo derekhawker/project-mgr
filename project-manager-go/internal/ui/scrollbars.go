@@ -278,6 +278,234 @@ func appScrollbarRidgeCount(length float32) int {
 
 const torOSScrollThumbEndClearance float32 = 6
 
+// appInputScrollbarBar records one stock Input scrollbar bar and thumb in the
+// overlay canvas's local coordinates. go-gui owns the bar's drag and hover
+// handlers and its geometry; the overlay only repaints its look.
+type appInputScrollbarBar struct {
+	vertical bool
+	visible  bool
+	barX     float32
+	barY     float32
+	barW     float32
+	barH     float32
+	thumbX   float32
+	thumbY   float32
+	thumbW   float32
+	thumbH   float32
+}
+
+type appInputScrollbarState struct {
+	horizontal appInputScrollbarBar
+	vertical   appInputScrollbarBar
+}
+
+// appSyncInputScrollbarOverlay runs after the field's scrollbars have amended
+// their own geometry. It copies the stock bar/thumb rectangles into the
+// overlay's coordinate space and derives visibility from the stock thumb's
+// travel rather than the stock thumb color, which hover can repaint.
+func appSyncInputScrollbarOverlay(ctx gui.EventCtx, state *appInputScrollbarState) {
+	if state == nil {
+		return
+	}
+	*state = appInputScrollbarState{}
+	layout := ctx.Layout
+	if layout == nil || len(layout.Children) < 2 {
+		return
+	}
+	field, overlay := &layout.Children[0], &layout.Children[1]
+	if field.Shape == nil || overlay.Shape == nil || len(field.Children) < 3 {
+		return
+	}
+	var inner *gui.Shape
+	if field.Children[0].Shape != nil {
+		inner = field.Children[0].Shape
+	}
+	state.horizontal = appReadInputScrollbarBar(&field.Children[1], overlay.Shape, inner, false)
+	state.vertical = appReadInputScrollbarBar(&field.Children[2], overlay.Shape, inner, true)
+}
+
+func appReadInputScrollbarBar(bar *gui.Layout, overlay *gui.Shape, inner *gui.Shape, vertical bool) appInputScrollbarBar {
+	geometry := appInputScrollbarBar{vertical: vertical}
+	if bar == nil || bar.Shape == nil || overlay == nil {
+		return geometry
+	}
+	geometry.barX = bar.Shape.X - overlay.X
+	geometry.barY = bar.Shape.Y - overlay.Y
+	geometry.barW = bar.Shape.Width
+	geometry.barH = bar.Shape.Height
+	if len(bar.Children) == 0 || bar.Children[0].Shape == nil {
+		return geometry
+	}
+	thumb := bar.Children[0].Shape
+	geometry.thumbX = thumb.X - overlay.X
+	geometry.thumbY = thumb.Y - overlay.Y
+	geometry.thumbW = thumb.Width
+	geometry.thumbH = thumb.Height
+	if geometry.barW <= 0 || geometry.barH <= 0 ||
+		geometry.thumbW <= 0 || geometry.thumbH <= 0 ||
+		inner == nil || inner.Height <= 0.1 {
+		return geometry
+	}
+	travel := geometry.barW - geometry.thumbW
+	if vertical {
+		travel = geometry.barH - geometry.thumbH
+	}
+	geometry.visible = travel > 0.1
+	return geometry
+}
+
+// appDrawInputScrollbars paints the TorOS scrollbar hardware over the
+// transparent stock Input track. It draws only bars that have travel, so short
+// fields keep a clean empty gutter and no white bar covers the field.
+func appDrawInputScrollbars(dc *gui.DrawContext, state *appInputScrollbarState) {
+	if dc == nil || state == nil {
+		return
+	}
+	palette := appScrollbarLightPalette
+	if state.horizontal.visible {
+		appDrawInputScrollbar(dc, state.horizontal, palette)
+	}
+	if state.vertical.visible {
+		appDrawInputScrollbar(dc, state.vertical, palette)
+	}
+}
+
+func appDrawInputScrollbar(dc *gui.DrawContext, bar appInputScrollbarBar, palette appScrollbarPalette) {
+	if !bar.visible || bar.barW <= 0 || bar.barH <= 0 {
+		return
+	}
+	appDrawInputScrollbarTrack(dc, bar, palette)
+	appDrawInputScrollbarThumb(dc, bar, palette)
+}
+
+func appDrawInputScrollbarTrack(dc *gui.DrawContext, bar appInputScrollbarBar, palette appScrollbarPalette) {
+	dc.FilledRect(bar.barX, bar.barY, bar.barW, bar.barH, palette.track)
+	arrow := torOSScrollbarArrowSize
+	if bar.vertical {
+		cx := bar.barX + bar.barW/2
+		if bar.barH > 2*arrow {
+			gx := bar.barX + (bar.barW-torOSScrollGrooveWidth)/2
+			dc.FilledRect(gx, bar.barY+arrow, torOSScrollGrooveWidth, bar.barH-2*arrow, palette.groove)
+		}
+		appDrawInputScrollbarArrow(dc, "up", cx, bar.barY+arrow/2, palette.groove)
+		appDrawInputScrollbarArrow(dc, "down", cx, bar.barY+bar.barH-arrow/2, palette.groove)
+		return
+	}
+	cy := bar.barY + bar.barH/2
+	if bar.barW > 2*arrow {
+		gy := bar.barY + (bar.barH-torOSScrollGrooveWidth)/2
+		dc.FilledRect(bar.barX+arrow, gy, bar.barW-2*arrow, torOSScrollGrooveWidth, palette.groove)
+	}
+	appDrawInputScrollbarArrow(dc, "left", bar.barX+arrow/2, cy, palette.groove)
+	appDrawInputScrollbarArrow(dc, "right", bar.barX+bar.barW-arrow/2, cy, palette.groove)
+}
+
+// appDrawInputScrollbarArrow mirrors the shared SVG arrow's 12-unit path scaled
+// to the scrollbar glyph size.
+func appDrawInputScrollbarArrow(dc *gui.DrawContext, direction string, cx, cy float32, color gui.Color) {
+	scale := torOSScrollbarArrowGlyph / 12
+	stroke := float32(3.8) * scale
+	point := func(x, y float32) (float32, float32) {
+		return cx + (x-6)*scale, cy + (y-6)*scale
+	}
+	line := func(x0, y0, x1, y1 float32) {
+		ax, ay := point(x0, y0)
+		bx, by := point(x1, y1)
+		dc.Line(ax, ay, bx, by, color, stroke)
+	}
+	polyline := func(points ...float32) {
+		transformed := make([]float32, 0, len(points))
+		for i := 0; i+1 < len(points); i += 2 {
+			x, y := point(points[i], points[i+1])
+			transformed = append(transformed, x, y)
+		}
+		dc.Polyline(transformed, color, stroke)
+	}
+	switch direction {
+	case "up":
+		line(6, 10.5, 6, 1.5)
+		polyline(2.5, 5, 6, 1.5, 9.5, 5)
+	case "down":
+		line(6, 1.5, 6, 10.5)
+		polyline(2.5, 7, 6, 10.5, 9.5, 7)
+	case "left":
+		line(10.5, 6, 1.5, 6)
+		polyline(5, 2.5, 1.5, 6, 5, 9.5)
+	default:
+		line(1.5, 6, 10.5, 6)
+		polyline(7, 2.5, 10.5, 6, 7, 9.5)
+	}
+}
+
+func appDrawInputScrollbarThumb(dc *gui.DrawContext, bar appInputScrollbarBar, palette appScrollbarPalette) {
+	tx, ty, tw, th := bar.thumbX, bar.thumbY, bar.thumbW, bar.thumbH
+	var bx, by, bw, bh float32
+	if bar.vertical {
+		bx, by = tx+1, ty+torOSScrollbarArrowSize
+		bw, bh = tw-2, th-(2*torOSScrollbarArrowSize+1)
+	} else {
+		bx, by = tx+torOSScrollbarArrowSize, ty+1
+		bw, bh = tw-(2*torOSScrollbarArrowSize+1), th-2
+	}
+	if bw <= 0 || bh <= 0 {
+		return
+	}
+	if torOSScrollThumbShadow != nil {
+		dc.FilledRect(bx+torOSScrollThumbShadow.OffsetX, by+torOSScrollThumbShadow.OffsetY,
+			bw, bh, torOSScrollThumbShadow.Color)
+	}
+	// Two-tone outline followed by the thumb face, matching the shared button:
+	// right/bottom shadow edge, top/left light edge, then the blue face with
+	// repeated 1px ridges and plain clearance at both longitudinal ends.
+	dc.FilledRect(bx, by, bw, bh, palette.thumbBorder)
+	innerW, innerH := bw-2, bh-2
+	if innerW <= 0 || innerH <= 0 {
+		return
+	}
+	dc.FilledRect(bx, by, innerW, innerH, palette.thumbLine)
+	gripW, gripH := innerW-1, innerH-1
+	if gripW <= 0 || gripH <= 0 {
+		return
+	}
+	gripX, gripY := bx+1, by+1
+	dc.FilledRect(gripX, gripY, gripW, gripH, palette.thumb)
+	gap := torOSScrollThumbRidgeGap
+	clearance := torOSScrollThumbEndClearance
+	if bar.vertical {
+		gripsLength := th - (2*torOSScrollbarArrowSize + 1 + 2 + 2*torOSScrollThumbEndClearance)
+		count := appScrollbarRidgeCount(gripsLength)
+		if count <= 0 || gripH <= 2*clearance {
+			return
+		}
+		ridgeTotal := float32(count) + float32(count-1)*gap
+		offset := float32(0)
+		if room := gripH - 2*clearance - ridgeTotal; room > 0 {
+			offset = room / 2
+		}
+		y := gripY + clearance + offset
+		for range count {
+			dc.FilledRect(gripX, y, gripW, 1, palette.thumbLine)
+			y += 1 + gap
+		}
+		return
+	}
+	gripsLength := tw - (2*torOSScrollbarArrowSize + 1 + 2 + 2*torOSScrollThumbEndClearance)
+	count := appScrollbarRidgeCount(gripsLength)
+	if count <= 0 || gripW <= 2*clearance {
+		return
+	}
+	ridgeTotal := float32(count) + float32(count-1)*gap
+	offset := float32(0)
+	if room := gripW - 2*clearance - ridgeTotal; room > 0 {
+		offset = room / 2
+	}
+	x := gripX + clearance + offset
+	for range count {
+		dc.FilledRect(x, gripY, 1, gripH, palette.thumbLine)
+		x += 1 + gap
+	}
+}
+
 func appScrollbarThumbWith(state gui.ScrollbarState, palette appScrollbarPalette) gui.View {
 	fill := palette.thumb
 	// The visible blue button is the thumb part minus the hidden arrow

@@ -13,6 +13,8 @@ require (
 
 replace github.com/go-gui-org/go-term => ./third_party/go-term
 
+replace github.com/go-gui-org/go-gui => ./third_party/go-gui
+
 require (
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect

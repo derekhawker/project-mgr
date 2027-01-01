@@ -153,7 +153,8 @@ complete.
   Workspace picker ranks up to 20 Workspaces with recent completed tickets
   first, then orders the rest alphabetically; its filter receives focus on
   open and supports Arrow Up/Down, Home/End, Enter, and Escape. Wizard modals
-  share a numbered step indicator with a filled active step, a distinct
+  share breadcrumb step navigation (previous steps clickable/back, completed
+  `checkmark-o`, active badge, plain unbolded future labels), a distinct
   progress panel directly beneath the heading (above all inputs) using short
   summaries, a segmented `Prompt to send` control, and a shared footer layout
   placing quiet Cancel/Close on the left and Back + primary Continue/Create on
@@ -635,6 +636,17 @@ remain unchecked pending user final review.
   reopening the workbench restores the automatic state. Sources: `main.go`,
   `ticket_actions.go`, `change_review_ui.go`, `terminal.go`, `repo_tools.go`,
   `workflow.go`, and `work_layout_test.go`.
+- [ ] **Create modal input, scrollbar, step, and dismissal fix:** Keep
+  `appInput` fills static across hover/press/focus, replace the white stock
+  input track with the TorOS scrollbar overlay and reserved trailing padding,
+  route input workflow modals through `openInputModal` so outside clicks do not
+  dismiss them, render wizard steps as clickable back-navigating breadcrumbs
+  with completed `checkmark-o`, active badge, and plain future labels, keep
+  modal input I-beams stable through the go-gui hover-static deviation, and
+  remove checkmark icons from modal footer actions. Sources:
+  `inputs.go`, `scrollbars.go`, `modal_component.go`, `modal_wizard.go`,
+  `third_party/go-gui/gui/view_input.go`, `input_styles_test.go`,
+  `modal_behavior_test.go`, and `cursor_focus_test.go`.
 - [ ] **Shared second-sidebar layout:** Add shared second-sidebar geometry and
   components in `second_sidebar.go` (flush frame with no outer page inset, 280px
   fixed sidebar width, 8px internal pane padding, no sidebar/content gap, and

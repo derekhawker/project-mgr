@@ -430,9 +430,9 @@ unchecked pending native visual review:
   adaptive palettes, and real control geometry. Visible warm-grey `#B4B4AE`
   separators/borders and progress tracks replace the old `#DDDDDD` values that
   vanished on the page grey; docs/review splitters use the same divider.
-  Multiline `appInput` fields scope a white-track stock scrollbar so textareas
-  have no grey gutter. Wizard step circles use 3px borders matching the active
-  fill (`#B7DBF6`) for both active and inactive steps; switch, checkbox, and
+  Multiline `appInput` fields use the transparent stock track with the
+  non-interactive TorOS scrollbar overlay and reserved trailing padding;
+  wizard steps use the shared breadcrumb pattern; switch, checkbox, and
   radio wells use the darkened sidebar grey `#C2C2BC` (`#B4B4AE` hover,
   `#A6A6A0` press). The ticket-row hamburger uses the shared
   `appPopoverMenuTrigger` ghost trigger, sized square to the active labeled
@@ -443,3 +443,31 @@ unchecked pending native visual review:
   pass, including the merged main failures (hover cursor idle moves, expanded
   Create trigger width, flush page-layout expectations, and the removed Tauri
   migration fixture).
+
+## Create modal input, scrollbar, step, and dismissal fixes (implemented, pending validation)
+
+Implemented in the ticket worktree with focused headless/backend tests and
+unchecked pending native visual review:
+
+- [ ] Keep text input fills static at `torOSInputFill` across hover, press, and
+  focus, with no yellow hover background; render multiline textarea scrollbars
+  through a transparent stock track plus a non-interactive `gui.DrawCanvas`
+  TorOS overlay and reserve trailing padding so text is never covered.
+- [ ] Route input workflow modals through the reusable `openInputModal` wrapper
+  so outside clicks do not dismiss them by default, while Escape, Cancel, and
+  close actions still work.
+- [ ] Replace the circular modal step indicator with shared
+  `wizardStepBreadcrumb` navigation: previous steps click back, completed steps
+  show `checkmark-o`, future steps are plain and unbolded, and the active step
+  uses a light-blue badge; wire back navigation across Create ticket, Create
+  multiple tickets, Quick Request, and Workspace deletion flows.
+- [ ] Keep the cursor stable over modals: modal inputs preserve the I-beam
+  across interior pointer moves via the local go-gui hover-static deviation,
+  and custom controls/breadcrumbs use static hover cursors with hover fills
+  from `IsHovered` in `AmendLayout`.
+- [ ] Remove checkmark icons from modal footer action buttons, including
+  Generate Proposal, while keeping non-check action icons intact. Sources:
+  `inputs.go`, `scrollbars.go`, `theme.go`, `modal_component.go`,
+  `modal_wizard.go`, `toros_controls.go`, `third_party/go-gui/gui/view_input.go`,
+  `input_styles_test.go`, `modal_behavior_test.go`, and
+  `cursor_focus_test.go`.
