@@ -316,6 +316,16 @@ func inputKeyEnter(
 	id string, e *Event, w *Window,
 ) (string, bool) {
 	if hcfg.Mode == InputMultiline {
+		// Shift+Enter always inserts a newline. Unmodified Enter submits
+		// instead when the caller opted into SubmitOnEnter, invoking the
+		// same OnEnter callback as a single-line field.
+		if hcfg.SubmitOnEnter && (e == nil || e.Modifiers == ModNone) {
+			playSoundCue(hcfg.cues.act, w)
+			if hcfg.OnEnter != nil {
+				hcfg.OnEnter(EventCtx{layout, e, w})
+			}
+			return text, false
+		}
 		// A newline is text like any other: it passes the mask and
 		// the PreTextChange filter through the shared choke point
 		// instead of inserting directly, so a validator sees every

@@ -546,7 +546,7 @@ func TestNavigationRailBorderStaysFullyVisibleAcrossPages(t *testing.T) {
 	})
 }
 
-func TestCollapsedTicketSidebarGutterKeepsGhostToggleOutsetVisible(t *testing.T) {
+func TestCollapsedTicketSidebarGutterUsesFlatToggle(t *testing.T) {
 	state := ticketSidebarTestState(t)
 	ticketSidebarActiveWorkState(state, "alpha-id", "Alpha", "ticket.md", "Alpha ticket")
 	state.work.ActiveTab = "changeReview"
@@ -569,16 +569,21 @@ func TestCollapsedTicketSidebarGutterKeepsGhostToggleOutsetVisible(t *testing.T)
 	if !ok || toggle.Shape == nil {
 		t.Fatal("collapsed gutter toggle layout missing")
 	}
-	if toggle.Shape.SizeBorder != 1 || !toggle.Shape.ColorBorder.Eq(torOSControlBorder) {
-		t.Fatalf("collapsed toggle should keep the raised ghost border: %.1f/%+v",
+	if !gutter.Shape.Color.Eq(torOSSidebar) {
+		t.Fatalf("collapsed gutter fill = %+v, want warm-grey sidebar %+v", gutter.Shape.Color, torOSSidebar)
+	}
+	if toggle.Shape.SizeBorder != 0 || toggle.Shape.ColorBorder.A != 0 {
+		t.Fatalf("collapsed toggle should be flat with no perimeter border: %.1f/%+v",
 			toggle.Shape.SizeBorder, toggle.Shape.ColorBorder)
 	}
+	if toggle.Shape.Width != 24 || toggle.Shape.Height != 24 {
+		t.Fatalf("collapsed toggle size = %.1fx%.1f, want centered 24x24", toggle.Shape.Width, toggle.Shape.Height)
+	}
 	const eps float32 = 0.05
-	shadowRight := toggle.Shape.X + toggle.Shape.Width + appButtonShadow.OffsetX
 	gutterRight := gutter.Shape.X + gutter.Shape.Width
-	if shadowRight > gutterRight+eps {
-		t.Fatalf("collapsed toggle outset right=%.1f exceeds gutter right=%.1f; shadow would be hidden by workbench",
-			shadowRight, gutterRight)
+	if toggle.Shape.X < gutter.Shape.X-eps || toggle.Shape.X+toggle.Shape.Width > gutterRight+eps {
+		t.Fatalf("collapsed toggle x=%.1f width=%.1f does not fit gutter x=%.1f width=%.1f",
+			toggle.Shape.X, toggle.Shape.Width, gutter.Shape.X, gutter.Shape.Width)
 	}
 	hasShadow := false
 	for _, cmd := range w.Renderers() {
@@ -589,9 +594,10 @@ func TestCollapsedTicketSidebarGutterKeepsGhostToggleOutsetVisible(t *testing.T)
 			hasShadow = true
 		}
 	}
-	if !hasShadow {
-		t.Fatal("collapsed toggle should paint its raised ghost outset shadow")
+	if hasShadow {
+		t.Fatal("collapsed toggle should not paint a raised outset shadow")
 	}
+	sidebarCollapseAssertChevron(t, toggle, "right", "collapsed ticket sidebar gutter")
 	// The collapsed gutter has no active row, so no active-row rules render.
 	for _, cmd := range w.Renderers() {
 		if cmd.Kind == gui.RenderRect && cmd.Color.Eq(torOSNavRowBorder) {
@@ -622,8 +628,8 @@ func TestTicketWorkSidebarControlsShowActiveSessionsTitle(t *testing.T) {
 		t.Fatalf("Active Sessions title color = %+v, want sidebar ink %+v",
 			titleNode.Shape.TC.TextStyle.Color, torOSSidebarInk)
 	}
-	if !controls.Shape.Color.Eq(torOSNavPanel) {
-		t.Fatalf("Active Sessions strip fill = %+v, want main-nav surface %+v", controls.Shape.Color, torOSNavPanel)
+	if !controls.Shape.Color.Eq(torOSSidebar) {
+		t.Fatalf("Active Sessions strip fill = %+v, want warm-grey sidebar %+v", controls.Shape.Color, torOSSidebar)
 	}
 	if len(w.ResolveID("ticket-sidebar-title")) == 0 {
 		t.Fatal("Active Sessions title should carry the stable ticket-sidebar-title ID")
@@ -640,9 +646,12 @@ func TestTicketWorkSidebarControlsShowActiveSessionsTitle(t *testing.T) {
 		t.Fatalf("Active Sessions title X=%.1f should sit left of the collapse toggle X=%.1f",
 			titleNode.Shape.X, toggle.Shape.X)
 	}
-	if toggle.Shape.SizeBorder != 1 || !toggle.Shape.ColorBorder.Eq(torOSControlBorder) {
-		t.Fatalf("collapse toggle should use the raised ghost border: border=%.1f color=%+v, want 1/%+v",
-			toggle.Shape.SizeBorder, toggle.Shape.ColorBorder, torOSControlBorder)
+	if toggle.Shape.SizeBorder != 0 || toggle.Shape.ColorBorder.A != 0 {
+		t.Fatalf("collapse toggle should be flat with no perimeter border: border=%.1f color=%+v",
+			toggle.Shape.SizeBorder, toggle.Shape.ColorBorder)
+	}
+	if toggle.Shape.Width != 24 || toggle.Shape.Height != 24 {
+		t.Fatalf("collapse toggle size = %.1fx%.1f, want 24x24", toggle.Shape.Width, toggle.Shape.Height)
 	}
 	hasToggleShadow := false
 	for _, cmd := range w.Renderers() {
@@ -653,9 +662,10 @@ func TestTicketWorkSidebarControlsShowActiveSessionsTitle(t *testing.T) {
 			hasToggleShadow = true
 		}
 	}
-	if !hasToggleShadow {
-		t.Fatal("collapse toggle should paint the raised ghost outset shadow")
+	if hasToggleShadow {
+		t.Fatal("collapse toggle should not paint a raised outset shadow")
 	}
+	sidebarCollapseAssertChevron(t, toggle, "left", "expanded ticket sidebar")
 
 	// Group labels use the sidebar divider fill so they recede into the pane.
 	groupIDs := w.ResolveID("recent-group-0")

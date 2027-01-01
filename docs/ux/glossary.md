@@ -69,7 +69,8 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   `torOSNavPanel` (`#DDDDDD`) surface with dark rail ink and light-grey
   hover/press, while the rail header uses a seamless TorOS window-title
   treatment (`torOSTitleBarFill` borderless strip, bold title, ribbed expanded
-  field, square nested-bevel toggle). A single 3px opaque black right-edge
+  field, and a flat clickable heading strip with a chevron disclosure
+  indicator: right when collapsed, left when expanded). A single 3px opaque black right-edge
   shadow separates the rail from every page, with page and sidebar content
   starting after the full shadow band so the border stays uninterrupted for
   the full height. The active
@@ -104,9 +105,10 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   rows with no border, and white inputs with dark text. There is no
   Recent/Workspaces tab bar and no visible panel section headings; **Quick
   Requests** and **Tickets** remain screen-reader-only headings. On a ticket
-  work page the sidebar control strip uses the main-nav `#DDDDDD` fill and
-  displays the visible bold **Active Sessions** title beside the raised ghost
-  collapse toggle. The current ticket row keeps one `#DDDDDD` fill in every
+  work page the sidebar control strip uses the warm-grey `torOSSidebar`
+  fill and displays the visible bold **Active Sessions** title beside a flat
+  borderless 24×24 chevron collapse toggle centered in both the strip and the
+  24px collapsed gutter. The current ticket row keeps one `#DDDDDD` fill in every
   hover/press/focus state and is marked by 1px black rules along just its top
   and bottom edges; the navigation rail's 3px black right border stays
   continuous for the full height and is never interrupted by the row. The

@@ -139,7 +139,7 @@ func Sidebar(section string, onSelect func(section string, ctx gui.EventCtx)) gu
 }
 
 // sidebarHeading uses the same visible strip treatment as the ticket sidebar's
-// Active Sessions heading: main-nav surface fill and padding, bold 12px
+// Active Sessions heading: warm-grey sidebar fill and padding, bold 12px
 // sidebar-ink title, and an accessible heading role.
 func sidebarHeading() gui.View {
 	style := gui.CurrentTheme().TextStyleBodySmall.Bold()
@@ -148,11 +148,11 @@ func sidebarHeading() gui.View {
 	return gui.Row(gui.ContainerCfg{
 		ID: "settings-sidebar-heading", Sizing: gui.FillFit,
 		Padding: gui.NewPadding(widgets.SecondSidebarPadding, widgets.SecondSidebarPadding, 0, widgets.SecondSidebarPadding),
-		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder, Color: widgets.TorOSNavPanel,
+		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder, Color: widgets.TorOSSidebar,
 		A11YRole: gui.AccessRoleHeading, A11YCfg: gui.A11YCfg{A11YLabel: "Settings"},
 		Content: []gui.View{gui.Row(gui.ContainerCfg{
 			Sizing: gui.FillFill, Padding: gui.NewPadding(0, 4, 0, 0),
-			SizeBorder: gui.NoBorder, Color: widgets.TorOSNavPanel, VAlign: gui.VAlignMiddle,
+			SizeBorder: gui.NoBorder, Color: widgets.TorOSSidebar, VAlign: gui.VAlignMiddle,
 			Content: []gui.View{gui.Text(gui.TextCfg{
 				ID: "settings-sidebar-title", Text: "Settings", TextStyle: style,
 				Sizing: gui.FillFit, Focusable: true, FocusSkip: true,

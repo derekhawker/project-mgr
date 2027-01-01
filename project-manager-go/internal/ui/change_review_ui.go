@@ -2558,7 +2558,7 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 					}),
 				},
 			}),
-			appInput(gui.InputCfg{
+			appInput(modalEnterSubmit(gui.InputCfg{
 				ID: "change-review-rule-pattern", Label: "Path pattern",
 				A11YCfg:     gui.A11YCfg{A11YLabel: "Path pattern for matching changed files"},
 				Placeholder: "e.g. docs/** or **/*.test.ts",
@@ -2571,8 +2571,8 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 					ed.pattern = value
 					ed.errorText = ""
 				},
-			}),
-			appInput(gui.InputCfg{
+			}, func(win *gui.Window) { gui.State[appState](win).saveChangeReviewPathRule(win) })),
+			appInput(modalEnterSubmit(gui.InputCfg{
 				ID: "change-review-rule-rationale", Label: "Why (optional)",
 				A11YCfg:     gui.A11YCfg{A11YLabel: "Optional rule rationale"},
 				Placeholder: "Short explanation shown with the rule",
@@ -2584,7 +2584,7 @@ func changeReviewRuleModalConfig(window *gui.Window) appModalConfig {
 					}
 					ed.rationale = value
 				},
-			}),
+			}, func(win *gui.Window) { gui.State[appState](win).saveChangeReviewPathRule(win) })),
 		},
 	})
 	body = append(body, form)

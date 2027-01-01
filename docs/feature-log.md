@@ -61,7 +61,8 @@ items remain pending user usability review and native visual checks:
   workbench tabs. Blue stays a small hardware/icon/menu accent, not a large UI
   surface. The rail title strip is seamless `#DDDDDD` with no outer blue or
   inner grey frame, carrying the bold PM/Project Manager title, ribbed
-  expanded field, and square nested-bevel toggle; expanded destination icons
+  expanded field, and flat clickable heading strip with a chevron disclosure
+  indicator; expanded destination icons
   use colorful accents, the active item has a neutral `#CCCCC6` fill plus a
   uniformly 2px dark outer border, and the rail body uses dark ink with
   light-grey hover/press tones. Sidebars and inputs use the flush treatment:
@@ -578,3 +579,32 @@ native visual review of the active sidebar row and **Active Sessions** strip:
   `TestChangeReviewNavigatorUsesCompactLeftInset`, and the focused
   sidebar/navigation/terminal/workspace test groups; full `go test ./...`
   passes.
+
+## Sidebar collapse controls, modal Enter submission, and progress strip (implemented and validated 2026-12-31)
+
+Implemented in the ticket worktree with focused headless tests:
+
+- [x] Replace the main navigation title bevel/ghost toggle and the ticket
+  sidebar raised ghost toggle with flat disclosure affordances: the entire
+  main heading strip is clickable with `chevronRight`/`chevronLeft`
+  indicators, and the ticket sidebar uses a flat 24×24 centered toggle in its
+  warm-grey controls strip and collapsed gutter.
+- [x] Submit workflow modals on unmodified Enter (single-line and multiline
+  fields via `modalEnterSubmit`/`SubmitOnEnter`) while Shift+Enter inserts a
+  newline in multiline fields; wire Create ticket, Create multiple tickets,
+  Quick Request/New work, ticket label, workspace creation, and Change Review
+  rule inputs.
+- [x] Render all workflow progress information in a full-width `ProgressStrip`
+  directly below the modal header with `#454541` background, `#aaa` text, and
+  black top/bottom borders across Create ticket, Create multiple tickets, and
+  Quick Request.
+- [x] Verified with
+  `TestNavigationTitleStripIsFlatClickableDisclosure`,
+  `TestCollapsedTicketSidebarGutterUsesFlatToggle`,
+  `TestTicketWorkSidebarControlsShowActiveSessionsTitle`,
+  `TestMultilineInputSubmitsOnEnterAndInsertsNewlineOnShiftEnter`,
+  `TestWorkflowModalsSubmitOnEnterAndInsertNewlineOnShiftEnter`,
+  `TestSingleLineModalFieldsSubmitOnEnter`,
+  `TestCreateTicketModalPinsStatusAndAutoGrowsMultilineInputs`,
+  `TestWorkflowModalsRenderProgressInHeaderStrip`, and
+  `TestWizardProgressStatusUsesStatusDotAndStripInk`, plus `go build ./...`.

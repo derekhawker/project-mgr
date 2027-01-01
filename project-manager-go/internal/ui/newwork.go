@@ -722,6 +722,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 		errorText = p.recoveryError.Error()
 	}
 	var body []gui.View
+	var progressStrip []gui.View
 	footer := []gui.View{}
 	if errorText != "" {
 		body = append(body, gui.Text(gui.TextCfg{
@@ -781,7 +782,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 		}))
 		body = append(body, gui.Label("Repository", gui.CurrentTheme().TextStyleBodySmall), repoControl)
 		if p.repoChoice == repoops.CloneWorkspaceChoice {
-			body = append(body, appInput(gui.InputCfg{
+			body = append(body, appInput(modalEnterSubmit(gui.InputCfg{
 				ID: "workspace-repository-url", Label: "Repository URL", A11YCfg: gui.A11YCfg{A11YLabel: "Repository URL"},
 				Placeholder: "https://github.com/org/repo or git@github.com:org/repo.git",
 				Text:        p.repositoryURL, Sizing: gui.FillFit, Disabled: p.workspaceBusy,
@@ -796,29 +797,29 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 						p.workspaceName = suggested
 					}
 				},
-			}))
+			}, func(win *gui.Window) { gui.State[appState](win).submitWorkspaceCreation(win) })))
 			body = append(body, gui.Text(gui.TextCfg{
 				ID: "workspace-clone-note", TextStyle: gui.CurrentTheme().TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
 				Text: "The repository is cloned with GitHub CLI into the repository library under its organization and repository name, then registered and linked to this Workspace.",
 			}))
 		}
 		if p.repoChoice != "" {
-			body = append(body, appInput(gui.InputCfg{
+			body = append(body, appInput(modalEnterSubmit(gui.InputCfg{
 				ID: "workspace-create-name", Label: "Workspace title", A11YCfg: gui.A11YCfg{A11YLabel: "Workspace title"},
 				Text: p.workspaceName, Sizing: gui.FillFit, Disabled: p.workspaceBusy,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).newWork.workspaceName = value
 				},
-			}))
+			}, func(win *gui.Window) { gui.State[appState](win).submitWorkspaceCreation(win) })))
 		}
 		if p.repoChoice == emptyWorkspaceChoice {
-			body = append(body, appInput(autoGrowMultilineInput(gui.InputCfg{
+			body = append(body, appInput(modalEnterSubmit(autoGrowMultilineInput(gui.InputCfg{
 				ID: "workspace-create-description", Label: "Short description", A11YCfg: gui.A11YCfg{A11YLabel: "Short description"},
 				Placeholder: "What is this workspace for?", Text: p.workspaceDescription, Disabled: p.workspaceBusy,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).newWork.workspaceDescription = value
 				},
-			}, 72, 160)))
+			}, 72, 160), func(win *gui.Window) { gui.State[appState](win).submitWorkspaceCreation(win) })))
 		}
 		footer = modalFooterLayout(
 			[]gui.View{appModalCancelButton(gui.ButtonCfg{ID: "workspace-cancel", Label: "Cancel", Disabled: s.newWorkCloseBlocked(), OnClick: func(ctx gui.EventCtx) {
@@ -850,7 +851,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 		}
 		if p.step == "capture" {
 			if p.busy {
-				body = append(body, wizardProgressPanel("quick-request-progress", "Preparing Quick Request", []wizardProgressRow{
+				progressStrip = append(progressStrip, wizardProgressPanel("quick-request-progress", "Preparing Quick Request", []wizardProgressRow{
 					{Label: "Understanding the original prompt", Status: "started"},
 					{Label: "Drafting title and suggested prompt", Status: "waiting"},
 					{Label: "Choosing a working directory", Status: "waiting"},
@@ -859,7 +860,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			body = append(body, wizardStepBreadcrumb("quick-request-steps", activeStep, navigateQuickRequestBack, "Prompt", "Review"))
 			body = append(body, gui.Label("What do you want OpenCode to do?", gui.CurrentTheme().TextStyleBodySmall))
 			body = append(body,
-				appInput(gui.InputCfg{
+				appInput(modalEnterSubmit(gui.InputCfg{
 					ID: "quick-request-custom-directory", Label: "Working directory", A11YCfg: gui.A11YCfg{A11YLabel: "Working directory"},
 					Text: p.directory, Sizing: gui.FillFit, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -868,20 +869,20 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 						st.newWork.directoryTouched = true
 						st.newWork.repositoryID = ""
 					},
-				}),
+				}, func(win *gui.Window) { gui.State[appState](win).requestQuickRequestProposal(win) })),
 				gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), Content: []gui.View{
 					appActionButton(gui.ButtonCfg{ID: "quick-request-choose-directory", Label: "Choose folder", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).chooseNewWorkDirectory(ctx.Window)
 						ctx.Consume()
 					}}),
 				}}),
-				appInput(autoGrowMultilineInput(gui.InputCfg{
+				appInput(modalEnterSubmit(autoGrowMultilineInput(gui.InputCfg{
 					ID: "new-work-prompt", Label: "Original prompt", A11YCfg: gui.A11YCfg{A11YLabel: "Original prompt"},
 					Placeholder: "Describe what OpenCode should do…", Text: p.prompt, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).newWork.prompt = value
 					},
-				}, 140, 280)),
+				}, 140, 280), func(win *gui.Window) { gui.State[appState](win).requestQuickRequestProposal(win) })),
 			)
 			footer = modalFooterLayout(
 				[]gui.View{appModalCancelButton(gui.ButtonCfg{ID: "new-work-cancel", Label: "Cancel", Disabled: s.newWorkCloseBlocked(), OnClick: func(ctx gui.EventCtx) {
@@ -896,7 +897,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 		} else if p.recovery != nil {
 			cfg.Title = "Recover Quick Request"
 			if p.recoveryBusy {
-				body = append(body, wizardProgressPanel("quick-request-progress", "Starting Quick Request", []wizardProgressRow{
+				progressStrip = append(progressStrip, wizardProgressPanel("quick-request-progress", "Starting Quick Request", []wizardProgressRow{
 					{Label: "Starting OpenCode session", Status: "started"},
 				}))
 			}
@@ -915,19 +916,19 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 		} else {
 			cfg.Title = "Review Quick Request"
 			if p.busy {
-				body = append(body, wizardProgressPanel("quick-request-progress", "Creating Quick Request", []wizardProgressRow{
+				progressStrip = append(progressStrip, wizardProgressPanel("quick-request-progress", "Creating Quick Request", []wizardProgressRow{
 					{Label: "Saving request and starting session", Status: "started"},
 				}))
 			}
 			body = append(body, wizardStepBreadcrumb("quick-request-steps", activeStep, navigateQuickRequestBack, "Prompt", "Review"))
 			body = append(body,
-				appInput(gui.InputCfg{
+				appInput(modalEnterSubmit(gui.InputCfg{
 					ID: "quick-request-title", Label: "Title", A11YCfg: gui.A11YCfg{A11YLabel: "Quick Request title"},
 					Text: p.summary, Sizing: gui.FillFit, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).newWork.summary = value
 					},
-				}),
+				}, func(win *gui.Window) { gui.State[appState](win).confirmQuickRequestCreation(win) })),
 			)
 			choosePrompt := func(value string) func(gui.EventCtx) {
 				return func(ctx gui.EventCtx) {
@@ -959,16 +960,16 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 					Text: p.original, ReadOnly: true,
 				}, 120, 240)))
 			} else {
-				body = append(body, appInput(autoGrowMultilineInput(gui.InputCfg{
+				body = append(body, appInput(modalEnterSubmit(autoGrowMultilineInput(gui.InputCfg{
 					ID: "quick-request-prompt-suggested", Label: "Suggested prompt to send", A11YCfg: gui.A11YCfg{A11YLabel: "Suggested prompt to send"},
 					Text: p.suggested, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).newWork.suggested = value
 					},
-				}, 120, 240)))
+				}, 120, 240), func(win *gui.Window) { gui.State[appState](win).confirmQuickRequestCreation(win) })))
 			}
 			body = append(body,
-				appInput(gui.InputCfg{
+				appInput(modalEnterSubmit(gui.InputCfg{
 					ID: "quick-request-directory", Label: "OpenCode working directory", A11YCfg: gui.A11YCfg{A11YLabel: "OpenCode working directory"},
 					Text: p.directory, Sizing: gui.FillFit, Disabled: p.busy,
 					OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -977,7 +978,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 						st.newWork.directoryTouched = true
 						st.newWork.repositoryID = ""
 					},
-				}),
+				}, func(win *gui.Window) { gui.State[appState](win).confirmQuickRequestCreation(win) })),
 				gui.Row(gui.ContainerCfg{Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), Content: []gui.View{
 					appActionButton(gui.ButtonCfg{ID: "quick-request-review-choose-directory", Label: "Choose folder", Disabled: p.busy, OnClick: func(ctx gui.EventCtx) {
 						gui.State[appState](ctx.Window).chooseNewWorkDirectory(ctx.Window)
@@ -1025,6 +1026,7 @@ func newWorkModalConfig(window *gui.Window) appModalConfig {
 			)
 		}
 	}
+	cfg.ProgressStrip = progressStrip
 	cfg.Body = body
 	cfg.Footer = footer
 	scrollBodyID := ""

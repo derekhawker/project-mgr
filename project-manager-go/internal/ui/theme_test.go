@@ -181,24 +181,23 @@ func TestAccentInksMeetContrastFloors(t *testing.T) {
 	}
 }
 
-func TestWizardProgressStatusUsesReadableTextRoleAndFillDot(t *testing.T) {
+func TestWizardProgressStatusUsesStatusDotAndStripInk(t *testing.T) {
 	theme := gui.CurrentTheme()
 	cases := []struct {
-		status   string
-		dot      gui.Color
-		textRole gui.Color
+		status string
+		dot    gui.Color
 	}{
-		{"completed", theme.ColorSuccess, theme.TextStyleSuccess.Color},
-		{"failed", theme.ColorError, theme.TextStyleError.Color},
-		{"waiting", mutedIconColor(), mutedIconColor()},
-		{"started", theme.ColorWarning, theme.TextStyleWarning.Color},
+		{"completed", theme.ColorSuccess},
+		{"failed", theme.ColorError},
+		{"waiting", mutedIconColor()},
+		{"started", theme.ColorWarning},
 	}
 	for _, tc := range cases {
 		assertThemeColor(t, tc.status+" dot", progressStatusColor(tc.status), tc.dot)
-		assertThemeColor(t, tc.status+" text", progressStatusTextColor(tc.status), tc.textRole)
+		assertThemeColor(t, tc.status+" text", progressStatusTextColor(tc.status), torOSProgressStripInk)
 	}
 	if progressStatusColor("completed").Eq(progressStatusTextColor("completed")) {
-		t.Fatal("completed status text should use the readable text role, not the raw green fill")
+		t.Fatal("progress status text should use the strip ink, not the raw green fill")
 	}
 }
 

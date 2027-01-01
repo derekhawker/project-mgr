@@ -61,6 +61,9 @@ var (
 	TorOSPopoverInk           = gui.RGBA(21, 21, 15, 60)
 	TorOSInputPlaceholder     = gui.RGBA(21, 21, 15, 130)
 	TorOSModalCurtain         = gui.RGBA(21, 21, 15, 192) // 75% dark scrim behind modal dialogs (50% darker than 128)
+	TorOSProgressStripFill    = gui.Hex(0x454541)         // full-width modal progress strip below the header
+	TorOSProgressStripInk     = gui.Hex(0xAAAAAA)         // progress strip text
+	TorOSProgressStripBorder  = gui.Hex(0x000000)         // black top/bottom rules on the progress strip
 	TorOSAccent               = gui.Hex(0x454541)         // dark-ink accent for focus borders and accents
 	TorOSBlue                 = gui.Hex(0x5668AC)         // TorOS hardware blue (small highlights only)
 	TorOSRed                  = gui.Hex(0x8C3E34)
@@ -105,7 +108,6 @@ var (
 	TorOSInputRecess          = gui.Hex(0x5A5A55) // darker left/top recessed input border
 	TorOSMarkdownSurface      = gui.Hex(0xEFECE4) // soft warm-grey Markdown reading surface
 	TorOSTitleBarFill         = gui.Hex(0xDDDDDD) // TorOS window title-bar face
-	TorOSTitleBarBevel        = TorOSDivider      // inner grey bevel frame
 	TorOSIconFolder           = gui.Hex(0xC18A1C) // colorful TorOS folder/tab icon accents
 	TorOSIconFile             = TorOSBlue
 	TorOSIconGreen            = TorOSGreen

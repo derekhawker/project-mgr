@@ -283,20 +283,15 @@ func ticketWorkSidebarToggle(state *appState) gui.View {
 		icon, label = "chevronLeft", "Collapse ticket sidebar"
 		a11yState = gui.AccessStateExpanded
 	}
-	// The expanded controls strip has room for the full 24px ghost button.
-	// The collapsed 24px gutter uses a 20px button so its 2px outset shadow
-	// stays visible inside the gutter instead of under the workbench content.
-	size := float32(24)
-	iconSize := float32(13)
-	if !expanded {
-		size = 20
-		iconSize = 12
-	}
+	// Manual user-requested look-and-feel override: the collapse affordance is
+	// a centered 24x24 flat disclosure target with a subtle sidebar hover/press
+	// overlay and no raised shell. Its chevron stays fully visible in the 24px
+	// collapsed gutter.
 	return gui.Themed(appSidebarTheme, func(*gui.Window) gui.View {
 		return appIconButton(appIconButtonConfig{
 			ID: "ticket-work-sidebar-toggle", Icon: icon, A11YLabel: label,
-			A11YState: a11yState, Variant: gui.ButtonGhost, Size: size, IconSize: iconSize,
-			IconColor: appButtonTextColor(),
+			A11YState: a11yState, Flat: true, Size: 24, IconSize: 13,
+			IconColor: torOSSidebarInk,
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).toggleTicketWorkSidebar(ctx.Window)
 				ctx.Consume()
@@ -309,8 +304,9 @@ func ticketWorkSidebarGutter(state *appState) gui.View {
 	return gui.Themed(appSidebarTheme, func(*gui.Window) gui.View {
 		return gui.Column(gui.ContainerCfg{
 			ID: "ticket-sidebar-gutter", Width: ticketWorkSidebarGutterWidth, Sizing: gui.FixedFill,
-			Padding: gui.NewPadding(4, 0, 0, 0), Spacing: gui.SpacingPx(0),
-			Color:   torOSSidebar,
+			Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
+			SizeBorder: gui.NoBorder, ColorBorder: gui.ColorTransparent, Radius: gui.NoRadius,
+			HAlign: gui.HAlignCenter, Color: torOSSidebar,
 			Content: []gui.View{ticketWorkSidebarToggle(state)},
 		})
 	})
@@ -353,11 +349,11 @@ func ticketWorkSidebarControls(state *appState) gui.View {
 	return gui.Row(gui.ContainerCfg{
 		ID: "ticket-sidebar-controls", Sizing: gui.FillFit,
 		Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, 0, secondSidebarPadding),
-		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder, Color: torOSNavPanel,
+		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder, Color: torOSSidebar,
 		Content: []gui.View{
 			gui.Row(gui.ContainerCfg{
 				Sizing: gui.FillFill, Padding: gui.NewPadding(0, 4, 0, 0),
-				SizeBorder: gui.NoBorder, Color: torOSNavPanel, VAlign: gui.VAlignMiddle,
+				SizeBorder: gui.NoBorder, Color: torOSSidebar, VAlign: gui.VAlignMiddle,
 				Content: []gui.View{gui.Text(gui.TextCfg{
 					ID: "ticket-sidebar-title", Text: "Active Sessions",
 					TextStyle: titleStyle, Sizing: gui.FillFit,

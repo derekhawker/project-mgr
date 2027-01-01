@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
 )
@@ -45,6 +46,59 @@ func modalTestInputHeight(t *testing.T, w *gui.Window, id string) float32 {
 		t.Fatalf("modal input %s missing: %v", id, w.EffectiveIDs())
 	}
 	return modalTestLayout(t, layout, ids[0]).Shape.Height
+}
+
+func modalTestAssertProgressStrip(t *testing.T, w *gui.Window, modalID, progressLeaf string, wantTexts ...string) {
+	t.Helper()
+	// Settle the modal open tween so border render commands land at their
+	// final geometry.
+	w.TestStep(250 * time.Millisecond)
+	layout := w.TestRender(nil)
+	rootIDs := w.ResolveID(modalID)
+	headerIDs := w.ResolveID(modalID + "-header")
+	bodyIDs := w.ResolveID(modalID + "-body")
+	progressIDs := w.ResolveID(progressLeaf)
+	if len(rootIDs) == 0 || len(headerIDs) == 0 || len(bodyIDs) == 0 || len(progressIDs) == 0 {
+		t.Fatalf("modal %s progress parts missing: %v", modalID, w.EffectiveIDs())
+	}
+	root := modalTestLayout(t, layout, rootIDs[0])
+	header := modalTestLayout(t, layout, headerIDs[0])
+	body := modalTestLayout(t, layout, bodyIDs[0])
+	progress := modalTestLayout(t, layout, progressIDs[0])
+	if modalTestHasDescendant(body, progressIDs[0]) {
+		t.Fatalf("%s progress must not scroll inside the body", modalID)
+	}
+	if !progress.Shape.Color.Eq(torOSProgressStripFill) {
+		t.Fatalf("%s progress fill = %+v, want %+v", modalID, progress.Shape.Color, torOSProgressStripFill)
+	}
+	if progress.Shape.Y < header.Shape.Y+header.Shape.Height-0.5 || progress.Shape.Y > header.Shape.Y+header.Shape.Height+0.5 {
+		t.Fatalf("%s progress y=%.1f, want directly below header bottom=%.1f",
+			modalID, progress.Shape.Y, header.Shape.Y+header.Shape.Height)
+	}
+	if progress.Shape.X > root.Shape.X+2 || progress.Shape.Width < root.Shape.Width-2 {
+		t.Fatalf("%s progress x=%.1f width=%.1f, want full modal width %.1f",
+			modalID, progress.Shape.X, progress.Shape.Width, root.Shape.Width)
+	}
+	for _, text := range wantTexts {
+		node := layoutByExactText(progress, text)
+		if node == nil || node.Shape == nil || node.Shape.TC == nil || node.Shape.TC.TextStyle == nil {
+			t.Fatalf("%s progress strip should contain progress text %q", modalID, text)
+		}
+		if !node.Shape.TC.TextStyle.Color.Eq(torOSProgressStripInk) {
+			t.Fatalf("%s progress text %q color = %+v, want %+v",
+				modalID, text, node.Shape.TC.TextStyle.Color, torOSProgressStripInk)
+		}
+	}
+	borderRules := 0
+	for _, cmd := range w.Renderers() {
+		if cmd.Kind == gui.RenderRect && cmd.Color.Eq(torOSProgressStripBorder) &&
+			(cmd.Y == progress.Shape.Y || cmd.Y == progress.Shape.Y+progress.Shape.Height-1) {
+			borderRules++
+		}
+	}
+	if borderRules < 2 {
+		t.Fatalf("%s progress strip should paint black top and bottom borders, found %d rules", modalID, borderRules)
+	}
 }
 
 func modalTestLines(count int) string {
@@ -304,24 +358,66 @@ func TestCreateTicketModalPinsStatusAndAutoGrowsMultilineInputs(t *testing.T) {
 	}
 	state.create.title = "A review title"
 	state.create.body = "Short body"
+	// Settle the modal open tween so the strip's geometry and border rules
+	// are rendered at their final positions.
+	w.TestStep(250 * time.Millisecond)
 	layout = w.TestRender(nil)
 	if !portsTestHasText(layout, "the proposal service failed") {
 		t.Fatal("error should be visible in the create modal")
 	}
 	errorIDs := w.ResolveID("create-ticket-error")
 	progressIDs := w.ResolveID("create-proposal-progress")
-	if len(errorIDs) == 0 || len(progressIDs) == 0 {
-		t.Fatalf("error/progress missing from pinned top: %v", w.EffectiveIDs())
+	headerIDs := w.ResolveID("create-ticket-modal-header")
+	rootIDs := w.ResolveID("create-ticket-modal")
+	if len(errorIDs) == 0 || len(progressIDs) == 0 || len(headerIDs) == 0 || len(rootIDs) == 0 {
+		t.Fatalf("error/progress/header/root missing: %v", w.EffectiveIDs())
 	}
 	top = modalTestLayout(t, layout, topID[0])
 	body = modalTestLayout(t, layout, bodyID[0])
 	bottom = modalTestLayout(t, layout, bottomID[0])
 	footer = modalTestLayout(t, layout, footerID[0])
-	if !modalTestHasDescendant(top, errorIDs[0]) || !modalTestHasDescendant(top, progressIDs[0]) {
-		t.Fatal("error and progress should stay in pinned top")
+	progress := modalTestLayout(t, layout, progressIDs[0])
+	header := modalTestLayout(t, layout, headerIDs[0])
+	root := modalTestLayout(t, layout, rootIDs[0])
+	if !modalTestHasDescendant(top, errorIDs[0]) {
+		t.Fatal("error should stay in pinned top")
 	}
-	if modalTestHasDescendant(body, errorIDs[0]) || modalTestHasDescendant(body, progressIDs[0]) {
-		t.Fatal("error and progress must not scroll in the body")
+	if modalTestHasDescendant(body, errorIDs[0]) || modalTestHasDescendant(top, progressIDs[0]) || modalTestHasDescendant(body, progressIDs[0]) {
+		t.Fatal("error must not scroll in the body and progress must not sit in pinned top or body")
+	}
+	if !progress.Shape.Color.Eq(torOSProgressStripFill) {
+		t.Fatalf("progress strip fill = %+v, want %+v", progress.Shape.Color, torOSProgressStripFill)
+	}
+	if progress.Shape.Y < header.Shape.Y+header.Shape.Height-0.5 || progress.Shape.Y > header.Shape.Y+header.Shape.Height+0.5 {
+		t.Fatalf("progress strip y=%.1f, want directly below header bottom=%.1f",
+			progress.Shape.Y, header.Shape.Y+header.Shape.Height)
+	}
+	if progress.Shape.X > root.Shape.X+2 || progress.Shape.Width < root.Shape.Width-2 {
+		t.Fatalf("progress strip x=%.1f width=%.1f, want full modal width %.1f",
+			progress.Shape.X, progress.Shape.Width, root.Shape.Width)
+	}
+	if progress.Shape.Y+progress.Shape.Height > top.Shape.Y+0.5 {
+		t.Fatalf("progress strip bottom=%.1f should sit above pinned top y=%.1f",
+			progress.Shape.Y+progress.Shape.Height, top.Shape.Y)
+	}
+	for _, text := range []string{"Preparing ticket proposal", "Reviewing project guidance", "Researching workspace context", "In progress"} {
+		node := layoutByExactText(progress, text)
+		if node == nil || node.Shape == nil || node.Shape.TC == nil || node.Shape.TC.TextStyle == nil {
+			t.Fatalf("progress strip should contain progress text %q", text)
+		}
+		if !node.Shape.TC.TextStyle.Color.Eq(torOSProgressStripInk) {
+			t.Fatalf("progress text %q color = %+v, want %+v", text, node.Shape.TC.TextStyle.Color, torOSProgressStripInk)
+		}
+	}
+	borderRules := 0
+	for _, cmd := range w.Renderers() {
+		if cmd.Kind == gui.RenderRect && cmd.Color.Eq(torOSProgressStripBorder) &&
+			(cmd.Y == progress.Shape.Y || cmd.Y == progress.Shape.Y+progress.Shape.Height-1) {
+			borderRules++
+		}
+	}
+	if borderRules < 2 {
+		t.Fatalf("progress strip should paint black top and bottom borders, found %d rules", borderRules)
 	}
 	if !modalTestHasDescendant(bottom, switchID[0]) {
 		t.Fatal("start-work switch should stay in pinned bottom on the review step")

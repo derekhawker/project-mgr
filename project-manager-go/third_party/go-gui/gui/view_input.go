@@ -45,8 +45,14 @@ type InputCfg struct {
 	// field. It fires after PostCommitNormalize and OnTextCommit. If
 	// OnEnter does not consume the event, the field then submits the
 	// Form around it. In InputMultiline mode, Enter puts in a newline
-	// and OnEnter does not fire.
+	// and OnEnter does not fire unless SubmitOnEnter is set.
 	OnEnter func(EventCtx)
+
+	// SubmitOnEnter makes unmodified Enter in InputMultiline mode invoke
+	// OnEnter (and consume the key) instead of inserting a newline.
+	// Shift+Enter still inserts a newline. Single-line mode already
+	// invokes OnEnter on Enter; this option only changes multiline fields.
+	SubmitOnEnter bool
 
 	// OnKeyDown gets the keys the field does not handle itself (for
 	// example Up/Down in a single-line field, or F-keys). Keys the
@@ -320,6 +326,7 @@ func Input(cfg InputCfg) View {
 		OnTextChanged:       cfg.OnTextChanged,
 		OnTextCommit:        cfg.OnTextCommit,
 		OnEnter:             cfg.OnEnter,
+		SubmitOnEnter:       cfg.SubmitOnEnter,
 		OnKeyDown:           cfg.OnKeyDown,
 		OnKeyUp:             cfg.OnKeyUp,
 		preTextChange:       cfg.PreTextChange,
@@ -536,6 +543,7 @@ type inputHandlerCfg struct {
 	OnTextChanged       func(string, EventCtx)
 	OnTextCommit        func(string, InputCommitReason, EventCtx)
 	OnEnter             func(EventCtx)
+	SubmitOnEnter       bool
 	OnKeyDown           func(EventCtx)
 	OnKeyUp             func(EventCtx)
 	preTextChange       func(current, proposed string) (string, bool)

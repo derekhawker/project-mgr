@@ -38,7 +38,7 @@ and ticket sidebar.
 | Raised panel band | `torOSPanel` | `#DDDDDD` |
 | Inset tab | `torOSInterior` | `#DDDDDD` |
 | Control well (switch/checkbox/radio) | `torOSControlWell` | `#C2C2BC` (same as sidebar; hover `#B4B4AE`, press `#A6A6A0`) |
-| Separators / framed-pane border / title-bar bevel | `torOSDivider` / `torOSTitleBarBevel` | `#B4B4AE` |
+| Separators / framed-pane border | `torOSDivider` | `#B4B4AE` |
 | Progress-bar track | `torOSProgressTrack` | `#B4B4AE` (`torOSDivider`) |
 | Window title-bar face / scrollbar gutter | `torOSTitleBarFill` / `torOSScrollTrack` | `#DDDDDD` |
 | Dark-surface scrollbar track / groove / thumb | `torOSScrollTrackDark` / `torOSScrollGrooveDark` / `torOSScrollThumbDark` | `#4A4A46` / `#9A998F` / `#88AECB` |
@@ -87,8 +87,8 @@ no selection border.
 - **Radii** are capped at 2px for rectangular controls (`Radius`, `RadiusSmall`,
   `RadiusMedium`, `RadiusLarge`, and explicit `gui.RadiusPx(...)`). Exceptions
   are status badges (4px), circular controls (`gui.Circle`), and pill-shaped
-  tracks or controls whose radius is half their height. Checkbox wells and
-  title-bar bevel controls are square.
+  tracks or controls whose radius is half their height. Checkbox wells are
+  square.
 
 ## Window title bar in the navigation rail
 
@@ -97,16 +97,16 @@ seamless strip instead of a framed tile:
 
 - `navigation-title-bar` and `navigation-rail-top` have transparent,
   borderless faces (`torOSTitleBarFill` only) with no blue outer frame or grey
-  inner bevel frame. Compact padding (`4px` vertical, `9px` horizontal) absorbs
-  the former 2px frame inset.
-- A bold 12px title (**PM** collapsed, **Project Manager** expanded), the
-  square nested-bevel toggle (`appBevelIconButton`, 28×28 with an 18×18 inner
-  `torOSTitleBarFill` bevel box around its 14px dark icon), and a vertically ribbed grey
-  field (`torOSWindowTitleBarRibbing`, 1px `#AAAAAA` ticks) in the expanded
-  state.
-- Keep the toggle icon, destination icons, and Create icon on the same fixed
-  rail icon column in both rail states. Selected destination items compensate
-  for their 2px border versus the resting 1px border so content never shifts.
+  inner bevel frame. The whole heading strip is a flat, borderless,
+  shadowless clickable disclosure control (`navigation-toggle`).
+- A bold 12px title (**PM** collapsed, **Project Manager** expanded), a flat
+  chevron indicator (`chevronRight` collapsed, `chevronLeft` expanded), and a
+  vertically ribbed grey field (`torOSWindowTitleBarRibbing`, 1px `#AAAAAA`
+  ticks) in the expanded state.
+- Keep the chevron, destination icons, and Create icon on the same fixed
+  rail icon column in both rail states (heading padding `4px` vertical,
+  `16px` left, `9px` right). Selected destination items compensate for their
+  2px border versus the resting 1px border so content never shifts.
 
 ## Navigation rail and sidebars
 
@@ -222,8 +222,9 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
 
 - Use primary for **Create ticket** and form confirmation, danger for Delete,
   Remove, Discard and Stop (including icons), ghost for quiet actions such as
-  Cancel, and default for ordinary tools. Only the rail title toggle uses a
-  nested bevel. Recessed controls reverse the lighting: dark top/left only.
+  Cancel, and default for ordinary tools. The rail title strip and ticket
+  sidebar collapse toggle are flat disclosure controls without a raised bevel
+  or shadow. Recessed controls reverse the lighting: dark top/left only.
 - **Hover:** change only the face (`#F2F2ED` neutral, lighter blue/red for
   semantic actions). **Press:** remove outset depth, darken the face and move
   content 1px down/right within a fixed footprint. **Disabled:** mute ink and

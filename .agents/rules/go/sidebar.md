@@ -45,12 +45,14 @@ paths:
   `navigation-title-bar` and `navigation-rail-top` use `torOSTitleBarFill`
   (`#DDDDDD`), borderless/transparent-faced strips with **no** blue outer
   frame or grey inner bevel frame. Show a bold 12px title (**PM** collapsed,
-  **Project Manager** expanded), the square nested-bevel toggle button
-  (`appBevelIconButton`, 28×28 with an 18×18 inner `torOSTitleBarFill` bevel
-  box and 14px dark icon), and, when expanded, the grey vertical tick field
-  (`torOSWindowTitleBarRibbing`). Add the former 2px frame inset to the strip
-  padding (`4px` vertical, `9px` horizontal) so the toggle keeps the same left
-  inset and shared rail icon column in both rail states.
+  **Project Manager** expanded), a flat borderless/shadowless heading
+  disclosure button (`navigation-toggle`, `appFlatButton`) that fills the
+  title strip with a `chevronRight` indicator when collapsed and
+  `chevronLeft` when expanded, and, when expanded, the grey vertical tick
+  field (`torOSWindowTitleBarRibbing`). Clicking anywhere on the heading strip
+  toggles the rail. Use padding (`4px` vertical, `16px` left, `9px` right) so
+  the chevron stays on the shared rail icon column in both rail states. Never
+  restore the raised bevel/ghost toggle shell here.
 - Keep the expanded rail icons on one fixed left column alongside the top
   toggle and bottom Create trigger, and check the collapsed short labels fit
   inside the rail width. Use `HAlignStart` and fixed start padding rather than
@@ -143,18 +145,16 @@ paths:
   auto-expand the 280px sidebar with its collapse control in the padded
   `ticket-sidebar-controls` heading strip. That strip shows the visible bold
   **Active Sessions** title (`ticket-sidebar-title`) at the left of the
-  collapse toggle and uses the main-nav `torOSNavPanel` (`#DDDDDD`) fill so it
-  matches the navigation rail body; the collapsed gutter keeps `torOSSidebar`
-  warm grey. The toggle is a raised ghost icon button (`appIconButton` with
-  `Variant: gui.ButtonGhost`, chevronLeft/chevronRight, dark ink, 1px
-  `torOSControlBorder` perimeter and shared 2px `appButtonShadow` outset):
-  24×24px in the expanded controls strip and 20×20px in the collapsed 24px
-  gutter so the outset shadow remains visible inside the gutter; flat
-  `appFlatButton` styling is wrong. Tab
-  switches reset any manual override to this automatic state. Standalone
-  session pages, Quick Request pages, and browser tool terminals without a
-  ticket identity keep the full sidebar visible, and returning to the ticket
-  browser restores it.
+  collapse toggle and uses the warm-grey `torOSSidebar` fill so the strip,
+  collapsed gutter, and surrounding sidebar read as one surface. The toggle is
+  a flat borderless/shadowless 24×24 icon button
+  (`appIconButton{Flat: true, Size: 24, IconSize: 13}` with dark ink and a
+  `chevronLeft`/`chevronRight` indicator) right-aligned in the expanded
+  controls strip and centered in the 24px collapsed gutter; it must never paint
+  a raised ghost/bevel shell or outset shadow. Tab switches reset any manual
+  override to this automatic state. Standalone session pages, Quick Request
+  pages, and browser tool terminals without a ticket identity keep the full
+  sidebar visible, and returning to the ticket browser restores it.
 - Keep the Quick Requests and Tickets panel section headings screen-reader
   only: use zero-size `AccessRoleHeading` containers with accessible labels
   (`quick-requests-heading`, `ticket-sidebar-heading`) and do not render visible
@@ -237,8 +237,8 @@ paths:
   ticket sidebar shell in the Settings sidebar: an unframed
   `torOSSidebarSeam` outer column with 6px spacing, a visible **Settings**
   heading strip using the ticket sidebar's **Active Sessions** controls-strip
-  treatment (`torOSNavPanel` fill, 8/8/0/8 padding, bold 12px sidebar-ink
-  title, accessible heading role), and a framed warm-grey
+  treatment (`torOSSidebar` warm-grey fill, 8/8/0/8 padding, bold 12px
+  sidebar-ink title, accessible heading role), and a framed warm-grey
   `secondSidebarPane` (`settings-nav-pane`) holding the scrollable section list.
   Active rail shortcuts follow the selected Settings section (gear for Models,
   Ports row for Ports, Repositories row for Repositories); its section

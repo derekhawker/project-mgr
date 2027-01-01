@@ -612,10 +612,11 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 		gui.State[appState](ctx.Window).closeBatchDialog(ctx.Window)
 	}
 	var body []gui.View
+	var progressStrip []gui.View
 	if b.generating {
-		body = append(body, wizardProgressPanel("batch-proposal-progress", "Preparing ticket proposals", proposalProgressRows(b.activity)))
+		progressStrip = append(progressStrip, wizardProgressPanel("batch-proposal-progress", "Preparing ticket proposals", proposalProgressRows(b.activity)))
 	} else if b.saving {
-		body = append(body, wizardProgressPanel("batch-proposal-progress", "Saving tickets", []wizardProgressRow{{Label: "Saving draft tickets", Status: "started"}}))
+		progressStrip = append(progressStrip, wizardProgressPanel("batch-proposal-progress", "Saving tickets", []wizardProgressRow{{Label: "Saving draft tickets", Status: "started"}}))
 	}
 	var navigateBack func(int, gui.EventCtx)
 	if b.step == "review" && !busy && b.incompleteFilename == "" && !b.recovering && len(b.saved) == 0 {
@@ -703,7 +704,7 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 		}
 	} else {
 		body = append(body, gui.Label("Workspace: "+b.workspace.Name, small))
-		body = append(body, appInput(autoGrowMultilineInput(gui.InputCfg{
+		body = append(body, appInput(modalEnterSubmit(autoGrowMultilineInput(gui.InputCfg{
 			ID: "batch-ticket-idea", Label: "What would you like these tickets to capture?",
 			A11YCfg:     gui.A11YCfg{A11YLabel: "Describe the ticket ideas"},
 			Placeholder: "Describe the work or provide a source…",
@@ -711,8 +712,11 @@ func batchTicketModalConfig(window *gui.Window) appModalConfig {
 			OnTextChanged: func(value string, ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).batch.idea = value
 			},
-		}, 140, 260)))
+		}, 140, 260), func(win *gui.Window) {
+			gui.State[appState](win).batchRequestProposal(win)
+		})))
 	}
+	cfg.ProgressStrip = progressStrip
 	cfg.Body = body
 	applyModalFocusTarget(window, &b.focusTarget, "batch-tickets-modal-body")
 
@@ -901,7 +905,7 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 		idx := draftIndex
 		draft := &b.drafts[idx]
 		detailItems = append(detailItems,
-			appInput(gui.InputCfg{
+			appInput(modalEnterSubmit(gui.InputCfg{
 				ID: "batch-ticket-title", Label: "Title", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket title"},
 				Text: draft.Title, Sizing: gui.FillFit, Disabled: b.saving || b.generating,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -911,8 +915,8 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 					}
 					ctx.Window.InvalidateLayout()
 				},
-			}),
-			appInput(autoGrowMultilineInput(gui.InputCfg{
+			}, func(win *gui.Window) { gui.State[appState](win).batchConfirmCreate(win) })),
+			appInput(modalEnterSubmit(autoGrowMultilineInput(gui.InputCfg{
 				ID: "batch-ticket-body", Label: "Markdown body", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket Markdown body"},
 				Text: draft.Body, Disabled: b.saving || b.generating,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -922,7 +926,7 @@ func batchReviewPanes(window *gui.Window, s *appState) gui.View {
 					}
 					ctx.Window.InvalidateLayout()
 				},
-			}, 140, 280)),
+			}, 140, 280), func(win *gui.Window) { gui.State[appState](win).batchConfirmCreate(win) })),
 			gui.Label("Status: draft", muted),
 			appSwitch(gui.SwitchCfg{
 				ID: "batch-draft-start-work", Label: "Start work", Selected: draft.StartWork, Disabled: b.saving || b.generating,

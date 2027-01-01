@@ -49,8 +49,9 @@ automated tests:
   tickets.
   There is no Recent/Workspaces tab bar. Clicking a ticket
   enters Work/resume for its owning Workspace; the ticket sidebar auto-collapses
-  to a 24px gutter with an expand/collapse button only on the Change Review
-  subpage, while every other workbench tab auto-expands the full sidebar.
+  to a 24px warm-grey gutter with a flat centered chevron toggle only on the
+  Change Review subpage, while every other workbench tab auto-expands the full
+  sidebar with the flat chevron toggle in its warm-grey controls strip.
   Manual toggles reset on tab switches, and going back to the ticket browser
   restores the sidebar in full. Quick Request pages, standalone session pages,
   and browser tool terminals without a ticket identity keep the sidebar visible.
@@ -84,13 +85,17 @@ automated tests:
   OpenCode proposal, reviews/edits title and Markdown with a read-only status
   badge, saves an exclusive draft, and can optionally start work with
   recoverable session binding. It uses the shared application modal frame:
-  compact padding, a shared numbered step indicator, a progress panel directly
-  below the heading with short summaries, a segmented prompt choice when
-  applicable, pinned step/status/Workspace context above the scrollable form,
-  a pinned start-work switch above a fixed footer that stays visible on errors
-  with quiet Cancel/Close on the left and wizard Back + primary action on the
-  right. Multiline inputs auto-grow with wrapped content from compact minimums
-  to explicit caps before scrolling internally. Activity stacks show at most four rows;
+  compact padding, a shared numbered step indicator, a full-width dark
+  progress strip directly below the header (`#454541` fill, `#aaa` ink, black
+  top and bottom borders) showing all progress information with short
+  summaries, a segmented prompt choice when applicable, pinned
+  step/status/Workspace context above the scrollable form, a pinned start-work
+  switch above a fixed footer that stays visible on errors with quiet
+  Cancel/Close on the left and wizard Back + primary action on the right.
+  Pressing Enter submits workflow modals and Shift+Enter inserts a newline in
+  multiline fields. Multiline inputs auto-grow with wrapped content from
+  compact minimums to explicit caps before scrolling internally. Activity
+  stacks show at most four rows;
   retriggered entries move to the end, skill/guidance reads group under
   **Preparing ticket**, and a failure replaces the stack in the same slot so
   the dialog remains closable.

@@ -102,7 +102,10 @@ paths:
   wrapper. The icon-only `appIconButton` accepts `Flat: true` **only** as a
   manual user-requested look-and-feel override that bypasses the raised shell;
   never set `Flat: true` unless the user specifically asks to override the
-  look and feel, and leave a comment saying it is a manual user override. Use
+  look and feel, and leave a comment saying it is a manual user override. The
+  ticket-sidebar collapse toggle is that requested override (`Flat: true`,
+  24×24 centered chevron toggle); the navigation heading strip uses
+  `appFlatButton` and has no raised shell. Use
   `appActionIconCfg` (or the primary/danger helpers) for shared 13px action
   icons matching the label ink. Default (`ButtonSecondary`) is a raised white
   control with 2px radius, a 1px light perimeter border (`torOSControlBorder`
@@ -158,9 +161,11 @@ paths:
   opaque black `torOSNavRowBorder` rules over the row's top and bottom edges
   only. The rules stay inside the row bounds, scroll/clip with it, and have no
   event handlers; no left/right border, seamless rail connector, or scrollbar
-  cover is allowed. The ticket-sidebar collapse toggle uses the raised ghost icon button
-  (`appIconButton{Variant: ButtonGhost}`) with its 1px perimeter and 2px
-  outset, never `appFlatButton`.
+  cover is allowed. The ticket-sidebar collapse toggle uses the flat
+  borderless/shadowless `appIconButton{Flat: true}` override (24×24 centered
+  chevron, warm-grey `torOSSidebar` strip and gutter); the navigation heading
+  strip is one flat clickable `navigation-toggle` button. Neither collapse
+  control paints a raised ghost/bevel shell or outset shadow.
   `torOSSidebarEdge` remains for non-row focus borders. Menu rows use fill
   alone without the selected outer edge. Use `appMenuButton` for menu rows so
   they get the TorOS pale-yellow pane with a golden hover/focus/pressed
@@ -222,9 +227,11 @@ paths:
   The rail title strip is
   seamless: `navigation-title-bar` and `navigation-rail-top` have
   `SizeBorder: gui.NoBorder` and transparent border colors (no blue outer frame
-  or grey inner bevel); add the former 2px inset to the horizontal/vertical
-  padding (`4,9`) so the bevel toggle stays on the shared rail icon column
-  alongside destination icons and the Create trigger.
+  or grey inner bevel); the flat `navigation-toggle` heading button uses
+  `gui.NewPadding(4, 9, 4, 16)` (top, right, bottom, left: 16px left, 9px
+  right) so its chevron stays on the shared rail icon column alongside
+  destination icons and the Create trigger, and the whole heading strip is
+  clickable.
 - Route every text field through `appInput` (`internal/ui/widgets/inputs.go`) so inputs stay
   white (`torOSInputFill`) everywhere, including inside sidebars, with a
   1px blue-grey outline (`torOSInputBorder` `#5668AC`), a darker recessed
@@ -439,7 +446,12 @@ paths:
   input: go-gui adds `Height` to the content height so the field grows past
   its intended size. Do not freeze modal multiline fields with `FillFixed`; it
   leaves blank space on short text and does not satisfy the grow-with-content
-  behavior.
+  behavior. Wire every workflow modal text field that submits a form through
+  `modalEnterSubmit(cfg, submit)` (`internal/ui/modal_submit.go`): unmodified
+  Enter runs the modal submit action, while `SubmitOnEnter` in the local
+  go-gui multiline input keeps Shift+Enter inserting a newline. Apply
+  `modalEnterSubmit` after `autoGrowMultilineInput` so the multiline opt-in is
+  visible, and keep submit/validation guards in the submit action itself.
 - Leave `gui.WindowCfg.OnEvent` nil. go-gui disables idle pointer-move handling
   whenever `OnEvent` is non-nil, so every interior pointer move resets the
   cursor to an arrow before the next frame restores the hover cursor and

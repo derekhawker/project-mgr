@@ -413,10 +413,11 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 	muted := small
 	muted.Color = mutedIconColor()
 	var pinnedTop []gui.View
+	var progressStrip []gui.View
 	if c.generating {
-		pinnedTop = append(pinnedTop, wizardProgressPanel("create-proposal-progress", "Preparing ticket proposal", proposalProgressRows(c.activity)))
+		progressStrip = append(progressStrip, wizardProgressPanel("create-proposal-progress", "Preparing ticket proposal", proposalProgressRows(c.activity)))
 	} else if c.saving {
-		pinnedTop = append(pinnedTop, wizardProgressPanel("create-proposal-progress", "Creating ticket", []wizardProgressRow{{Label: "Saving draft ticket", Status: "started"}}))
+		progressStrip = append(progressStrip, wizardProgressPanel("create-proposal-progress", "Creating ticket", []wizardProgressRow{{Label: "Saving draft ticket", Status: "started"}}))
 	}
 	var navigateBack func(int, gui.EventCtx)
 	if c.steps == "review" && !c.saving && !c.generating {
@@ -463,34 +464,35 @@ func createTicketModalConfig(window *gui.Window) appModalConfig {
 				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
 				Content: []gui.View{gui.Label("Status", muted), ticketStatusBadge("draft")},
 			}),
-			appInput(gui.InputCfg{
+			appInput(modalEnterSubmit(gui.InputCfg{
 				ID: "create-ticket-title", Label: "Title", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket title"},
 				Text: c.title, Sizing: gui.FillFit, Disabled: c.saving,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).create.title = value
 				},
-			}),
-			appInput(autoGrowMultilineInput(gui.InputCfg{
+			}, func(win *gui.Window) { gui.State[appState](win).confirmCreateTicket(win) })),
+			appInput(modalEnterSubmit(autoGrowMultilineInput(gui.InputCfg{
 				ID: "create-ticket-body", Label: "Markdown body", A11YCfg: gui.A11YCfg{A11YLabel: "Ticket Markdown body"},
 				Text: c.body, Disabled: c.saving,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).create.body = value
 				},
-			}, 140, 320)),
+			}, 140, 320), func(win *gui.Window) { gui.State[appState](win).confirmCreateTicket(win) })),
 			gui.Label("The status is managed by the app. Your title and Markdown body are editable.", muted),
 		)
 	default:
 		bodyItems = append(bodyItems,
-			appInput(autoGrowMultilineInput(gui.InputCfg{
+			appInput(modalEnterSubmit(autoGrowMultilineInput(gui.InputCfg{
 				ID: "create-ticket-idea", Label: "Ticket idea", A11YCfg: gui.A11YCfg{A11YLabel: "Describe the ticket idea"},
 				Placeholder: "Describe the problem, desired outcome, or task…",
 				Text:        c.idea, Disabled: c.generating || c.saving,
 				OnTextChanged: func(value string, ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).create.idea = value
 				},
-			}, 120, 220)),
+			}, 120, 220), func(win *gui.Window) { gui.State[appState](win).requestTicketProposal(win) })),
 		)
 	}
+	cfg.ProgressStrip = progressStrip
 	cfg.PinnedTop = pinnedTop
 	cfg.Body = bodyItems
 	cfg.PinnedBottom = []gui.View{appSwitch(gui.SwitchCfg{

@@ -13,9 +13,6 @@ const (
 	// control a pressed-in cue beyond its darker fill.
 	AppButtonPressedInset float32 = 1
 	AppActionIconSize     float32 = 13
-	// AppTitleBarBevelInset is the title-bar-filled margin between the outer
-	// bevel button border and its nested inner bevel frame.
-	AppTitleBarBevelInset float32 = 5
 )
 
 // AppActionPadding is the shared compact inset for action buttons.
@@ -496,65 +493,6 @@ func AppPrimaryIconCfg(name string) gui.IconCfg {
 
 func AppDangerIconCfg(name string) gui.IconCfg {
 	return AppActionIconCfg(name, gui.ButtonDanger)
-}
-
-// AppBevelButtonConfig configures the TorOS title-bar bevel square button:
-// a TorOSTitleBarFill face with a grey outer frame and a nested TorOSTitleBarFill
-// inner bevel around its icon, like the reference title-bar controls.
-type AppBevelButtonConfig struct {
-	ID        string
-	Icon      string
-	A11YLabel string
-	Size      float32
-	IconSize  float32
-	A11YState gui.AccessState
-	Disabled  bool
-	OnClick   func(gui.EventCtx)
-}
-
-// AppBevelIconButton renders the square bevel control used in the window
-// title-bar styled navigation header.
-func AppBevelIconButton(cfg AppBevelButtonConfig) gui.View {
-	size := cfg.Size
-	if size <= 0 {
-		size = AppIconButtonDefaultSize
-	}
-	iconSize := cfg.IconSize
-	if iconSize <= 0 {
-		iconSize = AppIconButtonDefaultIconSize
-	}
-	innerSize := size - 2*AppTitleBarBevelInset
-	if innerSize < iconSize+2 {
-		innerSize = iconSize + 2
-	}
-	inner := gui.Row(gui.ContainerCfg{
-		Sizing: gui.FixedFixed, Width: innerSize, Height: innerSize,
-		Padding: gui.NoPadding, Color: TorOSTitleBarFill,
-		SizeBorder: gui.BorderThin, ColorBorder: TorOSTitleBarBevel, Radius: gui.NoRadius,
-		HAlign: gui.HAlignCenter, VAlign: gui.VAlignMiddle,
-		Content: []gui.View{AppIcon(cfg.Icon, iconSize, TorOSMenuInk)},
-	})
-	return AppGhostButton(gui.ButtonCfg{
-		ID:        cfg.ID,
-		A11YCfg:   gui.A11YCfg{A11YLabel: cfg.A11YLabel},
-		A11YState: cfg.A11YState,
-		Content:   []gui.View{inner},
-		Variant:   gui.ButtonGhost,
-		Sizing:    gui.FixedFixed,
-		Width:     size,
-		Height:    size,
-		Padding:   gui.NoPadding,
-		HAlign:    gui.Some(gui.HAlignCenter),
-		VAlign:    gui.Some(gui.VAlignMiddle),
-		Disabled:  cfg.Disabled,
-		Colors: gui.ColorSet{
-			Base: TorOSTitleBarFill, Hover: TorOSControlHover, Click: TorOSActive, Focus: TorOSTitleBarFill,
-			Border: TorOSTitleBarBevel, BorderFocus: TorOSTitleBarBevel,
-		},
-		SizeBorder: gui.BorderThin,
-		Radius:     gui.NoRadius,
-		OnClick:    cfg.OnClick,
-	})
 }
 
 // AppMenuButton renders a flat menu row with the TorOS golden hover, focus,

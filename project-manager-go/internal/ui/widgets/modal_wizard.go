@@ -112,30 +112,24 @@ func ProgressStatusColor(status string) gui.Color {
 	}
 }
 
-// ProgressStatusTextColor returns a readable status role for the text beside
-// the fill dot; raw status fills are tuned for shapes, not small text on grey.
-func ProgressStatusTextColor(status string) gui.Color {
-	theme := gui.CurrentTheme()
-	switch status {
-	case "completed":
-		return theme.TextStyleSuccess.Color
-	case "failed":
-		return theme.TextStyleError.Color
-	case "waiting":
-		return MutedIconColor()
-	default:
-		return theme.TextStyleWarning.Color
-	}
+// ProgressStatusTextColor returns the font color shared by all progress strip
+// text; the status dot carries the status role color instead of small text.
+func ProgressStatusTextColor(string) gui.Color {
+	return TorOSProgressStripInk
 }
 
-// WizardProgressPanel shows a distinct compact progress surface directly
-// beneath the modal heading. Each row uses a short summary label instead of
-// raw tool names so loading never displaces later inputs.
+// WizardProgressPanel shows the full-width progress strip directly beneath the
+// modal heading. It uses the dark olive strip fill, muted light ink, and black
+// top and bottom rules; every row uses a short summary label instead of raw
+// tool names so loading never displaces later inputs.
 func WizardProgressPanel(id, title string, rows []WizardProgressRow) gui.View {
 	theme := gui.CurrentTheme()
 	titleStyle := theme.TextStyleBodySmall.Bold()
+	titleStyle.Color = TorOSProgressStripInk
 	rowStyle := theme.TextStyleBodySmall
-	baseStatusStyle := theme.TextStyleBodySmall
+	rowStyle.Color = TorOSProgressStripInk
+	statusStyle := theme.TextStyleBodySmall
+	statusStyle.Color = ProgressStatusTextColor("")
 	if len(rows) == 0 {
 		rows = []WizardProgressRow{{Label: title, Status: "started"}}
 	}
@@ -145,12 +139,9 @@ func WizardProgressPanel(id, title string, rows []WizardProgressRow) gui.View {
 		if index > 0 {
 			content = append(content, AppListDivider(""))
 		}
-		dotColor := ProgressStatusColor(row.Status)
-		statusStyle := baseStatusStyle
-		statusStyle.Color = ProgressStatusTextColor(row.Status)
 		dot := gui.Column(gui.ContainerCfg{
 			Sizing: gui.FixedFixed, Width: 7, Height: 7, Radius: gui.RadiusPx(2),
-			Color: dotColor, Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
+			Color: ProgressStatusColor(row.Status), Padding: gui.NoPadding, SizeBorder: gui.NoBorder,
 		})
 		content = append(content, gui.Row(gui.ContainerCfg{
 			Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
@@ -161,10 +152,35 @@ func WizardProgressPanel(id, title string, rows []WizardProgressRow) gui.View {
 			},
 		}))
 	}
-	return gui.Column(gui.ContainerCfg{
-		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(6, 10, 6, 10), Spacing: gui.SpacingPx(4),
-		Color:  theme.ColorInterior,
-		Radius: gui.RadiusPx(2), A11YCfg: gui.A11YCfg{A11YLabel: title}, Content: content,
+	strip := gui.Column(gui.ContainerCfg{
+		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(6, 12, 6, 12), Spacing: gui.SpacingPx(4),
+		Color: TorOSProgressStripFill, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+		A11YCfg: gui.A11YCfg{A11YLabel: title}, Content: content,
+	})
+	return gui.Stack(gui.ContainerCfg{
+		Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
+		SizeBorder: gui.NoBorder, Color: gui.ColorTransparent,
+		Content: []gui.View{
+			strip,
+			gui.Column(gui.ContainerCfg{
+				Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
+				SizeBorder: gui.NoBorder, Color: gui.ColorTransparent,
+				Content: []gui.View{
+					gui.Column(gui.ContainerCfg{
+						Sizing: gui.FillFixed, Height: 1, Padding: gui.NoPadding,
+						SizeBorder: gui.NoBorder, Color: TorOSProgressStripBorder,
+					}),
+					gui.Row(gui.ContainerCfg{
+						Sizing: gui.FillFill, Padding: gui.NoPadding,
+						SizeBorder: gui.NoBorder, Color: gui.ColorTransparent,
+					}),
+					gui.Column(gui.ContainerCfg{
+						Sizing: gui.FillFixed, Height: 1, Padding: gui.NoPadding,
+						SizeBorder: gui.NoBorder, Color: TorOSProgressStripBorder,
+					}),
+				},
+			}),
+		},
 	})
 }
 

@@ -4,6 +4,7 @@ paths:
   - "project-manager-go/internal/ui/widgets/modal_wizard.go"
   - "project-manager-go/internal/ui/widgets/components.go"
   - "project-manager-go/internal/ui/modal_escape.go"
+  - "project-manager-go/internal/ui/modal_submit.go"
   - "project-manager-go/internal/ui/batch_tickets.go"
   - "project-manager-go/internal/ui/change_review_ui.go"
   - "project-manager-go/internal/ui/create_ticket.go"
@@ -17,12 +18,13 @@ paths:
 - Compose custom dialogs through the shared `appModalView`/`openAppModal`
   frame in `internal/ui/widgets/modal_component.go` instead of duplicating chrome. Set
   `DialogCfg.Padding` to `gui.NoPadding` and `Title` to empty so the frame owns
-  compact padding, the title row with close control, optional pinned top and
-  bottom regions, the scrollable body, and the fixed footer. `PinnedTop` and
-  `PinnedBottom` render outside the body (`<id>-pinned-top`/`<id>-pinned-bottom`)
-  so their controls stay visible while the form scrolls; keep the frame's
-  header/pinned-top/body/pinned-bottom/footer ordering and do not place pinned
-  content inside `Body`.
+  compact padding, the title row with close control, an optional progress strip
+  directly below the header, optional pinned top and bottom regions, the
+  scrollable body, and the fixed footer. `ProgressStrip`, `PinnedTop`, and
+  `PinnedBottom` render outside the body so progress, status, errors, and
+  persistent choices stay visible while the form scrolls; keep the frame's
+  header/progress-strip/pinned-top/body/pinned-bottom/footer ordering and do
+  not place pinned or progress content inside `Body`.
 - Open every workflow modal containing an editable input through
   `openInputModal` rather than `openAppModal` directly. The wrapper delegates
   to `openAppModal` and centralizes the no-outside-dismiss policy, so clicking
@@ -74,11 +76,27 @@ paths:
   500px list); it pins the height when it fits and clamps to the viewport on
   shorter windows. Do not bake heights into named sizes or reintroduce ad-hoc
   pixel widths.
-- Keep header and footer outside the scrollable body. Put workflow progress,
-  step indicators, errors, and non-editable context (such as Create ticket's
-  Workspace label) in `PinnedTop` above the scrolling form, never in place of
-  the footer or title, so the dialog stays readable, keeps its status visible,
-  and remains closable after failure.
+- Keep header and footer outside the scrollable body. Put workflow progress in
+  `ProgressStrip` directly below the header, and put step indicators, errors,
+  and non-editable context (such as Create ticket's Workspace label) in
+  `PinnedTop` above the scrolling form, never in place of the footer or title,
+  so the dialog stays readable, keeps its status visible, and remains
+  closable after failure.
+- The progress strip is one full-width rectangle immediately below the modal
+  header (replacing the header separator), with background
+  `torOSProgressStripFill` (`#454541`), text `torOSProgressStripInk` (`#aaa`),
+  and 1px black (`torOSProgressStripBorder` `#000000`) top and bottom rules.
+  Render all displayed workflow progress information inside it
+  (`wizardProgressPanel` in `ProgressStrip`), including its title, status rows,
+  and status text; status dots may keep their status colors, but every text
+  label in the strip uses the strip ink.
+- Every editable workflow modal text field submits on unmodified Enter through
+  `modalEnterSubmit(cfg, submit)` (`internal/ui/modal_submit.go`). For
+  multiline fields, build `autoGrowMultilineInput` first and pass it through
+  `modalEnterSubmit` so `SubmitOnEnter` is set: Enter runs the same submit
+  action as the primary footer button, while Shift+Enter inserts a newline
+  instead of submitting. Single-line modal fields also use `modalEnterSubmit`;
+  leave validation and busy guards inside the submit action.
 - Multiline text areas grow with content rather than using a pinned height.
   Use `autoGrowMultilineInput(cfg, minHeight, maxHeight)` so the field fills
   its container width, starts at its compact minimum, expands with wrapped
@@ -108,13 +126,14 @@ paths:
   preparation row instead of showing their inputs or outputs.
 - Wizard modals use the shared `wizardStepBreadcrumb` navigation row
   (previous steps clickable/back, completed `checkmark-o`, active badge, plain
-  unbolded future labels), `wizardProgressPanel` directly under the heading
-  (above all inputs) with short human summaries, and `modalFooterLayout` with
-  quiet Cancel/Close on the left and Back + primary Continue/Create on the
-  right; never place Back adjacent to Cancel. Prefer segmented controls for
-  exclusive choices such as `Prompt to send`, and keep optional choices such as
-  Create ticket's start-work switch in `PinnedBottom` above the footer in every
-  step so it stays visible without belonging to the footer's action row.
+  unbolded future labels), `wizardProgressPanel` inside the modal
+  `ProgressStrip` directly under the heading (above all inputs) with short
+  human summaries, and `modalFooterLayout` with quiet Cancel/Close on the left
+  and Back + primary Continue/Create on the right; never place Back adjacent
+  to Cancel. Prefer segmented controls for exclusive choices such as
+  `Prompt to send`, and keep optional choices such as Create ticket's
+  start-work switch in `PinnedBottom` above the footer in every step so it
+  stays visible without belonging to the footer's action row.
 - Modal footer action buttons (including Generate Proposal, Create, Save, and
   Apply actions) do not show a checkmark icon; keep non-check icons such as
   folder, plus, chevron, refresh, or trash where they communicate a different

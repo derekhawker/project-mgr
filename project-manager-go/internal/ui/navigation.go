@@ -115,15 +115,13 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 	toggleIcon, toggleLabel := "chevronRight", "Expand navigation menu"
 	var toggleState gui.AccessState
 	if expanded {
-		toggleIcon, toggleLabel = "chevron", "Collapse navigation menu"
+		toggleIcon, toggleLabel = "chevronLeft", "Collapse navigation menu"
 		toggleState = gui.AccessStateExpanded
 	}
-	// The rail header uses the TorOS window title treatment: a seamless
-	// light-grey strip with bold title, ribbed field, and a square bevel toggle
-	// button. The tile sits directly on the light-grey rail without an outer
-	// frame or inner separator. Keep the toggle on the same left inset in both
-	// states so its icon stays on the rail's fixed icon column as the rail
-	// widens.
+	// The rail header is a seamless title strip that is itself a flat
+	// disclosure control: clicking anywhere on the heading expands or
+	// collapses the rail, with a chevron indicating the direction. The heading
+	// stays on the rail's fixed icon column in both states.
 	titleText := "PM"
 	if expanded {
 		titleText = "Project Manager"
@@ -131,18 +129,10 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 	titleStyle := gui.CurrentTheme().TextStyleBody.Bold()
 	titleStyle.Size = 12
 	titleStyle.Color = torOSMenuInk
-	var titleContent []gui.View
-	titleContent = append(titleContent,
-		appBevelIconButton(appBevelButtonConfig{
-			ID: "navigation-toggle", Icon: toggleIcon, A11YLabel: toggleLabel,
-			Size: 28, IconSize: 14, A11YState: toggleState,
-			OnClick: func(ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).toggleNavigationExpanded(ctx.Window)
-				ctx.Consume()
-			},
-		}),
-		gui.Text(gui.TextCfg{Text: titleText, TextStyle: titleStyle, Sizing: gui.FitFit}),
-	)
+	titleContent := []gui.View{
+		appIcon(toggleIcon, 14, torOSRailInk),
+		gui.Text(gui.TextCfg{ID: "navigation-title", Text: titleText, TextStyle: titleStyle, Sizing: gui.FitFit}),
+	}
 	if expanded {
 		titleContent = append(titleContent, torOSWindowTitleBarRibbing())
 	}
@@ -152,12 +142,31 @@ func appNavigationRail(w *gui.Window, state *appState) gui.View {
 			Color: torOSTitleBarFill, SizeBorder: gui.NoBorder, ColorBorder: gui.ColorTransparent,
 			Radius: gui.NoRadius,
 			Content: []gui.View{gui.Row(gui.ContainerCfg{
-				ID: "navigation-rail-top", Sizing: gui.FillFit,
-				// Adding the former 2px title-frame inset to the padding keeps
-				// the toggle on the shared rail icon column without a frame.
-				Padding: gui.NewPadding(4, 9, 4, 9), Spacing: gui.SpacingPx(4),
-				VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder, ColorBorder: gui.ColorTransparent,
-				Color: torOSTitleBarFill, Radius: gui.NoRadius, Content: titleContent,
+				ID: "navigation-rail-top", Sizing: gui.FillFit, Padding: gui.NoPadding,
+				SizeBorder: gui.NoBorder, ColorBorder: gui.ColorTransparent,
+				Color: torOSTitleBarFill, Radius: gui.NoRadius,
+				Content: []gui.View{appFlatButton(gui.ButtonCfg{
+					ID: "navigation-toggle", A11YCfg: gui.A11YCfg{A11YLabel: toggleLabel},
+					A11YState: toggleState, Sizing: gui.FillFit,
+					HAlign: gui.Some(gui.HAlignStart), VAlign: gui.Some(gui.VAlignMiddle),
+					// Keep the heading chevron on the shared rail icon column
+					// alongside destination and Create icons in both states.
+					Padding: gui.NewPadding(4, 9, 4, 16),
+					Colors: gui.ColorSet{
+						Base: gui.ColorTransparent, Hover: torOSRailHover, Click: torOSRailPressed,
+						Focus: gui.ColorTransparent, Border: gui.ColorTransparent, BorderFocus: gui.ColorTransparent,
+					},
+					Radius: gui.NoRadius,
+					Content: []gui.View{gui.Row(gui.ContainerCfg{
+						Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(4),
+						VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder, Color: gui.ColorTransparent,
+						Content: titleContent,
+					})},
+					OnClick: func(ctx gui.EventCtx) {
+						gui.State[appState](ctx.Window).toggleNavigationExpanded(ctx.Window)
+						ctx.Consume()
+					},
+				})},
 			})},
 		})
 	})

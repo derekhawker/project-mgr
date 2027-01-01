@@ -262,7 +262,7 @@ func ticketLabelModalConfig(window *gui.Window) appModalConfig {
 		ID: "ticket-label-current", Label: "Current label", A11YCfg: gui.A11YCfg{A11YLabel: "Current label"},
 		Text: p.current, Sizing: gui.FillFit, Disabled: true,
 	})}
-	body = append(body, appInput(gui.InputCfg{
+	body = append(body, appInput(modalEnterSubmit(gui.InputCfg{
 		ID: "ticket-label-search", Label: "Search labels", A11YCfg: gui.A11YCfg{A11YLabel: "Search labels"},
 		Placeholder: "Search or type a new label…", Text: p.query, Sizing: gui.FillFit, Disabled: p.busy,
 		OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -271,7 +271,16 @@ func ticketLabelModalConfig(window *gui.Window) appModalConfig {
 			pending.suggestionsOpen = true
 			pending.err = nil
 		},
-	}))
+	}, func(win *gui.Window) {
+		st := gui.State[appState](win)
+		editor := &st.labelEditor
+		if trimmed := strings.TrimSpace(editor.query); trimmed != "" {
+			editor.pending = trimmed
+		}
+		if strings.TrimSpace(editor.pending) != "" {
+			st.applyTicketLabel(win)
+		}
+	})))
 	if p.err != nil {
 		body = append(body, gui.Text(gui.TextCfg{ID: "ticket-label-error", Text: p.err.Error(), TextStyle: gui.CurrentTheme().TextStyleError, Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
 	}
@@ -472,7 +481,7 @@ func workspaceRenameModalConfig(window *gui.Window) appModalConfig {
 	cfg := appModalConfig{ID: "workspace-rename-modal", Title: "Edit workspace name", CloseDisabled: p.busy}
 	cfg.OnClose = func(ctx gui.EventCtx) { gui.State[appState](ctx.Window).closeWorkspaceRename(ctx.Window) }
 	body := []gui.View{
-		appInput(gui.InputCfg{
+		appInput(modalEnterSubmit(gui.InputCfg{
 			ID: "workspace-rename-name", Label: "Workspace name", A11YCfg: gui.A11YCfg{A11YLabel: "Workspace name"},
 			Text: p.name, Sizing: gui.FillFit, Disabled: p.busy,
 			OnTextChanged: func(value string, ctx gui.EventCtx) {
@@ -480,10 +489,7 @@ func workspaceRenameModalConfig(window *gui.Window) appModalConfig {
 				p.name = value
 				p.err = nil
 			},
-			OnTextCommit: func(_ string, _ gui.InputCommitReason, ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).submitWorkspaceRename(ctx.Window)
-			},
-		}),
+		}, func(win *gui.Window) { gui.State[appState](win).submitWorkspaceRename(win) })),
 		gui.Text(gui.TextCfg{ID: "workspace-rename-note", Text: "The Workspace location stays the same. Tickets whose project label matches the old name are updated.", TextStyle: gui.CurrentTheme().TextStyleBodySmall, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
 	}
 	if p.err != nil {

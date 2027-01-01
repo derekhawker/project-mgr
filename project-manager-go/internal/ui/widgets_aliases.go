@@ -36,9 +36,6 @@ var appAlertTextLine = widgets.AppAlertTextLine
 var appApplySelectedFillDefaults = widgets.AppApplySelectedFillDefaults
 var appApplySubtreeOpacity = widgets.AppApplySubtreeOpacity
 
-type appBevelButtonConfig = widgets.AppBevelButtonConfig
-
-var appBevelIconButton = widgets.AppBevelIconButton
 var appButton = widgets.AppButton
 var appButtonCfg = widgets.AppButtonCfg
 var appButtonCfgWithPress = widgets.AppButtonCfgWithPress
@@ -261,8 +258,6 @@ const appSwitchWidth = widgets.AppSwitchWidth
 var appSyncInputScrollbarOverlay = widgets.AppSyncInputScrollbarOverlay
 var appTheme = widgets.AppTheme
 
-const appTitleBarBevelInset = widgets.AppTitleBarBevelInset
-
 var appTooltip = widgets.AppTooltip
 var appTreeGuideColor = widgets.AppTreeGuideColor
 var appTruncateTextEnd = widgets.AppTruncateTextEnd
@@ -434,6 +429,9 @@ var torOSMenuPressed = widgets.TorOSMenuPressed
 var torOSMenuSeparator = widgets.TorOSMenuSeparator
 var torOSMenuShadow = widgets.TorOSMenuShadow
 var torOSModalCurtain = widgets.TorOSModalCurtain
+var torOSProgressStripBorder = widgets.TorOSProgressStripBorder
+var torOSProgressStripFill = widgets.TorOSProgressStripFill
+var torOSProgressStripInk = widgets.TorOSProgressStripInk
 var torOSMuted = widgets.TorOSMuted
 var torOSNavPanel = widgets.TorOSNavPanel
 var torOSNavRailShadow = widgets.TorOSNavRailShadow
@@ -517,7 +515,6 @@ var torOSStatusDraftInk = widgets.TorOSStatusDraftInk
 var torOSStatusProgressBorder = widgets.TorOSStatusProgressBorder
 var torOSStatusProgressInk = widgets.TorOSStatusProgressInk
 var torOSText = widgets.TorOSText
-var torOSTitleBarBevel = widgets.TorOSTitleBarBevel
 var torOSTitleBarFill = widgets.TorOSTitleBarFill
 var torOSTreeLine = widgets.TorOSTreeLine
 var wizardProgressPanel = widgets.WizardProgressPanel

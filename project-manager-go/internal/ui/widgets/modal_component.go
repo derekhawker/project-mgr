@@ -11,9 +11,13 @@ import (
 type AppModalConfig struct {
 	ID    string
 	Title string
-	// PinnedTop and PinnedBottom sit outside the scrollable body so workflow
-	// status, steps, errors, and persistent choices remain visible while the
-	// form scrolls. Header and footer stay fixed as well.
+	// ProgressStrip renders as a full-width strip directly below the modal
+	// header, outside the scrollable body, so all workflow progress stays
+	// visible and separated from the header. PinnedTop and PinnedBottom sit
+	// outside the scrollable body so workflow status, steps, errors, and
+	// persistent choices remain visible while the form scrolls. Header and
+	// footer stay fixed as well.
+	ProgressStrip []gui.View
 	PinnedTop     []gui.View
 	Body          []gui.View
 	PinnedBottom  []gui.View
@@ -132,7 +136,12 @@ func AppModalViewWithMotion(cfg AppModalConfig, fixedHeight, maxHeight float32, 
 	body := AppScrollable(gui.ContainerCfg{
 		ID: id + "-body", Sizing: gui.FillFill, ScrollMode: gui.ScrollVerticalOnly, Color: TorOSPage,
 	}, gui.NewPadding(12, 12, 12, 12), 8, cfg.Body)
-	content := []gui.View{header, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding})}
+	content := []gui.View{header}
+	if len(cfg.ProgressStrip) > 0 {
+		content = append(content, cfg.ProgressStrip...)
+	} else {
+		content = append(content, gui.Separator(gui.SeparatorCfg{Inset: gui.NoPadding}))
+	}
 	if len(cfg.PinnedTop) > 0 {
 		content = append(content, gui.Column(gui.ContainerCfg{
 			ID: id + "-pinned-top", Sizing: gui.FillFit, Padding: gui.NewPadding(6, 12, 2, 12),

@@ -691,3 +691,30 @@ using the shared `appAlertBanner` (`internal/ui/widgets/alerts.go`):
   panel. Sources: `theme.go`, `alerts.go`, `main.go`, `pending_inputs.go`,
   `ticket_auto_archive.go`, `change_review_prefs.go`, `alerts_test.go`,
   `pending_inputs_test.go`, and `ticket_auto_archive_test.go`.
+
+## Sidebar collapse controls, modal Enter submission, and progress strip (implemented and validated 2026-12-31)
+
+Three Go preview UI refinements are implemented with focused headless tests
+and browser/session verification:
+
+- [x] **Sidebar collapse controls:** The main navigation heading strip is a
+  flat, borderless clickable `navigation-toggle` button with a chevron
+  indicator (`chevronRight` collapsed, `chevronLeft` expanded) on the shared
+  rail icon column; the ticket sidebar uses a flat borderless 24×24 chevron
+  toggle centered in its warm-grey `torOSSidebar` controls strip and 24px
+  collapsed gutter. Neither control paints a raised ghost/bevel shell or
+  outset shadow. Sources: `navigation.go`, `main.go`,
+  `sidebar_collapse_test.go`, and `ticket_sidebar_highlight_test.go`.
+- [x] **Modal Enter submission:** Workflow modals submit on unmodified Enter
+  across single-line and multiline inputs through `modalEnterSubmit`; the
+  local go-gui multiline input's opt-in `SubmitOnEnter` keeps Shift+Enter
+  inserting a newline. Sources: `modal_submit.go`, `create_ticket.go`,
+  `batch_tickets.go`, `newwork.go`, `ticket_management.go`,
+  `change_review_ui.go`, `third_party/go-gui/gui/view_input.go`,
+  `view_input_handlers.go`, and `modal_enter_test.go`.
+- [x] **Progress strip:** `ProgressStrip` renders a full-width rectangle
+  directly below the modal header with `#454541` fill, `#aaa` ink, and black
+  top/bottom borders; Create ticket, Create multiple tickets, and Quick
+  Request move all displayed progress information into it. Sources:
+  `modal_component.go`, `modal_wizard.go`, `theme.go`, `create_ticket.go`,
+  `batch_tickets.go`, `newwork.go`, and `modal_layout_test.go`.

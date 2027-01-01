@@ -103,8 +103,8 @@ func TestSettingsDestinationUnifiesPortsRepositoriesAndRailShortcuts(t *testing.
 	if sidebarHeading.Shape.A11YRole != gui.AccessRoleHeading {
 		t.Fatalf("Settings sidebar heading role = %v, want heading", sidebarHeading.Shape.A11YRole)
 	}
-	if !sidebarHeading.Shape.Color.Eq(torOSNavPanel) {
-		t.Fatalf("Settings sidebar heading strip fill = %+v, want %+v", sidebarHeading.Shape.Color, torOSNavPanel)
+	if !sidebarHeading.Shape.Color.Eq(torOSSidebar) {
+		t.Fatalf("Settings sidebar heading strip fill = %+v, want %+v", sidebarHeading.Shape.Color, torOSSidebar)
 	}
 	if sidebarHeading.Shape.Padding.Top != secondSidebarPadding ||
 		sidebarHeading.Shape.Padding.Right != secondSidebarPadding ||
