@@ -14,15 +14,19 @@ Invoking `/end-ticket` is the user's explicit confirmation to begin the entire
 closeout sequence for this ticket. Do not ask again for generic closeout approval.
 
 First reconcile approved scope, request coverage, progress, actual changes, and
-acceptance evidence. Continue all ready approved work and automated validation in
-this session. Do not mark anything complete without its promised proof. Follow
+acceptance evidence. Continue all ready approved work and any needed validation
+in this session. Do not mark anything complete without its promised proof. Follow
 project review, manual-verification, delivery, and cleanup rules.
 
-If genuine human-only acceptance remains, finish all implementation, automated
-checks, and review first. Then give one concise packet containing every remaining
+If genuine human-only acceptance remains, finish all implementation and any
+needed checks first. Then give one concise packet containing every remaining
 acceptance item, how to inspect it, expected results, and what the checks do not
 prove. Wait for that acceptance; when the user responds, continue closeout without
 asking for the same authorization again.
+
+Run one code-review round only after the user approves the work. Address
+actionable findings and report unresolved ones; do not schedule another review
+round.
 
 Pause only for a real blocker, a consequential decision or scope change, an
 unsafe/dirty checkout that delivery could affect, or required human acceptance.

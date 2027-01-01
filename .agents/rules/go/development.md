@@ -10,8 +10,9 @@ paths:
 # Go preview loop
 
 - During interactive UI iteration, build and show the preview promptly so the
-  user can assess usability. Run focused automated tests after the user validates
-  the task, before final verification and delivery.
+  user can assess usability. Add or run automated tests only when needed for the
+  change's behavior or risk; when needed, run focused checks after the user
+  validates the task and before completion approval.
 - Use the documented `make dev` loop for repeated edits. It restarts its own
   preview after successful builds; it is not state-preserving hot reload.
   Multiple preview instances may run concurrently; stop only the previews you

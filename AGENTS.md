@@ -58,7 +58,7 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 - For go-gui APIs and component guidance, consult upstream
   [llms.txt](https://github.com/go-gui-org/go-gui/blob/main/llms.txt); verify
   API details against the version pinned in `project-manager-go/go.mod`.
-- For the Go preview loop and post-review tests, see
+- For the Go preview loop and testing when needed, see
   [development](project-manager-go/README.md#development) and
   [testing and debugging](docs/go-gui-testing-debugging.md).
 
@@ -76,13 +76,14 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
   Check an ability only when the Go reproduction is implemented and verified.
   At ticket closeout, maintain the glossary above.
 - Commit the candidate in the ticket worktree and verify that exact commit with
-  focused checks appropriate to the change. Use a real session or UI when it
-  provides evidence tests cannot; preserve running processes and user data.
-  Record the commit and result; reverify changes. Do not switch `main` solely
-  for verification when the ticket checkout can provide the same evidence.
-- After verification, run the code-review agent. For all but the simplest
-  work, delegate test writing. Address actionable findings; report any that
-  remain unresolved rather than treating review as complete.
+  checks appropriate to the change, testing only when needed. Use a real session
+  or UI when it provides evidence tests cannot; preserve running processes and
+  user data. Record the commit and result; reverify changes. Do not switch `main`
+  solely for verification when the ticket checkout can provide the same evidence.
+- After the user approves the work, run one code-review round on the approved
+  change. Address actionable findings, revalidate, and report any that remain
+  unresolved; do not schedule another review round. When tests are needed,
+  delegate test writing for nontrivial work.
 - After checks, squash-merge the verified worktree commit onto `main`, publish
   it, confirm clean/current, and clean up resources that are no longer needed
   (for example, the worktree). Don't push the ticket branch or create a PR.
@@ -90,9 +91,11 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 ## Testing
 
 - Live GUI testing goes through the programmatic control system (`project-manager-go/cmd/pm-live` and `cmd/pmctl`), documented in [live GUI control](docs/live-gui-control.md). Launch with the default auto-selected non-primary no-focus layer-shell surface (never target the primary output), and drive it through `pmctl`.
-- Run only focused tests. Do not run lint manually; the commit hook runs it.
-  Avoid full suites and end-to-end tests except where project delivery requires
-  them.
+- Test only when needed, using the smallest check that gives credible evidence:
+  behavior changes, regressions, or unclear risk. Documentation-only or
+  straightforward changes may need no tests. Do not run lint manually; the
+  commit hook runs it. Keep needed tests focused and avoid full suites and
+  end-to-end tests except where project delivery requires them.
 - **Never run `node --test` directly or through another shell command.** Run
   plugin tests through the bounded runner:
   `npm test --prefix plugins/.opencode/plugins/<plugin> -- <test file>`.

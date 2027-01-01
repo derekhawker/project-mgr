@@ -24,8 +24,9 @@ is a process restart, not hot reload: navigation state is not retained. Do not
 use this restart loop for live sessions or processes whose interruption would be
 unsafe. Pass a fixture with `make dev ARGS='-app-data /path/to/data'`.
 
-`make build` builds once; `make run` runs once. After validating the task's UI,
-use `make test` for focused automated checks before delivery.
+`make build` builds once; `make run` runs once. Run automated tests only when
+needed for the change's behavior or risk; use `make test` for focused checks when
+they are warranted.
 
 For UI inspection, prefer the non-production F12 inspector overlay (layout
 tree, properties, and bounds) or a headless `gui.NewTestWindow`/`TestRender`

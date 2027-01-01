@@ -1,8 +1,9 @@
 # go-gui testing and debugging
 
 Use the [preview loop](../project-manager-go/README.md#development) to get UI
-changes in front of the user; run focused automated tests after their usability
-review. Headless tests do not replace native visual or interaction checks.
+changes in front of the user. Add or run automated tests only when needed for the
+change's behavior or risk; if needed, run focused checks after the user validates
+the UI. Headless tests do not replace native visual or interaction checks.
 
 - **Inspection over screenshots:** Prefer inspecting the live UI with the
   non-production **F12 inspector** (available unless the preview was built with
