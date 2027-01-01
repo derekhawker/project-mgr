@@ -321,6 +321,19 @@ func AppPopoverActionRow(popoverID string, item gui.MenuItemCfg) gui.View {
 // border. Native menu separators share the menu border color, so context
 // menus use the golden rule color for both.
 func AppContextMenu(_ *gui.Window, cfg gui.ContextMenuCfg) gui.View {
+	return appContextMenuWithTheme(AppMenuTheme, cfg)
+}
+
+// AppBorderlessContextMenu is AppContextMenu for an embedded row that fills
+// its context-menu content wrapper edge to edge (the ticket sidebar rows). The
+// wrapper carries no default container border, so hover and selection fills
+// never leave a surface-coloured ring; the popup menu keeps its explicit
+// ContextMenuCfg border/outline.
+func AppBorderlessContextMenu(_ *gui.Window, cfg gui.ContextMenuCfg) gui.View {
+	return appContextMenuWithTheme(AppBorderlessContextMenuTheme, cfg)
+}
+
+func appContextMenuWithTheme(theme gui.Theme, cfg gui.ContextMenuCfg) gui.View {
 	if !cfg.Colors.Base.IsSet() && !cfg.Color.IsSet() {
 		cfg.Colors.Base = TorOSMenuPanel
 	}
@@ -334,7 +347,7 @@ func AppContextMenu(_ *gui.Window, cfg gui.ContextMenuCfg) gui.View {
 	if !cfg.SizeBorder.IsSet() {
 		cfg.SizeBorder = gui.BorderThin
 	}
-	return gui.Themed(AppMenuTheme, func(win *gui.Window) gui.View {
+	return gui.Themed(theme, func(win *gui.Window) gui.View {
 		return gui.ContextMenu(win, cfg)
 	})
 }

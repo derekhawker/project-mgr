@@ -147,7 +147,16 @@ paths:
   dark perimeter around fill-only rows. Inside sidebars, selected rows stay
   fill-only (`torOSSidebarSelected` fill, dark ink, no selection border or
   focus perimeter via `appSidebarSelectedFillTheme`); `appListRowButton` routes
-  selected rows in sidebar scope to that fill-only treatment.
+  selected rows in sidebar scope to that fill-only treatment. Exception: the
+  active ticket-sidebar row uses `sidebarActiveTicketRowButton` with a
+  constant `torOSNavPanel` fill in every state (no hover, press, or focus fill
+  change and no own shadow/border) while shell-level
+  `activeTicketRowTabDecoration` overlays paint the seamless rail connection
+  on the left and the `torOSNavRailShadow` dark outset border on the right
+  directly against the workbench, with no focus perimeter so its text never
+  shifts. The ticket-sidebar collapse toggle uses the raised ghost icon button
+  (`appIconButton{Variant: ButtonGhost}`) with its 1px perimeter and 2px
+  outset, never `appFlatButton`.
   `torOSSidebarEdge` remains for non-row focus borders. Menu rows use fill
   alone without the selected outer edge. Use `appMenuButton` for menu rows so
   they get the TorOS pale-yellow pane with a golden hover/focus/pressed
@@ -170,10 +179,17 @@ paths:
   `ResolveID`) so scoped popovers report open before their ID scope is active.
   Custom popovers use
   `appPopover`, and `ContextMenu` call sites use `appContextMenu`; all render
-  under the scoped `appMenuTheme` so menus get the yellow `torOSMenuPanel`
+  under the scoped `AppMenuTheme` so menus get the yellow `torOSMenuPanel`
   fill, golden selected rows and 1px golden item rules (`appMenuSeparator` /
   `appMenuSeparatedItems`), and the hard 2px black right/bottom
-  `torOSMenuShadow`. Custom popovers and dropdown panes add the 1px blue
+  `torOSMenuShadow`. Ticket sidebar rows must use
+  `appBorderlessContextMenu` (`AppBorderlessContextMenu`) instead: it is the
+  same menu under `AppBorderlessContextMenuTheme = AppMenuTheme.WithBorders(false)`,
+  giving the embedded content wrapper zero default container border/padding so
+  the row fills it edge to edge instead of insetting by 1px. Do not make
+  `AppContextMenu` borderless globally: Change Review rows depend on its 1px
+  wrapper border for navigator alignment. The popup menu keeps its explicit
+  `ContextMenuCfg` border in both cases. Custom popovers and dropdown panes add the 1px blue
   `torOSMenuBorder` outline. Popover/menu panes animate open over 140ms with a
   0→1 fade and 0.96→1 scale: `appPopover` keeps the go-gui host transparent,
   borderless, and unpadded under `appPopoverHostTheme`, while the animated

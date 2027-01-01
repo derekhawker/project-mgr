@@ -510,3 +510,55 @@ Verified with focused headless tests and native Wayland visual review:
   `TestCombinedPendingInputAlertLayoutAtWideAndNarrowWidths`, and
   `TestTicketAutoArchiveCoordinatorStopIgnoresStaleResults`.
 
+
+## Ticket work sidebar highlighting and persistent ticket terminals (implemented and validated 2026-12-31)
+
+Implemented in the ticket worktree with focused headless/backend tests and
+native visual review of the active sidebar row and **Active Sessions** strip:
+
+- [x] Keep ticket-started tool terminals and scripts alive for the app session
+  while navigating to another ticket (including another Workspace) or page and
+  back. Terminals are owned by their exact `(Workspace, ticket)` and appear only
+  in that ticket's workbench; Workspace/PR/browser terminals keep their existing
+  ownership, and cleanup runs on Workspace deletion, ticket cancel/restore, tab
+  close, natural exit, and app shutdown.
+- [x] Give the active ticket row a clearly raised, one-color main-nav
+  (`torOSNavPanel`) treatment: no hover, press, or focus fill change; shell
+  decorations interrupt the navigation rail's dark right border at the active
+  row so the row joins the rail seamlessly, then place the 3px dark nav-rail
+  outset border on the active row's right edge directly against the workbench
+  with no sidebar border/gutter between them. The active row button has no
+  selection border, focus perimeter, or own shadow, so text does not shift;
+  decorations clip to the list viewport and hide when activity/sidebar state
+  does not show the row. Wrap ticket sidebar rows in the borderless context-menu
+  scope (`AppBorderlessContextMenu`) so the ContextMenu wrapper's transparent
+  1px container border is removed only there and hover/selection fills reach
+  both row edges with no background ring; standard `AppContextMenu` keeps its
+  wrapper border so Change Review navigator rows stay aligned.
+- [x] Show a visible bold **Active Sessions** title in the ticket-work sidebar
+  controls strip beside the collapse toggle (`ticket-sidebar-title`) with the
+  main-nav `torOSNavPanel` strip fill; panel section headings remain
+  screen-reader only, and group-label rows use the sidebar divider fill
+  (`torOSSidebarRowLine`) so they recede into the pane.
+- [x] Use the raised ghost icon button for the ticket-sidebar collapse control
+  (1px `torOSControlBorder` perimeter + 2px `appButtonShadow` outset) instead
+  of a flat borderless row button; the expanded strip uses 24×24px and the
+  collapsed 24px gutter uses 20×20px so the outset stays visible inside it.
+- [x] Enter ticket work directly from sidebar and Recent Tickets selections
+  without the Workspace ticket-browser loading interstitial: same-Workspace
+  clicks call `startWork` directly and cross-Workspace clicks start work
+  immediately while the owning Workspace's ticket list loads quietly in the
+  background, keeping sidebar controls, title, and active row highlight
+  stable.
+- [x] Verified with
+  `TestSidebarActiveTicketRowUsesRaisedNavSurfaceAndFullRowFill`,
+  `TestTicketWorkSidebarControlsShowActiveSessionsTitle`,
+  `TestTicketSidebarNavigationAvoidsWorkspaceLoadingInterstitial`,
+  `TestTicketToolTerminalPersistsAcrossTicketNavigation`,
+  `TestTicketToolTerminalCleanupScopes`,
+  `TestSidebarTicketRowContextMenuWrapperAddsNoPadding`,
+  `TestWorkspaceOpenInTerminalOpensIndependentPageTabsAndPreservesWorkbench`,
+  `TestWorkbenchToolTerminalCtrlDClosesTabWithoutOpenCodeRestart`,
+  `TestChangeReviewNavigatorUsesCompactLeftInset`, and the focused
+  sidebar/navigation/terminal/workspace test groups; full `go test ./...`
+  passes.

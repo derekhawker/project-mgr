@@ -65,6 +65,7 @@ func (s *appState) cancelTicketAction(window *gui.Window, t ticketfiles.Ticket) 
 				}
 				return
 			}
+			current.closeTicketToolTerminals(workspaceID, t.Name)
 			if sameContext {
 				current.ticketActionNotice = "Ticket cancelled and archived."
 				current.selected = nil
@@ -104,6 +105,7 @@ func (s *appState) restoreTicketAction(window *gui.Window, t ticketfiles.Ticket)
 				}
 				return
 			}
+			current.closeTicketToolTerminals(workspaceID, t.Name)
 			if sameContext {
 				current.ticketActionNotice = "Ticket restored as a draft."
 				current.selected = nil
@@ -371,7 +373,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 		))
 	}
 	for _, item := range state.toolTerminals {
-		if item.PullRequest || item.WorkspaceID != "" {
+		if !state.ticketWorkToolTerminal(item) {
 			continue
 		}
 		tool := item
@@ -411,13 +413,7 @@ func workbenchTabs(w *gui.Window, state *appState) []gui.View {
 func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 	work := &state.work
 	if work.ActiveToolID != "" {
-		var selected *toolTerminal
-		for _, item := range state.toolTerminals {
-			if item.ID == work.ActiveToolID {
-				selected = item
-				break
-			}
-		}
+		selected := state.activeWorkToolTerminal()
 		if selected == nil || selected.Term == nil {
 			return gui.Label("The tool terminal is unavailable.", gui.TextStyle{})
 		}

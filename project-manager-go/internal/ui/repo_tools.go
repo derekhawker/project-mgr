@@ -20,6 +20,10 @@ func (s *appState) startTool(window *gui.Window, spec toolTermSpec) {
 		window.InvalidateLayout()
 		return
 	}
+	if s.work.Active && !s.work.Standalone && s.work.WorkspaceID != "" && s.work.TicketName != "" {
+		entry.TicketWorkspaceID = s.work.WorkspaceID
+		entry.TicketName = s.work.TicketName
+	}
 	if s.work.Active && s.showWorkPage {
 		s.leaveChangeReview(window)
 		s.setTicketWorkActiveTab("terminal")

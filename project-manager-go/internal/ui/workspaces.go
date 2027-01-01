@@ -43,6 +43,8 @@ func readWorkspaces(path string) ([]workspace, error) {
 // an earlier read completing after the user selects a different Workspace.
 func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	if s.selectedWorkspace != w.ID {
+		// Ticket-owned tool terminals stay alive across Workspace switches until
+		// their Workspace is deleted or their ticket is cancelled/restored.
 		s.closeWorkbench()
 		s.closeWorkspaceToolTerminals()
 	} else {
@@ -65,6 +67,14 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	s.showPullRequests = false
 	s.showWorkspaces = false
 	s.showPorts = false
+	s.beginWorkspaceTicketLoad(window, w)
+}
+
+// beginWorkspaceTicketLoad selects w and reads its active ticket list off the
+// UI thread for the Workspace browser. Callers own page visibility: loadWorkspace
+// shows the browser loading state, while ticket navigation leaves the work page
+// visible and lets the list fill in behind it.
+func (s *appState) beginWorkspaceTicketLoad(window *gui.Window, w workspace) {
 	s.pendingTicketRefresh = false
 	s.workspaceLoading = true
 	s.generation++

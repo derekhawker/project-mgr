@@ -152,6 +152,7 @@ func sidebarGroupHeading(id, label string) gui.View {
 	style.LetterSpacing = 0.3
 	return gui.Row(gui.ContainerCfg{
 		Sizing: gui.FillFit, Padding: gui.NewPadding(6, 8, 5, 8), SizeBorder: gui.NoBorder,
+		Color: torOSSidebarRowLine,
 		Content: []gui.View{gui.Text(gui.TextCfg{
 			ID: id, Text: label, TextStyle: style, Mode: gui.TextModeWrap,
 			Sizing: gui.FillFit, Focusable: true, FocusSkip: true,
@@ -238,13 +239,17 @@ func sidebarTicketRow(w *gui.Window, state *appState, entry recentTicketEntry, s
 			ctx.Consume()
 		},
 	}
-	if state.work.Active && !state.work.Standalone && state.showWorkPage &&
-		state.work.WorkspaceID == e.Workspace.ID && state.work.TicketName == e.Ticket.Name {
+	active := ticketWorkChromeActive(state) &&
+		state.work.WorkspaceID == e.Workspace.ID && state.work.TicketName == e.Ticket.Name
+	if active {
 		cfg.A11YState = gui.AccessStateSelected
 	}
 	button := appListRowButtonHighlight(cfg)
+	if active {
+		button = sidebarActiveTicketRowButton(cfg)
+	}
 	menuID := stableWidgetID("ticket-row-label-menu", e.Workspace.ID+"\x00"+e.Ticket.Name)
-	menu := appContextMenu(w, gui.ContextMenuCfg{
+	menu := appBorderlessContextMenu(w, gui.ContextMenuCfg{
 		ID: menuID, Sizing: gui.FillFit, Padding: gui.NoPadding,
 		Colors: appMenuPopoverColors(), ColorSelect: torOSMenuHighlight, ColorTextOnSelect: torOSMenuInk,
 		Items: []gui.MenuItemCfg{{
@@ -264,6 +269,124 @@ func sidebarTicketRow(w *gui.Window, state *appState, entry recentTicketEntry, s
 		Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
 		SizeBorder: gui.NoBorder, Color: gui.ColorTransparent, Content: row,
 	})
+}
+
+// sidebarActiveTicketRowButton renders the current ticket row on the main
+// navigation surface without any hover, press, or focus fill change. The row's
+// raised treatment—the seamless connection to the rail on the left and the dark
+// outset border on the right—is painted by the shell-level decorations built by
+// activeTicketRowTabDecoration so the fill can cross the rail shadow and the
+// sidebar pane border. The button itself stays borderless and shadowless so
+// its content never shifts.
+func sidebarActiveTicketRowButton(cfg gui.ButtonCfg) gui.View {
+	cfg.SizeBorder = gui.NoBorder
+	cfg.Colors.Base = torOSNavPanel
+	cfg.Colors.Hover = torOSNavPanel
+	cfg.Colors.Click = torOSNavPanel
+	cfg.Colors.Focus = torOSNavPanel
+	cfg.Colors.Border = gui.ColorTransparent
+	cfg.Colors.BorderFocus = gui.ColorTransparent
+	built := appFlatButtonCfg(cfg)
+	built.Shadow = nil
+	return gui.Themed(appSidebarSelectedFillTheme, func(*gui.Window) gui.View {
+		return gui.Button(built)
+	})
+}
+
+const (
+	activeTicketRowTabConnectorID = "ticket-sidebar-active-tab-connector"
+	activeTicketRowTabID          = "ticket-sidebar-active-tab"
+)
+
+type activeTicketRowTabRegion uint8
+
+const (
+	activeTicketRowConnector activeTicketRowTabRegion = iota
+	activeTicketRowMain
+)
+
+// activeTicketRowTabDecoration is an out-of-flow (zero-height) fill painted
+// behind the ticket sidebar rows and positioned after layout from the live
+// active-row, list viewport, sidebar pane, and rail bounds. Two pieces join at
+// the sidebar pane's left edge: the connector covers the rail's dark right
+// border beside the active row, and the main piece fills from the pane edge to
+// the active row's right edge where its nav-rail shadow draws the dark outset
+// border directly before the workbench content.
+func activeTicketRowTabDecoration(id string, state *appState, region activeTicketRowTabRegion, fill gui.Color, shadow *gui.BoxShadow) gui.View {
+	return gui.Column(gui.ContainerCfg{
+		ID: id, Sizing: gui.FixedFixed, Width: 0, Height: 0,
+		Padding: gui.NoPadding, SizeBorder: gui.NoBorder, Radius: gui.NoRadius,
+		Color: fill, Shadow: shadow,
+		AmendLayout: func(ctx gui.EventCtx) {
+			positionActiveTicketRowTab(ctx, state, region, fill)
+		},
+	})
+}
+
+func positionActiveTicketRowTab(ctx gui.EventCtx, state *appState, region activeTicketRowTabRegion, fill gui.Color) {
+	if ctx.Layout == nil || ctx.Layout.Shape == nil {
+		return
+	}
+	shape := ctx.Layout.Shape
+	shape.X, shape.Y, shape.Width, shape.Height = 0, 0, 0, 0
+	shape.Color = gui.ColorTransparent
+	if !ticketWorkChromeActive(state) || ticketWorkSidebarCollapsed(state) {
+		return
+	}
+	root := layoutRoot(ctx.Layout)
+	row := findLayoutLeaf(root, stableWidgetID("recent-ticket", state.work.WorkspaceID+"\x00"+state.work.TicketName))
+	list := findLayoutLeaf(root, "recent-tickets")
+	pane := findLayoutLeaf(root, "ticket-sidebar-tickets")
+	rail := findLayoutLeaf(root, "app-navigation-rail")
+	if row == nil || row.Shape == nil || list == nil || list.Shape == nil ||
+		pane == nil || pane.Shape == nil || rail == nil || rail.Shape == nil {
+		return
+	}
+	rowShape, listShape, paneShape, railShape := row.Shape, list.Shape, pane.Shape, rail.Shape
+	top := max(rowShape.Y, listShape.Y)
+	bottom := min(rowShape.Y+rowShape.Height, listShape.Y+listShape.Height)
+	if bottom <= top {
+		return
+	}
+	var left, right float32
+	switch region {
+	case activeTicketRowConnector:
+		left = railShape.X + railShape.Width
+		right = paneShape.X
+	default:
+		left = paneShape.X
+		right = rowShape.X + rowShape.Width
+	}
+	if right <= left {
+		return
+	}
+	shape.X = left
+	shape.Y = top
+	shape.Width = right - left
+	shape.Height = bottom - top
+	shape.Color = fill
+}
+
+func layoutRoot(layout *gui.Layout) *gui.Layout {
+	for layout != nil && layout.Parent != nil {
+		layout = layout.Parent
+	}
+	return layout
+}
+
+func findLayoutLeaf(layout *gui.Layout, id string) *gui.Layout {
+	if layout == nil || layout.Shape == nil {
+		return nil
+	}
+	if layout.Shape.ID == id {
+		return layout
+	}
+	for i := range layout.Children {
+		if found := findLayoutLeaf(&layout.Children[i], id); found != nil {
+			return found
+		}
+	}
+	return nil
 }
 
 func recentTicketsPanel(w *gui.Window, state *appState) gui.View {

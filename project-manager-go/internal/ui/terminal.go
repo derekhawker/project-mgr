@@ -36,7 +36,12 @@ type toolTerminal struct {
 	// terminal page. Empty means ticket-workbench or PR ownership (PR also sets
 	// PullRequest).
 	WorkspaceID string
-	Term        *term.Term
+	// TicketWorkspaceID and TicketName mark a tool terminal owned by a ticket
+	// workbench. The terminal stays alive while the user navigates to other
+	// tickets or pages and reappears only in its owning ticket's workbench.
+	TicketWorkspaceID string
+	TicketName        string
+	Term              *term.Term
 	// Token guards late exit callbacks from a replaced terminal.
 	Token uint64
 	Err   error
@@ -161,11 +166,8 @@ func (s *appState) focusActiveWorkTerminal(window *gui.Window) {
 		return
 	}
 	if s.work.ActiveToolID != "" {
-		for _, item := range s.toolTerminals {
-			if item.ID == s.work.ActiveToolID {
-				focusTerminal(window, item.Term)
-				return
-			}
+		if item := s.activeWorkToolTerminal(); item != nil {
+			focusTerminal(window, item.Term)
 		}
 		return
 	}
@@ -471,6 +473,87 @@ func (s *appState) launchToolTerminal(window *gui.Window, spec toolTermSpec) (*t
 	entry.Term = terminal
 	s.toolTerminals = append(s.toolTerminals, entry)
 	return entry, nil
+}
+
+// ticketWorkToolTerminal reports whether a workbench tool terminal belongs to
+// the currently open work page. Ticket-owned terminals match the exact
+// Workspace and ticket; untagged terminals (standalone/legacy) belong only to
+// standalone or untagged work.
+func (s *appState) ticketWorkToolTerminal(item *toolTerminal) bool {
+	if item == nil || item.PullRequest || item.WorkspaceID != "" {
+		return false
+	}
+	if item.TicketWorkspaceID == "" && item.TicketName == "" {
+		return s.work.Standalone || s.work.TicketName == ""
+	}
+	return !s.work.Standalone && s.work.WorkspaceID == item.TicketWorkspaceID &&
+		s.work.TicketName == item.TicketName
+}
+
+// closeTicketToolTerminals stops the tool terminals owned by one ticket.
+func (s *appState) closeTicketToolTerminals(workspaceID, ticketName string) {
+	if workspaceID == "" || ticketName == "" {
+		return
+	}
+	var ids []string
+	for _, item := range s.toolTerminals {
+		if item != nil && item.TicketWorkspaceID == workspaceID && item.TicketName == ticketName {
+			ids = append(ids, item.ID)
+		}
+	}
+	for _, id := range ids {
+		s.closeToolTerminal(id)
+	}
+}
+
+// closeWorkspaceTicketToolTerminals stops every ticket-workbench terminal
+// owned by a Workspace (used when deleting it).
+func (s *appState) closeWorkspaceTicketToolTerminals(workspaceID string) {
+	if workspaceID == "" {
+		return
+	}
+	var ids []string
+	for _, item := range s.toolTerminals {
+		if item != nil && item.TicketWorkspaceID == workspaceID {
+			ids = append(ids, item.ID)
+		}
+	}
+	for _, id := range ids {
+		s.closeToolTerminal(id)
+	}
+}
+
+// closeUntaggedWorkToolTerminals stops workbench tool terminals with no ticket
+// owner (standalone or legacy) without disturbing persistent ticket terminals.
+func (s *appState) closeUntaggedWorkToolTerminals() {
+	kept := s.toolTerminals[:0]
+	for _, item := range s.toolTerminals {
+		if item.WorkspaceID != "" || item.TicketWorkspaceID != "" || item.TicketName != "" {
+			kept = append(kept, item)
+			continue
+		}
+		s.releaseToolTerminalResources(item)
+	}
+	s.toolTerminals = kept
+	if s.work.ActiveToolID != "" {
+		if s.activeWorkToolTerminal() == nil {
+			s.work.ActiveToolID = ""
+		}
+	}
+}
+
+// activeWorkToolTerminal returns the selected workbench tool terminal when it
+// belongs to the current work page.
+func (s *appState) activeWorkToolTerminal() *toolTerminal {
+	if s.work.ActiveToolID == "" {
+		return nil
+	}
+	for _, item := range s.toolTerminals {
+		if item != nil && item.ID == s.work.ActiveToolID && s.ticketWorkToolTerminal(item) {
+			return item
+		}
+	}
+	return nil
 }
 
 func (s *appState) releaseToolTerminalResources(item *toolTerminal) {

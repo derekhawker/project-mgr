@@ -128,7 +128,10 @@ func TestWorkspaceOpenInTerminalOpensIndependentPageTabsAndPreservesWorkbench(t 
 	t.Setenv("SHELL", shell)
 
 	state := workspaceTerminalTestState(t, checkout)
-	workTool := &toolTerminal{ID: "tool-work", Spec: toolTermSpec{Label: "npm run build"}, Token: 7}
+	workTool := &toolTerminal{
+		ID: "tool-work", Spec: toolTermSpec{Label: "npm run build"}, Token: 7,
+		TicketWorkspaceID: "alpha-id", TicketName: "ticket.md",
+	}
 	state.toolTerminals = []*toolTerminal{workTool}
 	state.terminals = map[string]*opencodeTerminal{
 		"ses_alpha": {SessionID: "ses_alpha", Directory: checkout},

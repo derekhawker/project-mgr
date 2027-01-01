@@ -54,3 +54,19 @@ paths:
   (workspace page), return to review (PR), or fall back in the workbench. Do not
   reintroduce exited-state or Restart UI for them; OpenCode session terminals
   keep their exited/Restart flow.
+- Tool terminals started from a ticket workbench are owned by that exact
+  `(TicketWorkspaceID, TicketName)` and persist for the app session across
+  ticket switches (including another Workspace), rail/page navigation, and
+  returning to the owning ticket; `workbenchTabs` and
+  `workbenchTerminalSurface` show only the current ticket's tool terminals
+  through `ticketWorkToolTerminal`/`activeWorkToolTerminal`. Do not close
+  ticket-owned terminals on Workspace switches (`loadWorkspace` or
+  `openTicketForWork`): deleting the owning Workspace, cancelling/restoring
+  that ticket, closing the tab, natural process exit, and app shutdown clean up
+  ticket-owned terminals (`closeTicketToolTerminals`,
+  `closeWorkspaceTicketToolTerminals`, `closeWorkToolTerminals`). Workspace
+  deletion must clean up that Workspace's ticket terminals even when another
+  Workspace is selected. `startWork`/`closeWorkTerminals` must not kill
+  ticket-owned tool terminals; only untagged/standalone workbench terminals are
+  closed there. OpenCode session terminals keep the exact-session resume flow,
+  and Workspace/PR tool terminals keep their existing ownership.

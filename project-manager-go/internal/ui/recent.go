@@ -108,11 +108,59 @@ func (s *appState) loadRecentTickets(window *gui.Window) {
 	}()
 }
 
-// openTicketForWork selects the owning Workspace, loads its tickets, then
-// enters the real Work/resume flow for the exact ticket.
+// openTicketForWork leaves transient destinations and enters the ticket work
+// flow for the exact ticket. Selecting a ticket never shows the Workspace
+// tickets loading interstitial: same-Workspace clicks start work directly, and
+// cross-Workspace clicks start work immediately while the owning Workspace's
+// ticket list loads quietly in the background.
 func (s *appState) openTicketForWork(window *gui.Window, w workspace, filename string) {
-	s.pendingWorkName = filename
-	s.loadWorkspace(window, w)
+	s.pendingWorkName = ""
+	s.activeQuickRequestID = ""
+	s.quickPage = quickRequestPageState{}
+	s.showQuickRequests = false
+	s.quickRequests.deleteMode = false
+	s.quickRequests.selectedDelete = nil
+	s.closePullRequestToolTerminal()
+	s.leaveChangeReview(window)
+	s.showRepositories = false
+	s.showPullRequests = false
+	s.showPorts = false
+	s.showWorkspaces = false
+	s.showTicketsDestination = false
+	s.workspaceTerminal.Visible = false
+	s.workspaceTerminal.Error = nil
+	s.ticketActionError, s.ticketActionNotice = nil, ""
+
+	if s.selectedWorkspace == w.ID {
+		if s.work.Active && !s.work.Standalone && s.work.WorkspaceID == w.ID &&
+			s.work.TicketName == filename && s.work.Loading {
+			// The ticket is already opening; reveal its work page while the
+			// pending launch completes.
+			s.showWorkPage = true
+			s.resetTicketWorkSidebarForTab()
+			s.selected = []string{filename}
+			s.focusActiveWorkTerminal(window)
+			return
+		}
+		if s.work.Active && !s.work.Standalone && s.work.WorkspaceID == w.ID &&
+			s.work.TicketName == filename {
+			s.startWork(window, w, filename, workSessionOptions{})
+			return
+		}
+		s.closeWorkbench()
+		s.startWork(window, w, filename, workSessionOptions{})
+		return
+	}
+
+	// Switching Workspaces keeps ticket-owned tool terminals alive for their
+	// owning tickets (Workspace deletion or ticket cancellation cleans them up).
+	// The previous Workspace's terminal page and workbench close, then the ticket
+	// opens immediately while the new Workspace's ticket list is read off the UI
+	// thread without hiding the work page behind a loading skeleton.
+	s.closeWorkbench()
+	s.closeWorkspaceToolTerminals()
+	s.beginWorkspaceTicketLoad(window, w)
+	s.startWork(window, w, filename, workSessionOptions{})
 }
 
 func findWorkspace(workspaces []workspace, id string) (workspace, bool) {

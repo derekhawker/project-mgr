@@ -117,10 +117,14 @@ func TestSidebarTicketRowContextMenuWrapperAddsNoPadding(t *testing.T) {
 		t.Fatal("ticket row button missing inside wrapper")
 	}
 	button := wrapper.Children[0].Shape
-	// The ContextMenu wrapper still paints go-gui's default 1px container border;
-	// the row must not inherit any additional padding inside that border.
-	if button.X-wrapper.Shape.X > wrapper.Shape.SizeBorder || button.Y-wrapper.Shape.Y > wrapper.Shape.SizeBorder {
-		t.Fatalf("ticket row button offset inside wrapper: wrapper=(%.1f,%.1f) button=(%.1f,%.1f)",
-			wrapper.Shape.X, wrapper.Shape.Y, button.X, button.Y)
+	// The context-menu scope carries no default container border, so the
+	// embedded row fills the wrapper edge to edge and hover/selection never
+	// leaves a surface-coloured ring around the fill.
+	if wrapper.Shape.SizeBorder != 0 {
+		t.Fatalf("ticket row context-menu wrapper border = %g, want 0", wrapper.Shape.SizeBorder)
+	}
+	if button.X != wrapper.Shape.X || button.Y != wrapper.Shape.Y || button.Width != wrapper.Shape.Width {
+		t.Fatalf("ticket row should fill its wrapper: wrapper=(%.1f,%.1f,%.1f) button=(%.1f,%.1f,%.1f)",
+			wrapper.Shape.X, wrapper.Shape.Y, wrapper.Shape.Width, button.X, button.Y, button.Width)
 	}
 }

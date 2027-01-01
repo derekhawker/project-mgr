@@ -928,6 +928,9 @@ func (s *appState) confirmWorkspaceDeletion(window *gui.Window) {
 				}
 				current.workspaces = filtered
 			}
+			// Deleting a Workspace must stop its ticket terminals even when the
+			// user is currently viewing another Workspace.
+			current.closeWorkspaceTicketToolTerminals(w.ID)
 			if current.selectedWorkspace == w.ID {
 				current.closeWorkbench()
 				current.closeWorkspaceToolTerminals()

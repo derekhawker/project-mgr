@@ -624,6 +624,17 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, o
 			break
 		}
 	}
+	if ticketTitle == filename {
+		// Cross-Workspace ticket navigation opens work before the Workspace
+		// ticket list finishes loading; reuse the sidebar's known title until
+		// the work session result resolves the full ticket.
+		for _, entry := range s.recent.entries {
+			if entry.Workspace.ID == w.ID && entry.Ticket.Name == filename && entry.Ticket.Title != "" {
+				ticketTitle = entry.Ticket.Title
+				break
+			}
+		}
+	}
 	if s.work.TicketName == filename && s.work.TicketTitle != "" {
 		ticketTitle = s.work.TicketTitle
 	}
@@ -731,7 +742,10 @@ func (s *appState) closeWorkTerminals() {
 	for _, tab := range s.work.OpenSessions {
 		s.closeOpenCodeTerminal(tab.SessionID)
 	}
-	s.closeWorkToolTerminals()
+	// Ticket-owned tool terminals persist across ticket/page navigation and
+	// are cleaned up by Workspace switch/delete, ticket cancel/restore, tab
+	// close, natural exit, or app shutdown.
+	s.closeUntaggedWorkToolTerminals()
 	s.work.OpenSessions = nil
 	s.work.ActiveSessionID = ""
 	s.work.ActiveToolID = ""

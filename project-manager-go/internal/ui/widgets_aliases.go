@@ -69,6 +69,7 @@ const appChevronMotionNamespace = widgets.AppChevronMotionNamespace
 var appClampUnit = widgets.AppClampUnit
 var appClickOnRelease = widgets.AppClickOnRelease
 var appCombobox = widgets.AppCombobox
+var appBorderlessContextMenu = widgets.AppBorderlessContextMenu
 var appContextMenu = widgets.AppContextMenu
 var appControlTheme = widgets.AppControlTheme
 var appDangerButton = widgets.AppDangerButton

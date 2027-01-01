@@ -50,9 +50,14 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   Tabs belong to a Workspace, a temporary legacy Task record, a ticket
   workbench, a temporary Pull Request tool surface, or a Quick Request.
   Switching to another destination keeps the tab and process open; closing the
-  tab stops its process. Non-OpenCode tool tabs auto-close when their process
-  exits and show no Restart or exited-state UI, while OpenCode session terminals
-  retain their Restart path.
+  tab stops its process. Ticket workbench tool tabs are owned by their exact
+  ticket: navigating to another ticket or page keeps them alive for the app
+  session (including across Workspace switches) but hides them from other
+  tickets' workbenches, and they are cleaned up when the owning Workspace is
+  deleted, its ticket is cancelled/restored, the tab is closed, the process
+  exits, or the app shuts down. Non-OpenCode tool tabs auto-close when their process exits and
+  show no Restart or exited-state UI, while OpenCode session terminals retain
+  their Restart path.
 
 ## Screens and controls
 
@@ -90,14 +95,24 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   full-width pane). Sidebar widgets resolve the scoped sidebar theme:
   dark ink, subtle dark hover/press overlays, fill-only lighter neutral-grey selected
   rows with no border, and white inputs with dark text. There is no
-  Recent/Workspaces tab bar and no visible section headings; **Quick Requests**
-  and **Tickets** remain screen-reader-only headings. Group labels sit apart
-  from ticket rows, ticket rows have extra internal left padding, and adjacent
+  Recent/Workspaces tab bar and no visible panel section headings; **Quick
+  Requests** and **Tickets** remain screen-reader-only headings. On a ticket
+  work page the sidebar control strip uses the main-nav `#DDDDDD` fill and
+  displays the visible bold **Active Sessions** title beside the raised ghost
+  collapse toggle. The current ticket row keeps one `#DDDDDD` fill in every
+  hover/press/focus state and joins seamlessly to the navigation rail where
+  the rail's dark right border is interrupted; the dark outset border moves to
+  the active row's right edge directly against the workbench content with no
+  sidebar border/gutter between them. Hovering or selecting an inactive row
+  fills the full row edge to edge. Group labels sit on the
+  `torOSSidebarRowLine` divider fill so they recede into the pane and apart
+  from ticket rows; ticket rows have extra internal left padding, and adjacent
   ticket rows are separated by a full-width 2px darker `torOSSidebarRowLine`
-  bottom rule instead of chevron arrows or tree connectors. The Tickets page title
-  spans above the sidebar and right-side content using the same shared
-  page-heading frame as other destinations. This is distinct from the
-  Workspaces page and its full ticket browser.
+  bottom rule instead of chevron arrows or tree connectors. The Tickets page title spans above the sidebar and right-side
+  content using the same shared page-heading frame as other destinations. This
+  is distinct from the Workspaces page and its full ticket browser. Selecting
+  a ticket enters its work page directly without flashing the Workspace
+  ticket-browser loading state.
 - **Recent Tickets screen:** The top-level **Tickets** destination, distinct
   from a Workspace's ticket browser. It lists recently worked-on session-backed
   tickets across all Workspaces in modification-time order with title,

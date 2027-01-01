@@ -226,6 +226,14 @@ var AppNavigationActionTheme = BuildAppTheme(true, false)
 // panels alone.
 var AppMenuTheme = BuildAppMenuTheme()
 
+// AppBorderlessContextMenuTheme is AppMenuTheme for ContextMenu's embedded
+// content wrapper without the menu theme's default 1px container border. It is
+// used by AppBorderlessContextMenu for flush embedded rows: the wrapper would
+// otherwise inset a row by 1px and leave a surface-coloured ring around its
+// hover and selection fills. The popup menu still takes its explicit
+// ContextMenuCfg border/outline.
+var AppBorderlessContextMenuTheme = BuildAppBorderlessContextMenuTheme()
+
 // AppPopoverHostTheme is the scoped theme for the outer go-gui Popover host.
 // AppPopover paints its own animated menu pane inside that host, so the host
 // must carry no elevation shadow of its own; otherwise the static shadow would
@@ -234,6 +242,12 @@ var AppPopoverHostTheme = BuildAppPopoverHostTheme()
 
 func BuildAppMenuTheme() gui.Theme {
 	return BuildAppThemeWith(false, false, true)
+}
+
+func BuildAppBorderlessContextMenuTheme() gui.Theme {
+	// ThemeMaker derives container styles from Cfg at build time, so use the
+	// borderless rebuild rather than mutating Theme.Cfg after the fact.
+	return BuildAppMenuTheme().WithBorders(false)
 }
 
 func BuildAppPopoverHostTheme() gui.Theme {

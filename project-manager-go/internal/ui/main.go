@@ -171,9 +171,13 @@ func ticketView(w *gui.Window) gui.View {
 	if banner := pendingInputsBannerView(w, state); banner != nil {
 		contentItems = append(contentItems, banner)
 	}
-	contentItems = append(contentItems, page)
-	// No IDs on the shell containers: terminal views must not inherit
+	// Paint the active-row connector before the page so it covers the rail's
+	// dark right border at the active row while the page content begins to its
+	// right. No IDs on the shell containers: terminal views must not inherit
 	// ID-bearing ancestors or go-term's unscoped focus IDs break.
+	connector := activeTicketRowTabDecoration(activeTicketRowTabConnectorID, state, activeTicketRowConnector, torOSNavPanel, nil)
+	contentItems = append([]gui.View{connector}, contentItems...)
+	contentItems = append(contentItems, page)
 	content := gui.Column(gui.ContainerCfg{
 		Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
 		Content: contentItems,
@@ -269,12 +273,20 @@ func ticketWorkSidebarToggle(state *appState) gui.View {
 		icon, label = "chevronLeft", "Collapse ticket sidebar"
 		a11yState = gui.AccessStateExpanded
 	}
+	// The expanded controls strip has room for the full 24px ghost button.
+	// The collapsed 24px gutter uses a 20px button so its 2px outset shadow
+	// stays visible inside the gutter instead of under the workbench content.
+	size := float32(24)
+	iconSize := float32(13)
+	if !expanded {
+		size = 20
+		iconSize = 12
+	}
 	return gui.Themed(appSidebarTheme, func(*gui.Window) gui.View {
-		return appFlatButton(gui.ButtonCfg{
-			ID: "ticket-work-sidebar-toggle", A11YCfg: gui.A11YCfg{A11YLabel: label},
-			A11YState: a11yState, Sizing: gui.FixedFixed, Width: 24, Height: 24,
-			Padding: gui.NoPadding, HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
-			Content: []gui.View{appIcon(icon, 13, appButtonTextColor())},
+		return appIconButton(appIconButtonConfig{
+			ID: "ticket-work-sidebar-toggle", Icon: icon, A11YLabel: label,
+			A11YState: a11yState, Variant: gui.ButtonGhost, Size: size, IconSize: iconSize,
+			IconColor: appButtonTextColor(),
 			OnClick: func(ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).toggleTicketWorkSidebar(ctx.Window)
 				ctx.Consume()
@@ -304,6 +316,7 @@ func workspaceSidebar(w *gui.Window, state *appState, controls ...func(*gui.Wind
 			Padding: 0, Spacing: 0,
 			Content: []gui.View{
 				sidebarSectionHeading("ticket-sidebar-heading", "Tickets"),
+				activeTicketRowTabDecoration(activeTicketRowTabID, state, activeTicketRowMain, torOSNavPanel, torOSNavRailShadow),
 				recentTicketsPanel(win, state),
 			},
 		})
@@ -325,12 +338,23 @@ func workspaceSidebar(w *gui.Window, state *appState, controls ...func(*gui.Wind
 }
 
 func ticketWorkSidebarControls(state *appState) gui.View {
+	titleStyle := gui.CurrentTheme().TextStyleBodySmall.Bold()
+	titleStyle.Size = 12
+	titleStyle.Color = torOSSidebarInk
 	return gui.Row(gui.ContainerCfg{
 		ID: "ticket-sidebar-controls", Sizing: gui.FillFit,
 		Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, 0, secondSidebarPadding),
-		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder, Color: torOSSidebar,
+		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder, Color: torOSNavPanel,
 		Content: []gui.View{
-			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, SizeBorder: gui.NoBorder, Color: torOSSidebar}),
+			gui.Row(gui.ContainerCfg{
+				Sizing: gui.FillFill, Padding: gui.NewPadding(0, 4, 0, 0),
+				SizeBorder: gui.NoBorder, Color: torOSNavPanel, VAlign: gui.VAlignMiddle,
+				Content: []gui.View{gui.Text(gui.TextCfg{
+					ID: "ticket-sidebar-title", Text: "Active Sessions",
+					TextStyle: titleStyle, Sizing: gui.FillFit,
+					Focusable: true, FocusSkip: true,
+				})},
+			}),
 			ticketWorkSidebarToggle(state),
 		},
 	})

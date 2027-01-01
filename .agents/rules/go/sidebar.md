@@ -126,11 +126,16 @@ paths:
   warm-grey gutter (`torOSSidebar`, not page background) with an
   expand/collapse control only on **Change Review**; all other workbench tabs
   auto-expand the 280px sidebar with its collapse control in the padded
-  `ticket-sidebar-controls` heading strip. Both the collapsed gutter and its
-  heading/control strip use `torOSSidebar` warm grey under `appSidebarTheme`;
-  the toggle is a centered 24×24px flat target with chevronLeft/chevronRight,
-  dark ink, subtle dark hover/press overlays (no raised shell), and the chevron
-  stays visible in the warm-grey gutter. Tab
+  `ticket-sidebar-controls` heading strip. That strip shows the visible bold
+  **Active Sessions** title (`ticket-sidebar-title`) at the left of the
+  collapse toggle and uses the main-nav `torOSNavPanel` (`#DDDDDD`) fill so it
+  matches the navigation rail body; the collapsed gutter keeps `torOSSidebar`
+  warm grey. The toggle is a raised ghost icon button (`appIconButton` with
+  `Variant: gui.ButtonGhost`, chevronLeft/chevronRight, dark ink, 1px
+  `torOSControlBorder` perimeter and shared 2px `appButtonShadow` outset):
+  24×24px in the expanded controls strip and 20×20px in the collapsed 24px
+  gutter so the outset shadow remains visible inside the gutter; flat
+  `appFlatButton` styling is wrong. Tab
   switches reset any manual override to this automatic state. Standalone
   session pages, Quick Request pages, and browser tool terminals without a
   ticket identity keep the full sidebar visible, and returning to the ticket
@@ -138,17 +143,37 @@ paths:
 - Keep the Quick Requests and Tickets panel section headings screen-reader
   only: use zero-size `AccessRoleHeading` containers with accessible labels
   (`quick-requests-heading`, `ticket-sidebar-heading`) and do not render visible
-  section titles. Assistive tech keeps the hierarchy while the panels separate
+  panel section titles (the work-page controls strip's **Active Sessions**
+  title is separate). Assistive tech keeps the hierarchy while the panels separate
   visually by their framed warm-grey panes, 2px borders, and spacing.
 - Ticket sidebar rows have no per-ticket chevron arrows and no tree-connector
   gutter. Group labels are non-clickable, compact bold muted headings with
-  padding before their ticket rows. Ticket rows use extra internal left padding
-  (`16px` left vs `8px` right) to indent them from the sidebar edge. The
-  current workbench ticket marks its sidebar row independently of the rail
-  destination with a flat full-row lighter neutral-grey `torOSSidebarSelected`
-  highlight fill and dark `torOSSidebarInk` text with no selection border or
-  focus perimeter (`appSidebarSelectedFillTheme`); text and icons do not shift
-  when selection changes. Use `torOSSidebarInk` for primary row
+  padding before their ticket rows and the `torOSSidebarRowLine` (`#9C9C95`)
+  divider fill as their background so they recede into the pane. Ticket rows
+  use extra internal left padding
+  (`16px` left vs `8px` right) to indent them from the sidebar edge. Rows are
+  wrapped by `appBorderlessContextMenu` (`AppBorderlessContextMenu`), whose
+  `AppBorderlessContextMenuTheme` has zero default container border and
+  padding so the row button fills the wrapper edge to edge and hover/selection
+  never leaves a surface-coloured ring; plain `appContextMenu` keeps its 1px
+  wrapper border for other embedded rows such as Change Review. The current
+  workbench ticket marks its sidebar row as a raised extension of the main
+  navigation surface: the row button keeps one `torOSNavPanel` (`#DDDDDD`)
+  fill in base/hover/press/focus with no hover, press, or focus fill change,
+  no own shadow, no selection border, and no focus perimeter
+  (`appSidebarSelectedFillTheme`). The raised look is painted by shell-level
+  `activeTicketRowTabDecoration` overlays positioned from live layout bounds:
+  `ticket-sidebar-active-tab-connector` covers the navigation rail's dark
+  right border at the active row's vertical span so the row joins the rail
+  seamlessly, and `ticket-sidebar-active-tab` covers the sidebar pane's border
+  and extends from the pane's left edge to the row's right edge where
+  `torOSNavRailShadow` (3px opaque black right outset, no bottom shadow) draws
+  the dark border directly before the workbench content with no sidebar
+  border/gutter between them. Clip the decorations vertically to the
+  `recent-tickets` viewport and hide them when sidebar work chrome is
+  collapsed, inactive, or not on a ticket work page. Inactive rows stay flat
+  and fill-only with the sidebar
+  hover/press overlays and no shadow or border. Use `torOSSidebarInk` for primary row
   text, `torOSSidebarMutedInk` for group headings, `torOSSidebarHover` /
   `torOSSidebarPressed` overlays for flat-row feedback, and
   `torOSSidebarIcon*` accents for readable icons and status badges.
@@ -166,6 +191,14 @@ paths:
 - Recent ticket groups follow the global modification-time order: group only
   consecutive equal display labels and allow the same label to appear in more
   than one group when tickets are not adjacent. Do not regroup by label first.
+- Selecting a ticket from the ticket sidebar or Recent Tickets enters the
+  ticket work flow without the Workspace ticket-browser loading interstitial:
+  within the selected Workspace call `startWork` directly, and across
+  Workspaces start work immediately while the owning Workspace's ticket list
+  loads off-thread in the background. Keep the ticket sidebar controls strip
+  (`ticket-sidebar-controls`), its **Active Sessions** title, and the active
+  row highlight visible across both paths; do not set `showWorkPage=false` or
+  render the Workspace tickets loading skeleton for ticket navigation.
 - **Workspaces** is a top-level destination page. It keeps shared project-label
   groups (labels used across more than one Workspace, unless the label names a
   Workspace) and each Workspace's active-ticket count and independent disclosure
