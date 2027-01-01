@@ -49,6 +49,8 @@ shadow tokens; `components.go`, `buttons.go`, `toros_controls.go`, `menus.go`,
 | Error / danger outline | `torOSRed` | `#8C3E34` |
 | Primary face / outline | `torOSPrimaryFace` / `torOSPrimaryBorder` | `#A0CDF0` / `#5668AC` |
 | Danger face / outline | `torOSDangerFace` / `torOSDangerBorder` | `#EDC3BA` / `#8C3E34` |
+| Attention alert fill / outline | `torOSAlertWarningFill` / `torOSAlertWarningBorder` | `#EAD3A2` / `#905F25` (`torOSOchre`) |
+| Error alert fill / outline | `torOSAlertErrorFill` / `torOSAlertErrorBorder` | `#EDC3BA` (`torOSDangerFace`) / `#8C3E34` (`torOSRed`) |
 | Success | `torOSGreen` | `#68A941` |
 | Warning | `torOSOchre` | `#905F25` |
 | Destination accents | Lavender / Cyan / Purple | `#7C70DA` / `#7ABFC7` / `#8D47B3` |
@@ -267,6 +269,37 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
   on the right. Use tooltips and accessible names to distinguish New terminal
   from global Create and Restart from list Refresh. The dark terminal fills
   the remaining area to the right and bottom edges.
+
+## Alerts
+
+Top-of-content alerts use the shared `appAlertBanner` component in `alerts.go`
+and stay as separate stacked strips in the content column:
+
+- **Attention** (waiting-for-input rows) uses the warm ochre
+  `torOSAlertWarningFill` fill and `torOSAlertWarningBorder` (`torOSOchre`)
+  2px outline with a leading `caution` icon. **Error** (preference load/save,
+  archive failure, waiting-input check failure) uses the brick-red
+  `torOSAlertErrorFill` (`torOSDangerFace`) and `torOSAlertErrorBorder`
+  (`torOSRed`) outline with a leading `circleX` icon. Both keep dark
+  `torOSText` ink and dark `torOSMuted` secondary text at 4.5:1 or better.
+  Do not use `torOSMenuPanel` for alerts; pale yellow stays menu-only.
+- Each strip fills the content width with 8px vertical and 12px horizontal
+  padding, a bold title, optional wrapped detail text, and optional rows.
+  Every top alert carries a shared close **X** in the top-right: a 24px ghost
+  icon button with a 14px `close` icon, matching the modal header close
+  footprint and labelled **Dismiss alert**.
+- Waiting-for-input rows are static layouts with the human session title,
+  muted context (`Workspace name`, `Quick Request`, or the session ID for an
+  unowned session under **Untitled session**), and an explicit raised
+  **Open session** action button. Do not make the row itself a button or repeat
+  the request kinds and IDs in the top strip; keep those details in the
+  work-page panel.
+- When a waiting-input check fails, render an error-severity section
+  (**Can't check which sessions need input** plus the error detail) above any
+  retained attention rows; show only the error alert when no rows are retained.
+  Archive failures list one line per failure as
+  `Workspace · filename — reason` with short reasons for known collision and
+  concurrent-edit failures.
 
 ## Inputs and dropdowns
 

@@ -39,6 +39,18 @@ paths:
   `torOSDangerBorder` `#8C3E34` outline.
 - Follow [the TorOS design system](../../../docs/toros-design-system.md) for
   the palette, elevation, geometry, and control treatments.
+- Top-of-content alerts (preference, archive, and waiting-input) use the
+  shared `appAlertBanner` in `alerts.go` as separate stacked strips in the
+  content column; do not hand-roll neutral banners or add toasts. Attention
+  alerts use `torOSAlertWarningFill` with a `caution` icon; error alerts use
+  `torOSAlertErrorFill` with a `circleX` icon, both with dark `torOSText` ink
+  and 2px semantic borders. Every top alert is dismissible with the shared
+  ghost close X (`appAlertCloseButton`, 24px button, 14px `close` icon,
+  A11YLabel **Dismiss alert**). Waiting-input rows are static title/context
+  layouts with an explicit raised **Open session** button (never a whole-row
+  click-through) and omit request kinds/IDs; keep those details in the
+  work-page panel. Waiting-input failures show an error section above retained
+  rows; archive failures list one `Workspace · filename — reason` line each.
 - Pointer activation is release-gated: buttons, flat/menu rows, popover and
   dropdown triggers, breadcrumbs, checkboxes, radios, switches, segmented
   choices, and ticket-row actions show pressed feedback on mouse press and

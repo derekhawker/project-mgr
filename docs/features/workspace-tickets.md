@@ -269,7 +269,10 @@ Workspace counts, and recent/sidebar data, and reconciles a ticket open in the
 work page to archived/terminal state without closing its session or terminal.
 A pass in flight coalesces later triggers into one follow-up pass; stopping the
 app cancels passes and ignores stale results. Per-file failures appear in a
-dismissible app-wide notice while failed sources remain in place.
+dismissible error alert titled **Couldn't archive finished tickets**, with one
+`Workspace · filename — reason` line per failure (known collision and
+concurrent-edit errors become short human reasons; other errors keep their
+detail) while failed sources remain in place.
 
 **Evidence.** Isolated `internal/ticketfiles` tests cover done/cancelled byte
 and CRLF preservation, `archived_at` formatting, non-terminal and malformed

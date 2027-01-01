@@ -269,8 +269,8 @@ func TestTicketAutoArchiveCoordinatorFailureNoticeAndDismiss(t *testing.T) {
 	current := waitForTicketState(t, w, "archive collision notice", func(s *appState) bool {
 		return s.ticketArchiveNotice != ""
 	})
-	if !strings.Contains(current.ticketArchiveNotice, "done.md") {
-		t.Fatalf("failure notice missing file: %q", current.ticketArchiveNotice)
+	if !strings.Contains(current.ticketArchiveNotice, "Alpha · done.md — destination already exists") {
+		t.Fatalf("failure notice missing workspace/file/reason: %q", current.ticketArchiveNotice)
 	}
 	if got := featureReadFile(t, filepath.Join(activeDir, "done.md")); got != doneContent {
 		t.Fatalf("failed source file changed:\n%s", got)
@@ -281,9 +281,18 @@ func TestTicketAutoArchiveCoordinatorFailureNoticeAndDismiss(t *testing.T) {
 
 	current.displayPreferenceNotice = "Preference notice"
 	layout := w.TestRender(nil)
-	if len(w.ResolveID("ticket-archive-notice")) == 0 || len(w.ResolveID("app-notice")) == 0 ||
-		!portsTestHasText(layout, "done.md") || !portsTestHasText(layout, "Preference notice") {
+	if len(w.ResolveID("ticket-archive-notice")) == 0 || len(w.ResolveID("ticket-archive-notice-text")) == 0 ||
+		len(w.ResolveID("app-notice")) == 0 || len(w.ResolveID("app-notice-text")) == 0 ||
+		!portsTestHasText(layout, "Couldn't archive finished tickets") ||
+		!portsTestHasText(layout, "Alpha · done.md — destination already exists") ||
+		!portsTestHasText(layout, "Preference notice") {
 		t.Fatalf("notices missing: %v", w.EffectiveIDs())
+	}
+	for _, id := range []string{"ticket-archive-notice", "app-notice"} {
+		notice, ok := layout.FindByID(w.ResolveID(id)[0])
+		if !ok || notice.Shape == nil || !notice.Shape.Color.Eq(torOSAlertErrorFill) {
+			t.Fatalf("%s should use the shared error alert surface", id)
+		}
 	}
 	navigationTestClick(t, w, "dismiss-ticket-archive-notice")
 	current = gui.State[appState](w)
@@ -307,7 +316,10 @@ func TestTicketAutoArchiveCoordinatorStopIgnoresStaleResults(t *testing.T) {
 	ticketAutoArchivePass = func(stop <-chan struct{}, root string, workspaces []workspace) ticketAutoArchiveResult {
 		close(started)
 		<-stop
-		return ticketAutoArchiveResult{moved: []ticketAutoArchiveMove{{WorkspaceID: "ws1", Filename: "kept.md", Status: "done"}}, failures: []string{"stale failure"}}
+		return ticketAutoArchiveResult{
+			moved:    []ticketAutoArchiveMove{{WorkspaceID: "ws1", Filename: "kept.md", Status: "done"}},
+			failures: []ticketArchiveFailure{{WorkspaceName: "Alpha", Filename: "kept.md", Reason: "stale failure"}},
+		}
 	}
 
 	state := &appState{

@@ -411,12 +411,19 @@ native visual checks, and live interactive validation where applicable.
   `pull_request_tools.go`, `pr_tool_discovery.go`, `terminal.go`, and
   `pull_request_tools_test.go`.
 - [ ] **Pending input attention:** Poll all tracked non-missing OpenCode
-  sessions for pending permissions/forms, show an app notice/banner listing
-  sessions requiring input, and show current session pending details on the
-  work page; a failed global check shows an unavailable notice without clearing
-  the page. Clicking a tracked Quick Request item opens its terminal and a Work
-  ticket item resumes it. Source: `app/src/views/workspace/sessions/
-  PendingInputList.tsx`, `createWorkspaceSessions.ts`,
+  sessions for pending permissions/forms, show a dismissible top alert
+  (`N sessions need your input`) with each row's human title, muted context
+  (`Workspace name`, `Quick Request`, or the session ID under **Untitled
+  session**), and an explicit **Open session** button, and show current
+  session pending request kind/ID details on the work page. Dismissal lasts
+  until the waiting state, request list, or failure message changes; a later
+  empty pass clears it so a future waiting session shows again. A failed
+  global check shows an error-styled **Can't check which sessions need input**
+  section with the error detail above retained rows, without clearing the page.
+  Clicking **Open session** opens the tracked Quick Request terminal, resumes
+  the Work ticket, or opens a standalone session workbench. Source:
+  `app/src/views/workspace/sessions/PendingInputList.tsx`,
+  `createWorkspaceSessions.ts`,
   `app/src-tauri/src/lib.rs::opencode_pending_inputs_all`.
 
 ## Go UI/UX feedback batch (implemented 2026-12-21, pending validation)
@@ -661,3 +668,25 @@ remain unchecked pending user final review.
   `second_sidebar.go`, `page_layout.go`, `workspaces_page.go`,
   `pull_requests.go`, `main.go`, `change_review_prefs.go`,
   `second_sidebar_test.go`, and `work_layout_test.go`.
+
+## Top alert redesign (implemented and validated 2026-12-31)
+
+Top alerts stay as separate stacked strips at the top of the content column
+using the shared `appAlertBanner` (`internal/ui/alerts.go`):
+
+| Alert | Trigger | Clearing |
+| --- | --- | --- |
+| **Display preference notice** (`app-notice`) | `loadDisplayPreferences` failure (**Couldn't load display preferences**) or serialized preference save failure (**Couldn't save display preferences**, naming the setting in detail). | Shared close X; a later successful save does not clear it. |
+| **Finished-ticket archive notice** (`ticket-archive-notice`) | Startup and coalesced watcher-triggered archive passes that leave `done`/`cancelled` tickets unmoved (**Couldn't archive finished tickets**, one `Workspace · filename — reason` line each). | Next pass with no failures, coordinator stop, or shared close X. |
+| **Waiting-for-input alert** (`pending-inputs-banner`) | 3-second poll finds tracked non-missing sessions with pending permissions/forms (**N sessions need your input**); a non-404 check error shows **Can't check which sessions need input** above retained rows. | Next successful pass with no pending input, or shared close X; dismissal lasts until the waiting state, request list, or failure message changes, and an empty pass clears it for a future session. |
+
+- [x] **Shared top alert component and copy cleanup:** Attention alerts use the
+  warm ochre fill/border with `caution`; errors use the soft brick-red danger
+  fill/border with `circleX`; both keep dark ink at 4.5:1 contrast and a 2px
+  semantic border. Each strip has 8/12 padding, a bold title, optional detail
+  and rows, and a 24px ghost close X with a 14px `close` icon. Waiting rows use
+  static title/muted-context layouts plus an explicit **Open session** button,
+  omit request kinds/IDs from the top strip, and keep them in the work-page
+  panel. Sources: `theme.go`, `alerts.go`, `main.go`, `pending_inputs.go`,
+  `ticket_auto_archive.go`, `change_review_prefs.go`, `alerts_test.go`,
+  `pending_inputs_test.go`, and `ticket_auto_archive_test.go`.

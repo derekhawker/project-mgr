@@ -23,6 +23,8 @@ type pendingInputRequest struct {
 type pendingInputSession struct {
 	SessionID   string
 	Label       string
+	Title       string
+	Context     string
 	Requests    []pendingInputRequest
 	Quick       *quickRequestRecord
 	WorkspaceID string
@@ -32,12 +34,13 @@ type pendingInputSession struct {
 }
 
 type pendingInputsState struct {
-	rows      []pendingInputSession
-	notice    string
-	message   string
-	signature string
-	polling   bool
-	stop      chan struct{}
+	rows         []pendingInputSession
+	notice       string
+	message      string
+	signature    string
+	dismissedKey string
+	polling      bool
+	stop         chan struct{}
 }
 
 type trackedOpenCodeSession struct {
@@ -190,7 +193,9 @@ func collectPendingInputs(dbPath, ticketRoot string, client *opencode.OpenCodeCl
 			if record := quickByTaskID(session.OwnerTaskID); record != nil {
 				copy := *record
 				row.Quick = &copy
-				row.Label = quickRequestTitle(*record) + " · Quick Request"
+				row.Title = quickRequestTitle(*record)
+				row.Context = "Quick Request"
+				row.Label = row.Title + " · " + row.Context
 			}
 		}
 		if row.Quick == nil {
@@ -203,11 +208,15 @@ func collectPendingInputs(dbPath, ticketRoot string, client *opencode.OpenCodeCl
 				if strings.TrimSpace(title) == "" {
 					title = entry.filename
 				}
+				row.Title = title
+				row.Context = entry.workspace.Name
 				row.Label = title + " · " + entry.workspace.Name
 			}
 		}
 		if row.Label == "" {
 			row.Label = session.SessionID
+			row.Title = "Untitled session"
+			row.Context = session.SessionID
 		}
 		result = append(result, row)
 	}
@@ -229,6 +238,10 @@ func pendingInputsSignature(rows []pendingInputSession) string {
 			builder.WriteByte(':')
 			builder.WriteString(request.ID)
 		}
+		builder.WriteByte('|')
+		builder.WriteString(row.displayTitle())
+		builder.WriteByte('|')
+		builder.WriteString(row.displayContext())
 		builder.WriteByte('\n')
 	}
 	return builder.String()
@@ -268,6 +281,16 @@ func (s *appState) startPendingInputPolling(window *gui.Window) {
 	}()
 }
 
+// pendingInputsAlertKey identifies the currently displayed waiting-input
+// alert state. Dismissal lasts only while this key is unchanged.
+func pendingInputsAlertKey(signature, message string) string {
+	return signature + "\x00" + message
+}
+
+func (p *pendingInputsState) currentAlertKey() string {
+	return pendingInputsAlertKey(pendingInputsSignature(p.rows), p.message)
+}
+
 // applyPendingInputPollResult updates the shared banner state on the UI
 // thread. A failed global pass shows the unavailable notice but keeps the last
 // known rows so the rest of the page remains usable.
@@ -275,7 +298,7 @@ func applyPendingInputPollResult(window *gui.Window, stop chan struct{}, rows []
 	signature := pendingInputsSignature(rows)
 	message := ""
 	if pollErr != nil {
-		message = "Pending input status unavailable: " + pollErr.Error()
+		message = pollErr.Error()
 	}
 	window.QueueCommand(func(window *gui.Window) {
 		current := gui.State[appState](window)
@@ -283,7 +306,7 @@ func applyPendingInputPollResult(window *gui.Window, stop chan struct{}, rows []
 		if p.stop != stop {
 			return
 		}
-		changed := p.signature != signature || p.message != message
+		previousKey := p.currentAlertKey()
 		if pollErr == nil {
 			p.rows = rows
 			p.signature = signature
@@ -292,10 +315,27 @@ func applyPendingInputPollResult(window *gui.Window, stop chan struct{}, rows []
 		} else {
 			p.message = message
 		}
-		if changed {
+		nextKey := p.currentAlertKey()
+		if len(p.rows) == 0 && p.message == "" {
+			p.dismissedKey = ""
+		} else if p.dismissedKey != "" && p.dismissedKey != nextKey {
+			p.dismissedKey = ""
+		}
+		if previousKey != nextKey {
 			window.InvalidateLayout()
 		}
 	})
+}
+
+func (s *appState) dismissPendingInputsAlert(window *gui.Window) {
+	p := &s.pendingInputs
+	if len(p.rows) == 0 && p.message == "" {
+		return
+	}
+	p.dismissedKey = p.currentAlertKey()
+	if window != nil {
+		window.InvalidateLayout()
+	}
 }
 
 func (s *appState) stopPendingInputPolling() {
@@ -341,45 +381,136 @@ func pendingInputRequestsText(row pendingInputSession) string {
 	return strings.Join(parts, ", ")
 }
 
+func (row pendingInputSession) displayTitle() string {
+	if strings.TrimSpace(row.Title) != "" {
+		return row.Title
+	}
+	if row.Quick != nil || row.WorkspaceID != "" || row.Filename != "" {
+		if title, _, ok := strings.Cut(row.Label, " · "); ok && strings.TrimSpace(title) != "" {
+			return title
+		}
+		if strings.TrimSpace(row.Label) != "" {
+			return row.Label
+		}
+	}
+	return "Untitled session"
+}
+
+func (row pendingInputSession) displayContext() string {
+	if strings.TrimSpace(row.Context) != "" {
+		return row.Context
+	}
+	if row.Quick != nil {
+		return "Quick Request"
+	}
+	if _, context, ok := strings.Cut(row.Label, " · "); ok && strings.TrimSpace(context) != "" {
+		return context
+	}
+	if row.WorkspaceID != "" && strings.TrimSpace(row.Workspace.Name) != "" {
+		return row.Workspace.Name
+	}
+	return row.SessionID
+}
+
 func pendingInputsBannerView(_ *gui.Window, state *appState) gui.View {
 	p := &state.pendingInputs
 	if len(p.rows) == 0 && p.message == "" {
 		return nil
 	}
+	if p.dismissedKey != "" && p.dismissedKey == p.currentAlertKey() {
+		return nil
+	}
+	dismiss := func(ctx gui.EventCtx) {
+		gui.State[appState](ctx.Window).dismissPendingInputsAlert(ctx.Window)
+	}
+	errorBanner := func(id string) gui.View {
+		if p.message == "" {
+			return nil
+		}
+		return appAlertBanner(appAlertBannerConfig{
+			ID: id, Severity: appAlertError,
+			Title:  "Can't check which sessions need input",
+			Detail: p.message, DetailID: "pending-inputs-unavailable",
+			DismissID: "dismiss-pending-inputs", DismissLabel: "Dismiss alert",
+			OnDismiss: dismiss,
+		})
+	}
+	if len(p.rows) == 0 {
+		return errorBanner("pending-inputs-banner")
+	}
+
+	verb := "need"
+	if len(p.rows) == 1 {
+		verb = "needs"
+	}
+	heading := fmt.Sprintf("%d %s %s your input", len(p.rows), plural(len(p.rows), "session", "sessions"), verb)
+	rows := make([]gui.View, 0, len(p.rows))
+	for _, row := range p.rows {
+		rows = append(rows, pendingInputSessionRow(row))
+	}
+	attentionConfig := appAlertBannerConfig{
+		ID: "pending-inputs-banner", Severity: appAlertAttention,
+		Title: heading, TitleID: "pending-inputs-heading",
+		Rows:      rows,
+		DismissID: "dismiss-pending-inputs", DismissLabel: "Dismiss alert",
+		OnDismiss: dismiss,
+	}
+	if p.message == "" {
+		return appAlertBanner(attentionConfig)
+	}
+	// The error section sits above the retained attention rows with the one
+	// shared dismiss control; the retained rows stay visible below it.
+	attentionConfig.ID = "pending-inputs-attention"
+	attentionConfig.DismissID = ""
+	attentionConfig.DismissLabel = ""
+	attentionConfig.OnDismiss = nil
+	return gui.Column(gui.ContainerCfg{
+		ID: "pending-inputs-banner", Sizing: gui.FillFit, Padding: gui.NoPadding,
+		SizeBorder: gui.NoBorder, Spacing: gui.SpacingPx(4),
+		Content: []gui.View{errorBanner("pending-inputs-error"), appAlertBanner(attentionConfig)},
+	})
+}
+
+func pendingInputSessionRow(row pendingInputSession) gui.View {
 	theme := gui.CurrentTheme()
-	var items []gui.View
-	if p.message != "" {
-		items = append(items, gui.Text(gui.TextCfg{
-			ID: "pending-inputs-unavailable", Text: p.message, TextStyle: theme.TextStyleError,
-			Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+	title := row.displayTitle()
+	context := row.displayContext()
+	sessionID := stableWidgetID("pending-input-session", row.SessionID)
+	titleStyle := theme.TextStyleBodySmall.Bold()
+	titleStyle.Color = torOSText
+	contextStyle := theme.TextStyleBodySmall
+	contextStyle.Color = torOSMuted
+	textItems := []gui.View{
+		gui.Text(gui.TextCfg{
+			ID: stableWidgetID("pending-input-session-title", row.SessionID), Text: title,
+			TextStyle: titleStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+			Focusable: true, FocusSkip: true,
+		}),
+	}
+	if context != "" {
+		textItems = append(textItems, gui.Text(gui.TextCfg{
+			ID: stableWidgetID("pending-input-session-context", row.SessionID), Text: context,
+			TextStyle: contextStyle, Mode: gui.TextModeWrap, Sizing: gui.FillFit,
+			Focusable: true, FocusSkip: true,
 		}))
 	}
-	if len(p.rows) > 0 {
-		items = append(items, gui.Text(gui.TextCfg{
-			ID: "pending-inputs-heading", Text: fmt.Sprintf("%d %s waiting for input", len(p.rows), plural(len(p.rows), "session", "sessions")),
-			TextStyle: theme.TextStyleBodySmall.Bold(), Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-		}))
-		var sessionRows []gui.View
-		for _, row := range p.rows {
-			row := row
-			label := row.Label + " · Input required · " + pendingInputRequestsText(row)
-			sessionRows = append(sessionRows, appListRowButton(gui.ButtonCfg{
-				ID:      stableWidgetID("pending-input-session", row.SessionID),
-				A11YCfg: gui.A11YCfg{A11YLabel: "Open session waiting for input: " + row.Label},
-				Label:   label, Variant: gui.ButtonGhost, Sizing: gui.FillFit,
-				Padding: gui.NewPadding(2, 6, 2, 6), HAlign: gui.Some(gui.HAlignStart),
+	return gui.Row(gui.ContainerCfg{
+		Sizing: gui.FillFit, Padding: gui.NoPadding, SizeBorder: gui.NoBorder, Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
+		Content: []gui.View{
+			gui.Column(gui.ContainerCfg{
+				Sizing: gui.FillFill, Padding: gui.NoPadding, SizeBorder: gui.NoBorder, Spacing: gui.SpacingPx(1), Content: textItems,
+			}),
+			appActionButton(gui.ButtonCfg{
+				ID:      sessionID,
+				A11YCfg: gui.A11YCfg{A11YLabel: "Open session: " + title},
+				Label:   "Open session", Variant: gui.ButtonSecondary,
+				Sizing: gui.FitFit,
 				OnClick: func(ctx gui.EventCtx) {
 					gui.State[appState](ctx.Window).openPendingInputSession(ctx.Window, row)
 					ctx.Consume()
 				},
-			}))
-		}
-		items = append(items, appJoinListDividers(sessionRows)...)
-	}
-	return gui.Column(gui.ContainerCfg{
-		ID: "pending-inputs-banner", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
-		Spacing: gui.SpacingPx(2), Color: theme.ColorPanel,
-		SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider, Content: items,
+			}),
+		},
 	})
 }
 
@@ -401,21 +532,16 @@ func workPagePendingInputsView(state *appState) gui.View {
 	if row == nil {
 		return nil
 	}
-	theme := gui.CurrentTheme()
-	var details []gui.View
-	for _, request := range row.Requests {
-		details = append(details, gui.Text(gui.TextCfg{
-			Text: "Input required · " + request.Kind + " · " + request.ID, TextStyle: theme.TextStyleBodySmall,
-			Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-		}))
+	details := make([]gui.View, 0, len(row.Requests))
+	for index, request := range row.Requests {
+		details = append(details, appAlertTextLine(
+			fmt.Sprintf("work-pending-input-request-%d", index),
+			"Input required · "+request.Kind+" · "+request.ID,
+		))
 	}
-	return gui.Column(gui.ContainerCfg{
-		ID: "work-pending-inputs", Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
-		Spacing: gui.SpacingPx(2), Color: theme.ColorPanel,
-		SizeBorder: gui.BorderPx(torOSDividerWidth), ColorBorder: torOSDivider,
-		Content: append([]gui.View{gui.Text(gui.TextCfg{
-			Text: "This session is waiting for your input.", TextStyle: theme.TextStyleBodySmall.Bold(),
-			Mode: gui.TextModeWrap, Sizing: gui.FillFit,
-		})}, details...),
+	return appAlertBanner(appAlertBannerConfig{
+		ID: "work-pending-inputs", Severity: appAlertAttention,
+		Title: "This session is waiting for your input.",
+		Rows:  details,
 	})
 }

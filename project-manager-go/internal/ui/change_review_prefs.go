@@ -351,7 +351,8 @@ func (s *appState) loadDisplayPreferences(window *gui.Window) {
 			defer w.InvalidateLayout()
 			current := gui.State[appState](w)
 			if err != nil {
-				current.displayPreferenceNotice = "Could not load display preferences."
+				current.displayPreferenceNotice = "Couldn't load display preferences"
+				current.displayPreferenceDetail = err.Error()
 				return
 			}
 			if !current.navigatorWidthChanged {
@@ -384,22 +385,28 @@ func (s *appState) enqueuePreferenceSave(request preferenceSaveRequest) {
 func (s *appState) runPreferenceSaveWorker(window *gui.Window) {
 	for request := range s.preferenceSaves {
 		var err error
-		notice := ""
+		setting := ""
 		switch request.kind {
 		case "width":
 			err = saveNavigatorWidthPreference(s.dataPath, request.width)
-			notice = "Could not save file navigator width."
+			setting = "File navigator width"
 		case "mode":
 			err = saveChangeReviewModePreference(s.dataPath, request.mode)
-			notice = "Could not save diff layout."
+			setting = "Diff layout"
 		case "navExpanded":
 			err = saveNavigationExpandedPreference(s.dataPath, request.expanded)
-			notice = "Could not save navigation menu state."
+			setting = "Navigation menu"
 		}
 		if err != nil {
-			message := notice
+			title := "Couldn't save display preferences"
+			detail := setting
+			if detail != "" && err != nil {
+				detail += ": " + err.Error()
+			}
 			window.QueueCommand(func(w *gui.Window) {
-				gui.State[appState](w).displayPreferenceNotice = message
+				current := gui.State[appState](w)
+				current.displayPreferenceNotice = title
+				current.displayPreferenceDetail = detail
 				w.InvalidateLayout()
 			})
 		}

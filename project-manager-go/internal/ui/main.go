@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-gui/gui/backend"
@@ -63,6 +64,7 @@ type appState struct {
 	changeReviewMode          string
 	changeReviewModeChanged   bool
 	displayPreferenceNotice   string
+	displayPreferenceDetail   string
 	ticketArchiveNotice       string
 	preferenceSaves           chan preferenceSaveRequest
 	changeReview              changeReviewState
@@ -162,7 +164,7 @@ func ticketView(w *gui.Window) gui.View {
 	}
 	var contentItems []gui.View
 	if state.displayPreferenceNotice != "" {
-		contentItems = append(contentItems, appNoticeBanner(state.displayPreferenceNotice))
+		contentItems = append(contentItems, appNoticeBanner(state.displayPreferenceNotice, state.displayPreferenceDetail))
 	}
 	if state.ticketArchiveNotice != "" {
 		contentItems = append(contentItems, appTicketArchiveNoticeBanner(state.ticketArchiveNotice))
@@ -183,35 +185,36 @@ func ticketView(w *gui.Window) gui.View {
 	})
 }
 
-func appNoticeBanner(message string) gui.View {
-	return appNoticeBannerWithDismiss("app-notice", "app-notice-text", "dismiss-app-notice", message, func(s *appState) {
-		s.displayPreferenceNotice = ""
+func appNoticeBanner(message, detail string) gui.View {
+	return appAlertBanner(appAlertBannerConfig{
+		ID: "app-notice", Severity: appAlertError,
+		Title: message, TitleID: "app-notice-text", Detail: detail,
+		DismissID: "dismiss-app-notice", DismissLabel: "Dismiss alert",
+		OnDismiss: func(ctx gui.EventCtx) {
+			s := gui.State[appState](ctx.Window)
+			s.displayPreferenceNotice = ""
+			s.displayPreferenceDetail = ""
+			ctx.Window.InvalidateLayout()
+		},
 	})
 }
 
 func appTicketArchiveNoticeBanner(message string) gui.View {
-	return appNoticeBannerWithDismiss("ticket-archive-notice", "ticket-archive-notice-text", "dismiss-ticket-archive-notice", message, func(s *appState) {
-		s.ticketArchiveNotice = ""
-	})
-}
-
-func appNoticeBannerWithDismiss(id, textID, dismissID, message string, dismiss func(*appState)) gui.View {
-	theme := gui.CurrentTheme()
-	return gui.Row(gui.ContainerCfg{
-		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
-		Spacing: gui.SpacingPx(8), VAlign: gui.VAlignMiddle,
-		Color:   theme.ColorPanel,
-		A11YCfg: gui.A11YCfg{A11YLabel: message},
-		Content: []gui.View{
-			gui.Text(gui.TextCfg{ID: textID, Text: message, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-			appIconButton(appIconButtonConfig{
-				ID: dismissID, Icon: "close", A11YLabel: "Dismiss notice",
-				Variant: gui.ButtonGhost, Size: 22, IconSize: 12,
-				OnClick: func(ctx gui.EventCtx) {
-					dismiss(gui.State[appState](ctx.Window))
-					ctx.Consume()
-				},
-			}),
+	var rows []gui.View
+	for index, line := range strings.Split(strings.TrimSpace(message), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		rows = append(rows, appAlertTextLine(fmt.Sprintf("ticket-archive-notice-line-%d", index), line))
+	}
+	return appAlertBanner(appAlertBannerConfig{
+		ID: "ticket-archive-notice", Severity: appAlertError,
+		Title: "Couldn't archive finished tickets", TitleID: "ticket-archive-notice-text",
+		Rows:      rows,
+		DismissID: "dismiss-ticket-archive-notice", DismissLabel: "Dismiss alert",
+		OnDismiss: func(ctx gui.EventCtx) {
+			gui.State[appState](ctx.Window).ticketArchiveNotice = ""
+			ctx.Window.InvalidateLayout()
 		},
 	})
 }

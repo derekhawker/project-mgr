@@ -96,6 +96,10 @@ var (
 	torOSDangerPressed        = gui.Hex(0xDFA69B) // danger pressed face
 	torOSDangerEdge           = gui.Hex(0xCF9084) // 1px light-red danger perimeter
 	torOSDangerBorder         = torOSRed          // dark red danger outset edge/outline
+	torOSAlertWarningFill     = gui.Hex(0xEAD3A2) // warm ochre attention alert strip (not menu yellow)
+	torOSAlertWarningBorder   = torOSOchre        // ochre attention alert outline
+	torOSAlertErrorFill       = torOSDangerFace   // soft brick-red failure alert strip
+	torOSAlertErrorBorder     = torOSRed          // brick-red failure alert outline
 	torOSInputFill            = gui.White
 	torOSInputBorder          = gui.Hex(0x5668AC)
 	torOSInputRecess          = gui.Hex(0x5A5A55) // darker left/top recessed input border

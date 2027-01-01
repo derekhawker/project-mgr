@@ -296,7 +296,7 @@ func TestPendingInputsHelpersAndFailureRetainsBannerRows(t *testing.T) {
 		t.Fatal("empty signature")
 	}
 	signature := pendingInputsSignature(rows)
-	if !strings.Contains(signature, "ses_ticket|Ticket Title · Alpha|permission:perm_1|form:form_2\n") {
+	if !strings.Contains(signature, "ses_ticket|Ticket Title · Alpha|permission:perm_1|form:form_2|Ticket Title|Alpha\n") {
 		t.Fatalf("signature: %q", signature)
 	}
 	changed := rows
@@ -358,7 +358,7 @@ func TestPendingInputsHelpersAndFailureRetainsBannerRows(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	state = gui.State[appState](w)
-	if state.pendingInputs.message != "Pending input status unavailable: OpenCode API returned HTTP 500 Internal Server Error" {
+	if state.pendingInputs.message != "OpenCode API returned HTTP 500 Internal Server Error" {
 		t.Fatalf("failure message: %q", state.pendingInputs.message)
 	}
 	if len(state.pendingInputs.rows) != 1 || state.pendingInputs.rows[0].SessionID != "ses_ticket" {
@@ -370,6 +370,11 @@ func TestPendingInputsHelpersAndFailureRetainsBannerRows(t *testing.T) {
 	}
 	if len(w.ResolveID("pending-inputs-banner")) == 0 || len(w.ResolveID("pending-inputs-heading")) == 0 {
 		t.Fatal("banner rows disappeared on failure")
+	}
+	layout := w.TestRender(nil)
+	if !portsTestHasText(layout, "Can't check which sessions need input") ||
+		!portsTestHasText(layout, "1 session needs your input") {
+		t.Fatalf("failure and waiting headings missing: %v", w.EffectiveIDs())
 	}
 
 	// The work page shows details only for the active work session.
@@ -526,4 +531,151 @@ func TestPendingInputOrphanClickOpensStandaloneTerminalWorkbench(t *testing.T) {
 	if current.work.Active || current.showWorkPage {
 		t.Fatalf("closing standalone tab left workbench active: %+v", current.work)
 	}
+}
+
+func TestPendingInputSessionButtonsOpenTicketWorkbenchAndQuickRequestPage(t *testing.T) {
+	// Keep terminal launch resolution deterministic and offline in tests.
+	binDir := t.TempDir()
+	homeDir := t.TempDir()
+	t.Setenv("PATH", binDir)
+	t.Setenv("HOME", homeDir)
+	t.Setenv("OPENCODE_BIN", "")
+
+	t.Run("ticket-owned row opens ticket workbench", func(t *testing.T) {
+		previous := openWorkSessionForUI
+		t.Cleanup(func() { openWorkSessionForUI = previous })
+		ticketRoot := t.TempDir()
+		featureWriteFile(t, filepath.Join(ticketRoot, "alpha", "ticket.md"),
+			"---\ntitle: Ticket Title\nstatus: draft\nwork_session_id: ses_ticket\n---\nBody\n")
+		openWorkSessionForUI = func(_ string, _ string, w workspace, filename string, _ workSessionOptions) (workResult, error) {
+			return workResult{
+				WorkspaceID: w.ID, WorkspaceName: w.Name, TicketName: filename, TicketTitle: "Ticket Title",
+			}, nil
+		}
+		ws := workspace{ID: "ws-alpha", Name: "Alpha", Slug: "alpha"}
+		row := pendingInputSession{
+			SessionID: "ses_ticket", Title: "Ticket Title", Context: "Alpha", Label: "Ticket Title · Alpha",
+			WorkspaceID: ws.ID, Filename: "ticket.md", Workspace: ws,
+			Requests: []pendingInputRequest{{Kind: "permission", ID: "perm_1"}},
+		}
+		state := &appState{
+			ticketRoot:    ticketRoot,
+			workspaces:    []workspace{ws},
+			terminals:     map[string]*opencodeTerminal{},
+			pendingInputs: pendingInputsState{rows: []pendingInputSession{row}},
+		}
+		w := gui.NewTestWindow(t, gui.WindowCfg{
+			State: state, Width: 900, Height: 600,
+			OnInit: func(w *gui.Window) {
+				w.SetView(func(win *gui.Window) gui.View {
+					current := gui.State[appState](win)
+					if current.work.Active && current.showWorkPage {
+						return ticketWorkPage(win, current)
+					}
+					return gui.Column(gui.ContainerCfg{Content: []gui.View{pendingInputsBannerView(win, current)}})
+				})
+			},
+		})
+		w.SetSvgParser(featureSVGParser{})
+		w.TestRender(nil)
+		ids := w.ResolveID(stableWidgetID("pending-input-session", "ses_ticket"))
+		if len(ids) == 0 {
+			t.Fatalf("ticket pending input button missing: %v", w.EffectiveIDs())
+		}
+		if err := w.TestClick(ids[0]); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			w.PumpFrame()
+			w.TestRender(nil)
+			current := gui.State[appState](w)
+			if current.work.Active && current.work.TicketName == "ticket.md" && !current.work.Loading {
+				break
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		current := gui.State[appState](w)
+		if !current.showWorkPage || !current.work.Active || current.work.Standalone ||
+			current.work.WorkspaceID != ws.ID || current.work.TicketName != "ticket.md" ||
+			current.work.TicketTitle != "Ticket Title" || current.work.Error != nil {
+			t.Fatalf("ticket workbench not open from pending input row: show=%v work=%+v", current.showWorkPage, current.work)
+		}
+		if current.selectedWorkspace != ws.ID || current.activeQuickRequestID != "" || current.showQuickRequests ||
+			current.showRepositories || current.showPullRequests || current.showPorts {
+			t.Fatalf("ticket click left extra destinations active: selected=%q quick=%q showQuick=%v repos=%v prs=%v ports=%v",
+				current.selectedWorkspace, current.activeQuickRequestID, current.showQuickRequests,
+				current.showRepositories, current.showPullRequests, current.showPorts)
+		}
+	})
+
+	t.Run("Quick Request row opens Quick Request page", func(t *testing.T) {
+		record := quickRequestRecord{
+			TaskID: "quick-task", Name: "Fix login redirect", OriginalPrompt: "Fix the login redirect loop",
+			SessionID: "ses_quick", Directory: t.TempDir(),
+		}
+		row := pendingInputSession{
+			SessionID: "ses_quick", Title: quickRequestTitle(record), Context: "Quick Request",
+			Label: quickRequestTitle(record) + " · Quick Request", Quick: &record,
+			Requests: []pendingInputRequest{{Kind: "form", ID: "form_1"}},
+		}
+		state := &appState{
+			terminals:     map[string]*opencodeTerminal{},
+			pendingInputs: pendingInputsState{rows: []pendingInputSession{row}},
+		}
+		w := gui.NewTestWindow(t, gui.WindowCfg{
+			State: state, Width: 900, Height: 600,
+			OnInit: func(w *gui.Window) {
+				w.SetView(func(win *gui.Window) gui.View {
+					current := gui.State[appState](win)
+					return gui.Column(gui.ContainerCfg{Content: []gui.View{pendingInputsBannerView(win, current)}})
+				})
+			},
+		})
+		w.SetSvgParser(featureSVGParser{})
+		w.TestRender(nil)
+		ids := w.ResolveID(stableWidgetID("pending-input-session", "ses_quick"))
+		if len(ids) == 0 {
+			t.Fatalf("Quick Request pending input button missing: %v", w.EffectiveIDs())
+		}
+		if err := w.TestClick(ids[0]); err != nil {
+			t.Fatal(err)
+		}
+		current := gui.State[appState](w)
+		if current.activeQuickRequestID != record.TaskID || !current.showQuickRequests ||
+			current.currentDestination() != destinationQuickRequests {
+			t.Fatalf("Quick Request page not open: active=%q show=%v destination=%q",
+				current.activeQuickRequestID, current.showQuickRequests, current.currentDestination())
+		}
+		if current.quickPage.TaskID != record.TaskID || current.quickPage.Name != quickRequestTitle(record) ||
+			current.quickPage.SessionID != record.SessionID || current.quickPage.Directory != record.Directory ||
+			current.quickPage.generation == 0 {
+			t.Fatalf("Quick Request page state: %+v", current.quickPage)
+		}
+		if current.showRepositories || current.showPullRequests || current.showPorts || current.showWorkspaces ||
+			current.showWorkPage || current.showTicketsDestination {
+			t.Fatalf("Quick Request click left extra destinations active: repos=%v prs=%v ports=%v workspaces=%v work=%v tickets=%v",
+				current.showRepositories, current.showPullRequests, current.showPorts, current.showWorkspaces,
+				current.showWorkPage, current.showTicketsDestination)
+		}
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			w.PumpFrame()
+			w.TestRender(nil)
+			current = gui.State[appState](w)
+			entry := current.terminals[record.SessionID]
+			if entry != nil && !entry.Loading && entry.Err != nil && !current.quickPage.Loading {
+				break
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		entry := current.terminals[record.SessionID]
+		if entry == nil || entry.Loading || entry.Err == nil {
+			t.Fatalf("offline Quick Request terminal launch did not fail cleanly: %+v", entry)
+		}
+		if current.quickPage.Loading || current.quickPage.Error == nil ||
+			!strings.Contains(current.quickPage.Error.Error(), "Could not attach Quick Request terminal") {
+			t.Fatalf("Quick Request page did not surface terminal launch failure: %+v", current.quickPage)
+		}
+	})
 }

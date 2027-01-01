@@ -2,7 +2,9 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 
 	ticketfiles "github.com/derekhawker/project-mgr/project-manager-go/internal/ticketfiles"
@@ -23,9 +25,15 @@ type ticketAutoArchiveMove struct {
 	Status        string
 }
 
+type ticketArchiveFailure struct {
+	WorkspaceName string
+	Filename      string
+	Reason        string
+}
+
 type ticketAutoArchiveResult struct {
 	moved    []ticketAutoArchiveMove
-	failures []string
+	failures []ticketArchiveFailure
 }
 
 // ticketAutoArchivePass is a seam for focused coordinator tests that need to
@@ -59,13 +67,54 @@ func passTicketAutoArchive(stop <-chan struct{}, ticketRoot string, workspaces [
 		})
 	}
 	for _, failure := range archive.Failures {
-		if failure.Name != "" {
-			result.failures = append(result.failures, fmt.Sprintf("%s / %s: %v", failure.WorkspaceName, failure.Name, failure.Err))
-		} else {
-			result.failures = append(result.failures, fmt.Sprintf("%s: %v", failure.WorkspaceName, failure.Err))
-		}
+		result.failures = append(result.failures, ticketArchiveFailure{
+			WorkspaceName: failure.WorkspaceName,
+			Filename:      failure.Name,
+			Reason:        ticketArchiveFailureReason(failure.Err),
+		})
 	}
 	return result
+}
+
+// ticketArchiveFailureReason maps known safe-move failures to short human
+// reasons and otherwise keeps the raw error detail.
+func ticketArchiveFailureReason(err error) string {
+	if err == nil {
+		return "unknown error"
+	}
+	message := err.Error()
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return "destination already exists"
+	case errors.Is(err, fs.ErrPermission):
+		return "permission denied"
+	case strings.Contains(message, "Ticket changed during move"),
+		strings.Contains(message, "Ticket changed before replacement"):
+		return "ticket changed during move"
+	case strings.Contains(message, "Could not remove original ticket"),
+		strings.Contains(message, "Could not move ticket; both copies were retained"):
+		return "original ticket could not be removed"
+	case strings.Contains(message, "read ticket:"):
+		return "ticket could not be read"
+	default:
+		return message
+	}
+}
+
+func ticketArchiveFailureLine(failure ticketArchiveFailure) string {
+	workspace := strings.TrimSpace(failure.WorkspaceName)
+	if workspace == "" {
+		workspace = "Workspace"
+	}
+	filename := strings.TrimSpace(failure.Filename)
+	reason := strings.TrimSpace(failure.Reason)
+	if reason == "" {
+		reason = "unknown error"
+	}
+	if filename == "" {
+		return fmt.Sprintf("%s — %s", workspace, reason)
+	}
+	return fmt.Sprintf("%s · %s — %s", workspace, filename, reason)
 }
 
 // startTicketAutoArchive wires the background coordinator at application
@@ -123,7 +172,11 @@ func (s *appState) applyTicketAutoArchiveResult(window *gui.Window, stop chan st
 	s.ticketArchive.running = false
 	s.ticketArchive.done = nil
 	if len(result.failures) > 0 {
-		s.ticketArchiveNotice = "Could not archive finished tickets: " + strings.Join(result.failures, "; ")
+		lines := make([]string, 0, len(result.failures))
+		for _, failure := range result.failures {
+			lines = append(lines, ticketArchiveFailureLine(failure))
+		}
+		s.ticketArchiveNotice = strings.Join(lines, "\n")
 	} else {
 		s.ticketArchiveNotice = ""
 	}

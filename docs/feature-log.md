@@ -471,3 +471,41 @@ unchecked pending native visual review:
   `modal_wizard.go`, `toros_controls.go`, `third_party/go-gui/gui/view_input.go`,
   `input_styles_test.go`, `modal_behavior_test.go`, and
   `cursor_focus_test.go`.
+
+## Top alert redesign (implemented and validated 2026-12-31)
+
+Verified with focused headless tests and native Wayland visual review:
+
+- [x] Redesign the three stacked top alerts with the shared `appAlertBanner`
+  component: warm ochre attention alerts with `caution` and brick-red error
+  alerts with `circleX`, dark ink contrast >= 4.5:1, 8/12 padding, bold title,
+  optional detail and rows, and a shared 24px ghost close X on every alert.
+- [x] Simplify top-alert copy: waiting rows show human title, muted context,
+  and an explicit **Open session** button without repeated state or request
+  IDs (details stay on the work-page panel); check failures show an error
+  section above retained rows; archive failures list
+  `Workspace · filename — reason` lines with human reasons for known
+  collision/concurrent-edit errors; preference failures use
+  **Couldn't load/save display preferences** with the setting named in detail.
+- [x] Add waiting-input alert dismissal keyed by the current waiting
+  signature and message: any waiting/request/message change re-enables it, and
+  a later empty pass clears dismissal so a future session shows again. Poller
+  timing and archive/preference triggers are unchanged.
+- [x] Verified with focused tests
+  `TestPendingInputsHelpersAndFailureRetainsBannerRows`,
+  `TestPendingInputOrphanClickOpensStandaloneTerminalWorkbench`,
+  `TestPendingInputSessionButtonsOpenTicketWorkbenchAndQuickRequestPage`,
+  `TestTicketAutoArchiveCoordinatorFailureNoticeAndDismiss`,
+  `TestAlertBannersRenderSemanticSurfacesIconsAndDismiss`,
+  `TestPendingInputsAlertUsesOpenSessionButtonsAndDismissesUntilStateChanges`,
+  `TestPendingInputsAlertFailureRetainsRowsUnderErrorSection`,
+  `TestPendingInputsAlertErrorOnlyShowsErrorAlert`,
+  `TestPreferenceNoticeUsesErrorBannerAndDismisses`,
+  `TestPreferenceLoadFailurePopulatesErrorNoticeAndDismisses`,
+  `TestPreferenceSaveFailureUsesErrorCopyAndNamesSetting`,
+  `TestTicketArchiveFailureReasonsMapKnownErrorsAndKeepOthers`,
+  `TestPendingInputsAlertLayoutStaysInsideNarrowAndWideWindows`,
+  `TestTicketArchiveAlertLayoutWrapsMultiFailureLinesAtWideAndNarrowWidths`,
+  `TestCombinedPendingInputAlertLayoutAtWideAndNarrowWidths`, and
+  `TestTicketAutoArchiveCoordinatorStopIgnoresStaleResults`.
+
