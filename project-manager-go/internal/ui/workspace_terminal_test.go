@@ -495,16 +495,16 @@ func TestWorkspaceOpenInTerminalPreservesPageAcrossRailAndReopensHidden(t *testi
 	if len(state.workspaceToolTerminals("alpha-id")) != 1 {
 		t.Fatal("first workspace terminal missing")
 	}
-	// Rail navigation hides the page but preserves its running shells.
+	// Sidebar navigation hides the page but preserves its running shells.
 	navigationTestClick(t, w, "nav-workspaces")
 	layout := w.TestRender(nil)
 	if len(w.ResolveID("workspace-terminal-toolbar")) != 0 || !portsTestHasText(layout, "Workspaces") {
 		t.Fatal("Workspaces destination did not render while workspace shell was preserved")
 	}
 	if !state.workspaceTerminal.Visible || len(state.workspaceToolTerminals("alpha-id")) != 1 {
-		t.Fatalf("rail navigation cleared workspace terminal state: %+v", state.workspaceTerminal)
+		t.Fatalf("sidebar navigation cleared workspace terminal state: %+v", state.workspaceTerminal)
 	}
-	navigationTestClick(t, w, "nav-tickets")
+	state.selectDestination(destinationTickets, w)
 	layout = w.TestRender(nil)
 	if len(w.ResolveID("recent-tickets-page")) == 0 || state.workspaceTerminalShown() {
 		t.Fatalf("Tickets destination did not show Recent Tickets while keeping the workspace shell: %v", w.EffectiveIDs())
@@ -513,7 +513,7 @@ func TestWorkspaceOpenInTerminalPreservesPageAcrossRailAndReopensHidden(t *testi
 		t.Fatalf("Tickets destination cleared workspace terminal state: %+v", state.workspaceTerminal)
 	}
 	if state.workspaceToolTerminals("alpha-id")[0].Term == nil || !state.workspaceToolTerminals("alpha-id")[0].Term.Alive() {
-		t.Fatal("rail navigation stopped the workspace shell")
+		t.Fatal("sidebar navigation stopped the workspace shell")
 	}
 	if len(w.ResolveID("workspace-ticket-controls")) != 0 {
 		t.Fatal("workspace terminal page should replace the ticket browser, not render both")

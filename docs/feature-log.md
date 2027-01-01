@@ -5,8 +5,9 @@ application. A check means the Go ability is implemented and verified, not just
 that a related screen exists. Links provide entry points and workflow context.
 This inventory is incomplete and grows throughout development.
 The first ten identified follow-up tasks, Change Review, the newest ten
-feature batch, the Go UI/UX feedback batch, and the navigation/sidebar follow-up
-are recorded in [next Go feature tasks](features/next-go-journeys.md). They are
+feature batch, the Go UI/UX feedback batch, the navigation/sidebar follow-ups,
+and the 2027-01-01 navigation reorganization around the ticket sidebar are
+recorded in [next Go feature tasks](features/next-go-journeys.md). They are
 implemented in the Go preview candidate with permanent focused headless/backend
 tests; entries are checked once user usability review and native visual checks
 confirm them.
@@ -51,21 +52,18 @@ items remain pending user usability review and native visual checks:
 
 - [ ] Use the TorOS-inspired look and feel documented in
   [TorOS design system](toros-design-system.md): `#DDDDDD` page/window/panel/
-  rail/title-bar/modal/scrollbar-gutter surfaces, warm-grey sidebars/file
+  title-bar/modal/scrollbar-gutter surfaces, warm-grey sidebars/file
   panes (`#C2C2BC`) with dark ink and a softer seam (`#A8A8A1`), pale-yellow
   menus/popovers/tooltips only (`#F5F0D0`) with golden menu states
   (`#EBCB71`/`#D6AE49`), neutral light-surface selection (`#CCCCC6` fill,
-  `#D6D6D0` hover, `#BDBDB7` press, `#454541` edge), a single 3px opaque black
-  right-edge rail shadow, 2px visible warm-grey element separators/borders (`#B4B4AE`), and the
-  shared shadow border on distinct features such as sidebar panes and
-  workbench tabs. Blue stays a small hardware/icon/menu accent, not a large UI
-  surface. The rail title strip is seamless `#DDDDDD` with no outer blue or
-  inner grey frame, carrying the bold PM/Project Manager title, ribbed
-  expanded field, and flat clickable heading strip with a chevron disclosure
-  indicator; expanded destination icons
-  use colorful accents, the active item has a neutral `#CCCCC6` fill plus a
-  uniformly 2px dark outer border, and the rail body uses dark ink with
-  light-grey hover/press tones. Sidebars and inputs use the flush treatment:
+  `#D6D6D0` hover, `#BDBDB7` press, `#454541` edge), 2px visible warm-grey
+  element separators/borders (`#B4B4AE`), and the shared shadow border on
+  distinct features such as sidebar panes and workbench tabs. Blue stays a
+  small hardware/icon/menu accent, not a large UI surface. The persistent ticket
+  sidebar's destination icons use colorful accents, the active destination item
+  has a neutral `#CCCCC6` fill plus a uniformly 2px dark outer border, and the
+  sidebar body uses dark ink with subtle dark hover/press tones. Sidebars and
+  inputs use the flush treatment:
   warm-grey framed sidebar/file-tree panes without excess outer padding, no
   right/bottom page padding around content, white inputs with dark text and a
   1px blue outline even inside sidebars, dark recessed top/left borders,
@@ -73,14 +71,26 @@ items remain pending user usability review and native visual checks:
   theme: primary/muted dark ink, subtle dark hover/press overlays, lighter neutral-grey
   selected fill (`#D2D2CC`) with no selection border, darkened icon/status
   accents, readable headings/badges, and row/tree rules tuned for the dark
-  ground (`#9C9C95` row dividers darker than the `#C2C2BC` pane). Buttons share one raised shell (26–28px height, 8–10px padding,
+  ground (`#9C9C95` row dividers darker than the `#C2C2BC` pane). The sidebar
+  Tickets/QRs switcher uses the shared segmented control styling (28px
+  `torOSPage` track with 1px `torOSControlBorder`, white raised selected
+  segment, flat transparent inactive segments with light-control hover/press,
+  transparent plain-text badge); there is no **All Tickets** button, and in QRs
+  mode the standard raised default **All Quick Requests** button sits directly
+  below the Create trigger (the top pane height differs by mode while bottom
+  destinations stay anchored).
+  Ticket workbench and Workspaces/Pull requests
+  tabs share the `torOSSidebar` strip with `torOSSidebarRowLine` border, ghost
+  inactive tabs, and a raised white selected tab. Buttons share one raised
+  shell (26–28px height, 8–10px padding,
   2px radius): default white face with 1px `#C8C8C4` perimeter and hard 2px
   `#858580` right/bottom outset; ghost actions keep that raised shell with a
   transparent face; primary uses `#A0CDF0` face, `#7999DA` perimeter, and
   `#5668AC` outset; danger uses `#EDC3BA` face, `#CF9084` perimeter, and
   `#8C3E34` outset, covering all delete/remove/discard/stop actions including
-  icons. Flat rows, tabs, menus, and rail items use dedicated flat controls
-  with no raised shell. Keyboard focus uses one external 2px `#454541` ring
+  icons. Flat rows, tabs, menus, and sidebar destination items use dedicated
+  flat controls with no raised shell. Keyboard focus uses one external 2px
+  `#454541` ring
   and `ColorBorderFocus`, with no inset focus rectangle or yellow glow.
   Buttons, menu rows, popover/dropdown triggers, breadcrumbs, checkboxes,
   radios, switches, segmented choices, and ticket-row actions activate on
@@ -154,45 +164,63 @@ items remain pending user usability review and native visual checks:
   1px blue inset pill outline, `#C2C2BC` off track (`#B4B4AE` hover, `#A6A6A0`
   press), black on track, constant warm-light `torOSControlHover` thumb, 180ms
   track-color transition, and no focus outline; progress bars use a warm-grey track with a
-  light-blue fill; selected Workspace rows and the active rail item use the
-  neutral `#CCCCC6` fill plus the shared 2px dark outer border, selected
-  Workspace ticket-list rows use the neutral fill only with no border or focus
-  perimeter, and selected rows in the ticket sidebar, Quick Requests rail,
-  Docs/Change Review navigators, and Pull Requests left pane use the neutral grey
-  fill-only sidebar fill with dark ink and no selection border; the
-  current workbench ticket is marked independently in the sidebar; Markdown
-  readers
-  use the soft warm-grey `#EFECE4` surface; breadcrumbs are inline page
-  content with colored icons, subtle 1px slanted separators, and no tab
-  fill/border/shadow, far-left marker, or right-side ribbing; destination page
-  headings stay flat on the `#DDDDDD` page background with standard dark title
-  text and zero top heading padding; sidebar list padding is zero horizontally
-  so dividers touch both sides; the collapsed ticket work sidebar gutter,
-  heading, and toggle use warm-grey `torOSSidebar` with dark ink and
-  overlays instead of page background; navigation rail items and Create show
-  no hover tooltips; pending native visual review.
-- [ ] Navigate between Tickets, Quick requests, Workspaces, Pull requests,
-  Ports, Repositories, and Settings from a far-left short-label menu, expanded
-  to icons and full labels with a remembered toggle, with the active item on
-  the neutral `#CCCCC6` selection fill and the selected breadcrumb icon
+  light-blue fill; selected Workspace rows use the neutral `#CCCCC6` fill plus
+  the shared 2px dark outer border, sidebar bottom destination buttons use the
+  standard default raised white button variant (selected keeps the default
+  face with dark bold ink and a 2px dark border), selected Workspace ticket-list rows use the
+  neutral fill only with no border or focus perimeter, and selected rows in the
+  ticket sidebar, Quick Requests pane, Docs/Change Review navigators, and Pull
+  Requests left pane use the neutral grey fill-only sidebar fill with dark ink
+  and no selection border; the current workbench ticket is marked independently
+  in the sidebar; Markdown readers use the soft warm-grey `#EFECE4` surface;
+  breadcrumbs are inline page content with colored icons, subtle 1px slanted
+  separators, and no tab fill/border/shadow, far-left marker, or right-side
+  ribbing; destination page headings sit in a consistent 28px light-grey
+  `torOSPage` bar (2px radius, no border) aligned with the sidebar switcher,
+  with standard dark title text and zero top heading padding; sidebar list
+  padding is zero horizontally so dividers touch both sides; the persistent
+  ticket sidebar uses framed light-grey (`#DDDDDD`) top and bottom destination
+  panes around the warm-grey middle list inside the unframed `torOSSidebarSeam`
+  outer column, with no collapse toggle, gutter, or static Active Sessions
+  strip; bottom destinations use two
+  rows (full-width Workspaces above compact Ports, Repos, and an icon-only
+  26×26 Settings gear sized to its centered black gear with accessible label
+  `Settings`); sidebar destination items
+  and Create show no hover tooltips; pending native visual review.
+- [ ] Navigate from the persistent 280px ticket sidebar on every page and
+  workbench tab: Tickets/QRs switches the middle list, QRs shows last-7-days/
+  pinned requests grouped Last 48 hours / Last 7 days / Older with a 24-hour
+  badge, and in QRs mode a default-style **All Quick Requests** button below
+  the Create trigger opens the full Quick Requests page (there is no **All
+  Tickets** button). A divider separates the switcher from the full-width
+  **Create…** trigger (opens below), and two bottom rows hold Workspaces above
+  compact Ports, Repos, and the icon-only 26×26 Settings square sized to its
+  centered black gear with the active destination marked by a 2px dark border
+  and the selected breadcrumb icon
   carrying each destination's accent.
 - [ ] Open Settings with a Ticket-Sidebar-style sub-navigation pane for
-  **Models**, **Ports**, and **Repositories**, while keeping Ports and
-  Repositories as rail shortcuts into those unified Settings pages. The rail's
-  Settings heading carries a gear action for Models (no separate Settings row),
-  and its Ports/Repositories shortcut order matches the sidebar.
+  **Models**, **Ports**, and **Repositories**, while the sidebar Ports and
+  Repositories buttons open their unified Settings sections. The icon-only
+  sidebar Settings gear (26×26 black icon-only square, accessible label
+  `Settings`) opens Models.
+- [ ] Switch between Workspaces and Pull requests with the shared warm-grey
+  workbench tab design on the Workspaces page; Pull requests reuses the PR
+  browser/filters/paging and standalone review with `Workspaces / Pull
+  requests` and `Workspaces / Pull requests / Pull request review` breadcrumbs
+  and Back to the PR list.
 - [ ] Choose the default session model and a separate free OpenCode **Proposal
   model** from Settings > Models; use the proposal model for Quick Request,
   ticket, batch-ticket, and from-session proposals with scoped read-only
   permissions, and label the Quick Request review selector **Session model**.
 - [ ] Open a Workspace from the Workspaces page and return to it from the
   clickable Workspaces breadcrumb.
-- [ ] Find session-backed tickets in the separate sidebar Tickets panel (with a
+- [ ] Find session-backed tickets in the sidebar Tickets mode (with a
   screen-reader-only heading) using full-width subtle 2px `torOSSidebarRowLine`
   bottom separators between rows, with non-clickable group labels spaced apart from
   ticket text, and open their work sessions.
 - [ ] See each Workspace's outstanding ticket count on the Workspaces page.
-- [ ] Start new work using the Create menu at the bottom of the navigation.
+- [ ] Start new work using the Create menu in the ticket sidebar top pane below
+  the Tickets/QRs switcher and divider.
 - [ ] Select and copy static text cleanly; labels inside clickable controls
   remain non-selectable under the current toolkit.
 
@@ -333,22 +361,53 @@ usability review and native visual checks:
 - [ ] Simplify the ticket sidebar: remove the Recent/Workspaces tab bar, stack
   a separate Quick Requests panel above a Tickets panel with screen-reader-only
   section headings, use full-width 2px warm-grey bottom separators and
-  spaced non-clickable group labels instead of per-ticket arrows or tree connectors,
-  and remove the sidebar button linking to the full Quick Requests page.
+  spaced non-clickable group labels instead of per-ticket arrows or tree connectors.
+  (The one-list-per-mode Tickets/QRs switcher and the **All Quick Requests**
+  button below Create supersede the stacked-panel and no-link details; see
+  Navigation reorganization around the ticket sidebar below.)
 - [ ] Move Workspaces to a top-level destination page, open a Workspace's
   Tickets view from it, and make the **Workspaces** breadcrumb clickable.
 - [ ] Move the Quick Requests full list to a top-level destination.
-- [ ] Replace the top destination bar with a far-left icon navigation menu that
-  expands to text labels and remembers its state; pin Create at its bottom.
-- [ ] See tooltips on the **Workspaces toolbar** actions (not on navigation
-  rail destinations, Create, or the collapse/expand toggle), with rail icons
-  staying put when the rail expands.
-- [ ] Use short destination labels in the collapsed navigation rail while
-  keeping a `+` icon for Create.
-- [ ] Collapse the ticket sidebar to a 24px gutter with an expand/collapse
-  button only on the Change Review subpage, auto-expand it on every other
-  workbench tab, restore the full sidebar on return, and make the **Tickets**
-  breadcrumb return to the ticket browser without closing the work session.
+- [x] Superseded by Navigation reorganization around the ticket sidebar
+  (2027-01-01): the top destination bar and far-left collapsible navigation
+  rail/collapse controls were replaced by the persistent 280px ticket sidebar.
+- [ ] See tooltips on the **Workspaces toolbar** actions (not on sidebar
+  destinations or Create); the persistent sidebar stays fixed at 280px.
+- [x] Superseded by Navigation reorganization around the ticket sidebar
+  (2027-01-01): no collapsed rail labels or 24px ticket-sidebar gutter remain.
+- [ ] Keep the **Tickets** breadcrumb returning to the ticket browser without
+  closing the work session.
+
+## Navigation reorganization around the ticket sidebar (implemented, pending validation)
+
+Recorded in
+[next Go feature tasks](features/next-go-journeys.md#navigation-reorganization-around-the-ticket-sidebar-implemented-2027-01-01-pending-validation),
+implemented with focused headless tests and `go build ./...`, and unchecked
+pending user final review and native visual checks:
+
+- [ ] Replace the far-left navigation rail and sidebar collapse/gutter with a
+  persistent 280px ticket sidebar on every page and workbench tab: the
+  Tickets/QRs switcher sits at the top using the shared segmented control
+  styling (28px `torOSPage` track with 1px border, white raised selected
+  segment, flat transparent inactive segments), there is no **All Tickets**
+  button, and in QRs mode a full-width default **All Quick Requests** button
+  sits below the **Create…** trigger (so the top pane height legitimately
+  differs by mode while bottom destinations stay anchored). A divider separates
+  the switcher block from the full-width **Create…** trigger (opens below), and
+  bottom destinations use two rows: Workspaces above a compact
+  Ports/Repos/icon-only 26×26 black Settings gear row using default raised
+  buttons; all page headings use a consistent light-grey 28px heading bar
+  aligned with the sidebar switcher.
+- [ ] List eligible Quick Requests from the last 7 days or pinned in sidebar QRs
+  mode with created order, visible **Last 48 hours**/**Last 7 days**/**Older**
+  groups and dividers, a default-style **All Quick Requests** button below
+  Create, active row highlighting, and a 24-hour numeric badge on the QRs
+  control omitted at zero.
+- [ ] Move Pull Requests under a top Workspaces tab strip using the shared
+  warm-grey workbench tab design while reusing the existing PR
+  browser/filters/paging/review, retaining state across tab switches, and using
+  `Workspaces / Pull requests` and `Workspaces / Pull requests / Pull request
+  review` breadcrumbs with review Back.
 
 ## Go UI issue fixes (implemented, pending validation)
 
@@ -357,10 +416,10 @@ Recorded in
 implemented with focused headless/backend tests and native Wayland visual
 checks, and unchecked pending user final review:
 
-- [ ] Size the global Create popover consistently at 232px with full-width item
-  rows in both navigation-rail states, and fill the rail's inner row width in
-  both states: the expanded **Create…** trigger matches destination items, and
-  the collapsed trigger is a full-width 62×28px `+` button.
+- [x] Size the global Create popover consistently at 232px with full-width item
+  rows; the persistent sidebar's expanded **Create…** trigger fills the inner
+  row width. (The collapsed 62px rail trigger was superseded by Navigation
+  reorganization around the ticket sidebar, 2027-01-01.)
 - [ ] Avoid pointer/text-selection cursor flicker over buttons, clickable port
   summaries, Pull Request rows, and selectable text while keeping standalone
   static text selectable and copyable: remove focusable text nested in
@@ -377,14 +436,14 @@ checks, and unchecked pending user final review:
   `pageActionBar` origin directly below the heading frame, with Workspaces and
   Recent Tickets toolbars above their panels and Quick Requests no longer
   reserving an empty top message row or extra padding.
-- [ ] Auto-collapse the ticket sidebar to its 24px gutter only on the Change
-  Review subpage; auto-expand it on Ticket, OpenCode/tool terminal, and Docs
-  tabs, reset manual toggles on tab switches, and restore the automatic state
-  when reopening the workbench.
-- [ ] Open a top-level Recent Tickets screen from the **Tickets** navigation
-  entry across all Workspaces, ordered by modification time with Refresh,
-  Browse Workspaces, loading/empty/error states, and Open/Resume row actions,
-  without closing an active work session when leaving the work page.
+- [x] Superseded by Navigation reorganization around the ticket sidebar
+  (2027-01-01): the ticket sidebar remains 280px on Change Review and every
+  other tab; no collapse toggle or 24px gutter remains.
+- [ ] Open a top-level Recent Tickets screen (the top-level **Tickets**
+  destination; the sidebar **All Tickets** button was removed) across all
+  Workspaces, ordered by modification time with Refresh, Browse Workspaces,
+  loading/empty/error states, and Open/Resume row actions, without closing an
+  active work session when leaving the work page.
 - [ ] Keep Create ticket modal progress, steps, errors, and Workspace context
   pinned above the scrolling form and the **Create and start work** switch
   pinned above the footer in both steps; multiline modal inputs grow with
@@ -393,12 +452,12 @@ checks, and unchecked pending user final review:
 - [ ] Standardize the second sidebar across Workspaces, Pull Requests, and the
   Tickets shell with one shared flush geometry (no outer page frame, 280px
   sidebar pane, 8px internal pane padding, no sidebar/content gap) and framed
-  warm-grey panel treatment (2px border plus the shared shadow
-  border) while preserving the 24px collapsed ticket-work gutter and flush
-  terminal pages. The Tickets page's warm-grey outer sidebar seam adds no
-  padding of its own: its stacked warm-grey Quick Requests and Tickets panels
-  span the full 280px pane with the same 8px pane padding and content inset as
-  Pull Requests and Workspaces.
+  warm-grey panel treatment (2px border plus the shared shadow border) while
+  keeping the persistent 280px ticket sidebar and flush terminal pages. The
+  ticket sidebar's warm-grey outer seam adds no padding of its own: its
+  stacked light-grey top and destination panes around the warm-grey
+  mode-selected middle span the full 280px pane with the same 8px pane padding
+  and content inset as Pull Requests and Workspaces.
 - [ ] Give Tools menus clear script hierarchy: bold muted section headings and
   yellow-menu-blended group headings labeled **package.json scripts** and
   **Makefile targets**, with scripts indented under their heading text and
@@ -524,7 +583,7 @@ Verified with focused headless tests and native Wayland visual review:
 ## Ticket work sidebar highlighting and persistent ticket terminals (implemented and validated 2026-12-31)
 
 Implemented in the ticket worktree with focused headless/backend tests and
-native visual review of the active sidebar row and **Active Sessions** strip:
+native visual review of the active sidebar row:
 
 - [x] Keep ticket-started tool terminals and scripts alive for the app session
   while navigating to another ticket (including another Workspace) or page and
@@ -533,7 +592,7 @@ native visual review of the active sidebar row and **Active Sessions** strip:
   ownership, and cleanup runs on Workspace deletion, ticket cancel/restore, tab
   close, natural exit, and app shutdown.
 - [x] Keep the navigation rail's full 3px black right border visible on every
-  page, including the ticket sidebar's **Active Sessions** strip: reserve the
+  page and ticket sidebar: reserve the
   rail-shadow band before opaque page/sidebar content so panes start at
   `railRight + 3`.
 - [x] Give the active ticket row a static main-nav (`torOSNavPanel`) fill in
@@ -549,11 +608,11 @@ native visual review of the active sidebar row and **Active Sessions** strip:
   container border is removed only there and hover/selection fills reach both
   row edges with no background ring; standard `AppContextMenu` keeps its
   wrapper border so Change Review navigator rows stay aligned.
-- [x] Show a visible bold **Active Sessions** title in the ticket-work sidebar
-  controls strip beside the collapse toggle (`ticket-sidebar-title`) with the
-  main-nav `torOSNavPanel` strip fill; panel section headings remain
-  screen-reader only, and group-label rows use the sidebar divider fill
-  (`torOSSidebarRowLine`) so they recede into the pane.
+- [x] Removed the vestigial **Active Sessions** title strip from the
+  ticket-work sidebar after the persistent sidebar replaced the old collapse
+  toggle; the active ticket row marks the current session, panel section
+  headings remain screen-reader only, and group-label rows use the sidebar
+  divider fill (`torOSSidebarRowLine`) so they recede into the pane.
 - [x] Use the raised ghost icon button for the ticket-sidebar collapse control
   (1px `torOSControlBorder` perimeter + 2px `appButtonShadow` outset) instead
   of a flat borderless row button; the expanded strip uses 24×24px and the
@@ -581,6 +640,11 @@ native visual review of the active sidebar row and **Active Sessions** strip:
   passes.
 
 ## Sidebar collapse controls, modal Enter submission, and progress strip (implemented and validated 2026-12-31)
+
+> Sidebar collapse controls and the 24px ticket-work gutter described below were
+> superseded on 2027-01-01 by the persistent 280px ticket sidebar in
+> Navigation reorganization around the ticket sidebar. Modal Enter submission
+> and the progress strip remain current.
 
 Implemented in the ticket worktree with focused headless tests:
 

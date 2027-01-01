@@ -48,8 +48,8 @@ func SectionTitle(section string) string {
 	}
 }
 
-// SectionForDestination maps the Settings destination and its rail shortcuts
-// to unified Settings sections.
+// SectionForDestination maps the Settings destination and its sidebar
+// shortcuts to unified Settings sections.
 func SectionForDestination(destinationID string) (string, bool) {
 	switch destinationID {
 	case widgets.DestinationSettings:
@@ -82,8 +82,8 @@ func HeadingSpec(section string, onSettings func(gui.EventCtx)) widgets.PageHead
 	}
 }
 
-// Sidebar renders the unified Settings sub-navigation pane. Rail shortcuts for
-// Ports and Repositories open this same page with their section selected.
+// Sidebar renders the unified Settings sub-navigation pane. Sidebar shortcuts
+// for Ports and Repositories open this same page with their section selected.
 func Sidebar(section string, onSelect func(section string, ctx gui.EventCtx)) gui.View {
 	section = NormalizeSection(section)
 	return gui.Themed(widgets.AppSidebarTheme, func(*gui.Window) gui.View {
@@ -138,9 +138,8 @@ func Sidebar(section string, onSelect func(section string, ctx gui.EventCtx)) gu
 	})
 }
 
-// sidebarHeading uses the same visible strip treatment as the ticket sidebar's
-// Active Sessions heading: warm-grey sidebar fill and padding, bold 12px
-// sidebar-ink title, and an accessible heading role.
+// sidebarHeading renders the Settings sidebar heading strip: warm-grey sidebar
+// fill and padding, bold 12px sidebar-ink title, and an accessible heading role.
 func sidebarHeading() gui.View {
 	style := gui.CurrentTheme().TextStyleBodySmall.Bold()
 	style.Size = 12

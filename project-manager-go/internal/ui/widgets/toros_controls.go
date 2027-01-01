@@ -465,39 +465,59 @@ func AppProgressBar(cfg gui.ProgressBarCfg) gui.View {
 	return gui.ProgressBar(cfg)
 }
 
+// AppSegmentedControlHeight is the shared height of the two-state segmented
+// control track. Page heading bars use the same height so their edges align
+// with the sidebar switcher.
+const AppSegmentedControlHeight float32 = 28
+
 // AppSegmentOption is one half of the shared two-state TorOS hardware
 // segmented control.
 type AppSegmentOption struct {
-	ID       string
-	Label    string
-	Value    string
-	Selected bool
+	ID             string
+	Label          string
+	Value          string
+	Selected       bool
+	BadgeID        string
+	BadgeLabel     string
+	BadgeA11YLabel string
 }
 
 type AppSegmentedControlConfig struct {
 	ID        string
 	A11YLabel string
 	Width     float32
-	Options   []AppSegmentOption
-	Disabled  bool
-	OnSelect  func(value string, ctx gui.EventCtx)
+	// Fill stretches the track and its segments across the available width
+	// instead of using the fixed 156-176px control width.
+	Fill bool
+	// Background sets the track fill. Zero uses TorOSPage so sidebar callers
+	// can pass the lighter grey explicitly while other callers keep the
+	// default.
+	Background gui.Color
+	Options    []AppSegmentOption
+	Disabled   bool
+	OnSelect   func(value string, ctx gui.EventCtx)
 }
 
 // AppSegmentedControl renders a quiet neutral toggle track. The selected
 // segment uses the shared white default button style; inactive segments stay
-// flat and pick up the standard hover/press fill.
+// flat and pick up the standard light-control hover/press fill. Callers may
+// override the track background while keeping the shared border and segment
+// styling.
 func AppSegmentedControl(cfg AppSegmentedControlConfig) gui.View {
 	width := cfg.Width
-	if width <= 0 {
-		width = 164
+	if !cfg.Fill {
+		if width <= 0 {
+			width = 164
+		}
+		if width < 156 {
+			width = 156
+		}
+		if width > 176 {
+			width = 176
+		}
 	}
-	if width < 156 {
-		width = 156
-	}
-	if width > 176 {
-		width = 176
-	}
-	const height float32 = 28
+	sidebar := AppIsSidebarTheme()
+	height := AppSegmentedControlHeight
 	const inset float32 = 2
 	segmentWidth := (width - 2*inset) / 2
 	segmentHeight := height - 2*inset
@@ -507,6 +527,9 @@ func AppSegmentedControl(cfg AppSegmentedControlConfig) gui.View {
 		option := option
 		labelStyle := gui.CurrentTheme().TextStyleBody
 		labelStyle.Color = TorOSMenuInk
+		if sidebar {
+			labelStyle.Color = TorOSSidebarInk
+		}
 		labelStyle.Size = 12
 		if option.Selected {
 			labelStyle = labelStyle.Bold()
@@ -514,6 +537,24 @@ func AppSegmentedControl(cfg AppSegmentedControlConfig) gui.View {
 		label := gui.Text(gui.TextCfg{
 			Text: option.Label, TextStyle: labelStyle, Sizing: gui.FitFit,
 		})
+		labelContent := []gui.View{label}
+		if option.BadgeID != "" && option.BadgeLabel != "" {
+			badge := gui.BadgeCfg{
+				Label: option.BadgeLabel, TextStyle: gui.TextStyle{Size: 10},
+				Padding: gui.NewPadding(0, 4, 0, 4),
+				A11YCfg: gui.A11YCfg{A11YLabel: option.BadgeA11YLabel},
+			}
+			if sidebar {
+				badge.TextStyle.Color = TorOSSidebarInk
+				badge.Color = gui.ColorTransparent
+				badge.Padding = gui.NewPadding(0, 2, 0, 2)
+			}
+			labelContent = append(labelContent, gui.Row(gui.ContainerCfg{
+				ID: option.BadgeID, Sizing: gui.FitFit, Padding: gui.NoPadding,
+				VAlign:  gui.VAlignMiddle,
+				Content: []gui.View{gui.Badge(badge)},
+			}))
+		}
 		a11yState := gui.AccessStateNone
 		if option.Selected {
 			a11yState = gui.AccessStateSelected
@@ -534,15 +575,22 @@ func AppSegmentedControl(cfg AppSegmentedControlConfig) gui.View {
 			ID: option.ID, A11YCfg: gui.A11YCfg{A11YLabel: option.Label},
 			A11YRole: gui.AccessRoleRadioButton, A11YState: a11yState,
 			FocusDisabled: true, Disabled: cfg.Disabled,
-			Sizing: gui.FixedFixed, Width: segmentWidth, Height: segmentHeight,
+			Height:  segmentHeight,
 			Padding: gui.NoPadding, Radius: gui.RadiusPx(AppButtonCornerRadius),
 			HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
 			Content: []gui.View{gui.Row(gui.ContainerCfg{
 				Sizing: gui.FillFill, Padding: gui.NoPadding,
-				HAlign: gui.HAlignCenter, VAlign: gui.VAlignMiddle,
-				Content: []gui.View{label},
+				Spacing: gui.SpacingPx(4),
+				HAlign:  gui.HAlignCenter, VAlign: gui.VAlignMiddle,
+				Content: labelContent,
 			})},
 			OnClick: onClick,
+		}
+		if cfg.Fill {
+			buttonCfg.Sizing = gui.FillFixed
+		} else {
+			buttonCfg.Sizing = gui.FixedFixed
+			buttonCfg.Width = segmentWidth
 		}
 		var segment gui.View
 		if option.Selected {
@@ -560,10 +608,14 @@ func AppSegmentedControl(cfg AppSegmentedControlConfig) gui.View {
 		segments = append(segments, segment)
 	}
 
-	track := gui.Row(gui.ContainerCfg{
-		ID: cfg.ID, Sizing: gui.FixedFixed, Width: width, Height: height,
+	trackColor := cfg.Background
+	if !trackColor.IsSet() {
+		trackColor = TorOSPage
+	}
+	trackCfg := gui.ContainerCfg{
+		ID: cfg.ID, Height: height,
 		Padding: gui.NewPadding(inset, inset, inset, inset), Spacing: gui.NoSpacing,
-		VAlign: gui.VAlignMiddle, Color: TorOSPage,
+		VAlign: gui.VAlignMiddle, Color: trackColor,
 		SizeBorder: gui.BorderThin, ColorBorder: TorOSControlBorder,
 		Radius:    gui.RadiusPx(AppButtonCornerRadius),
 		Focusable: !cfg.Disabled, Disabled: cfg.Disabled,
@@ -614,6 +666,12 @@ func AppSegmentedControl(cfg AppSegmentedControlConfig) gui.View {
 			}
 		},
 		Content: segments,
-	})
-	return track
+	}
+	if cfg.Fill {
+		trackCfg.Sizing = gui.FillFixed
+	} else {
+		trackCfg.Sizing = gui.FixedFixed
+		trackCfg.Width = width
+	}
+	return gui.Row(trackCfg)
 }

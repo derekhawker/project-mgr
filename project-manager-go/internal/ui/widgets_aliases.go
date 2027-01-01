@@ -170,7 +170,6 @@ type appMotionState = widgets.AppMotionState
 var appMutedTextColor = widgets.AppMutedTextColor
 var appNavigationActionTheme = widgets.AppNavigationActionTheme
 var appNavigationDestinations = widgets.AppNavigationDestinations
-var appNavigationTheme = widgets.AppNavigationTheme
 var appNoShadow = widgets.AppNoShadow
 var appPopover = widgets.AppPopover
 var appPopoverActionRow = widgets.AppPopoverActionRow
@@ -219,6 +218,8 @@ var appSecondaryTextColor = widgets.AppSecondaryTextColor
 type appSegmentOption = widgets.AppSegmentOption
 
 var appSegmentedControl = widgets.AppSegmentedControl
+
+const appSegmentedControlHeight = widgets.AppSegmentedControlHeight
 
 type appSegmentedControlConfig = widgets.AppSegmentedControlConfig
 
@@ -342,8 +343,6 @@ var progressStatusTextColor = widgets.ProgressStatusTextColor
 
 const secondSidebarColumnWidth = widgets.SecondSidebarColumnWidth
 
-var secondSidebarFlushSidebar = widgets.SecondSidebarFlushSidebar
-
 const secondSidebarGap = widgets.SecondSidebarGap
 const secondSidebarInset = widgets.SecondSidebarInset
 
@@ -363,9 +362,6 @@ var simplePageHeading = widgets.SimplePageHeading
 var sortedSelectOptions = widgets.SortedSelectOptions
 var stableWidgetID = widgets.StableWidgetID
 var terminalLoadingSkeleton = widgets.TerminalLoadingSkeleton
-
-const ticketWorkSidebarColumnWidth = widgets.TicketWorkSidebarColumnWidth
-const ticketWorkSidebarGutterWidth = widgets.TicketWorkSidebarGutterWidth
 
 var torOSAccent = widgets.TorOSAccent
 var torOSActive = widgets.TorOSActive
@@ -434,7 +430,6 @@ var torOSProgressStripFill = widgets.TorOSProgressStripFill
 var torOSProgressStripInk = widgets.TorOSProgressStripInk
 var torOSMuted = widgets.TorOSMuted
 var torOSNavPanel = widgets.TorOSNavPanel
-var torOSNavRailShadow = widgets.TorOSNavRailShadow
 var torOSNavRowBorder = widgets.TorOSNavRowBorder
 var torOSOchre = widgets.TorOSOchre
 var torOSPage = widgets.TorOSPage
@@ -457,7 +452,6 @@ var torOSRailHover = widgets.TorOSRailHover
 var torOSRailInk = widgets.TorOSRailInk
 var torOSRailPressed = widgets.TorOSRailPressed
 var torOSRed = widgets.TorOSRed
-var torOSRibLine = widgets.TorOSRibLine
 var torOSRowLine = widgets.TorOSRowLine
 var torOSScrollGroove = widgets.TorOSScrollGroove
 var torOSScrollGrooveDark = widgets.TorOSScrollGrooveDark
@@ -523,5 +517,4 @@ type wizardProgressRow = widgets.WizardProgressRow
 
 var wizardStepBreadcrumb = widgets.WizardStepBreadcrumb
 var workPageHeadingSpec = widgets.WorkPageHeadingSpec
-var workspaceShellPageLayout = widgets.WorkspaceShellPageLayout
 var workspaceTicketsHeadingSpec = widgets.WorkspaceTicketsHeadingSpec

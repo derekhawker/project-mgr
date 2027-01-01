@@ -689,17 +689,18 @@ func TestPullRequestReviewRestoresBrowserScrollOffsets(t *testing.T) {
 			State: "OPEN", BaseRefOid: "base", HeadRefOid: "head",
 		})
 	}
-	state := &appState{dataPath: dbPath}
+	state := &appState{
+		dataPath: dbPath, showWorkspaces: true, showPullRequests: true,
+		quickRequests: quickRequestState{loaded: true},
+	}
 	state.pullRequests = pullRequestsState{
 		scope: "recent", filters: defaultPullRequestFilters(), authors: map[string]bool{},
 		candidates: candidates, selectedKey: pullRequestCandidateKey(selected), rows: rows,
 	}
 	w := gui.NewTestWindow(t, gui.WindowCfg{
-		State: state, Width: 800, Height: 260,
+		State: state, Width: 1100, Height: 600,
 		OnInit: func(w *gui.Window) {
-			w.SetView(func(win *gui.Window) gui.View {
-				return pullRequestsPage(win, gui.State[appState](win))
-			})
+			w.SetView(ticketView)
 		},
 	})
 	w.TestRender(nil)

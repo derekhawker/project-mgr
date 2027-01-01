@@ -115,6 +115,7 @@ func (s *appState) loadRecentTickets(window *gui.Window) {
 // ticket list loads quietly in the background.
 func (s *appState) openTicketForWork(window *gui.Window, w workspace, filename string) {
 	s.pendingWorkName = ""
+	s.sidebarMode = sidebarModeTickets
 	s.activeQuickRequestID = ""
 	s.quickPage = quickRequestPageState{}
 	s.showQuickRequests = false
@@ -137,7 +138,6 @@ func (s *appState) openTicketForWork(window *gui.Window, w workspace, filename s
 			// The ticket is already opening; reveal its work page while the
 			// pending launch completes.
 			s.showWorkPage = true
-			s.resetTicketWorkSidebarForTab()
 			s.selected = []string{filename}
 			s.focusActiveWorkTerminal(window)
 			return

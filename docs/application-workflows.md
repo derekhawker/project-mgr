@@ -57,7 +57,7 @@ the independent Quick Request proposal and session flow remains current.
 
 ## Pull Requests
 
-The pinned **Pull Requests** navigation button opens a standalone browser, not a ticket workbench. A compact searchable Workspace and GitHub repository list sits beside the selected Workspace's PR list, following the Workspace Tickets split-list pattern. Recent options have an active draft, in-progress, or blocked ticket, or a ticket created, archived, or completed in the last 30 days; All Workspaces includes older options. Completion requires a valid RFC 3339 `completed_at` on a done ticket; an unarchived historic done ticket without it does not qualify by completion, even if recently edited. Archived tickets use `archived_at`, falling back to file mtime when unavailable. The ticket-management workflow writes `completed_at` on completion; the app does not infer or backfill it.
+The **Pull requests** tab at the top of the **Workspaces** destination opens the PR browser, not a ticket workbench; its breadcrumb reads `Workspaces / Pull requests`, and review reads `Workspaces / Pull requests / Pull request review` with Back returning to the PR list inside the Workspaces tab. A compact searchable Workspace and GitHub repository list sits beside the selected Workspace's PR list, following the Workspace Tickets split-list pattern. Recent options have an active draft, in-progress, or blocked ticket, or a ticket created, archived, or completed in the last 30 days; All Workspaces includes older options. Completion requires a valid RFC 3339 `completed_at` on a done ticket; an unarchived historic done ticket without it does not qualify by completion, even if recently edited. Archived tickets use `archived_at`, falling back to file mtime when unavailable. The ticket-management workflow writes `completed_at` on completion; the app does not infer or backfill it.
 
 GitHub PR results load in bounded pages through `gh`. State, author, draft, and sort filters are global preferences; changing a filter starts a new query. Author options come from loaded PRs rather than a separate lookup. Selecting a PR opens its locally generated merge-base-to-head diff in a standalone read-only Change Review panel without local working-tree changes. The shared panel provides the navigator, layers, search, local in-memory Viewed toggles, split/continuous virtualized diff, line-change counts, and merge-base-to-head full-context loading while hiding workspace-only Refresh, Rules, and context menus; Back restores the list and its place. The existing ticket Change Review remains independent.
 
@@ -111,8 +111,8 @@ and shows the `Workspaces / <Workspace> / Tickets / Terminal` breadcrumb. Its
 shells never appear in the ticket workbench tab strip, and opening the ticket
 workbench hides the page without stopping them; the **Tickets** breadcrumb
 also returns to the ticket browser, and Tools → **Open in terminal** reopens the
-page. Navigating to another rail destination or selecting the Workspace from
-the Workspaces page hides the page while keeping its shells alive; Tools →
+page. Navigating to another sidebar destination or selecting the Workspace
+from the Workspaces page hides the page while keeping its shells alive; Tools →
 **Open in terminal** reopens the page with those shells. Switching to another Workspace or
 deleting it closes its Workspace terminals and clears the page. Closing a tab
 stops that shell and selects a neighboring tab; closing or exiting the last
@@ -704,7 +704,7 @@ runtime or report a recoverable conflict for the user.
 
 ### 7.0 Inspect listening ports
 
-The unified Settings > Ports section (opened from the Ports rail shortcut or
+The unified Settings > Ports section (opened from the sidebar Ports shortcut or
 Settings > Ports, always with the Settings sidebar) inspects TCP listeners on Linux and macOS without elevation. It
 refreshes on open and on explicit refresh. The OS may hide process
 details from the current user; unknown or inaccessible fields remain explicitly
@@ -731,7 +731,7 @@ inferred.
 
 | Step | Actor    | Action                                                                                                                                                                                                        | Result                                                                                                                                                                                                                              |
 | ---: | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|    1 | User     | Opens the unified **Settings > Repositories** section from the Repositories rail shortcut or Settings and uses **Add directories** to select one or more folders with the native folder picker.                                                      | The GUI sends only those explicit paths to Rust.                                                                                                                                                                                    |
+|    1 | User     | Opens the unified **Settings > Repositories** section from the sidebar Repositories shortcut or Settings and uses **Add directories** to select one or more folders with the native folder picker.                                                      | The GUI sends only those explicit paths to Rust.                                                                                                                                                                                    |
 |    2 | Rust     | Runs traversal and Git discovery on a bounded blocking worker; canonicalizes selected roots, but does not follow child directory symlinks.                                                                    | The UI/startup thread remains available while filesystem work runs.                                                                                                                                                                 |
 |    3 | Rust/Git | Prunes common dependency, generated-output, and build directory names during broad traversal; stops at Git markers and verifies candidates with one `git rev-parse --show-toplevel --git-common-dir` process. | The managed project and repository-library trees are excluded; invalid or ambiguous/non-UTF-8 Git output is not cataloged; linked worktrees and submodules are excluded, while independent separate-Git-dir checkouts are eligible. |
 |    4 | Rust     | De-duplicates by canonical repository path and retires absent active entries only after a complete scan; incomplete roots do not trigger cleanup.                                                             | A move creates a path-keyed entry at the new location; old catalog history and workspace bindings remain attached to the old entry. Repository files are never deleted.                                                             |

@@ -112,9 +112,9 @@ Use a continuous changed-file list beside a scrollable multi-file diff:
   the base ref with short ID and the short merge base. Full file context expands
   merge-base-to-head using the hardened PR inspection environment with the same
   size, line, UTF-8, and binary guards. Navigator geometry is panel-aware: the
-  PR page uses full-page width minus content padding, while workspace Change
-  Review and Docs subtract the ticket sidebar width when it is visible (ticket
-  work pages collapse it to a 24px gutter).
+  PR review page uses its page content width beside the persistent ticket
+  sidebar, while workspace Change Review and Docs subtract the persistent
+  ticket sidebar width; the sidebar never collapses to a gutter.
 - Show category accordion groups in alphabetical order, each containing its
   normal file tree. Show branch files directly, without a redundant Branch
   changes group; retain the Local changes group when present. Keep empty

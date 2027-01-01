@@ -73,11 +73,11 @@ func TestTicketToolTerminalPersistsAcrossTicketNavigation(t *testing.T) {
 		t.Fatal("cross-workspace ticket workbench leaked another Workspace ticket's tool tab")
 	}
 
-	// Visiting a top-level rail destination keeps running ticket terminals
-	// alive; returning to the owning ticket restores its tool tab and process.
-	navigationTestClick(t, w, "nav-tickets")
+	// Visiting a sidebar destination keeps running ticket terminals alive;
+	// returning to the owning ticket restores its tool tab and process.
+	navigationTestClick(t, w, "nav-workspaces")
 	if !tool.Term.Alive() || len(state.toolTerminals) != 1 || state.toolTerminals[0] != tool {
-		t.Fatalf("rail page navigation closed the ticket tool terminal: tools=%d alive=%v",
+		t.Fatalf("sidebar navigation closed the ticket tool terminal: tools=%d alive=%v",
 			len(state.toolTerminals), tool.Term.Alive())
 	}
 	state.openTicketForWork(w, state.workspaces[0], "ticket.md")

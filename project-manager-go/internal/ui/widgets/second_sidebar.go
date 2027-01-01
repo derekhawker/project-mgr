@@ -8,8 +8,6 @@ import "github.com/go-gui-org/go-gui/gui"
 // Distinct panes separate with their own 2px border and elevation shadow
 // rather than loose outer whitespace.
 const (
-	TicketWorkSidebarGutterWidth float32 = 24
-
 	SecondSidebarWidth   float32 = 280
 	SecondSidebarPadding float32 = 8
 	SecondSidebarGap     float32 = 0
@@ -18,9 +16,6 @@ const (
 	// SecondSidebarColumnWidth is the horizontal space consumed by the
 	// padded sidebar pane and the gap before content on flush pages.
 	SecondSidebarColumnWidth = SecondSidebarInset + SecondSidebarWidth + SecondSidebarGap
-	// TicketWorkSidebarColumnWidth includes the collapsed 24px ticket-work
-	// gutter in the same shared frame/gap geometry.
-	TicketWorkSidebarColumnWidth = SecondSidebarInset + TicketWorkSidebarGutterWidth + SecondSidebarGap
 )
 
 type SecondSidebarPaneConfig struct {
@@ -101,21 +96,6 @@ func SecondSidebarLayout(id string, sidebar, content gui.View) gui.View {
 		ID: id, Sizing: gui.FillFill, Padding: gui.NoPadding,
 		Spacing: gui.SpacingPx(SecondSidebarGap), SizeBorder: gui.NoBorder,
 		Content: items,
-	})
-}
-
-// SecondSidebarFlushSidebar keeps a sidebar on a flush terminal page aligned
-// with the shared PageBodyInset frame while leaving the content flush to the
-// right and bottom window edges.
-func SecondSidebarFlushSidebar(sidebar gui.View) gui.View {
-	if sidebar == nil {
-		return nil
-	}
-	return gui.Column(gui.ContainerCfg{
-		Sizing:     gui.FitFill,
-		Padding:    gui.NewPadding(0, 0, SecondSidebarInset, SecondSidebarInset),
-		SizeBorder: gui.NoBorder,
-		Content:    []gui.View{sidebar},
 	})
 }
 

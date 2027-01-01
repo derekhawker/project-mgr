@@ -35,8 +35,8 @@ func (s *appState) workspaceActiveToolTerminal() *toolTerminal {
 }
 
 // workspaceTerminalShown reports whether the Workspace terminal page is the
-// current Tickets-destination surface. Switching rail destinations or opening
-// the ticket workbench hides it without stopping its terminals.
+// current ticket-shell surface. Switching destinations or opening the ticket
+// workbench hides it without stopping its terminals.
 func (s *appState) workspaceTerminalShown() bool {
 	if !s.workspaceTerminal.Visible || s.workspaceTerminal.WorkspaceID == "" {
 		return false

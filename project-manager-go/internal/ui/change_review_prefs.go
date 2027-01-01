@@ -457,13 +457,9 @@ func navigatorContentWidth(window *gui.Window) float32 {
 	if windowWidth <= 0 {
 		windowWidth = 1100
 	}
-	sidebarWidth := secondSidebarColumnWidth
-	if window != nil && ticketWorkSidebarCollapsed(gui.State[appState](window)) {
-		sidebarWidth = ticketWorkSidebarColumnWidth
-	}
-	// Ticket-work pages use the flush page frame, so the splitter fills the
-	// workspace pane right up to the sidebar border.
-	content := float32(windowWidth) - navigationRailWidthForWindow(window) - sidebarWidth
+	// The persistent 280px ticket sidebar is the only app navigation column;
+	// the splitter fills the workspace pane right up to its border.
+	content := float32(windowWidth) - secondSidebarColumnWidth
 	if content < 120 {
 		content = 120
 	}
@@ -478,8 +474,8 @@ func navigatorAvailableWidth(window *gui.Window) float32 {
 	return available
 }
 
-// navigatorPageContentWidth is the content width of a top-level destination
-// page (Pull Requests review), which has no workspace sidebar.
+// navigatorPageContentWidth is the content width of a page laid out beside
+// the persistent ticket sidebar.
 func navigatorPageContentWidth(window *gui.Window) float32 {
 	windowWidth := 0
 	if window != nil {
@@ -488,7 +484,7 @@ func navigatorPageContentWidth(window *gui.Window) float32 {
 	if windowWidth <= 0 {
 		windowWidth = 1100
 	}
-	content := float32(windowWidth) - navigationRailWidthForWindow(window) - workspaceContentPadding
+	content := float32(windowWidth) - secondSidebarColumnWidth - workspaceContentPadding
 	if content < 120 {
 		content = 120
 	}

@@ -29,5 +29,6 @@ paths:
   lockfiles, in Git-object discovery and at launch. Never inspect lockfiles
   outside the managed checkout. Keep head re-verification, ownership/lock
   checks, definition-clean validation, and checkout reuse intact.
-- Closing a PR tool terminal (Back or leaving Pull Requests) must kill the PTY
-  process group so interactive shells and running tool children do not leak.
+- Closing a PR tool terminal (Back, switching to the Workspaces tab, or leaving
+  the Workspaces Pull requests tab) must kill the PTY process group so
+  interactive shells and running tool children do not leak.

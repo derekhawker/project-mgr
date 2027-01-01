@@ -1,9 +1,9 @@
 # TorOS design system
 
 The Go Project Manager UI uses a TorOS-inspired desktop look: light-grey work
-surfaces and navigation rail, slightly darker warm-grey sidebars and file panes
-(`#C2C2BC`), pale-yellow menus, neutral light-surface selection and lighter
-neutral-grey sidebar selection, crisp hardware controls, and strong
+surfaces and persistent ticket sidebar, slightly darker warm-grey sidebars and
+file panes (`#C2C2BC`), pale-yellow menus, neutral light-surface selection and
+lighter neutral-grey sidebar selection, crisp hardware controls, and strong
 borders/elevation between distinct features. Inputs and default buttons stay
 white. The reference is a visual guide, not a copied asset set.
 
@@ -21,9 +21,7 @@ and ticket sidebar.
 | Default page/window surface | `torOSPage` | `#DDDDDD` |
 | Sidebar, file pane | `torOSSidebar` | `#C2C2BC` |
 | Menu/popover/tooltip pane | `torOSMenuPanel` | `#F5F0D0` |
-| Main navigation rail body | `torOSNavPanel` | `#DDDDDD` |
-| Navigation rail ink | `torOSRailInk` | `#15150F` |
-| Navigation rail hover / press | `torOSRailHover` / `torOSRailPressed` | `#ECECE8` / `#DCDCD8` |
+| Active ticket sidebar row fill | `torOSNavPanel` | `#DDDDDD` |
 | Ticket sidebar seam | `torOSSidebarSeam` | `#A8A8A1` |
 | Light-surface selected fill / hover / press | `torOSSelectionFill` / `torOSSelectionHover` / `torOSSelectionPressed` | `#CCCCC6` / `#D6D6D0` / `#BDBDB7` |
 | Light-surface selected edge | `torOSSelectionBorder` | `#454541` (`torOSAccent`) |
@@ -90,80 +88,81 @@ no selection border.
   tracks or controls whose radius is half their height. Checkbox wells are
   square.
 
-## Window title bar in the navigation rail
+## Ticket sidebar and second sidebars
 
-The top of the far-left rail uses the TorOS window-title treatment as a
-seamless strip instead of a framed tile:
-
-- `navigation-title-bar` and `navigation-rail-top` have transparent,
-  borderless faces (`torOSTitleBarFill` only) with no blue outer frame or grey
-  inner bevel frame. The whole heading strip is a flat, borderless,
-  shadowless clickable disclosure control (`navigation-toggle`).
-- A bold 12px title (**PM** collapsed, **Project Manager** expanded), a flat
-  chevron indicator (`chevronRight` collapsed, `chevronLeft` expanded), and a
-  vertically ribbed grey field (`torOSWindowTitleBarRibbing`, 1px `#AAAAAA`
-  ticks) in the expanded state.
-- Keep the chevron, destination icons, and Create icon on the same fixed
-  rail icon column in both rail states (heading padding `4px` vertical,
-  `16px` left, `9px` right). Selected destination items compensate for their
-  2px border versus the resting 1px border so content never shifts.
-
-## Navigation rail and sidebars
-
-- Rail: light-grey `torOSNavPanel` (`#DDDDDD`) body with dark `torOSRailInk`
-  text, 76px collapsed with short labels (**Tix**, **QRs**, **Wksp**, **PRs**,
-  **Ports**, **Repo**), 196px expanded with icons and full labels. Hover/press
-  use the light-grey rail tokens. Active item uses the neutral
-  `torOSSelectionFill` (`#CCCCC6`) with dark ink and a uniformly 2px dark
-  `torOSAccent` outer border, with no inset focus outline; expanded destination
-  icons use the destination accent (pressed shade when selected). The seamless
-  `torOSTitleBarFill` (`#DDDDDD`) TorOS title strip stays at the top of the
-  rail. Draw a single **3px opaque black shadow** down the full right edge in
-  both states, with no blur or second pane shadow. No rail tooltips.
-- Stack the warm-grey (`torOSSidebar`, `#C2C2BC`) Quick Requests and Tickets
-  panels full-width. Show `torOSSidebarSeam` (`#A8A8A1`) only between them.
-  The collapsible heading and the entire 24px collapsed gutter, including the
-  toggle, use `torOSSidebar`; center the chevron in a target of at least
-  24×24px and use dark ink and subtle dark hover/press overlays. Build every sidebar widget inside the scoped
-  `appSidebarTheme` so factory-resolved ink, hover, selection, icon, and badge
-  colors resolve against the warm-grey ground.
+- The persistent 280px ticket sidebar replaces the removed navigation rail.
+  Its outer `ticket-sidebar` column is an unframed `torOSSidebarSeam`
+  (`#A8A8A1`) seam with zero padding and 6px spacing around three framed panes
+  (2px border plus `torOSElevationShadow`): top (`ticket-sidebar-top`) on the
+  former navigation sidebar's light-grey `torOSPage` (`#DDDDDD`) background,
+  holding the Tickets/QRs segmented control, a full-width `torOSSidebarRowLine`
+  divider, the full-width labeled **Create…** popover trigger, the full-width
+  default destination button **All Quick Requests** directly below Create in
+  QRs mode only; the mode-selected warm-grey `torOSSidebar` (`#C2C2BC`) middle list
+  filling remaining height; and the bottom `ticket-sidebar-destinations` pane
+  on a light-grey `torOSPage` background behind its buttons.
+  Tickets mode's top pane has no mode destination button (there is no **All
+  Tickets** button), so the top pane height legitimately differs by mode while
+  the bottom destinations stay anchored. The sidebar segmented control uses the
+  shared segmented control styling: a 28px `torOSPage` track with a 1px
+  `torOSControlBorder` perimeter, 2px radius, white raised selected segment,
+  and flat transparent inactive segments with light-control hover/press.
+  Bottom destinations use two rows: full-width **Workspaces** above one compact
+  line of **Ports**, **Repos**, and the icon-only **Settings** gear (a 26×26
+  square sized to its centered black `torOSSidebarInk` gear, with no visible
+  text and accessible label **Settings**). Destinations use the default raised
+  button variant: white face, 1px `torOSControlBorder`, 2px outset shadow, and
+  `torOSControlHover` / `torOSActive` hover/press. Active destinations keep the
+  default face with dark bold ink and a uniformly 2px dark `torOSAccent` outer
+  border. Destination accents color their icons. Sidebar destinations and
+  Create have no hover tooltips. There is no collapse toggle or gutter.
+- Build every sidebar widget inside the scoped `appSidebarTheme` so
+  factory-resolved ink, hover, selection, icon, and badge colors resolve
+  against the warm-grey ground.
 - Keep Workspace group labels non-clickable and muted dark ink. Selected
   Workspace and ticket sidebar rows use the lighter neutral-grey
   `torOSSidebarSelected` (`#D2D2CC`) fill and dark `torOSSidebarInk` text with
   no selection border or focus perimeter; text and icons do not move when
   selection changes. Sidebar rows and tree guides use `torOSSidebarRowLine`
   (`#9C9C95`, darker than the `#C2C2BC` sidebar fill) / `torOSSidebarTreeLine`;
-  decorative sidebar icons and
-  readable badges use the `torOSSidebarIcon*` accents. Inputs inside
-  sidebars stay white with dark text/placeholder ink and muted labels.
-  Menus opened from a sidebar keep the pale-yellow menu pane and dark
-  menu ink.
+  decorative sidebar icons and readable badges use the `torOSSidebarIcon*`
+  accents. Inputs inside sidebars stay white with dark text/placeholder ink and
+  muted labels. Menus opened from a sidebar keep the pale-yellow menu pane and
+  dark menu ink.
 - Shared second-sidebar geometry: **no outer page frame**, 280px sidebar,
   8px internal pane padding, **no gap** between sidebar and content, and
   full-bleed pane wrappers so scrollbars sit flush at the pane edge. Distinct
   panes separate by their own 2px border (`torOSSidebarSeam` on
   sidebar/file panes) and elevation shadow.
 - Change Review and Docs file navigators, the Pull Requests workspace pane,
-  and the Quick Requests rail use the same warm-grey framed pane treatment.
-  Workspaces, Pull Requests, and Tickets share the same geometry through
-  `internal/ui/widgets/second_sidebar.go`.
+  and the Quick Requests sidebar pane use the same warm-grey framed pane
+  treatment. Workspaces, Pull Requests, and Tickets share the same geometry
+  through `internal/ui/widgets/second_sidebar.go`; the persistent sidebar sits
+  beside them as the app-wide shell column.
 
 ## Page layout and density
 
 - Pages sit on the light-grey `torOSPage` (`#DDDDDD`) background. Page headings use the shared
-  `pageHeadingFrame` (8px top/side inset, zero bottom inset) and a flat masthead
-  with an inline breadcrumb trail: transparent crumbs with no fill, border,
-  radius, or shadow; small colored icons; subtle 1px light-grey slanted
-  separators (`torOSDivider`); muted ancestors; and a dark bold selected title
-  with the destination-accent icon. Crumbs read as page context, not raised
-  tabs or buttons. There is no far-left heading marker.
+  `pageHeadingFrame` (8px top/side inset, zero bottom inset) and a consistent
+  28px light-grey `torOSPage` heading bar (2px radius, no border) aligned with
+  the sidebar switcher in the right content column. In a 1100×720 ticket-view
+  window the bar is x=291 y=11 w=798 h=28 with heading content around x=296,
+  vertically centered. Inside it, render an inline breadcrumb trail: transparent
+  crumbs with no fill, border, radius, or shadow; small colored icons; subtle
+  1px light-grey slanted separators (`torOSDivider`); muted ancestors; and a
+  dark bold selected title with the destination-accent icon. Crumbs read as
+  page context, not raised tabs or buttons. There is no far-left heading marker.
+  Preserve every page heading, including the Workspaces title **Workspaces**
+  and **Workspaces / Pull requests**.
 - Keep the masthead's empty right side empty: do not add ribbing, stripes,
-  rails, or other decoration to the right of the breadcrumb trail. The
-  masthead stays flat on the light-grey page background with only the inline
-  crumbs.
-- Workspace-shell headings span both panes. Keep ancestor crumbs clickable:
-  **Tickets** returns to the Workspace browser; the rail opens **Recent
-  tickets** across Workspaces. Neither closes the active session.
+  rails, or other decoration to the right of the breadcrumb trail. The heading
+  bar stays a plain light-grey `torOSPage` fill with only the inline crumbs.
+- Page headings sit in the right content column beside the persistent ticket
+  sidebar. Keep ancestor crumbs clickable: **Tickets** returns to the
+  Workspace browser; **Workspaces** opens the Workspaces destination. Neither
+  closes the active session. Pull Requests under Workspaces uses
+  `Workspaces / Pull requests` and `Workspaces / Pull requests / Pull request
+  review` with clickable ancestors.
 - Keep page bodies flush right/bottom. Apply insets **once**, inside the
   component that owns the content. Do not stack pane, scroll and row padding.
 
@@ -222,9 +221,10 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
 
 - Use primary for **Create ticket** and form confirmation, danger for Delete,
   Remove, Discard and Stop (including icons), ghost for quiet actions such as
-  Cancel, and default for ordinary tools. The rail title strip and ticket
-  sidebar collapse toggle are flat disclosure controls without a raised bevel
-  or shadow. Recessed controls reverse the lighting: dark top/left only.
+  Cancel, and default for ordinary tools. Sidebar bottom destination buttons are
+  standard default-variant raised buttons; the sidebar Create trigger is a
+  raised labeled popover trigger. Recessed controls reverse the lighting: dark
+  top/left only.
 - **Hover:** change only the face (`#F2F2ED` neutral, lighter blue/red for
   semantic actions). **Press:** remove outset depth, darken the face and move
   content 1px down/right within a fixed footprint. **Disabled:** mute ink and
@@ -238,12 +238,14 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
   cancels the action. Keyboard and assistive activation still run immediately.
   Route new pointer controls through the shared wrappers or
   `appClickOnRelease`; do not fire actions directly from press-time `OnClick`.
-- **Flat controls:** use dedicated row, tab, menu and rail treatments, never
-  ghost action shells. `appListRowButton` keeps lists and trees flat. For
-  selected rows and nav items on light surfaces, `appSelectedButton` draws one
-  uniform 2px `#454541` outer edge with the neutral `torOSSelectionFill`
-  (`#CCCCC6`) fill and dark ink; reserve the edge inside the footprint so
-  labels stay put. Selected ticket rows in the Workspace ticket list and other
+- **Flat controls:** use dedicated row, tab, menu, and sidebar treatments,
+  never ghost action shells. `appListRowButton` keeps lists and trees flat. For
+  selected rows on light surfaces, `appSelectedButton` draws one uniform 2px
+  `#454541` outer edge with the neutral `torOSSelectionFill` (`#CCCCC6`) fill
+  and dark ink; reserve the edge inside the footprint so labels stay put.
+  Sidebar bottom destination buttons instead use the default raised white
+  variant (selected keeps dark bold ink and a 2px dark outer border with the
+  standard default hover/press palette). Selected ticket rows in the Workspace ticket list and other
   light list surfaces use `appListRowButtonHighlight` / `appSelectedFillButton`
   for the neutral grey fill only, with no selected-state border;
   `appSelectedFillTheme` also disables the outside focus ring so clicking or
@@ -258,16 +260,18 @@ and a 5–6px icon gap. Give icon-only actions accessible names.
 
 ### Ticket workbench tabs
 
-- Put the tabs in one shallow neutral `#DDDDDD` strip with a 1px
-  `torOSControlBorder` perimeter and no layered recess. Center 28px tabs and
+- Put ticket workbench tabs and Workspaces/Pull requests tabs in one shallow
+  `torOSSidebar` (`#C2C2BC`) strip with a 1px `torOSSidebarRowLine` perimeter
+  and no layered recess, matching the ticket sidebar. Center 28px tabs and
   toolbar controls on the same line. Wrap whole tabs at narrow widths.
-- Inactive tabs are flat ghost buttons with regular weight, `torOSControlHover`
-  hover, and pressed fill feedback. Raise only the selected tab: shared white
-  default-button face, 1px `torOSControlBorder`, hard 2px `#858580` right/bottom
-  outset shadow, and bold label—never a dark focus or selection border. Size
-  for the bold label in both states. Keep a 20–24px close target inside each
-  closeable tab, separate from activation. Closing an inactive terminal must
-  not select it. Ticket, Change Review and Docs have no close target.
+- Inactive tabs are flat ghost buttons with regular weight, `torOSSidebarHover`
+  hover, and `torOSSidebarPressed` fill feedback. Raise only the selected tab:
+  shared white default-button face, 1px `torOSControlBorder`, hard 2px
+  `#858580` right/bottom outset shadow, and bold label—never a dark focus or
+  selection border. Size for the bold label in both states. Keep a 20–24px
+  close target inside each closeable tab, separate from activation. Closing an
+  inactive terminal must not select it. Ticket, Change Review and Docs have no
+  close target.
 - Keep **New terminal** on the left, **Restart** (when available) and **Tools**
   on the right. Use tooltips and accessible names to distinguish New terminal
   from global Create and Restart from list Refresh. The dark terminal fills
@@ -328,16 +332,23 @@ and stay as separate stacked strips in the content column:
   long labels such as the default model name never spill into adjacent
   controls. Do not call `gui.Select` or `gui.Combobox` directly.
 
-### Active / Archived ticket scope
+### Segmented controls
 
-- Use one 164×28px segmented control (156–176px wide as needed) on a plain
-  `#DDDDDD` neutral track with a 1px `torOSControlBorder` perimeter. Inset the
-  two equal hit areas 2px total from the outer bounds (80×24px each at 164px).
-  No gap, recess, blue face, or separate button frames.
+- Workspace ticket Active/Archived uses one 164×28px segmented control
+  (156–176px wide as needed) on a plain `#DDDDDD` neutral track with a 1px
+  `torOSControlBorder` perimeter. Inset the two equal hit areas 2px total from
+  the outer bounds (80×24px each at 164px). No gap, recess, blue face, or
+  separate button frames. The sidebar Tickets/QRs switcher uses this same
+  shared control and styling (`AppSegmentedControlConfig` with `Fill: true` and
+  explicit `Background: torOSPage`, 28px track height `AppSegmentedControlHeight`,
+  `FillFixed` sizing so the 1px border keeps the outer track at 28px; zero
+  `Background` defaults to `TorOSPage`), not a sidebar-specific two-tone
+  treatment.
 - Only the selected half uses the shared white default button face, 1px
   `torOSControlBorder`, and bold `#15150F` label. The other half stays a ghost
-  button with regular dark text and `torOSControlHover` on hover. Selection
-  never shifts labels, resizes the track, or adds a dark focus border.
+  button with regular dark text and `torOSControlHover` hover (and
+  `torOSActive` press). Selection never shifts labels, resizes the track, or
+  adds a dark focus border.
 - Expose one named single-choice group, one Tab stop and one selected value.
   Click either half or use Left/Right to select and update the list. Restore
   each scope's own sort when switching back.
@@ -380,10 +391,12 @@ and stay as separate stacked strips in the content column:
   border color, so native menus and context menus (`appContextMenu`) use the
   golden rule color as their border; their pane still carries the hard black
   right/bottom edge.
-- Pin global Create to the rail bottom (62×28px collapsed); use a 232px
-  popover in both rail states. Preserve the current destination during
-  creation. Escape dismisses the topmost menu or dialog and restores focus
-  to its invoking control.
+- Place global Create in the sidebar's Create block below the Tickets/QRs
+  switcher and full-width divider as a full-width labeled raised popover
+  trigger; use the shared 232px popover width and open below with a downward
+  chevron. Preserve the current destination during creation. Escape
+  dismisses the topmost menu or dialog and restores focus to its invoking
+  control.
 
 ## Modals
 

@@ -527,7 +527,6 @@ func (s *appState) openStandaloneWorkSession(window *gui.Window, sessionID, dire
 	if s.work.Active && s.work.Standalone && s.work.SessionID == sessionID && s.work.Error == nil {
 		s.workspaceTerminal.Visible = false
 		s.showWorkPage = true
-		s.resetTicketWorkSidebarForTab()
 		s.work.ActionError = nil
 		s.focusActiveWorkTerminal(window)
 		window.InvalidateLayout()
@@ -571,12 +570,12 @@ func (s *appState) startWork(window *gui.Window, w workspace, filename string, o
 	if s.work.Loading {
 		return
 	}
+	s.sidebarMode = sidebarModeTickets
 	// Returning to the same ticket keeps its live terminal, tabs, and session,
 	// even when a stale caller still carries the other storage scope.
 	if s.work.Active && s.work.WorkspaceID == w.ID && s.work.TicketName == filename && s.work.Error == nil && s.work.SessionID != "" {
 		s.workspaceTerminal.Visible = false
 		s.showWorkPage = true
-		s.resetTicketWorkSidebarForTab()
 		s.selected = []string{filename}
 		s.work.ActionError = nil
 		scope := options.Archived
@@ -991,8 +990,6 @@ func (s *appState) closeWorkbench() {
 	s.closeWorkTerminals()
 	s.resetChangeReviewState()
 	s.showWorkPage = false
-	s.ticketWorkSidebarManual = false
-	s.ticketWorkSidebarExpanded = false
 	generation, pollToken := s.work.generation+1, s.work.pollToken
 	s.work = workbenchState{generation: generation, pollToken: pollToken}
 }

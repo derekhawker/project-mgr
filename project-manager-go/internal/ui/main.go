@@ -32,6 +32,7 @@ type appState struct {
 	listError                 error
 	dataPath                  string
 	showQuickRequests         bool
+	sidebarMode               string
 	repositoryState           repositoryPageState
 	workspaceCounts           map[string]workspaceCount
 	countGeneration           uint64
@@ -41,8 +42,6 @@ type appState struct {
 	ticketActionNotice        string
 	ticketSplitRatio          float32
 	showWorkPage              bool
-	ticketWorkSidebarExpanded bool
-	ticketWorkSidebarManual   bool
 	work                      workbenchState
 	model                     modelState
 	recent                    recentState
@@ -183,18 +182,20 @@ func guiTicketOption(t ticket) gui.ListBoxOption {
 
 func ticketView(w *gui.Window) gui.View {
 	state := gui.State[appState](w)
-	page := gui.View(workspaceShell(w, state))
+	var page gui.View
 	switch state.currentDestination() {
-	case destinationPullRequests:
-		page = pullRequestsPage(w, state)
-	case destinationSettings:
-		page = settingsPage(w, state)
 	case destinationWorkspaces:
 		page = workspacesPage(w, state)
+	case destinationSettings:
+		page = settingsPage(w, state)
 	case destinationQuickRequests:
 		if state.activeQuickRequestID == "" {
 			page = state.quickRequestsHistoryPage(w)
+		} else {
+			page = workspaceShell(w, state)
 		}
+	default:
+		page = workspaceShell(w, state)
 	}
 	var banners []gui.View
 	if state.displayPreferenceNotice != "" {
@@ -208,30 +209,16 @@ func ticketView(w *gui.Window) gui.View {
 	}
 	// No IDs on the shell containers: terminal views must not inherit
 	// ID-bearing ancestors or go-term's unscoped focus IDs break.
-	var contentItems []gui.View
-	if len(banners) > 0 {
-		// Banners bypass PageFrame's transparent 1px border, so give them the
-		// same extra 1px left inset to stay out of the rail shadow band.
-		contentItems = append(contentItems, gui.Column(gui.ContainerCfg{
-			Sizing: gui.FillFit, Padding: gui.NewPadding(0, 0, 0, 1),
-			Spacing: gui.SpacingPx(0), SizeBorder: gui.NoBorder,
-			Color: gui.ColorTransparent, Content: banners,
-		}))
-	}
+	contentItems := make([]gui.View, 0, len(banners)+1)
+	contentItems = append(contentItems, banners...)
 	contentItems = append(contentItems, page)
 	content := gui.Column(gui.ContainerCfg{
-		Sizing: gui.FillFill,
-		// The navigation rail's 3px black right shadow extends past the rail's
-		// layout width. The content column and PageFrame each contribute a
-		// transparent 1px frame border, so this extra 1px left inset keeps
-		// opaque page surfaces out of the shadow band and preserves the full
-		// rail border on every page, including the Active Sessions strip.
-		Padding: gui.NewPadding(0, 0, 0, 1), Spacing: gui.SpacingPx(0),
+		Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
 		Content: contentItems,
 	})
 	return gui.Row(gui.ContainerCfg{
 		Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
-		Content: []gui.View{appNavigationRail(w, state), content},
+		Content: []gui.View{workspaceSidebar(w, state), content},
 	})
 }
 
@@ -275,149 +262,74 @@ func ticketWorkChromeActive(state *appState) bool {
 		state.work.TicketName != ""
 }
 
-func ticketWorkSidebarAutoExpanded(tab string) bool {
-	return tab != "changeReview"
-}
-
-func ticketWorkSidebarCollapsed(state *appState) bool {
-	if !ticketWorkChromeActive(state) {
-		return false
-	}
-	if !state.ticketWorkSidebarManual {
-		return !ticketWorkSidebarAutoExpanded(state.work.ActiveTab)
-	}
-	return !state.ticketWorkSidebarExpanded
-}
-
-// setTicketWorkActiveTab switches workbench tabs and restores the automatic
-// ticket-sidebar state: only Change Review collapses the sidebar, while every
-// other tab expands it.
+// setTicketWorkActiveTab switches workbench tabs. The persistent ticket sidebar
+// stays the same 280px width on every tab, including Change Review.
 func (s *appState) setTicketWorkActiveTab(tab string) {
 	s.work.ActiveTab = tab
-	s.ticketWorkSidebarManual = false
-	s.ticketWorkSidebarExpanded = ticketWorkSidebarAutoExpanded(tab)
 }
 
-func (s *appState) resetTicketWorkSidebarForTab() {
-	s.ticketWorkSidebarManual = false
-	s.ticketWorkSidebarExpanded = ticketWorkSidebarAutoExpanded(s.work.ActiveTab)
-}
-
-func (s *appState) toggleTicketWorkSidebar(window *gui.Window) {
-	collapsed := ticketWorkSidebarCollapsed(s)
-	s.ticketWorkSidebarManual = true
-	s.ticketWorkSidebarExpanded = collapsed
-	if window != nil {
-		window.InvalidateLayout()
-	}
-}
-
-func ticketWorkSidebarToggle(state *appState) gui.View {
-	expanded := !ticketWorkSidebarCollapsed(state)
-	icon, label := "chevronRight", "Expand ticket sidebar"
-	var a11yState gui.AccessState
-	if expanded {
-		icon, label = "chevronLeft", "Collapse ticket sidebar"
-		a11yState = gui.AccessStateExpanded
-	}
-	// Manual user-requested look-and-feel override: the collapse affordance is
-	// a centered 24x24 flat disclosure target with a subtle sidebar hover/press
-	// overlay and no raised shell. Its chevron stays fully visible in the 24px
-	// collapsed gutter.
-	return gui.Themed(appSidebarTheme, func(*gui.Window) gui.View {
-		return appIconButton(appIconButtonConfig{
-			ID: "ticket-work-sidebar-toggle", Icon: icon, A11YLabel: label,
-			A11YState: a11yState, Flat: true, Size: 24, IconSize: 13,
-			IconColor: torOSSidebarInk,
-			OnClick: func(ctx gui.EventCtx) {
-				gui.State[appState](ctx.Window).toggleTicketWorkSidebar(ctx.Window)
-				ctx.Consume()
-			},
-		})
-	})
-}
-
-func ticketWorkSidebarGutter(state *appState) gui.View {
-	return gui.Themed(appSidebarTheme, func(*gui.Window) gui.View {
-		return gui.Column(gui.ContainerCfg{
-			ID: "ticket-sidebar-gutter", Width: ticketWorkSidebarGutterWidth, Sizing: gui.FixedFill,
-			Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
-			SizeBorder: gui.NoBorder, ColorBorder: gui.ColorTransparent, Radius: gui.NoRadius,
-			HAlign: gui.HAlignCenter, Color: torOSSidebar,
-			Content: []gui.View{ticketWorkSidebarToggle(state)},
-		})
-	})
-}
-
-func workspaceSidebar(w *gui.Window, state *appState, controls ...func(*gui.Window) gui.View) gui.View {
+func workspaceSidebar(w *gui.Window, state *appState) gui.View {
 	return gui.Themed(appSidebarTheme, func(win *gui.Window) gui.View {
 		if w != nil {
 			win = w
 		}
-		tickets := secondSidebarPane(secondSidebarPaneConfig{
-			ID: "ticket-sidebar-tickets", FixedWidth: true,
-			Padding: 0, Spacing: 0,
-			Content: []gui.View{
-				sidebarSectionHeading("ticket-sidebar-heading", "Tickets"),
-				recentTicketsPanel(win, state),
-			},
+		modeBlock := gui.Column(gui.ContainerCfg{
+			Sizing:  gui.FillFit,
+			Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, secondSidebarPadding, secondSidebarPadding),
+			Spacing: gui.SpacingPx(6), SizeBorder: gui.NoBorder,
+			Content: []gui.View{sidebarModeControl(state)},
 		})
-		content := make([]gui.View, 0, len(controls)+2)
-		for _, build := range controls {
-			if build != nil {
-				content = append(content, build(win))
-			}
+		createItems := []gui.View{state.createMenuView(win, state)}
+		if state.sidebarModeValue() == sidebarModeQrs {
+			createItems = append(createItems, state.quickRequestsAllButton())
 		}
-		content = append(content, state.quickRequestsRail(), tickets)
+		createBlock := gui.Column(gui.ContainerCfg{
+			Sizing:  gui.FillFit,
+			Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, secondSidebarPadding, secondSidebarPadding),
+			Spacing: gui.SpacingPx(6), SizeBorder: gui.NoBorder,
+			Content: createItems,
+		})
+		topItems := []gui.View{
+			modeBlock,
+			appListDivider("ticket-sidebar-top-divider"),
+			createBlock,
+		}
+		top := secondSidebarPane(secondSidebarPaneConfig{
+			ID: "ticket-sidebar-top", FixedWidth: true, Fill: torOSPage, FitHeight: true,
+			Padding: 0, Spacing: 0, Content: topItems,
+		})
+		var middle gui.View
+		if state.sidebarModeValue() == sidebarModeQrs {
+			middle = state.quickRequestsRail()
+		} else {
+			middle = secondSidebarPane(secondSidebarPaneConfig{
+				ID: "ticket-sidebar-tickets", FixedWidth: true,
+				Padding: 0, Spacing: 0,
+				Content: []gui.View{
+					sidebarSectionHeading("ticket-sidebar-heading", "Tickets"),
+					recentTicketsPanel(win, state),
+				},
+			})
+		}
 		// The outer ticket sidebar is a darker seam column: its warm-grey
 		// panels sit flush with the shared 280px pane edges, and the exposed
-		// seam replaces the old gap between stacked panels.
+		// seam separates the stacked top, list, and destination panes.
 		return secondSidebarPane(secondSidebarPaneConfig{
 			ID: "ticket-sidebar", FixedWidth: true, Fill: torOSSidebarSeam,
-			Padding: 0, Spacing: 6, Unframed: true, Content: content,
+			Padding: 0, Spacing: 6, Unframed: true,
+			Content: []gui.View{top, middle, sidebarDestinationsPane(state)},
 		})
-	})
-}
-
-func ticketWorkSidebarControls(state *appState) gui.View {
-	titleStyle := gui.CurrentTheme().TextStyleBodySmall.Bold()
-	titleStyle.Size = 12
-	titleStyle.Color = torOSSidebarInk
-	return gui.Row(gui.ContainerCfg{
-		ID: "ticket-sidebar-controls", Sizing: gui.FillFit,
-		Padding: gui.NewPadding(secondSidebarPadding, secondSidebarPadding, 0, secondSidebarPadding),
-		VAlign:  gui.VAlignMiddle, SizeBorder: gui.NoBorder, Color: torOSSidebar,
-		Content: []gui.View{
-			gui.Row(gui.ContainerCfg{
-				Sizing: gui.FillFill, Padding: gui.NewPadding(0, 4, 0, 0),
-				SizeBorder: gui.NoBorder, Color: torOSSidebar, VAlign: gui.VAlignMiddle,
-				Content: []gui.View{gui.Text(gui.TextCfg{
-					ID: "ticket-sidebar-title", Text: "Active Sessions",
-					TextStyle: titleStyle, Sizing: gui.FillFit,
-					Focusable: true, FocusSkip: true,
-				})},
-			}),
-			ticketWorkSidebarToggle(state),
-		},
 	})
 }
 
 func workspaceShell(w *gui.Window, state *appState) gui.View {
 	spec, content, flush := workspacePageParts(w, state)
-	if ticketWorkChromeActive(state) {
-		if !ticketWorkSidebarCollapsed(state) {
-			return workspaceShellPageLayout(spec, workspaceSidebar(w, state, func(*gui.Window) gui.View {
-				return ticketWorkSidebarControls(state)
-			}), content, flush)
-		}
-		return workspaceShellPageLayout(spec, ticketWorkSidebarGutter(state), content, flush)
-	}
-	return workspaceShellPageLayout(spec, workspaceSidebar(w, state), content, flush)
+	return spec.Layout(content, flush)
 }
 
 // workspacePageParts returns the destination masthead and body for pages that
-// live inside the workspace shell. The shell places the masthead above both the
-// ticket sidebar and the body so the Tickets heading spans the full workspace.
+// live inside the workspace shell. The persistent ticket sidebar sits beside
+// the completed page in the right content column.
 func workspacePageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.View, bool) {
 	if state.activeQuickRequestID != "" {
 		return state.quickRequestPageParts(w)

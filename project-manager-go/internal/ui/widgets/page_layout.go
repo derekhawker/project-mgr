@@ -11,7 +11,7 @@ const (
 	PageContentPadding              float32 = 8
 	PageHeadingFrameHorizontalInset float32 = 8
 	PageHeadingFrameTopInset        float32 = 8
-	PageMastheadHorizontalInset     float32 = 4
+	PageMastheadHorizontalInset     float32 = 5
 	PageMastheadSpacing             float32 = 7
 	PageBreadcrumbPadY              float32 = 3
 	PageBreadcrumbPadX              float32 = 4
@@ -118,8 +118,11 @@ func (spec PageHeadingSpec) Masthead() gui.View {
 	selectedStyle.Color = TorOSText
 	heading := spec.breadcrumbTrail(small, selectedStyle)
 	return gui.Row(gui.ContainerCfg{
-		Sizing: gui.FillFit, Padding: gui.NewPadding(0, PageMastheadHorizontalInset, 0, PageMastheadHorizontalInset),
-		Spacing: gui.SpacingPx(PageMastheadSpacing), VAlign: gui.VAlignMiddle, SizeBorder: gui.NoBorder,
+		Sizing: gui.FillFixed, Height: AppSegmentedControlHeight,
+		Padding: gui.NewPadding(0, PageMastheadHorizontalInset, 0, PageMastheadHorizontalInset),
+		Spacing: gui.SpacingPx(PageMastheadSpacing), VAlign: gui.VAlignMiddle,
+		Color: TorOSPage, Radius: gui.RadiusPx(AppButtonCornerRadius),
+		SizeBorder: gui.NoBorder, ColorBorder: gui.ColorTransparent,
 		Content: []gui.View{
 			heading,
 			gui.Row(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding}),
@@ -246,10 +249,13 @@ func PageBreadcrumbIcon(item gui.BreadcrumbItemCfg, destinationID string, select
 // PageHeadingFrame is the shared outer heading inset used by every destination
 // page, whether standalone or inside the workspace shell. Keeping the top and
 // side inset here prevents shell headings from drifting away from other pages.
+// The frame is borderless so the light-grey heading bar lands at the same
+// top/side origin as the ticket sidebar switcher.
 func PageHeadingFrame(masthead gui.View) gui.View {
 	return gui.Column(gui.ContainerCfg{
 		Sizing: gui.FillFit, Padding: gui.NewPadding(
 			PageHeadingFrameTopInset, PageHeadingFrameHorizontalInset, 0, PageHeadingFrameHorizontalInset),
+		SizeBorder: gui.NoBorder, ColorBorder: gui.ColorTransparent,
 		Content: []gui.View{masthead},
 	})
 }
@@ -330,25 +336,4 @@ func (spec PageHeadingSpec) Layout(content gui.View, flush bool) gui.View {
 		return PageFrame(spec.Masthead(), content)
 	}
 	return PageFrame(spec.Masthead(), PageBodyInset(content))
-}
-
-// WorkspaceShellPageLayout places the page heading across the full workspace
-// width, above both the ticket sidebar and the destination content. Flush
-// pages keep the heading inset while the content reaches the right and bottom
-// window edges below it.
-func WorkspaceShellPageLayout(spec PageHeadingSpec, sidebar, content gui.View, flush bool) gui.View {
-	body := content
-	if sidebar != nil {
-		if flush {
-			// Keep terminal content flush to the right and bottom window
-			// edges while the sidebar keeps the shared outer inset/gap.
-			body = SecondSidebarLayout("", SecondSidebarFlushSidebar(sidebar), content)
-		} else {
-			body = SecondSidebarLayout("", sidebar, content)
-		}
-	}
-	if !flush {
-		body = PageBodyInset(body)
-	}
-	return PageFrame(spec.Masthead(), body)
 }

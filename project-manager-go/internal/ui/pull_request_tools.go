@@ -353,7 +353,7 @@ func (s *appState) closePullRequestToolTerminal() {
 	}
 }
 
-func pullRequestToolPage(w *gui.Window, state *appState) gui.View {
+func pullRequestToolContent(w *gui.Window, state *appState) gui.View {
 	entry := state.pullRequestToolTerminal()
 	label := "Pull request tool"
 	if entry != nil && entry.Spec.Label != "" {
@@ -411,11 +411,10 @@ func pullRequestToolPage(w *gui.Window, state *appState) gui.View {
 		items = append(items, entry.Term.View(w))
 	}
 	// No explicit ID on any terminal ancestor: go-term focus IDs are unscoped.
-	content := gui.Column(gui.ContainerCfg{
+	return gui.Column(gui.ContainerCfg{
 		Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
 		Content: items,
 	})
-	return simplePageHeading(destinationPullRequests, "Pull request review", []string{"Pull requests"}).Layout(content, true)
 }
 
 func pullRequestToolBusyText(r *pullRequestReviewState) string {

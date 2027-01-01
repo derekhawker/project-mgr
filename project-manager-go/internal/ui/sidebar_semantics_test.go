@@ -29,6 +29,11 @@ func TestSidebarTabsPreserveWorkspaceAndTicketSelection(t *testing.T) {
 	w.TestRender(nil)
 	clickTab := func(destination string) {
 		t.Helper()
+		if destination == destinationTickets {
+			state.selectDestination(destinationTickets, w)
+			w.TestRender(nil)
+			return
+		}
 		ids := w.ResolveID("nav-" + destination)
 		if len(ids) == 0 {
 			t.Fatalf("navigation destination %s missing: %v", destination, w.EffectiveIDs())

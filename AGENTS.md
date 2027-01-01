@@ -44,9 +44,10 @@
 | Create and start work | Ticket-creation choice that starts an interactive implementation session after the user confirms the ticket. |
 | Task | Retained legacy record; managed worktrees are under `<task-home>/worktrees/`. |
 | Quick Request | Named, tracked work in the special workspace. |
-| Quick Requests page | Full-list destination for all retained Quick Requests, distinct from recent navigation. |
-| Navigation rail | The far-left collapsible application menu: short destination labels by default, expanding to icons with full labels. |
-| Workspaces toolbar | The horizontal action bar at the top of the Workspaces page with **New workspace** and a refresh action that reloads Workspace ticket counts and recent tickets. |
+| Quick Requests page | Full-list destination for all retained Quick Requests, distinct from the sidebar QRs list. |
+| Ticket sidebar | The persistent 280px left navigation on every page and workbench tab: Create menu, Tickets/QRs control, one mode-selected list, and pinned Workspaces/Ports/Repositories/Settings destinations. |
+| Workspaces tabs | The top Workspaces page control switching between **Workspaces** and **Pull requests**. |
+| Workspaces toolbar | The horizontal action bar on the Workspaces tab with **New workspace** and a refresh action that reloads Workspace ticket counts and recent tickets. |
 | Prompt | Text supplied to OpenCode, not a product record. Initial user text is the *original prompt*; text prepared for a new session is the *starting prompt*. |
 | Interactive terminal | The user's live OpenCode or tool session, including progress, approvals, and follow-ups. |
 | Live control API | Opt-in Unix-socket system for launching the preview as a no-focus native Wayland layer-shell surface on the auto-selected non-primary output and driving it through human-level actions, documented in `docs/live-gui-control.md`. |
@@ -102,3 +103,6 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
   Do not bypass a failed test limit.
 - Test UI behavior and semantics. For visual changes, inspect screenshots at
   relevant sizes and native Wayland for platform-specific appearance.
+- When a color/theme/config change breaks a test asserting tokens or style
+  values, delete that assertion or test; do not update it to match the new
+  configuration (see `.agents/rules/testing/behavioral-tests.md`).

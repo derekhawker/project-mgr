@@ -68,9 +68,10 @@ func TestClickingTicketsLeavesWorkPageDisplayWithoutClosingActiveSession(t *test
 	state.workTicket.loaded = true
 	w := navigationTestWindow(t, state)
 	if len(w.ResolveID("ticket-sidebar")) == 0 || len(w.ResolveID("ticket-sidebar-gutter")) != 0 {
-		t.Fatalf("non-review ticket work tab should expand the sidebar: %v", w.EffectiveIDs())
+		t.Fatalf("non-review ticket work tab should keep the persistent sidebar: %v", w.EffectiveIDs())
 	}
-	navigationTestClick(t, w, "nav-tickets")
+	state.selectDestination(destinationTickets, w)
+	w.TestRender(nil)
 	if state.showWorkPage {
 		t.Fatal("clicking Tickets did not leave the work page display")
 	}
@@ -96,17 +97,24 @@ func TestClickingTicketsFromOtherDestinationsAlwaysShowsTicketsScreen(t *testing
 	state := navigationTestState(t)
 	w := navigationTestWindow(t, state)
 	for _, destination := range []string{destinationWorkspaces, destinationPullRequests, destinationQuickRequests} {
-		navigationTestClick(t, w, "nav-"+destination)
-		if state.currentDestination() != destination {
-			t.Fatalf("%s destination not selected: %q", destination, state.currentDestination())
+		state.selectDestination(destination, w)
+		w.TestRender(nil)
+		wantDestination := destination
+		if destination == destinationPullRequests {
+			// Pull Requests is a Workspaces tab; its destination maps to Workspaces.
+			wantDestination = destinationWorkspaces
 		}
-		navigationTestClick(t, w, "nav-tickets")
+		if state.currentDestination() != wantDestination {
+			t.Fatalf("%s destination not selected: got %q want %q", destination, state.currentDestination(), wantDestination)
+		}
+		state.selectDestination(destinationTickets, w)
+		w.TestRender(nil)
 		if state.currentDestination() != destinationTickets || !state.showTicketsDestination {
-			t.Fatalf("clicking Tickets from %s did not select Tickets: destination=%q show=%v",
+			t.Fatalf("selecting Tickets from %s did not select Tickets: destination=%q show=%v",
 				destination, state.currentDestination(), state.showTicketsDestination)
 		}
 		if len(w.ResolveID("recent-tickets-page")) == 0 {
-			t.Fatalf("clicking Tickets from %s did not show the recent tickets screen: %v", destination, w.EffectiveIDs())
+			t.Fatalf("selecting Tickets from %s did not show the recent tickets screen: %v", destination, w.EffectiveIDs())
 		}
 	}
 }
@@ -186,9 +194,10 @@ func TestClickingTicketsLeavesQuickRequestPagePreservingRecordAndPageState(t *te
 		t.Fatal("Quick Request page should be displayed before clicking Tickets")
 	}
 
-	navigationTestClick(t, w, "nav-tickets")
+	state.selectDestination(destinationTickets, w)
+	w.TestRender(nil)
 	if state.activeQuickRequestID != "" {
-		t.Fatalf("clicking Tickets should leave the Quick Request page: active=%q", state.activeQuickRequestID)
+		t.Fatalf("selecting Tickets should leave the Quick Request page: active=%q", state.activeQuickRequestID)
 	}
 	if state.showQuickRequests || !state.showTicketsDestination || state.currentDestination() != destinationTickets {
 		t.Fatalf("Tickets destination not selected: destination=%q showQuickRequests=%v showTickets=%v",
@@ -216,9 +225,10 @@ func TestTicketsNavFromWorkspaceBrowserShowsRecentScreenPreservingSelection(t *t
 	if len(w.ResolveID("workspace-ticket-controls")) == 0 {
 		t.Fatal("workspace ticket browser should render before clicking Tickets")
 	}
-	navigationTestClick(t, w, "nav-tickets")
+	state.selectDestination(destinationTickets, w)
+	w.TestRender(nil)
 	if len(w.ResolveID("recent-tickets-page")) == 0 {
-		t.Fatalf("Tickets nav did not show the top-level recent tickets screen: %v", w.EffectiveIDs())
+		t.Fatalf("selecting Tickets did not show the top-level recent tickets screen: %v", w.EffectiveIDs())
 	}
 	if state.selectedWorkspace != "alpha-id" || len(state.selected) != 1 || state.selected[0] != "ticket.md" {
 		t.Fatalf("Tickets nav lost underlying workspace selection: workspace=%q selected=%v", state.selectedWorkspace, state.selected)

@@ -191,11 +191,6 @@ func TestSidebarActiveTicketRowUsesRaisedNavSurfaceAndTopBottomBorders(t *testin
 			testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H, shape.X, shape.Y, shape.Width, shape.Height) {
 			t.Fatal("active ticket row should not render the shared 2px button outset shadow")
 		}
-		if cmd.Kind == gui.RenderShadow && cmd.Color.Eq(torOSNavRailShadow.Color) &&
-			cmd.OffsetX == torOSNavRailShadow.OffsetX && cmd.OffsetY == torOSNavRailShadow.OffsetY &&
-			testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H, shape.X, shape.Y, shape.Width, shape.Height) {
-			t.Fatal("active ticket row should not paint a dark nav-rail border over the row")
-		}
 	}
 
 	findActiveButton := func() *gui.Layout {
@@ -442,53 +437,41 @@ func TestActiveTicketRowBordersStayClearOfScrollbar(t *testing.T) {
 	}
 }
 
-func TestNavigationRailBorderStaysFullyVisibleAcrossPages(t *testing.T) {
+func TestPersistentSidebarStaysClearOfContentAcrossPages(t *testing.T) {
 	state := ticketSidebarTestState(t)
 	ticketSidebarActiveWorkState(state, "alpha-id", "Alpha", "ticket.md", "Alpha ticket")
 	w := navigationTestWindow(t, state)
 
-	checkRail := func(t *testing.T, label string, layout *gui.Layout) {
+	checkSidebar := func(t *testing.T, label string, layout *gui.Layout) {
 		t.Helper()
-		rail := mustLayoutNode(t, w, layout, "app-navigation-rail")
-		railRight := rail.Shape.X + rail.Shape.Width
-		shadowWidth := torOSNavRailShadow.OffsetX
-		hasShadow := false
-		for _, cmd := range w.Renderers() {
-			if cmd.Kind == gui.RenderShadow && cmd.Color.Eq(torOSNavRailShadow.Color) &&
-				cmd.OffsetX == torOSNavRailShadow.OffsetX && cmd.OffsetY == torOSNavRailShadow.OffsetY &&
-				cmd.X == rail.Shape.X && cmd.Y == rail.Shape.Y &&
-				cmd.W == rail.Shape.Width && cmd.H == rail.Shape.Height {
-				hasShadow = true
-			}
+		if ids := w.ResolveID("app-navigation-rail"); len(ids) != 0 {
+			t.Fatalf("%s: removed navigation rail rendered: %v", label, ids)
 		}
-		if !hasShadow {
-			t.Fatalf("%s: navigation rail 3px black right shadow missing", label)
+		sidebar := mustLayoutNode(t, w, layout, "ticket-sidebar")
+		sidebarRight := sidebar.Shape.X + sidebar.Shape.Width
+		if sidebar.Shape.Width != secondSidebarWidth {
+			t.Fatalf("%s: sidebar width = %.1f, want %.1f", label, sidebar.Shape.Width, secondSidebarWidth)
 		}
-		for _, id := range []string{"ticket-sidebar", "ticket-sidebar-controls", "ticket-sidebar-tickets", "quick-requests-rail", "app-notice"} {
+		for _, id := range []string{
+			"page-heading", "ticket-sidebar-tickets",
+			"quick-requests-rail", "app-notice", "recent-tickets-page", "workspaces-page", "pr-browser", "settings-sidebar",
+		} {
 			if ids := w.ResolveID(id); len(ids) != 0 {
 				node, found := layout.FindByID(ids[0])
-				if found && node.Shape != nil && node.Shape.X < railRight+shadowWidth-activeTicketRowEpsilon {
-					t.Fatalf("%s: %s x=%.1f overlaps the rail border band ending at %.1f",
-						label, id, node.Shape.X, railRight+shadowWidth)
+				if !found || node.Shape == nil {
+					continue
+				}
+				if id == "ticket-sidebar-tickets" || id == "quick-requests-rail" {
+					continue
+				}
+				if node.Shape.X < sidebarRight-activeTicketRowEpsilon {
+					t.Fatalf("%s: %s x=%.1f overlaps persistent sidebar right=%.1f",
+						label, id, node.Shape.X, sidebarRight)
 				}
 			}
 		}
-		shadowLeft := railRight
-		shadowRight := railRight + shadowWidth
-		for i, cmd := range w.Renderers() {
-			switch cmd.Kind {
-			case gui.RenderRect, gui.RenderStrokeRect, gui.RenderGradient, gui.RenderGradientBorder:
-			default:
-				continue
-			}
-			if cmd.Color.A < 200 {
-				continue
-			}
-			if cmd.X+cmd.W <= shadowLeft+0.01 || cmd.X >= shadowRight-0.01 {
-				continue
-			}
-			t.Fatalf("%s: render command %d (%+v) paints over the navigation rail shadow band %.1f..%.1f",
-				label, i, cmd, shadowLeft, shadowRight)
+		if heading := mustLayoutNode(t, w, layout, "page-heading"); heading.Shape.X < sidebarRight-activeTicketRowEpsilon {
+			t.Fatalf("%s: page heading x=%.1f overlaps sidebar right=%.1f", label, heading.Shape.X, sidebarRight)
 		}
 	}
 
@@ -505,9 +488,13 @@ func TestNavigationRailBorderStaysFullyVisibleAcrossPages(t *testing.T) {
 			state.showTicketsDestination = false
 			state.showWorkspaces = true
 		}},
-		{"pull requests destination", func() {
-			state.showWorkspaces = false
+		{"pull requests tab", func() {
+			state.showWorkspaces = true
 			state.showPullRequests = true
+			state.pullRequests.initialized = true
+			state.pullRequests.scope = "recent"
+			state.pullRequests.filters = defaultPullRequestFilters()
+			state.pullRequests.authors = map[string]bool{}
 		}},
 		{"ports settings section", func() {
 			state.showPullRequests = false
@@ -526,159 +513,50 @@ func TestNavigationRailBorderStaysFullyVisibleAcrossPages(t *testing.T) {
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			tc.apply()
-			checkRail(t, tc.label, w.TestRender(nil))
+			checkSidebar(t, tc.label, w.TestRender(nil))
 		})
 	}
 	t.Run("ticket work page with notice banner", func(t *testing.T) {
 		state.showQuickRequests = false
+		state.showSettings = false
+		state.showWorkspaces = false
+		state.showPullRequests = false
 		state.showWorkPage = true
 		state.activeQuickRequestID = ""
 		state.displayPreferenceNotice = "Couldn't load display preferences"
 		layout := w.TestRender(nil)
 		banner := mustLayoutNode(t, w, layout, "app-notice")
-		rail := mustLayoutNode(t, w, layout, "app-navigation-rail")
-		railRight := rail.Shape.X + rail.Shape.Width
-		if banner.Shape.X < railRight+torOSNavRailShadow.OffsetX-activeTicketRowEpsilon {
-			t.Fatalf("notice banner x=%.1f overlaps rail border band ending at %.1f",
-				banner.Shape.X, railRight+torOSNavRailShadow.OffsetX)
+		sidebar := mustLayoutNode(t, w, layout, "ticket-sidebar")
+		sidebarRight := sidebar.Shape.X + sidebar.Shape.Width
+		if banner.Shape.X < sidebarRight-activeTicketRowEpsilon {
+			t.Fatalf("notice banner x=%.1f overlaps persistent sidebar right=%.1f",
+				banner.Shape.X, sidebarRight)
 		}
-		checkRail(t, "ticket work page with notice banner", layout)
+		checkSidebar(t, "ticket work page with notice banner", layout)
 	})
 }
 
-func TestCollapsedTicketSidebarGutterUsesFlatToggle(t *testing.T) {
+func TestChangeReviewKeepsPersistentTicketSidebar(t *testing.T) {
 	state := ticketSidebarTestState(t)
 	ticketSidebarActiveWorkState(state, "alpha-id", "Alpha", "ticket.md", "Alpha ticket")
-	state.work.ActiveTab = "changeReview"
+	state.setTicketWorkActiveTab("changeReview")
 	w := navigationTestWindow(t, state)
 	layout := w.TestRender(nil)
 
-	if !ticketWorkSidebarCollapsed(state) {
-		t.Fatal("Change Review should collapse the ticket sidebar")
+	sidebar := mustLayoutNode(t, w, layout, "ticket-sidebar")
+	if sidebar.Shape.Width != secondSidebarWidth {
+		t.Fatalf("Change Review sidebar width = %.1f, want %.1f", sidebar.Shape.Width, secondSidebarWidth)
 	}
-	gutterIDs := w.ResolveID("ticket-sidebar-gutter")
-	toggleIDs := w.ResolveID("ticket-work-sidebar-toggle")
-	if len(gutterIDs) == 0 || len(toggleIDs) == 0 {
-		t.Fatalf("collapsed gutter/toggle missing: %v", w.EffectiveIDs())
-	}
-	gutter, ok := layout.FindByID(gutterIDs[0])
-	if !ok || gutter.Shape == nil {
-		t.Fatal("collapsed gutter layout missing")
-	}
-	toggle, ok := layout.FindByID(toggleIDs[0])
-	if !ok || toggle.Shape == nil {
-		t.Fatal("collapsed gutter toggle layout missing")
-	}
-	if !gutter.Shape.Color.Eq(torOSSidebar) {
-		t.Fatalf("collapsed gutter fill = %+v, want warm-grey sidebar %+v", gutter.Shape.Color, torOSSidebar)
-	}
-	if toggle.Shape.SizeBorder != 0 || toggle.Shape.ColorBorder.A != 0 {
-		t.Fatalf("collapsed toggle should be flat with no perimeter border: %.1f/%+v",
-			toggle.Shape.SizeBorder, toggle.Shape.ColorBorder)
-	}
-	if toggle.Shape.Width != 24 || toggle.Shape.Height != 24 {
-		t.Fatalf("collapsed toggle size = %.1fx%.1f, want centered 24x24", toggle.Shape.Width, toggle.Shape.Height)
-	}
-	const eps float32 = 0.05
-	gutterRight := gutter.Shape.X + gutter.Shape.Width
-	if toggle.Shape.X < gutter.Shape.X-eps || toggle.Shape.X+toggle.Shape.Width > gutterRight+eps {
-		t.Fatalf("collapsed toggle x=%.1f width=%.1f does not fit gutter x=%.1f width=%.1f",
-			toggle.Shape.X, toggle.Shape.Width, gutter.Shape.X, gutter.Shape.Width)
-	}
-	hasShadow := false
-	for _, cmd := range w.Renderers() {
-		if cmd.Kind == gui.RenderShadow && cmd.Color.Eq(appButtonShadow.Color) &&
-			cmd.OffsetX == appButtonShadow.OffsetX && cmd.OffsetY == appButtonShadow.OffsetY &&
-			cmd.X == toggle.Shape.X && cmd.Y == toggle.Shape.Y &&
-			cmd.W == toggle.Shape.Width && cmd.H == toggle.Shape.Height {
-			hasShadow = true
+	for _, removed := range []string{"ticket-sidebar-gutter", "ticket-work-sidebar-toggle", "app-navigation-rail"} {
+		if ids := w.ResolveID(removed); len(ids) != 0 {
+			t.Fatalf("Change Review rendered removed control %q: %v", removed, ids)
 		}
 	}
-	if hasShadow {
-		t.Fatal("collapsed toggle should not paint a raised outset shadow")
+	if len(w.ResolveID("ticket-work-toolbar")) == 0 {
+		t.Fatal("Change Review work toolbar missing beside persistent sidebar")
 	}
-	sidebarCollapseAssertChevron(t, toggle, "right", "collapsed ticket sidebar gutter")
-	// The collapsed gutter has no active row, so no active-row rules render.
-	for _, cmd := range w.Renderers() {
-		if cmd.Kind == gui.RenderRect && cmd.Color.Eq(torOSNavRowBorder) {
-			t.Fatalf("collapsed gutter should not paint active-row border rules: %+v", cmd)
-		}
-	}
-}
-
-func TestTicketWorkSidebarControlsShowActiveSessionsTitle(t *testing.T) {
-	state := ticketSidebarTestState(t)
-	ticketSidebarActiveWorkState(state, "alpha-id", "Alpha", "ticket.md", "Alpha ticket")
-	w := navigationTestWindow(t, state)
-	layout := w.TestRender(nil)
-
-	controlsIDs := w.ResolveID("ticket-sidebar-controls")
-	if len(controlsIDs) == 0 {
-		t.Fatalf("ticket sidebar controls strip missing: %v", w.EffectiveIDs())
-	}
-	controls, ok := layout.FindByID(controlsIDs[0])
-	if !ok || controls.Shape == nil {
-		t.Fatal("ticket sidebar controls strip missing from layout")
-	}
-	titleNode := layoutByExactText(controls, "Active Sessions")
-	if titleNode == nil || titleNode.Shape == nil || titleNode.Shape.TC == nil || titleNode.Shape.TC.TextStyle == nil {
-		t.Fatal("ticket sidebar controls should show the visible Active Sessions title")
-	}
-	if !titleNode.Shape.TC.TextStyle.Color.Eq(torOSSidebarInk) {
-		t.Fatalf("Active Sessions title color = %+v, want sidebar ink %+v",
-			titleNode.Shape.TC.TextStyle.Color, torOSSidebarInk)
-	}
-	if !controls.Shape.Color.Eq(torOSSidebar) {
-		t.Fatalf("Active Sessions strip fill = %+v, want warm-grey sidebar %+v", controls.Shape.Color, torOSSidebar)
-	}
-	if len(w.ResolveID("ticket-sidebar-title")) == 0 {
-		t.Fatal("Active Sessions title should carry the stable ticket-sidebar-title ID")
-	}
-	toggleIDs := w.ResolveID("ticket-work-sidebar-toggle")
-	if len(toggleIDs) == 0 {
-		t.Fatalf("ticket sidebar toggle missing: %v", w.EffectiveIDs())
-	}
-	toggle, ok := layout.FindByID(toggleIDs[0])
-	if !ok || toggle.Shape == nil {
-		t.Fatal("ticket sidebar toggle missing from layout")
-	}
-	if titleNode.Shape.X >= toggle.Shape.X {
-		t.Fatalf("Active Sessions title X=%.1f should sit left of the collapse toggle X=%.1f",
-			titleNode.Shape.X, toggle.Shape.X)
-	}
-	if toggle.Shape.SizeBorder != 0 || toggle.Shape.ColorBorder.A != 0 {
-		t.Fatalf("collapse toggle should be flat with no perimeter border: border=%.1f color=%+v",
-			toggle.Shape.SizeBorder, toggle.Shape.ColorBorder)
-	}
-	if toggle.Shape.Width != 24 || toggle.Shape.Height != 24 {
-		t.Fatalf("collapse toggle size = %.1fx%.1f, want 24x24", toggle.Shape.Width, toggle.Shape.Height)
-	}
-	hasToggleShadow := false
-	for _, cmd := range w.Renderers() {
-		if cmd.Kind == gui.RenderShadow && cmd.Color.Eq(appButtonShadow.Color) &&
-			cmd.OffsetX == appButtonShadow.OffsetX && cmd.OffsetY == appButtonShadow.OffsetY &&
-			cmd.X == toggle.Shape.X && cmd.Y == toggle.Shape.Y &&
-			cmd.W == toggle.Shape.Width && cmd.H == toggle.Shape.Height {
-			hasToggleShadow = true
-		}
-	}
-	if hasToggleShadow {
-		t.Fatal("collapse toggle should not paint a raised outset shadow")
-	}
-	sidebarCollapseAssertChevron(t, toggle, "left", "expanded ticket sidebar")
-
-	// Group labels use the sidebar divider fill so they recede into the pane.
-	groupIDs := w.ResolveID("recent-group-0")
-	if len(groupIDs) == 0 {
-		t.Fatalf("recent ticket group heading missing: %v", w.EffectiveIDs())
-	}
-	groupText, found := layout.FindByID(groupIDs[0])
-	if !found || groupText.Shape == nil || groupText.Parent == nil || groupText.Parent.Shape == nil {
-		t.Fatal("recent ticket group heading layout missing")
-	}
-	if !groupText.Parent.Shape.Color.Eq(torOSSidebarRowLine) {
-		t.Fatalf("group heading background = %+v, want divider fill %+v",
-			groupText.Parent.Shape.Color, torOSSidebarRowLine)
+	if len(w.ResolveID("ticket-sidebar-controls")) != 0 || len(w.ResolveID("ticket-sidebar-title")) != 0 {
+		t.Fatal("Change Review should not show the removed Active Sessions strip")
 	}
 }
 
@@ -700,10 +578,8 @@ func TestTicketSidebarNavigationAvoidsWorkspaceLoadingInterstitial(t *testing.T)
 	assertStableWorkChrome := func(t *testing.T, label string) *gui.Layout {
 		t.Helper()
 		layout := w.TestRender(nil)
-		if len(w.ResolveID("ticket-sidebar-controls")) == 0 ||
-			len(w.ResolveID("ticket-sidebar-title")) == 0 ||
-			len(w.ResolveID("ticket-work-sidebar-toggle")) == 0 {
-			t.Fatalf("%s: ticket sidebar controls/title disappeared during navigation: %v", label, w.EffectiveIDs())
+		if ids := w.ResolveID("ticket-work-sidebar-toggle"); len(ids) != 0 {
+			t.Fatalf("%s: removed sidebar toggle rendered during navigation: %v", label, ids)
 		}
 		if layoutByExactText(layout, "Loading tickets…") != nil {
 			t.Fatalf("%s: Workspace tickets loading skeleton flashed over the sidebar/work page", label)

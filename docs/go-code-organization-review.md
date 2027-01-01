@@ -90,7 +90,7 @@ The current rules use only two Go path shapes:
 | `go/loading-states.md` | `project-manager-go/**/*.go` | skeleton and refresh states |
 | `go/modals.md` | `project-manager-go/**/*.go` | application modal frame and wizards |
 | `go/page-layout.md` | `project-manager-go/**/*.go` | page frames, breadcrumbs, panel widths |
-| `go/sidebar.md` | `project-manager-go/**/*.go` | navigation rail, sidebar, Workspaces |
+| `go/sidebar.md` | `project-manager-go/**/*.go` | persistent ticket sidebar, destinations, Workspaces |
 | `go/terminals.md` | `project-manager-go/**/*.go` | embedded terminal focus and IDs |
 | `go/ticket-files.md` | `project-manager-go/**/*.go` | ticket watcher, ticket file lists |
 | `go/development.md` | `project-manager-go/**` | Go preview loop |
@@ -289,7 +289,7 @@ The folder layout adapts the common SPA layering to Go packages:
   `views/settings/` subpackage owns the unified Settings presentation:
   section ids/titles, `Settings / <section>` heading spec, visible sidebar
   heading, and sub-navigation sidebar for Models, Ports, and Repositories.
-  Ports and Repositories rail shortcuts map to those same Settings sections
+  Ports and Repositories sidebar shortcuts map to those same Settings sections
   instead of separate pages, so `internal/ui/settings.go` owns only the
   shared `appState` routing and page composition. Stateful ticket row/list
   wiring and `appState` session lookup remain in `internal/ui`.

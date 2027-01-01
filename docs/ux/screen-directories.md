@@ -1,18 +1,18 @@
 # Repositories
 
-Open this unified Settings section from the **Repositories** rail shortcut or from **Settings > Repositories**. Both entry points render the same Settings sidebar with Repositories selected and the **Settings / Repositories** breadcrumb. Keep
+Open this unified Settings section from the **Repositories** sidebar shortcut or from **Settings > Repositories**. Both entry points render the same Settings sidebar with Repositories selected and the **Settings / Repositories** breadcrumb. Keep
 repository rows off persistent navigation.
 Use persistent navigation to leave the page; do not add a Back button.
 The navigation control keeps its visible **Repositories** label and uses the
 shared decorative SVG folder, not a Unicode menu symbol.
 
-Use the shared page masthead pattern: an opaque neutral-gray band containing
+Use the shared page masthead pattern: a consistent 28px light-grey `torOSPage`
+heading bar (2px radius, no border) aligned with the sidebar switcher, containing
 only the destination type and current name separated by `/`. On this page, show
 the nested **Settings / Repositories** breadcrumb. Keep
 descriptions and page actions in the content area, not in the masthead, and
 place the top action row on the shared `pageActionBar` origin with other
-destination pages. Keep the masthead on the neutral gray page
-background. Give the form and directory group cards a subtly raised gray surface
+destination pages. Give the form and directory group cards a subtly raised gray surface
 with a shallow layered shadow instead of visible outlines. Separate content
 areas with spacing. Center the content cards and cap them at 1000px; keep the
 masthead full-width. The tree remains a Docs-style directory tree. For catalogs

@@ -16,9 +16,11 @@ the UI. Headless tests do not replace native visual or interaction checks.
   `TestClick`, `TestFocus`, `TestKey`, and `TestType` exercise interactions
   without a desktop. Resolve effective IDs with `(*Window).ResolveID` and
   `(*Layout).FindByID`; assert the resulting state and reacquire the rendered
-  tree after changes. Headless windows have no text measurer, so widths and
-  wrapping are approximate; use the tree for structure, IDs, and state, and
-  native checks for pixel layout. See the [Testing wiki](https://github.com/go-gui-org/go-gui/wiki/Testing).
+  tree after changes. Assert state, IDs, roles, labels, and required bounds—not
+  theme colors or style tokens. If a config change breaks a token assertion,
+  remove it rather than refreshing the constant. Headless windows have no text
+  measurer, so widths and wrapping are approximate; use the tree for structure,
+  IDs, and state, and native checks for pixel layout. See the [Testing wiki](https://github.com/go-gui-org/go-gui/wiki/Testing).
 - **Live GUI control:** To drive a running preview on the auto-selected
   non-primary output as a no-focus native Wayland layer-shell surface without
   stealing focus, entering the taskbar, or hijacking OS pointer/keyboard input,

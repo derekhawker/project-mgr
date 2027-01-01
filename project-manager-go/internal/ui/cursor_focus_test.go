@@ -259,7 +259,7 @@ func TestPortDetailsToggleContainsNoFocusableTextButStaticDetailsRemainSelectabl
 }
 
 func TestPullRequestRowContainsNoFocusableTextWhileStaticTitleRemainsSelectable(t *testing.T) {
-	state := &appState{}
+	state := &appState{showWorkspaces: true, showPullRequests: true, quickRequests: quickRequestState{loaded: true}}
 	state.pullRequests = pullRequestsState{
 		scope: "recent", filters: defaultPullRequestFilters(), authors: map[string]bool{},
 		candidates: []pullRequestCandidate{{
@@ -274,9 +274,7 @@ func TestPullRequestRowContainsNoFocusableTextWhileStaticTitleRemainsSelectable(
 	w := gui.NewTestWindow(t, gui.WindowCfg{
 		State: state, Width: 900, Height: 500,
 		OnInit: func(w *gui.Window) {
-			w.SetView(func(win *gui.Window) gui.View {
-				return pullRequestsPage(win, gui.State[appState](win))
-			})
+			w.SetView(ticketView)
 		},
 	})
 	w.SetSvgParser(featureSVGParser{})

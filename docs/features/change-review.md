@@ -122,9 +122,9 @@ comparison line shows the base ref with short ID and short merge base. Full
 context expands the merge-base-to-head comparison using the hardened Pull
 Request Git inspection environment with the same 1 MiB/20,000-line, UTF-8, and
 binary guards as ticket review. Navigator and splitter geometry are
-panel-aware: workspace Change Review subtracts the ticket sidebar width when
-the sidebar is visible (ticket work pages collapse it to a 24px gutter), while
-standalone Pull Request review uses full-page width minus page content padding.
+panel-aware: workspace Change Review and Pull Request review both subtract the
+persistent 280px ticket sidebar width plus page content padding; the sidebar
+never collapses to a gutter.
 
 ### Continuous diff and verification state
 

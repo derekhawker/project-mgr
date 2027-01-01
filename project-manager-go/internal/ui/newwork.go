@@ -368,8 +368,8 @@ func (s *appState) confirmQuickRequestCreation(window *gui.Window) {
 			rec := record
 			p.recovery = &rec
 			p.recoveryError = nil
-			// The record is durable now, so the rail reflects it even if startup
-			// fails and the user cancels recovery.
+			// The record is durable now, so the sidebar reflects it even if
+			// startup fails and the user cancels recovery.
 			st.refreshQuickRequestsQuietly(window)
 			st.startQuickRequestStartup(window, rec, false)
 		})
@@ -567,6 +567,7 @@ func (s *appState) runQuickRequestStartupBody(window *gui.Window, record quickRe
 			st.settingsSection = ""
 			st.showWorkspaces = false
 			st.showQuickRequests = true
+			st.sidebarMode = sidebarModeQrs
 			st.showWorkPage = false
 			st.quickPage = quickRequestPageState{
 				TaskID: rec.TaskID, Name: quickRequestTitle(rec), SessionID: rec.SessionID,
@@ -1053,14 +1054,14 @@ func buttonVariantForSelected(selected bool) gui.ButtonVariant {
 
 // --- Global Create menu and Workspace picker -----------------------------
 
-// createMenuWidth is the shared explicit width for the global Create popover in
-// both collapsed and expanded navigation-rail states.
+// createMenuWidth is the explicit width for the global Create popover.
 const (
-	createMenuWidth             float32 = 232
-	createMenuPadding           float32 = 4
-	createMenuBorderWidth       float32 = torOSMenuBorderWidth
-	collapsedCreateTriggerWidth float32 = navigationRailCollapsedWidth - 14
-	expandedCreateTriggerWidth  float32 = navigationRailExpandedWidth - 14
+	createMenuWidth       float32 = 232
+	createMenuPadding     float32 = 4
+	createMenuBorderWidth float32 = torOSMenuBorderWidth
+	// sidebarCreateTriggerWidth spans the inner content width of the framed
+	// sidebar top pane (280px minus its 2px seam border and 8px padding).
+	sidebarCreateTriggerWidth float32 = secondSidebarWidth - 2*torOSDividerWidth - 2*secondSidebarPadding
 )
 
 func (s *appState) activeOpenCodeSessionID() string {
@@ -1111,10 +1112,8 @@ func createMenuEntries(state *appState) []createMenuEntry {
 
 func (s *appState) createMenuView(w *gui.Window, state *appState) gui.View {
 	entries := createMenuEntries(state)
-	// The rail uses the same Popover menu and shared chevron trigger in both
-	// states so the expanded Create icon stays on the rail's shared icon
-	// column and the collapsed trigger fits the 76px rail without a native
-	// MenuButton disclosure triangle.
+	// The sidebar uses the shared Popover menu trigger with a full-width
+	// labeled Create… button; its menu opens below the trigger.
 	var content []gui.View
 	for index, entry := range entries {
 		item := entry
@@ -1135,35 +1134,20 @@ func (s *appState) createMenuView(w *gui.Window, state *appState) gui.View {
 		}
 	}
 	return appPopover(w, gui.PopoverCfg{
-		ID: "global-create-menu", OverlayCfg: gui.OverlayCfg{Placement: gui.PlacementTopStart},
+		ID: "global-create-menu", OverlayCfg: gui.OverlayCfg{Placement: gui.PlacementBottomStart},
 		A11YCfg: gui.A11YCfg{A11YLabel: "Create new work"},
 		Padding: gui.NoPadding,
 		Trigger: func(toggle func(gui.EventCtx)) gui.View {
-			// Both states fill the rail's inner width like destination rows.
-			// The shared popover menu trigger places the plus icon on the
-			// rail's fixed icon column and the upward chevron at the trailing
-			// edge because this menu opens above the button. Scope the trigger
-			// to the rail action theme without theming the yellow popup
-			// content beside it. While the pane is open, the trigger takes the
-			// same golden fill and blue menu outline as an open dropdown.
+			// The full-width trigger spans the sidebar top pane so its plus
+			// icon, Create… label, and downward chevron fit the shared trigger
+			// treatment while the popup opens below it.
 			return gui.Themed(appNavigationActionTheme, func(win *gui.Window) gui.View {
-				if state.navigationExpanded {
-					return appPopoverMenuTrigger("global-create-menu", appPopoverMenuTriggerConfig{
-						ID: "global-create-menu-toggle", Label: "Create…",
-						A11YLabel:   "Create new work",
-						LeadingIcon: "plus",
-						ChevronUp:   true, ExpandChevron: true,
-						Sizing: gui.FixedFit, Width: expandedCreateTriggerWidth,
-						HAlign:  gui.Some(gui.HAlignStart),
-						Padding: gui.NewPadding(4, 10, 4, 10),
-					}, toggle)
-				}
 				return appPopoverMenuTrigger("global-create-menu", appPopoverMenuTriggerConfig{
-					ID:          "global-create-menu-toggle",
-					A11YLabel:   "Create new work",
-					LeadingIcon: "plus",
-					ChevronUp:   true, ExpandChevron: true,
-					Sizing: gui.FixedFixed, Width: collapsedCreateTriggerWidth, Height: appIconButtonDefaultSize,
+					ID: "global-create-menu-toggle", Label: "Create…",
+					A11YLabel:     "Create new work",
+					LeadingIcon:   "plus",
+					ExpandChevron: true,
+					Sizing:        gui.FixedFit, Width: sidebarCreateTriggerWidth,
 					HAlign: gui.Some(gui.HAlignStart), VAlign: gui.Some(gui.VAlignMiddle),
 					Padding: gui.NewPadding(4, 10, 4, 10),
 				}, toggle)

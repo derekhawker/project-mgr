@@ -35,10 +35,13 @@ func TestTicketSidebarRowsUseFullWidthBottomSeparators(t *testing.T) {
 	if portsTestHasText(sidebar, "›") {
 		t.Fatal("ticket rows should not use chevron arrows")
 	}
-	for _, label := range []string{"Tickets", "Quick Requests"} {
-		if layoutByExactText(sidebar, label) != nil {
-			t.Fatalf("sidebar section heading %q should be visually hidden", label)
-		}
+	ticketsHeading := secondSidebarTestNode(t, layout, w, "ticket-sidebar-heading")
+	if ticketsHeading.Shape.Width != 0 || ticketsHeading.Shape.Height != 0 ||
+		ticketsHeading.Shape.A11YRole != gui.AccessRoleHeading {
+		t.Fatalf("Tickets sidebar section heading should remain visually hidden and accessible: %+v", ticketsHeading.Shape)
+	}
+	if layoutByExactText(sidebar, "Quick Requests") != nil {
+		t.Fatalf("Quick Requests panel should not be visible in the default Tickets mode")
 	}
 
 	headingIDs := w.ResolveID("recent-group-0")

@@ -59,13 +59,13 @@ func TestAppThemeUsesTorOSPalette(t *testing.T) {
 		t.Fatalf("global theme inset focus ring = %v (set=%v), want explicit 0 so controls use only the accent focus border",
 			theme.Cfg.SizeFocusRing.Get(-1), theme.Cfg.SizeFocusRing.IsSet())
 	}
-	navTheme := appNavigationTheme
-	if !navTheme.Cfg.SizeFocusRing.IsSet() || navTheme.Cfg.SizeFocusRing.Get(1) != 0 {
-		t.Fatalf("navigation theme inset focus ring = %v (set=%v), want explicit 0 so selected nav items stay borderless",
-			navTheme.Cfg.SizeFocusRing.Get(-1), navTheme.Cfg.SizeFocusRing.IsSet())
+	sidebarTheme := appSidebarTheme
+	if !sidebarTheme.Cfg.SizeFocusRing.IsSet() || sidebarTheme.Cfg.SizeFocusRing.Get(1) != 0 {
+		t.Fatalf("sidebar theme inset focus ring = %v (set=%v), want explicit 0 so sidebar controls stay borderless",
+			sidebarTheme.Cfg.SizeFocusRing.Get(-1), sidebarTheme.Cfg.SizeFocusRing.IsSet())
 	}
-	if navTheme.Cfg.FocusRing == nil {
-		t.Fatal("navigation theme should keep the outside focus glow")
+	if sidebarTheme.Cfg.FocusRing == nil {
+		t.Fatal("sidebar theme should keep the outside focus glow")
 	}
 	if theme.Cfg.Radius != 2 || theme.Cfg.RadiusSmall != 2 || theme.Cfg.RadiusMedium != 2 || theme.Cfg.RadiusLarge != 2 {
 		t.Fatalf("theme radii = %g/%g/%g/%g, want all 2",

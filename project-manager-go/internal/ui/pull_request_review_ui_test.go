@@ -17,7 +17,8 @@ func pullRequestReviewTestState(files []changereview.ReviewFile) *appState {
 		Files:            files,
 	}
 	state := &appState{
-		dataPath: "", showPullRequests: true,
+		dataPath: "", showWorkspaces: true, showPullRequests: true,
+		quickRequests: quickRequestState{loaded: true},
 		pullRequests: pullRequestsState{
 			review: pullRequestReviewState{
 				open: true, generation: 7,
@@ -38,10 +39,7 @@ func pullRequestReviewTestWindow(t *testing.T, state *appState) *gui.Window {
 	return gui.NewTestWindow(t, gui.WindowCfg{
 		State: state, Width: 1100, Height: 720,
 		OnInit: func(w *gui.Window) {
-			w.SetView(func(w *gui.Window) gui.View {
-				s := gui.State[appState](w)
-				return pullRequestReviewPage(w, s)
-			})
+			w.SetView(ticketView)
 		},
 	})
 }
@@ -117,10 +115,12 @@ func TestPullRequestReviewPanelUsesTopLevelPageNavigatorGeometry(t *testing.T) {
 	prRatio := state.reviewPanelSplitterRatio(w, prPanel)
 	regularRatio := state.navigatorSplitterRatio(w)
 	if math.Abs(float64(prRatio-float32(defaultNavigatorWidth)/navigatorAvailableWidthForPanel(w, prPanel))) > 0.001 {
-		t.Fatalf("pull request splitter ratio %v did not use full-page width %v", prRatio, navigatorAvailableWidthForPanel(w, prPanel))
+		t.Fatalf("pull request splitter ratio %v did not use page width %v", prRatio, navigatorAvailableWidthForPanel(w, prPanel))
 	}
-	if prRatio >= regularRatio {
-		t.Fatalf("pull request page has no sidebar, so ratio %v should be smaller than workspace ratio %v", prRatio, regularRatio)
+	// Pull Request review shares the persistent ticket sidebar with workspace
+	// pages, so both use the same content width and splitter ratio.
+	if prRatio != regularRatio {
+		t.Fatalf("pull request review ratio %v should match workspace ratio %v beside the shared sidebar", prRatio, regularRatio)
 	}
 	available := navigatorAvailableWidthForPanel(w, prPanel)
 	wantPane := available - float32(defaultNavigatorWidth)

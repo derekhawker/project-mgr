@@ -1392,11 +1392,85 @@ func pullRequestAuthorFilter(id, label string, p *pullRequestsState, disabled bo
 	})
 }
 
-func pullRequestsPage(w *gui.Window, state *appState) gui.View {
+func pullRequestsHeadingSpec() pageHeadingSpec {
+	return pageHeadingSpec{
+		DestinationID: destinationPullRequests,
+		Items: []gui.BreadcrumbItemCfg{
+			{ID: "ancestor-0", Label: "Workspaces"},
+			{ID: "title", Label: "Pull requests"},
+		},
+		Selected: "title", Focusable: true,
+		OnSelect: func(id string, ctx gui.EventCtx) {
+			if id == "ancestor-0" {
+				gui.State[appState](ctx.Window).selectWorkspacesTab(ctx.Window, workspacesTabWorkspaces)
+			}
+		},
+	}
+}
+
+func pullRequestReviewHeadingSpec() pageHeadingSpec {
+	return pageHeadingSpec{
+		DestinationID: destinationPullRequests,
+		Items: []gui.BreadcrumbItemCfg{
+			{ID: "ancestor-0", Label: "Workspaces"},
+			{ID: "ancestor-1", Label: "Pull requests"},
+			{ID: "title", Label: "Pull request review"},
+		},
+		Selected: "title", Focusable: true,
+		OnSelect: func(id string, ctx gui.EventCtx) {
+			current := gui.State[appState](ctx.Window)
+			switch id {
+			case "ancestor-0":
+				current.selectWorkspacesTab(ctx.Window, workspacesTabWorkspaces)
+			case "ancestor-1":
+				current.showWorkspaces = true
+				current.showPullRequests = true
+				current.backToPullRequests(ctx.Window)
+			}
+		},
+	}
+}
+
+func pullRequestsPageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.View, bool) {
 	p := &state.pullRequests
 	if p.review.open {
-		return pullRequestReviewPage(w, state)
+		if p.review.tools.terminalID != "" {
+			return pullRequestReviewHeadingSpec(), pullRequestToolContent(w, state), true
+		}
+		return pullRequestReviewHeadingSpec(), pullRequestReviewContent(w, state), false
 	}
+	return pullRequestsHeadingSpec(), pullRequestsBrowserContent(w, state), false
+}
+
+// pullRequestRefreshButton keeps the labeled Refresh action at normal window
+// widths. Narrow windows use the compact icon-only control so the filter wrap
+// fits beside the persistent ticket sidebar and the PR workspace pane.
+func pullRequestRefreshButton(w *gui.Window, p *pullRequestsState, hasCandidate bool) gui.View {
+	disabled := p.candidatesLoading || p.loading || !hasCandidate
+	loading := p.loading && hasCandidate
+	onClick := func(ctx gui.EventCtx) {
+		gui.State[appState](ctx.Window).refreshPullRequests(ctx.Window)
+		ctx.Consume()
+	}
+	width := 0
+	if w != nil {
+		width, _ = w.WindowSize()
+	}
+	if width > 0 && width < 1000 {
+		return appIconButton(appIconButtonConfig{
+			ID: "pr-refresh", Icon: "refresh", A11YLabel: "Refresh pull requests",
+			Variant: gui.ButtonGhost, Disabled: disabled, Loading: loading,
+			OnClick: onClick,
+		})
+	}
+	return appActionButton(gui.ButtonCfg{
+		ID: "pr-refresh", Label: "Refresh pull requests",
+		Disabled: disabled, Loading: loading, OnClick: onClick,
+	})
+}
+
+func pullRequestsBrowserContent(w *gui.Window, state *appState) gui.View {
+	p := &state.pullRequests
 	theme := gui.CurrentTheme()
 	small := theme.TextStyleBodySmall
 
@@ -1527,14 +1601,7 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			pullRequestFilterSelect("pr-filter-sort", "Sort", sortOptions, p.filters.Sort, filtersDisabled, func(value string, ctx gui.EventCtx) {
 				gui.State[appState](ctx.Window).changePullRequestFilter(ctx.Window, "sort", value)
 			}),
-			appActionButton(gui.ButtonCfg{
-				ID: "pr-refresh", Label: "Refresh pull requests",
-				Disabled: p.candidatesLoading || p.loading || selectedCandidate == nil, Loading: p.loading && selectedCandidate != nil,
-				OnClick: func(ctx gui.EventCtx) {
-					gui.State[appState](ctx.Window).refreshPullRequests(ctx.Window)
-					ctx.Consume()
-				},
-			}),
+			pullRequestRefreshButton(w, p, selectedCandidate != nil),
 		},
 	})
 	var statusViews []gui.View
@@ -1621,15 +1688,12 @@ func pullRequestsPage(w *gui.Window, state *appState) gui.View {
 			}, gui.NewPadding(0, 10, 6, 10), 0, appJoinListDividers(rowViews)),
 		},
 	})
-	return pageLayout(destinationPullRequests, "Pull requests", nil, secondSidebarLayout("pr-browser", leftPane, rightPane))
+	return secondSidebarLayout("pr-browser", leftPane, rightPane)
 }
 
-func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
+func pullRequestReviewContent(w *gui.Window, state *appState) gui.View {
 	p := &state.pullRequests
 	r := &p.review
-	if r.tools.terminalID != "" {
-		return pullRequestToolPage(w, state)
-	}
 	theme := gui.CurrentTheme()
 	small := theme.TextStyleBodySmall
 	title := fmt.Sprintf("#%d %s", r.pr.Number, r.pr.Title)
@@ -1692,11 +1756,10 @@ func pullRequestReviewPage(w *gui.Window, state *appState) gui.View {
 	if r.panel.loaded {
 		contentItems = append(contentItems, state.reviewPanelView(w, &r.panel))
 	}
-	content := gui.Column(gui.ContainerCfg{
+	return gui.Column(gui.ContainerCfg{
 		ID: "pr-review-page", Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(6),
 		Content: contentItems,
 	})
-	return pageLayout(destinationPullRequests, "Pull request review", []string{"Pull requests"}, content)
 }
 
 func shortCommitID(id string) string {

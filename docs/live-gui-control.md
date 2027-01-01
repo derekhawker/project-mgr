@@ -274,7 +274,7 @@ jq '{width, height, fullscreen, focused}' "$FIXTURE/snapshot0.json"
 jq -r '.nodes[] | select((.leaf // .id) == "nav-workspaces") |
   "\(.id) role=\(.role) bounds=\(.x),\(.y),\(.width)x\(.height)"' "$FIXTURE/snapshot0.json"
 
-# Navigate with real rail controls, wait for Workspaces UI, refresh, open Alpha.
+# Navigate with real sidebar controls, wait for Workspaces UI, refresh, open Alpha.
 pmctl click nav-workspaces
 pmctl wait new-workspace --state present
 pmctl click refresh-workspaces
@@ -306,7 +306,8 @@ AFTER_Y=$(reader_y)
 test "$BEFORE_Y" != "$AFTER_Y"
 
 # Open Quick Requests, focus/type into its search input, and send a focused key.
-pmctl click nav-quickRequests
+pmctl click sidebar-mode-qrs
+pmctl click sidebar-all-quick-requests
 pmctl wait quick-request-search --state present
 pmctl focus quick-request-search
 pmctl wait quick-request-search --state focused

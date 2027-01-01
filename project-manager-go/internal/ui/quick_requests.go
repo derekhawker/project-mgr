@@ -890,6 +890,7 @@ func (s *appState) openQuickRequestPage(window *gui.Window, record quickRequestR
 	s.settingsSection = ""
 	s.showWorkspaces = false
 	s.showQuickRequests = true
+	s.sidebarMode = sidebarModeQrs
 	s.showTicketsDestination = false
 	s.quickRequests.deleteMode = false
 	s.quickRequests.selectedDelete = nil
@@ -1038,17 +1039,83 @@ func quickRequestMatchesQuery(record quickRequestRecord, query string) bool {
 	return strings.Contains(strings.ToLower(quickRequestTitle(record)), q)
 }
 
+const (
+	quickRequestSidebarWindowMillis int64  = 7 * 24 * 60 * 60 * 1000
+	quickRequestGroupRecent         string = "Last 48 hours"
+	quickRequestGroupWeek           string = "Last 7 days"
+	quickRequestGroupOlder          string = "Older"
+)
+
+var quickRequestGroupLabels = []string{
+	quickRequestGroupRecent,
+	quickRequestGroupWeek,
+	quickRequestGroupOlder,
+}
+
 func quickRequestGroupLabel(createdAt, now int64) string {
 	age := now - createdAt
 	const day = int64(24 * 60 * 60 * 1000)
 	switch {
 	case age <= 2*day:
-		return "Last 48 hours"
+		return quickRequestGroupRecent
 	case age <= 7*day:
-		return "Last 7 days"
+		return quickRequestGroupWeek
 	default:
-		return "Older"
+		return quickRequestGroupOlder
 	}
+}
+
+func quickRequestVisible(record quickRequestRecord) bool {
+	return !record.Promoted && !record.DismissedAt.Valid
+}
+
+func quickRequestSidebarEligible(record quickRequestRecord, now int64) bool {
+	if !quickRequestVisible(record) {
+		return false
+	}
+	if record.StoredPinned {
+		return true
+	}
+	return record.CreatedAt >= now-quickRequestSidebarWindowMillis
+}
+
+func quickRequestSidebarBadgeCount(records []quickRequestRecord, now int64) int {
+	count := 0
+	cutoff := now - quickRequestLifetimeMillis
+	for _, record := range records {
+		if quickRequestVisible(record) && record.CreatedAt >= cutoff {
+			count++
+		}
+	}
+	return count
+}
+
+type quickRequestGroup struct {
+	Label   string
+	Records []quickRequestRecord
+}
+
+// groupQuickRequests sorts records into the shared created-descending order
+// and returns every visible age group in display order. Callers may include
+// empty groups when rendering the full page or skip them in the sidebar.
+func groupQuickRequests(records []quickRequestRecord, now int64) []quickRequestGroup {
+	sorted := append([]quickRequestRecord(nil), records...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].CreatedAt != sorted[j].CreatedAt {
+			return sorted[i].CreatedAt > sorted[j].CreatedAt
+		}
+		return sorted[i].TaskID > sorted[j].TaskID
+	})
+	grouped := map[string][]quickRequestRecord{}
+	for _, record := range sorted {
+		label := quickRequestGroupLabel(record.CreatedAt, now)
+		grouped[label] = append(grouped[label], record)
+	}
+	result := make([]quickRequestGroup, 0, len(quickRequestGroupLabels))
+	for _, label := range quickRequestGroupLabels {
+		result = append(result, quickRequestGroup{Label: label, Records: grouped[label]})
+	}
+	return result
 }
 
 func quickRequestDateLabel(createdAt int64) string {
@@ -1062,55 +1129,125 @@ func quickRequestDateLabel(createdAt int64) string {
 
 // --- UI views -------------------------------------------------------------
 
+func sidebarModeControl(state *appState) gui.View {
+	mode := state.sidebarModeValue()
+	count := quickRequestSidebarBadgeCount(state.quickRequests.all, time.Now().UnixMilli())
+	qrOption := appSegmentOption{
+		ID: "sidebar-mode-qrs", Label: "QRs", Value: sidebarModeQrs,
+		Selected: mode == sidebarModeQrs,
+	}
+	if count > 0 {
+		qrOption.BadgeID = "sidebar-qr-badge"
+		qrOption.BadgeLabel = fmt.Sprint(count)
+		qrOption.BadgeA11YLabel = fmt.Sprintf("%d Quick Requests", count)
+	}
+	return appSegmentedControl(appSegmentedControlConfig{
+		ID: "sidebar-mode-control", A11YLabel: "Sidebar list", Fill: true,
+		Background: torOSPage,
+		Options: []appSegmentOption{
+			{ID: "sidebar-mode-tickets", Label: "Tickets", Value: sidebarModeTickets, Selected: mode == sidebarModeTickets},
+			qrOption,
+		},
+		OnSelect: func(value string, ctx gui.EventCtx) {
+			current := gui.State[appState](ctx.Window)
+			if value == sidebarModeQrs {
+				current.sidebarMode = sidebarModeQrs
+			} else {
+				current.sidebarMode = sidebarModeTickets
+			}
+			if ctx.Window != nil {
+				ctx.Window.InvalidateLayout()
+			}
+		},
+	})
+}
+
+func (s *appState) quickRequestSidebarRow(rec quickRequestRecord) gui.View {
+	a11yState := gui.AccessState(0)
+	if s.activeQuickRequestID == rec.TaskID {
+		a11yState = gui.AccessStateSelected
+	}
+	return appListRowButton(gui.ButtonCfg{
+		ID:      stableWidgetID("quick-request-recent", rec.TaskID),
+		A11YCfg: gui.A11YCfg{A11YLabel: "Open Quick Request: " + quickRequestTitle(rec)},
+		Content: []gui.View{
+			gui.Text(gui.TextCfg{Text: quickRequestTitle(rec), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+		},
+		Sizing: gui.FillFit, Padding: gui.NewPadding(4, 8, 4, 8),
+		A11YState: a11yState,
+		OnClick: func(ctx gui.EventCtx) {
+			current := gui.State[appState](ctx.Window)
+			current.openQuickRequestPage(ctx.Window, rec)
+			ctx.Consume()
+		},
+	})
+}
+
+func (s *appState) quickRequestsAllButton() gui.View {
+	a11yState := gui.AccessState(0)
+	if s.currentDestination() == destinationQuickRequests && s.activeQuickRequestID == "" {
+		a11yState = gui.AccessStateSelected
+	}
+	return appActionButton(gui.ButtonCfg{
+		ID:        "sidebar-all-quick-requests",
+		A11YCfg:   gui.A11YCfg{A11YLabel: "All Quick Requests"},
+		Label:     "All Quick Requests",
+		Sizing:    gui.FillFit,
+		A11YState: a11yState,
+		OnClick: func(ctx gui.EventCtx) {
+			gui.State[appState](ctx.Window).selectDestination(destinationQuickRequests, ctx.Window)
+			ctx.Consume()
+		},
+	})
+}
+
 func (s *appState) quickRequestsRail() gui.View {
 	p := &s.quickRequests
 	heading := sidebarSectionHeading("quick-requests-heading", "Quick Requests")
+	now := time.Now().UnixMilli()
+	var eligible []quickRequestRecord
+	for _, record := range p.all {
+		if quickRequestSidebarEligible(record, now) {
+			eligible = append(eligible, record)
+		}
+	}
 	var rows []gui.View
 	if p.err != nil {
 		rows = append(rows, gui.Label("Unable to load Quick Requests: "+p.err.Error(), gui.CurrentTheme().TextStyleBodySmall))
 	}
 	if p.loading && !p.loaded {
 		rows = append(rows, loadingRows("Loading Quick Requests…", 2))
-	} else if len(p.recent) == 0 && p.err == nil {
+	} else if len(eligible) == 0 && p.err == nil {
 		rows = append(rows, gui.Text(gui.TextCfg{Text: "No recent Quick Requests.", TextStyle: mutedStyle(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}))
-	}
-	var recentRows []gui.View
-	for _, record := range p.recent {
-		rec := record
-		row := appListRowButton(gui.ButtonCfg{
-			ID:      stableWidgetID("quick-request-recent", rec.TaskID),
-			A11YCfg: gui.A11YCfg{A11YLabel: "Open Quick Request: " + quickRequestTitle(rec)},
-			Content: []gui.View{
-				gui.Text(gui.TextCfg{Text: quickRequestTitle(rec), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-			},
-			Variant: gui.ButtonGhost, Sizing: gui.FillFit,
-			SizeBorder: gui.NoBorder, Radius: gui.RadiusPx(2), HAlign: gui.Some(gui.HAlignStart),
-			A11YState: func() gui.AccessState {
-				if s.activeQuickRequestID == rec.TaskID {
-					return gui.AccessStateSelected
+	} else {
+		firstGroup := true
+		for groupIndex, group := range groupQuickRequests(eligible, now) {
+			if len(group.Records) == 0 {
+				continue
+			}
+			if !firstGroup {
+				rows = append(rows, appListDivider(""))
+			}
+			firstGroup = false
+			rows = append(rows, sidebarGroupHeading(fmt.Sprintf("quick-request-group-%d", groupIndex), group.Label))
+			for recordIndex, record := range group.Records {
+				if recordIndex > 0 {
+					rows = append(rows, appListDivider(stableWidgetID("quick-request-divider", record.TaskID)))
 				}
-				return 0
-			}(),
-			OnClick: func(ctx gui.EventCtx) {
-				current := gui.State[appState](ctx.Window)
-				current.openQuickRequestPage(ctx.Window, rec)
-				ctx.Consume()
-			},
-		})
-		recentRows = append(recentRows, row)
+				rows = append(rows, s.quickRequestSidebarRow(record))
+			}
+		}
 	}
-	if len(recentRows) > 0 {
-		rows = append(rows, appJoinListDividers(recentRows)...)
-	}
+	list := appScrollable(gui.ContainerCfg{
+		ID: "quick-requests-recent-list", Sizing: gui.FillFill,
+		ScrollMode: gui.ScrollVerticalOnly,
+	}, gui.NewPadding(secondSidebarPadding, 0, secondSidebarPadding, 0), 0, rows)
 	return secondSidebarPane(secondSidebarPaneConfig{
-		ID: "quick-requests-rail", FixedWidth: true, FitHeight: true,
+		ID: "quick-requests-rail", FixedWidth: true,
 		Padding: 0, Spacing: 0,
 		Content: []gui.View{
 			heading,
-			appScrollable(gui.ContainerCfg{
-				ID: "quick-requests-recent-list", Sizing: gui.FillFit, MaxHeight: 150,
-				ScrollMode: gui.ScrollVerticalOnly,
-			}, gui.NewPadding(secondSidebarPadding, 0, secondSidebarPadding, 0), 0, rows),
+			list,
 		},
 	})
 }
@@ -1162,28 +1299,14 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 			}}),
 		}})))
 	}
-	var groups []string
-	grouped := map[string][]quickRequestRecord{}
-	now := time.Now().UnixMilli()
+	var filtered []quickRequestRecord
 	for _, record := range p.all {
-		if !quickRequestMatchesQuery(record, p.query) {
-			continue
+		if quickRequestMatchesQuery(record, p.query) {
+			filtered = append(filtered, record)
 		}
-		label := quickRequestGroupLabel(record.CreatedAt, now)
-		if _, exists := grouped[label]; !exists {
-			groups = append(groups, label)
-		}
-		grouped[label] = append(grouped[label], record)
 	}
-	for label, records := range grouped {
-		sort.SliceStable(records, func(i, j int) bool {
-			if records[i].CreatedAt != records[j].CreatedAt {
-				return records[i].CreatedAt > records[j].CreatedAt
-			}
-			return records[i].TaskID > records[j].TaskID
-		})
-		grouped[label] = records
-	}
+	now := time.Now().UnixMilli()
+	groups := groupQuickRequests(filtered, now)
 	var listItems []gui.View
 	if p.loading && !p.loaded {
 		listItems = append(listItems, pageMessageInset(loadingRows("Loading Quick Requests…", 6)))
@@ -1193,8 +1316,9 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 		listItems = append(listItems, pageMessageInset(gui.Label("No Quick Requests yet.", gui.TextStyle{})))
 	} else {
 		matched := 0
-		for _, label := range []string{"Last 48 hours", "Last 7 days", "Older"} {
-			records := grouped[label]
+		for _, group := range groups {
+			label := group.Label
+			records := group.Records
 			listItems = append(listItems, gui.Column(gui.ContainerCfg{
 				Sizing: gui.FillFit, Padding: gui.NewPadding(6, 10, 4, 10),
 				Content: []gui.View{gui.Text(gui.TextCfg{Text: label, TextStyle: gui.CurrentTheme().TextStyleTitleSmall, Sizing: gui.FillFit})},
@@ -1285,8 +1409,8 @@ func (s *appState) quickRequestsHistoryPage(w *gui.Window) gui.View {
 }
 
 // quickRequestPageParts returns the masthead and full-bleed terminal body for
-// an open Quick Request so the workspace shell can place the heading above the
-// sidebar and terminal together.
+// an open Quick Request so the workspace shell can place them in the right
+// content column beside the persistent ticket sidebar.
 func (s *appState) quickRequestPageParts(w *gui.Window) (pageHeadingSpec, gui.View, bool) {
 	q := &s.quickPage
 	items := []gui.View{}
@@ -1372,6 +1496,7 @@ func (s *appState) quickRequestPageParts(w *gui.Window) (pageHeadingSpec, gui.Vi
 				cur.settingsSection = ""
 				cur.showWorkspaces = false
 				cur.showQuickRequests = true
+				cur.sidebarMode = sidebarModeQrs
 				cur.loadQuickRequests(ctx.Window)
 			}
 		},

@@ -27,7 +27,7 @@ var (
 	TorOSRailHover            = gui.Hex(0xECECE8)
 	TorOSRailPressed          = gui.Hex(0xDCDCD8)
 	TorOSRailInk              = gui.Hex(0x15150F)
-	TorOSNavPanel             = gui.Hex(0xDDDDDD) // main navigation rail body
+	TorOSNavPanel             = gui.Hex(0xDDDDDD) // active ticket row fill on the ticket sidebar
 	TorOSSidebarSeam          = gui.Hex(0xA8A8A1) // darker separation between stacked sidebar panes
 	TorOSSelectionFill        = gui.Hex(0xCCCCC6) // neutral selected-row fill on light surfaces
 	TorOSSelectionHover       = gui.Hex(0xD6D6D0) // neutral selected-row hover on light surfaces
@@ -112,7 +112,6 @@ var (
 	TorOSIconFile             = TorOSBlue
 	TorOSIconGreen            = TorOSGreen
 	TorOSIconAmber            = TorOSOchre
-	TorOSRibLine              = gui.Hex(0xAAAAAA) // TorOS rail title-bar ribbed tick color
 	TorOSShadowPopover        = &gui.BoxShadow{Color: TorOSPopoverInk, BlurRadius: 12}
 	// TorOSElevationShadow is the shared shadow border that separates and
 	// elevates distinct features such as the navigation sidebar and ticket tabs.
@@ -150,7 +149,6 @@ var (
 	TorOSStatusBlockedInk     = gui.Hex(0x78352D)
 	TorOSStatusDoneBorder     = gui.Hex(0x6F9B57)
 	TorOSStatusDoneInk        = gui.Hex(0x365D26)
-	TorOSNavRailShadow        = &gui.BoxShadow{Color: gui.RGBA(0, 0, 0, 255), OffsetX: 3, OffsetY: 0}
 	// TorOSNavRowBorder is the 1px opaque black top/bottom rule that marks the
 	// active ticket row without covering the list scrollbar.
 	TorOSNavRowBorder = gui.RGBA(0, 0, 0, 255)
@@ -163,14 +161,6 @@ var (
 func AppTheme() gui.Theme {
 	return BuildAppTheme(false, false)
 }
-
-// AppNavigationTheme is the scoped theme for the far-left destination items
-// and top toggle. Its active state is a flat, shadowless neutral-grey fill, so
-// the outside FocusRing glow is the focus indicator; disabling go-gui's hard
-// inset label-colored focus outline keeps selected nav items free of a white
-// or light selection border. Inactive rail controls use dark ink and
-// rail-tinted hover/press tones.
-var AppNavigationTheme = BuildAppTheme(true, false)
 
 // AppSelectedControlTheme scopes selected non-navigation buttons/tabs so go-gui
 // does not paint its inset label-colored focus outline inside the control. The
@@ -218,8 +208,8 @@ func BuildInputScrollTheme(base gui.Theme) gui.Theme {
 	return theme
 }
 
-// AppNavigationActionTheme is the rail's scoped theme for the Create action.
-// It keeps the light rail palette and dark focus ring but retains the default
+// AppNavigationActionTheme is the ticket sidebar's scoped theme for Create.
+// It keeps the light palette and dark focus ring but retains the default
 // inset button focus outline, because the action's bottom shadow suppresses
 // go-gui's outside focus glow.
 var AppNavigationActionTheme = BuildAppTheme(true, false)

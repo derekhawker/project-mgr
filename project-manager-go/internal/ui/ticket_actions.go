@@ -217,8 +217,8 @@ func ticketWorkPage(w *gui.Window, state *appState) gui.View {
 }
 
 // ticketWorkPageParts returns the masthead and full-bleed terminal body for a
-// ticket work page so the workspace shell can place the heading above the
-// sidebar and workbench together.
+// ticket work page so the workspace shell can place the heading and workbench
+// in the right content column beside the persistent ticket sidebar.
 func ticketWorkPageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.View, bool) {
 	title := state.work.TicketTitle
 	if title == "" {
@@ -247,7 +247,7 @@ func ticketWorkPageParts(w *gui.Window, state *appState) (pageHeadingSpec, gui.V
 	return spec, workbenchView(w, state), true
 }
 
-// workbenchTab renders one tab inside the shared neutral workbench strip.
+// workbenchTab renders one tab inside the shared warm-grey workbench strip.
 // Inactive tabs are ghost buttons; the selected tab uses the shared white
 // default button face and normal light border. A closeable tab keeps its 20px
 // close target inside the same tab footprint without activating the tab.
@@ -269,7 +269,7 @@ func workbenchTab(w *gui.Window, id, label string, selected, closable bool, onCl
 		Content: []gui.View{gui.Text(gui.TextCfg{Text: label, TextStyle: labelStyle, Sizing: gui.FitFit, MinWidth: minWidth})},
 		Sizing:  gui.FitFit, Padding: gui.NewPadding(2, 7, 2, 7),
 		Colors: gui.ColorSet{
-			Base: gui.ColorTransparent, Hover: torOSControlHover, Click: torOSActive,
+			Base: gui.ColorTransparent, Hover: torOSSidebarHover, Click: torOSSidebarPressed,
 			Focus: gui.ColorTransparent, Border: gui.ColorTransparent,
 			BorderFocus: gui.ColorTransparent,
 		},
@@ -286,7 +286,7 @@ func workbenchTab(w *gui.Window, id, label string, selected, closable bool, onCl
 			Padding: gui.NoPadding, HAlign: gui.Some(gui.HAlignCenter), VAlign: gui.Some(gui.VAlignMiddle),
 			Content: []gui.View{appIcon("close", 10, torOSMenuInk)},
 			Colors: gui.ColorSet{
-				Base: gui.ColorTransparent, Hover: torOSControlHover, Click: torOSActive,
+				Base: gui.ColorTransparent, Hover: torOSSidebarHover, Click: torOSSidebarPressed,
 				Focus: gui.ColorTransparent, Border: gui.ColorTransparent,
 				BorderFocus: gui.ColorTransparent,
 			},
@@ -468,13 +468,14 @@ func workbenchTerminalSurface(w *gui.Window, state *appState) gui.View {
 	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0), Content: items})
 }
 
-// workbenchStrip wraps tab lists in one quiet neutral surface.
+// workbenchStrip wraps tab lists in the standard warm-grey sidebar surface so
+// tab strips match the ticket sidebar across pages.
 func workbenchStrip(id string, content []gui.View) gui.View {
 	return gui.Row(gui.ContainerCfg{
 		ID: id, Sizing: gui.FillFit, Padding: gui.NewPadding(2, 4, 2, 4),
 		Spacing: gui.SpacingPx(6), VAlign: gui.VAlignMiddle,
-		Color: torOSPage, SizeBorder: gui.BorderThin,
-		ColorBorder: torOSControlBorder, Radius: gui.RadiusPx(appButtonCornerRadius),
+		Color: torOSSidebar, SizeBorder: gui.BorderThin,
+		ColorBorder: torOSSidebarRowLine, Radius: gui.RadiusPx(appButtonCornerRadius),
 		Content: content,
 	})
 }

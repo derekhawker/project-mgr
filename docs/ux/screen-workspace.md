@@ -68,37 +68,33 @@ conversation history.
 ## Purpose and layout
 
 The workspace screen is the main application surface for a Workspace and its
-Workspace-owned interactive sessions. The persistent left navigation contains
-the Ticket Sidebar below Quick Requests.
+Workspace-owned interactive sessions. The persistent Ticket Sidebar is the
+app-wide primary navigation on every page and workbench tab. Its Tickets / QRs
+segmented control switches the middle list; the Tickets-mode top pane has no
+mode destination button (there is no **All Tickets** button), while QRs mode
+shows **All Quick Requests** below the Create trigger. There is no navigation
+rail and no sidebar collapse.
 
-The **Tickets** tab is selected by default and shows session-backed tickets
-across active Workspaces, newest modification first. Each ticket has its own
-small tree group, even when another ticket has the same label; never merge
-non-adjacent equal labels. The group heading shows `project_label`, falling back
-to the owning Workspace name, in a tiny 11px with 14px line height style. The title is the indented
-child row, prefixed by the same right-arrow marker used in Workspaces. The label
-is not repeated inline with the title. The child row starts Work.
-
-The **Workspaces** tab preserves the grouped layout already used by the main
-branch. Shared project-label groups appear first as plain headings with ticket
-rows beneath; those rows show the owning Workspace inline. Workspace groups then
-show their existing count, selection action, and independent disclosure control.
-Tickets that share another Workspace's name group under that Workspace; other
-tickets remain under their owning Workspace. Keep the existing grouping and row
-spacing rather than replacing it with a new label-group hierarchy. Preserve the
-existing visibility rules, and require a `work_session_id` for every row: show
-`in_progress`, `blocked`, and `draft` tickets with a session. Done and cancelled
-tickets remain available in the Workspace ticket browser, not these groups.
-Label editing remains in the
-ticket context menu in both tabs. The selected tab is session-local and resets to
-Tickets on launch.
+The **Tickets** mode is selected by default and shows recent session-backed
+tickets across active Workspaces, newest modification first, grouped only by
+consecutive display label. The **QRs** mode shows visible Quick Requests from
+the last 7 days or pinned, newest first, with the main page's **Last 48
+hours**, **Last 7 days**, and **Older** groups and dividers, plus the
+default-style **All Quick Requests** button directly below the **Create…**
+trigger. The QRs top pane therefore grows taller; the middle list fills the remaining height and the
+bottom destination pane stays anchored. Sidebar bottom buttons use two rows:
+**Workspaces** above a compact **Ports**, **Repos**, **Settings** gear row;
+the Settings destination is a 26×26 icon-only square sized to its centered
+black gear with accessible label **Settings** and no visible text.
 
 Tickets includes eligible ticket statuses with a linked work session; done and
-cancelled tickets are excluded.
+cancelled tickets are excluded from the sidebar/Workspaces recent groups and
+remain available in the Workspace ticket browser.
 
 Keep the app shell anchored to the window. Only the selected main pane scrolls.
 The post-Work shell starts with the shared masthead, showing the Workspace name
-and ticket breadcrumb. It stays visible across terminal, Docs, and Change Review
+and ticket breadcrumb in a consistent light-grey heading bar aligned with the
+sidebar switcher. It stays visible across terminal, Docs, and Change Review
 views. Long names wrap rather than widening the work area. The compact
 Workspace/session toolbar sits below the masthead, followed by the full-size interactive
 terminal. The terminal viewport reaches the work-area edges without an extra
@@ -120,28 +116,32 @@ checkout.
 The ticket workspace after Work has no Workspace options collapsible or its
 controls. Clear the workspace-loading status after the terminal opens.
 
-The navigation is a quiet gray rail with a subtle divider. Quick Requests and
-Workspaces form a continuous list, without section cards or hard rules. Labels
-use normal case and restrained weight. Selected destinations use C64 purple;
-primary actions use a muted terracotta accent. Keep the full-width Directories
-and New work controls together at the bottom of the rail, with Directories
-immediately above New work. Directories uses the default shared button
-treatment with a decorative SVG folder beside its label; New work uses the
-shared SVG disclosure chevron rather than a browser-rendered triangle. Both
-keep their visible labels. New work is a full-width disclosure action with a C64-colored menu
-surface and readable contrasting items. Use compact outlined controls with
-near-square corners. Long Workspace names
-stay on one line and truncate visually while retaining their full accessible
-name. When empty, explain that New below creates a Workspace. OpenCode sessions,
-open terminals, Change Review, and Docs share one rounded, recessed tab strip.
-The tab surfaces sit flush with the surrounding gray page, not above it. The
-selected tab uses the theme's primary background and contrasting text instead
-of a border or inset marker. Tabs wrap when needed.
-Tabs form a joined button group without strip padding or gaps. Use one divider
-between tabs and rounding only at the group's left end, even when earlier
-owner tabs are hidden. Label typography and padding match Tools; selection does
-not enlarge or embolden a label. Unused strip space keeps the solid darker gray
-background and inset shadow, not a gradient.
+The persistent left Ticket Sidebar is the primary navigation: the Tickets / QRs
+segmented control at the top, a divider, the full-width **Create…** popover
+trigger (menu opens below), in QRs mode the default-style **All Quick
+Requests** button directly below Create, the mode-selected middle list, and
+bottom destinations in two rows: **Workspaces** above a compact **Ports**,
+**Repos**, and **Settings** gear row. The switcher uses the shared segmented
+control styling: a light-grey `torOSPage` track with a 1px border, a white
+raised selected segment, and flat transparent inactive segments with
+light-control hover/press. Its outer column is a darker `torOSSidebarSeam` seam
+with framed light-grey top and destination panes around the warm-grey middle
+list. Labels use normal case and restrained weight; bottom destinations use the
+standard default raised white button variant, with a 2px dark border and bold
+dark ink when selected; the **Settings** destination is a 26×26 icon-only square sized to
+its centered black gear while keeping accessible label `Settings` and no
+visible text. Sidebar destinations and Create have no
+hover tooltips. Use compact outlined controls with
+near-square corners. Long Workspace names stay on one line and truncate
+visually while retaining their full accessible name. OpenCode sessions, open
+terminals, Change Review, Docs, and the Workspaces/Pull requests tabs share the
+warm-grey `torOSSidebar` workbench tab strip: inactive tabs are flat ghost
+buttons, the selected tab uses the white default face with light border and
+outset shadow, and tabs wrap when needed.
+Inactive tabs stay regular weight on the warm-grey strip; the selected tab is
+bold on the white raised face. Size the tab for the bold label in both states
+so selection does not shift adjacent tabs. Unused strip space keeps the solid
+warm-grey background, not a gradient.
 Each closeable session has an × beside its own label, including inactive tabs.
 Docs and Change Review have no close button. Closing an inactive session does
 not select it first. Restart remains a separate action for the selected
@@ -216,10 +216,13 @@ native Wayland appearance remain manual acceptance.
 
 ## Quick Requests
 
-Quick Requests keep their existing separate destination and lifecycle. Opening
-one shows its exact tracked OpenCode session in a dedicated terminal page, with
-navigation still visible. It has no
-Workspace tabs, repository controls, or Workspace lifecycle actions.
+Quick Requests keep their existing separate destination and lifecycle. The
+Ticket Sidebar's QRs mode lists visible requests from the last 7 days or pinned,
+with a 24-hour numeric badge on the QRs control and a default-style **All Quick
+Requests** button below the Create trigger to the full list. Opening one shows its exact tracked OpenCode session
+in a dedicated terminal page, with the sidebar visible and its QRs row
+highlighted. It has no Workspace tabs, repository controls, or Workspace
+lifecycle actions.
 
 ## Compatibility boundary
 

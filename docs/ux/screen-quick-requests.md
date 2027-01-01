@@ -7,23 +7,41 @@ and control gaps. Verify appearance on Wayland.
 
 ## Navigation
 
-- Quick Requests are the top section of the persistent left navigation, above
-  all workspaces and tasks.
-- Keep **Quick Requests** as a static section heading. Place a separate compact
-  chevron-only button beside it to open the complete list. Recent requests use the same compact
-  navigation-link styling as workspace entries and have no per-row Delete
-  control.
-- Keep the Settings group (gear action, Ports, Repositories) and **New work**
-  pinned in the navigation while the workspace/ticket list scrolls; the gear
-  opens Models and the Ports and Repositories shortcuts open the same unified
-  Settings sections with the Settings sidebar. Open the New work menu upward as
-  an overlay so it does not move the pinned button or surrounding navigation
-  content.
+- Quick Requests live in the persistent Ticket Sidebar's QRs mode, selected by
+  the Tickets / QRs control at the top of the sidebar. The switcher uses the
+  shared segmented control styling: a light-grey `torOSPage` track with a 1px
+  border, a white raised selected segment, and flat transparent inactive
+  segments. The middle list shows only one of Tickets or Quick Requests at a
+  time. A full-width divider separates the switcher block from the
+  **Create…** trigger below it; in QRs mode a full-width standard default
+  destination button **All Quick Requests** sits directly below Create (there
+  is no **All Tickets** button).
+- The QRs control shows a numeric badge for visible Quick Requests (not
+  promoted, not dismissed) created within the last 24 hours; omit the badge at
+  zero. Show Quick Requests from the last 7 days or pinned in the sidebar list,
+  newest first (CreatedAt descending, TaskID tie-break), reused with the main
+  page's **Last 48 hours**, **Last 7 days**, and **Older** groups and dividers.
+  Older pinned requests stay under **Older** in created order; older unpinned
+  or dismissed requests remain available only in the complete Quick Requests
+  list.
+- Keep the **Quick Requests** section heading screen-reader only and place the
+  **All Quick Requests** button in the Create block directly below the Create
+  trigger, not pinned to the bottom of the QR list, to open the full Quick
+  Requests page. Tickets
+  mode has no mode destination button. Opening a Quick Request terminal keeps
+  the sidebar in QRs mode and marks its row selected.
+- Keep the bottom destination buttons pinned while the middle list scrolls in
+  two rows: full-width **Workspaces** above a compact row of **Ports**,
+  **Repos**, and the icon-only 26×26 **Settings** square sized to its centered
+  black gear (accessible label `Settings`, no visible text); bottom
+  destinations use the standard default raised button variant with the
+  selected destination on a 2px dark border and dark bold ink. The gear opens Models and the
+  Ports and Repositories shortcuts open the same unified Settings sections with
+  the Settings sidebar. Create opens its menu downward as an overlay below its
+  trigger.
 - Quick Request proposal generation uses the configured **Proposal model** from
   **Settings > Models**. The review step's **Session model** selector applies
   only to the created session.
-- Show Quick Requests created within the last 24 hours in the recent navigation
-  list. Older requests remain available in the complete Quick Requests list.
 - Highlight the selected Quick Request in the recent list. Opening another
   request moves the highlight even when the list records have not changed;
   selecting a Workspace or deleting the selected request clears it.
@@ -99,11 +117,12 @@ shell. The persistent navigation returns to the list without closing the termina
 
 ## Opening a Quick Request
 
-- Selecting a Quick Request opens its own page in the main work area. Keep the
-  left navigation and app shell visible. Start with the shared title-only
-  masthead **Quick Requests / <name>**. The terminal fills the remaining height
-  in that work area, using the workspace terminal's sizing behavior. Keep the
-  window chrome and left navigation visible.
+- Selecting a Quick Request from the sidebar QRs list or full list opens its
+  own page in the main work area. Keep the persistent Ticket Sidebar and app
+  shell visible. Start with the shared title-only masthead **Quick Requests /
+  <name>**. The terminal fills the remaining height in that work area, using
+  the workspace terminal's sizing behavior. Keep the window chrome and sidebar
+  visible.
 - The Quick Request page has no workspace/task toolbar, **+ Task**, session
   tabs, prompt, or page-level terminal controls. Show zero tabs on this page.
 - Select the request immediately and show a temporary loading status while its
@@ -111,8 +130,8 @@ shell. The persistent navigation returns to the list without closing the termina
   previous selection.
 - Navigation returns to the full Quick Requests list without closing the terminal or
   stopping its process. The Quick Request terminal page can be reopened.
-- The recent navigation list is limited to the last 24 hours. Older requests
-  remain reachable through the full Quick Requests list.
+- The sidebar QRs list is limited to the last 7 days or pinned requests. Older
+  requests remain reachable through the full Quick Requests list.
 
 The full Quick Requests list does not enable the separate generic History menu;
 regular work history remains deferred.

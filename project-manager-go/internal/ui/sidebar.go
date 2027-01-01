@@ -235,6 +235,7 @@ func sidebarTicketRow(w *gui.Window, state *appState, entry recentTicketEntry, s
 			s.settingsSection = ""
 			s.showWorkspaces = false
 			s.showQuickRequests = false
+			s.sidebarMode = sidebarModeTickets
 			s.openTicketForWork(ctx.Window, e.Workspace, e.Ticket.Name)
 			ctx.Consume()
 		},

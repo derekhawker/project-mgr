@@ -21,12 +21,12 @@ paths:
   `window.FocusID() == term.FocusID()`. Move focus into a terminal only when
   starting, reopening/switching to, or clicking its canvas; otherwise terminal
   redraws close open menus/popovers as focus leaves them.
-- go-term's `Term.FocusID()` is unscoped (for example `term-1`). Do not place
-  a terminal view under any container with an explicit `gui.ContainerCfg.ID`:
+- go-term's `Term.FocusID()` is unscoped (for example `term-1`). Do not place a
+  terminal view under any container with an explicit `gui.ContainerCfg.ID`:
   go-gui prefixes such descendants with the ancestor ID, so the terminal's
   `SetFocus(FocusID())` misses, focus repair jumps to the first window control
-  (the navigation rail), and terminal keystrokes fail. Keep terminal ancestor
-  containers ID-less and focus terminal surfaces explicitly with
+  (the sidebar Create trigger), and terminal keystrokes fail. Keep terminal
+  ancestor containers ID-less and focus terminal surfaces explicitly with
   `focusTerminal` when starting, reopening, switching to, or clicking one.
 - Keep `term.Cfg.NoWindowHandler` true and leave `gui.WindowCfg.OnEvent` nil.
   Multiple embedded terminals share one window, and a window `OnEvent` handler
@@ -37,11 +37,11 @@ paths:
   reporting (`CSI I`/`CSI O`), go-term window-focus tracking
   (`EventFocused`/`EventUnfocused`, which otherwise pauses cursor blinking and
   gates long-running command notifications; `winFocused` stays true), momentum
-  cancellation on `EventMouseDown` and `EventScrollBegan` (widget click
-  handling does not cancel momentum), and lost mouse-up/resize drag recovery
-  and click-count resets. Document and preserve this tradeoff rather than
-  restoring a shared handler; if those signals become necessary, deliver them
-  per widget or from the backend without `OnEvent`.
+  cancellation on `EventMouseDown` and `EventScrollBegan` (widget click handling
+  does not cancel momentum), and lost mouse-up/resize drag recovery and
+  click-count resets. Document and preserve this tradeoff rather than restoring
+  a shared handler; if those signals become necessary, deliver them per widget
+  or from the backend without `OnEvent`.
 - go-term is patched locally under `project-manager-go/third_party/go-term`
   (wired with a `go.mod` replace) so Ctrl/Cmd hover and Ctrl/Cmd+click open
   links even while the child enables mouse reporting; upstream go-term still
@@ -56,7 +56,7 @@ paths:
   keep their exited/Restart flow.
 - Tool terminals started from a ticket workbench are owned by that exact
   `(TicketWorkspaceID, TicketName)` and persist for the app session across
-  ticket switches (including another Workspace), rail/page navigation, and
+  ticket switches (including another Workspace), sidebar/page navigation, and
   returning to the owning ticket; `workbenchTabs` and
   `workbenchTerminalSurface` show only the current ticket's tool terminals
   through `ticketWorkToolTerminal`/`activeWorkToolTerminal`. Do not close

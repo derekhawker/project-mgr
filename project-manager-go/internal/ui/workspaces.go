@@ -67,6 +67,7 @@ func (s *appState) loadWorkspace(window *gui.Window, w workspace) {
 	s.showWorkspaces = false
 	s.showSettings = false
 	s.settingsSection = ""
+	s.sidebarMode = sidebarModeTickets
 	s.beginWorkspaceTicketLoad(window, w)
 }
 

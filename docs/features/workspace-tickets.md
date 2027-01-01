@@ -2,15 +2,17 @@
 
 ## Context and entry
 
-In the existing app, the persistent Ticket Sidebar has **Recent** and
-**Workspaces** tabs. Choose **Workspaces**, then select a Workspace name to open
-its Tickets view. Selecting a Workspace is distinct from clicking a ticket
-shortcut, which starts work. See `app/src/views/workspace/navigation/WorkspaceNavigation.tsx`
-and `app/src/main.ts` (`selectWorkspace`). The Go preview now follows the later
-UI feedback instead: Workspaces is a top-level destination reached from the
-far-left navigation menu, and the Ticket Sidebar shows recent tickets in a
-separate Tickets panel (with a screen-reader-only **Tickets** heading) without
-a Recent/Workspaces tab bar.
+In the Go preview, the persistent 280px Ticket Sidebar is the app-wide primary
+navigation. Its **Workspaces** destination button opens the Workspaces page
+(whose workbench-style top tab strip switches between Workspaces and Pull
+requests); selecting a Workspace name opens its Tickets view. Selecting a
+Workspace is distinct from clicking a ticket shortcut, which starts work. The
+sidebar's Tickets / QRs control switches only its middle list between recent
+tickets and Quick Requests; there is no **All Tickets** button, and QRs mode
+shows **All Quick Requests** directly below the Create trigger. There is no
+navigation rail or Recent/Workspaces sidebar tab bar. See
+`app/src/views/workspace/navigation/WorkspaceNavigation.tsx` and
+`app/src/main.ts` (`selectWorkspace`) for the original Tauri behavior.
 
 ## Journey
 
@@ -31,30 +33,43 @@ The Go screen now implements the following ticket-sidebar and ticket-view
 abilities in the preview candidate, pending user usability review and focused
 automated tests:
 
-- **Ticket Sidebar:** the Quick Requests recent rail shows generated short
-  titles with no button linking to the full Quick Requests page. A small gap
-  and a separate Tickets panel separate it from recent tickets, which list
-  session-backed active tickets globally by modification time, grouped only by
-  consecutive display label, so a label can appear in several groups when other
-  tickets fall between its rows. The dark `torOSSidebarSeam` outer sidebar
-  column adds no padding of its own; both stacked warm-grey (`#C2C2BC`) framed
-  panels span the full 280px sidebar width and use the shared 8px pane padding,
-  matching the panel edges and content inset of Pull Requests and Workspaces.
+- **Ticket Sidebar:** the persistent 280px sidebar is present on every page and
+  workbench tab. Its top pane holds the Tickets / QRs two-state control using
+  the shared segmented control styling (a 28px `torOSPage` track with a 1px
+  border, 2px radius, white raised selected segment, and flat transparent
+  inactive segments), a full-width divider, and the full-width labeled
+  **Create…** trigger below it (popover opens below with the existing entries).
+  There is no **All Tickets** button; Tickets mode's top pane shows only the
+  switcher, divider, and Create. In QRs mode the full-width default destination
+  button **All Quick Requests** sits directly below the Create trigger, so the
+  top pane grows taller while
+  the middle list fills the remaining height and the bottom destinations stay
+  anchored. It then shows one mode-selected middle list and pinned bottom
+  destinations in two rows: **Workspaces** above a compact **Ports**, **Repos**,
+  **Settings** gear row (the Settings destination is an icon-only 26×26 square
+  sized to its centered black `torOSSidebarInk` gear, with accessible label
+  `Settings` and no visible text). The outer `torOSSidebarSeam` column adds no padding and
+  holds framed light-grey (`#DDDDDD`) top and bottom destination panes around
+  the warm-grey (`#C2C2BC`) middle list pane with 6px seam spacing. Bottom
+  destinations use the standard default raised white button variant with a
+  2px dark border and bold dark ink when selected and standard hover/press when
+  unselected. Tickets mode lists session-backed active tickets globally by
+  modification time, grouped only by consecutive display label. Quick Requests
+  mode reuses the main page's **Last 48 hours**, **Last 7 days**, and **Older**
+  groups and dividers for visible non-promoted, non-dismissed requests from the
+  last 7 days or pinned, newest first, with **All Quick Requests** opening the
+  full page and a numeric 24-hour badge on the QRs control (omitted at zero).
   The **Quick Requests** and **Tickets** section headings are visually hidden
   screen-reader headings. Group labels are non-clickable bold muted dark-ink
-  headings with space before their tickets; rows have no per-ticket chevron
-  arrows or tree connectors, have extra internal left padding, use dark ink
-  and fill-only neutral grey selection with no border when selected, and instead use
-  a full-width 2px darker `torOSSidebarRowLine` bottom rule between adjacent
-  tickets.
-  There is no Recent/Workspaces tab bar. Clicking a ticket
-  enters Work/resume for its owning Workspace; the ticket sidebar auto-collapses
-  to a 24px warm-grey gutter with a flat centered chevron toggle only on the
-  Change Review subpage, while every other workbench tab auto-expands the full
-  sidebar with the flat chevron toggle in its warm-grey controls strip.
-  Manual toggles reset on tab switches, and going back to the ticket browser
-  restores the sidebar in full. Quick Request pages, standalone session pages,
-  and browser tool terminals without a ticket identity keep the sidebar visible.
+  headings; rows have no per-ticket chevron arrows or tree connectors, have
+  extra internal left padding, use dark ink and fill-only neutral grey selection
+  with no border when selected, and use a full-width 2px darker
+  `torOSSidebarRowLine` bottom rule between adjacent tickets. Clicking a ticket
+  enters Work/resume for its owning Workspace. The sidebar remains 280px on
+  every workbench tab, including Change Review, with no collapse toggle,
+  gutter, or static Active Sessions strip. Quick
+  Request pages, standalone session pages, and browser tool terminals without a
+  ticket identity keep the sidebar visible.
 - **Workspaces destination:** the top-level page titled **Workspaces** offers
   **New workspace** and Refresh, keeps shared project-label groups, and shows
   each active Workspace with its outstanding-ticket count badge and independent
@@ -130,26 +145,27 @@ actions not yet implemented in Go. Archive tickets still
 display their archive date with file-modification fallback; Go reads without
 performing Tauri's metadata backfill.
 
-The Go screen uses a far-left **navigation rail** that defaults to short text
-labels and remembers its expansion to icons with full labels. Rail
-destinations and Create show no hover tooltips, expanded icons stay on a fixed
-left column, and Create keeps a full-width `+` trigger when collapsed. The rail links Tickets,
-Quick requests, Workspaces, Pull requests, and the Settings group (a
-**Settings** heading with a gear action opening Models, followed by Ports and
-Repositories shortcuts in sidebar order), with the **Create…** menu at the
-bottom of the rail. Ports and Repositories are unified Settings sections: their
-rail shortcuts open the same Settings page with the Settings sidebar and that
-section selected. The Tickets view title is
-**Tickets** with a small destination-accent vertical bar and standard dark
-title text on the flat page grey, placed above both the
-ticket sidebar and right-side content using the same shared page-heading frame
-as other destinations (with a **Browse Workspaces** action before a
-Workspace is selected). Top-level destination pages use consistent single-level
-destination breadcrumbs (**Tickets**, **Quick Requests**, **Workspaces**,
-**Pull requests**), while nested views add ancestors: unified Settings
-sections read `Settings / Models`, `Settings / Ports`, or
-`Settings / Repositories` even when opened from the Ports or Repositories rail
-shortcut; a selected Workspace's browser reads
+The Go screen uses the persistent **Ticket Sidebar** as its primary navigation
+with no far-left navigation rail. Sidebar destinations and Create show no hover
+tooltips. **Create…** sits at the top with the existing popover entries opening
+below it. The sidebar bottom links Workspaces, Ports, Repositories, and the
+icon-only 26×26 Settings gear sized to its centered black gear (accessible
+label `Settings`), with Ports and
+Repositories open as unified Settings sections with the Settings sidebar and
+section selected. The Workspaces page has a top
+Workspaces / Pull requests tab control; Pull requests reuses the PR browser,
+filters, paging, and review, with breadcrumbs `Workspaces / Pull requests` and
+`Workspaces / Pull requests / Pull request review` and Back returning to the PR
+list. The Tickets view title is **Tickets** in a consistent light-grey 28px
+heading bar (2px radius, no border) aligned with the sidebar switcher, placed
+in the right content column beside the persistent sidebar using the shared
+page-heading frame as other destinations (with a **Browse Workspaces** action
+before a Workspace is selected). Top-level
+destination pages use consistent single-level destination breadcrumbs
+(**Tickets**, **Quick Requests**, **Workspaces**), while nested views add
+ancestors: unified Settings sections read `Settings / Models`,
+`Settings / Ports`, or `Settings / Repositories`; Pull Requests uses
+`Workspaces / Pull requests`; a selected Workspace's browser reads
 `Workspaces / <name> / Tickets` with **Workspaces** clickable back to the
 Workspaces page. Ticket
 actions sit in each list row; the header row holds Create ticket and Tools,
@@ -169,10 +185,10 @@ resuming work replaces the ticket browser with a dedicated ticket work page; its
 breadcrumb reads `Workspaces / <name> / Tickets / <ticket title>`, and selecting
 the Workspaces crumb opens the Workspaces page while the Workspace name or
 **Tickets** returns to that Workspace's ticket browser with the ticket still
-selected and the session preserved. On the work page the ticket sidebar
-auto-collapses to a 24px expandable gutter only on Change Review and auto-expands
-on Ticket, OpenCode, tool terminal, and Docs tabs; the heading stays outside
-loading and error states,
+selected and the session preserved. On the work page the ticket sidebar stays
+280px on every tab, including Change Review, with no collapse toggle, gutter,
+or static Active Sessions strip; the heading stays outside loading and
+error states,
 combines an icon-only New session control and sidebar-like underline tabs
 (Ticket, OpenCode, tool terminals, Docs) with Tools in one toolbar row, shows a
 single large terminal-shaped skeleton while opening, offers Retry after a
@@ -297,22 +313,28 @@ Isolated fixture checks cover frontmatter byte and CRLF preservation, legacy
 session-list cleanup, cancel/restore eligibility, session-idle rejection,
 destination collisions, exclusive draft naming, label validation, recent-ticket
 selection, proposal JSON validation, and idle-check classification. Focused
-headless tests also cover the short-label default and remembered expansion of
-the navigation rail, stable expanded icon alignment, Workspaces toolbar
-tooltips and no navigation-rail tooltips, the sidebar gap between the Quick
-Requests and Tickets panels, screen-reader-only sidebar headings, ticket-sidebar
-partial bottom separators, extra row left padding, and group spacing, a flat
-destination heading on the `#DDDDDD` page with standard dark title text on the
-shared page-heading frame with zero masthead top padding
-spanning above the sidebar and content, single-level top-level destination
-breadcrumbs and nested Settings/workspace breadcrumb navigation, shared top
-action bar alignment across Workspaces/Quick Requests/Tickets and separately
-across unified Settings Ports/Repositories, ticket
-sidebar auto-collapse only on Change Review with auto-expand on other tabs,
-ticket-sidebar panel edges and content inset matching the shared Pull Requests
-and Workspaces pane padding, Tools menu section headings and indented
-blue/ochre/green play-icon script groups, Quick Request destination and sidebar
-entry behavior, and button icon tinting.
+headless tests also cover the persistent 280px sidebar on every destination and
+workbench tab with no removed rail, gutter, toggle, or collapse state; full-width
+Create trigger and below-trigger entries; Tickets/QRs mode switching and
+screen-reader-only headings; QR eligibility, ordering, 24-hour badge, group
+headings/dividers, **All Quick Requests** navigation below Create, absence of
+any **All Tickets** button, mode-dependent top pane height with anchored bottom
+destinations, and active row highlighting; two-row bottom destination layout
+with default-variant raised buttons, selected 2px border, and icon-only Settings gear;
+shared workbench-style Workspaces/Pull requests tabs,
+state retention, breadcrumbs, and review Back; navigator geometry subtracting
+the persistent sidebar; Workspaces toolbar tooltips and no sidebar tooltips;
+ticket-sidebar partial bottom separators, extra row left padding, and group
+spacing; a consistent light-grey 28px destination heading bar aligned with the
+sidebar switcher in the right content column beside the sidebar; single-level
+top-level destination breadcrumbs and
+nested Settings/Workspace/Pull Requests breadcrumb navigation; shared top action
+bar alignment across Workspaces tabs, Quick Requests, and Tickets and separately
+across unified Settings Ports/Repositories; ticket-sidebar panel edges and
+content inset matching the shared Pull Requests and Workspaces pane padding;
+Tools menu section headings and indented blue/ochre/green play-icon script
+groups; Quick Request destination and sidebar entry behavior; and button icon
+tinting.
 Ticket-watcher tests exercise external archive/restore moves, sessionless draft
 creation, archived-scope edits, and Workspace-count/sidebar refreshes against
 real temporary directories. Native visual and interaction validation of the

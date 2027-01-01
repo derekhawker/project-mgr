@@ -231,47 +231,53 @@ func TestSettingsDestinationUnifiesPortsRepositoriesAndRailShortcuts(t *testing.
 	}
 }
 
-func TestNavigationRailGroupsSettingsShortcutsUnderSettingsHeading(t *testing.T) {
+func TestSidebarDestinationsUseWorkspacesPortsRepositoriesSettingsOrder(t *testing.T) {
+	originalList := listPortListenersForRefresh
+	originalLoad := loadSavedPortSelectionForOpen
+	listPortListenersForRefresh = func() ([]portops.PortListener, error) { return nil, nil }
+	loadSavedPortSelectionForOpen = func(string) (string, error) { return defaultPortsSelection, nil }
+	t.Cleanup(func() {
+		listPortListenersForRefresh = originalList
+		loadSavedPortSelectionForOpen = originalLoad
+	})
+
 	state := navigationTestState(t)
 	state.model = modelState{
 		loaded: true, current: "openai/gpt-6-luna",
 		proposalCurrent: "opencode/deepseek-v4.1-flash-free",
 		catalog:         settingsTestCatalog(),
 	}
+	state.repositoryState.loaded = true
 	w := navigationTestWindow(t, state)
-	navigationTestClick(t, w, "navigation-toggle")
 	layout := w.TestRender(nil)
-	headingIDs := w.ResolveID("navigation-group-settings")
-	if len(headingIDs) == 0 {
-		t.Fatalf("expanded Settings group heading missing: %v", w.EffectiveIDs())
-	}
-	heading, ok := layout.FindByID(headingIDs[0])
-	if !ok || heading == nil || heading.Shape == nil {
-		t.Fatal("expanded Settings group heading layout missing")
-	}
-	if heading.Shape.A11YRole != gui.AccessRoleHeading || !portsTestHasText(heading, "Settings") {
-		t.Fatalf("expanded Settings group heading = role %v text present %v", heading.Shape.A11YRole, portsTestHasText(heading, "Settings"))
-	}
-	gearIDs := w.ResolveID("nav-settings")
-	if len(gearIDs) == 0 {
-		t.Fatalf("Settings group action missing: %v", w.EffectiveIDs())
-	}
-	if _, found := heading.FindByID(gearIDs[0]); !found {
-		t.Fatal("Settings gear should live inside the Settings group heading, not a separate nav row")
-	}
-	for _, leaf := range []string{"nav-ports", "nav-repositories"} {
-		if len(w.ResolveID(leaf)) == 0 {
-			t.Fatalf("Settings group shortcut %q missing: %v", leaf, w.EffectiveIDs())
+	for _, removed := range []string{"navigation-group-settings", "nav-pullRequests", "app-navigation-rail", "navigation-toggle"} {
+		if ids := w.ResolveID(removed); len(ids) != 0 {
+			t.Fatalf("removed navigation control %q still rendered: %v", removed, ids)
 		}
 	}
-
-	// The rail order mirrors the Settings sidebar: Models (gear), Ports,
-	// Repositories.
+	workspaces := secondSidebarTestNode(t, layout, w, "nav-workspaces")
 	ports := secondSidebarTestNode(t, layout, w, "nav-ports")
 	repositories := secondSidebarTestNode(t, layout, w, "nav-repositories")
-	if !(heading.Shape.Y < ports.Shape.Y && ports.Shape.Y < repositories.Shape.Y) {
-		t.Fatalf("rail Settings order should be Models, Ports, Repositories: heading=%.1f ports=%.1f repositories=%.1f",
-			heading.Shape.Y, ports.Shape.Y, repositories.Shape.Y)
+	settings := secondSidebarTestNode(t, layout, w, "nav-settings")
+	if !(workspaces.Shape.Y < ports.Shape.Y && ports.Shape.Y == repositories.Shape.Y &&
+		repositories.Shape.Y == settings.Shape.Y && ports.Shape.X < repositories.Shape.X &&
+		repositories.Shape.X < settings.Shape.X) {
+		t.Fatalf("sidebar destination layout should place Workspaces above a compact Ports, Repositories, Settings row: workspaces=(%.1f,%.1f) ports=(%.1f,%.1f) repositories=(%.1f,%.1f) settings=(%.1f,%.1f)",
+			workspaces.Shape.X, workspaces.Shape.Y, ports.Shape.X, ports.Shape.Y,
+			repositories.Shape.X, repositories.Shape.Y, settings.Shape.X, settings.Shape.Y)
+	}
+	if settings.Shape.A11YRole != gui.AccessRoleButton {
+		t.Fatalf("Settings gear role = %v, want button", settings.Shape.A11YRole)
+	}
+	if layoutByExactText(settings, "Settings") != nil {
+		t.Fatal("Settings bottom destination should show only the gear icon with no visible text")
+	}
+	if !layoutHasResourceContaining(settings, appIconPaths["settings"]) {
+		t.Fatal("Settings bottom destination should keep the gear glyph")
+	}
+	if dest, ok := findNavigationDestination(destinationSettings); !ok || dest.Label != "Settings" || dest.CompactLabel != "" {
+		t.Fatalf("Settings destination metadata = %+v (found=%v), want label Settings with no compact text label",
+			dest, ok)
 	}
 
 	navigationTestOpenSettingsModels(t, w)
@@ -285,7 +291,7 @@ func TestNavigationRailGroupsSettingsShortcutsUnderSettingsHeading(t *testing.T)
 		return current.currentSettingsSection() == settingsSectionPorts && !current.ports.busy
 	}, "Ports shortcut did not open Settings Ports")
 	if current.showSettings == false || current.currentNavigationDestination() != destinationPorts {
-		t.Fatalf("Ports shortcut should select the Ports rail shortcut: show=%v nav=%q",
+		t.Fatalf("Ports shortcut should select the Ports destination: show=%v nav=%q",
 			current.showSettings, current.currentNavigationDestination())
 	}
 	layout = w.TestRender(nil)
@@ -295,7 +301,7 @@ func TestNavigationRailGroupsSettingsShortcutsUnderSettingsHeading(t *testing.T)
 	}
 	ports = secondSidebarTestNode(t, layout, w, "nav-ports")
 	if ports.Shape.A11YState&gui.AccessStateSelected == 0 {
-		t.Fatal("Ports rail shortcut should be selected when Settings Ports is active")
+		t.Fatal("Ports sidebar shortcut should be selected when Settings Ports is active")
 	}
 }
 
