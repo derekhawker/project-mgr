@@ -187,6 +187,16 @@ func (w *Window) TestRender(view func(*Window) View) *Layout {
 	return &w.layout
 }
 
+// TestSettle flushes queued commands and rebuilds until the window is
+// quiet, the same settle pass the Test* helpers run after dispatching an
+// event. Call it on the UI thread, as for every other Test* method.
+func (w *Window) TestSettle() {
+	if w == nil {
+		return
+	}
+	w.settle()
+}
+
 // TestStep advances the window's clock by dt, ticks every animation
 // once with that dt, and runs one frame (FrameFn). It reports whether
 // the frame rebuilt, the value FrameFn returns to a backend.

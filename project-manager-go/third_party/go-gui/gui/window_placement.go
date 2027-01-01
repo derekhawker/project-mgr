@@ -1,6 +1,9 @@
 package gui
 
-import "sync/atomic"
+import (
+	"errors"
+	"sync/atomic"
+)
 
 // window_placement.go — OS window state and placement (issues #1171,
 // #1220, docs/specs/window-state.md).
@@ -128,6 +131,35 @@ func (w *Window) SetFullscreen(fullscreen bool) {
 		return
 	}
 	w.nativePlatform.SetWindowFullscreen(fullscreen)
+}
+
+// SetFullscreenOnOutput enters fullscreen on the named native Wayland
+// output, such as "HDMI-A-1". It is supported only on native Wayland and
+// returns an error on X11 and other platforms; use SetPosition on X11.
+// The output name must match an advertised wl_output name exactly. It must
+// be called after the native backend is attached (for example from
+// WindowCfg.OnInit) and returns an error before attach. No-op on a hidden
+// window (returns nil). Nil-safe.
+func (w *Window) SetFullscreenOnOutput(outputName string) error {
+	if w == nil {
+		return errors.New("gui: SetFullscreenOnOutput on nil window")
+	}
+	if w.destroyed.Load() {
+		return errors.New("gui: SetFullscreenOnOutput on destroyed window")
+	}
+	if outputName == "" {
+		return errors.New("gui: SetFullscreenOnOutput: output name is empty")
+	}
+	if w.hidden.Load() {
+		return nil
+	}
+	if w.nativePlatform == nil {
+		return errors.New("gui: SetFullscreenOnOutput requires an attached native window backend")
+	}
+	if ofn, ok := w.nativePlatform.(outputFullscreenNative); ok {
+		return ofn.SetWindowFullscreenOnOutput(outputName)
+	}
+	return errors.New("gui: SetFullscreenOnOutput is only supported on native Wayland; on X11 use SetPosition")
 }
 
 // IsFullscreen reports whether the OS last confirmed the window

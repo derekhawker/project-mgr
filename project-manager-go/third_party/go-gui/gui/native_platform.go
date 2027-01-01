@@ -111,6 +111,13 @@ type nativeWindowState interface {
 	WindowPosition() (x, y int, ok bool)
 }
 
+// outputFullscreenNative targets fullscreen at a named output. Only the
+// native Wayland backend implements it; other platforms keep the regular
+// fullscreen request through nativeWindowState.
+type outputFullscreenNative interface {
+	SetWindowFullscreenOnOutput(outputName string) error
+}
+
 // NativeSound plays OS-level alert sounds.
 type nativeSound interface {
 	// Beep plays the user's configured system alert sound, honoring

@@ -346,7 +346,13 @@ func (f *Frame) SetMaximized() { purego.SyscallN(fnFrameSetMaximized, f.ptr) }
 func (f *Frame) UnsetMaximized() { purego.SyscallN(fnFrameUnsetMaximized, f.ptr) }
 
 // SetFullscreen asks for fullscreen on the output the compositor picks.
-func (f *Frame) SetFullscreen() { purego.SyscallN(fnFrameSetFullscreen, f.ptr, 0) }
+func (f *Frame) SetFullscreen() { f.SetFullscreenOn(0) }
+
+// SetFullscreenOn asks for fullscreen on output, a wl_output*; 0 lets the
+// compositor pick.
+func (f *Frame) SetFullscreenOn(output uintptr) {
+	purego.SyscallN(fnFrameSetFullscreen, f.ptr, output)
+}
 
 // UnsetFullscreen asks the compositor to leave fullscreen.
 func (f *Frame) UnsetFullscreen() { purego.SyscallN(fnFrameUnsetFullscreen, f.ptr) }

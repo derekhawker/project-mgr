@@ -3,6 +3,10 @@
 package gl
 
 import (
+	"errors"
+	"fmt"
+	"strings"
+
 	"github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-gui/gui/backend/internal/wl"
 )
@@ -83,15 +87,44 @@ func (ww *wlWindow) restore() {
 }
 
 func (ww *wlWindow) setFullscreen(fullscreen bool) {
+	ww.requestFullscreen(fullscreen, nil)
+}
+
+// setFullscreenOnOutput looks up name and requests fullscreen on it.
+func (ww *wlWindow) setFullscreenOnOutput(name string) error {
+	d := ww.d
+	if len(d.outputs) > 0 && !d.outputNamesAvailable() {
+		return errors.New("gui: Wayland output names unavailable: compositor bound wl_output older than version 4")
+	}
+	o, names := d.outputByName(name)
+	if o == nil {
+		return fmt.Errorf("gui: no Wayland output named %q (available: %s)",
+			name, strings.Join(names, ", "))
+	}
+	ww.requestFullscreen(true, o)
+	return nil
+}
+
+// requestFullscreen enters or leaves fullscreen, targeting output when
+// non-nil and enters. A targeted request behaves like setFullscreen(true)
+// on the chosen output, including lifting the size ceiling first.
+func (ww *wlWindow) requestFullscreen(fullscreen bool, output *wlOutput) {
 	ww.onLoop(func() {
+		if output != nil && !output.proxy.Valid() {
+			return
+		}
 		if fullscreen {
 			ww.commitLiftedCeiling()
 		}
 		switch {
+		case ww.frame != nil && fullscreen && output != nil:
+			ww.frame.SetFullscreenOn(output.proxy.Ptr())
 		case ww.frame != nil && fullscreen:
 			ww.frame.SetFullscreen()
 		case ww.frame != nil:
 			ww.frame.UnsetFullscreen()
+		case fullscreen && output != nil:
+			ww.toplevel.SetFullscreen(output.proxy)
 		case fullscreen:
 			// A null output leaves the choice to the compositor.
 			ww.toplevel.SetFullscreen(wl.Output{})

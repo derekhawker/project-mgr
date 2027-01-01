@@ -39,3 +39,15 @@ field border and stops each bar at the other visible axis, keeping go-gui's
 hit/drag geometry aligned with the app's `gui.DrawCanvas` TorOS overlay. Run
 the focused multiline scrollbar tests in `project-manager-go/internal/ui`
 after any change and carry this deviation forward when updating go-gui.
+
+## Wayland output-targeted fullscreen
+
+For live testing, this fork tracks `wl_output` names (binding v4 when offered)
+and adds `Window.SetFullscreenOnOutput(outputName string) error`, which requests
+fullscreen on a named wayland output (for example `HDMI-A-1`) either through
+xdg-shell or libdecor. It is a Wayland-only capability; X11 and other platforms
+return a clear error, and calls before the native backend attaches also return
+an error. The fork additionally exposes `Shape.EffectiveID()` (the scoped ID
+stamped on a shape in the last frame) and `Window.TestSettle()` (flush queued
+commands and settle layout) for live control observation and actions. The
+window placement and scrollbar deviations above stay.

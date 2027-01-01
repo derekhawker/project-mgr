@@ -4,6 +4,7 @@ package gl
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/go-gui-org/go-gui/gui/backend/internal/wl"
 )
@@ -25,15 +26,16 @@ import (
 // and downscaled on the other. A window on no output keeps its scale.
 
 // wlOutputVersion is the highest wl_output version bound: v2 adds done
-// (scale changes apply as one), v3 the release destructor. v4 only adds
-// names, which go-gui does not read.
-const wlOutputVersion = 3
+// (scale changes apply as one), v3 the release destructor, v4 the output
+// name and description used for targeted fullscreen.
+const wlOutputVersion = 4
 
 // wlOutput is one bound wl_output and the integer scale it last reported.
 type wlOutput struct {
-	proxy   wl.Output
-	name    uint32 // registry global name, to notice its removal
-	version uint32
+	proxy      wl.Output
+	globalName uint32 // registry global name, to notice its removal
+	version    uint32
+	name       string // wl_output.name, empty below v4
 	// scale is the applied scale; pending holds one sent before done
 	// (v2+), 0 when none is pending.
 	scale, pending int32
@@ -42,13 +44,44 @@ type wlOutput struct {
 // addOutput binds a wl_output global. Every output is bound, also one
 // plugged in later, so a window that moves onto it can be told its scale.
 func (d *wlDisplay) addOutput(name, version uint32) {
-	o := &wlOutput{name: name, version: min(version, wlOutputVersion), scale: 1}
+	o := &wlOutput{globalName: name, version: min(version, wlOutputVersion), scale: 1}
 	o.proxy = wl.Output{Proxy: d.registry.Bind(name, &wl.OutputInterface, o.version)}
 	o.proxy.SetHandlers(wl.OutputHandlers{
 		Scale: func(factor int32) { d.outputScaleEvent(o, factor) },
 		Done:  func() { d.outputDone(o) },
+		Name:  func(name string) { o.name = strings.Clone(name) },
 	})
 	d.outputs[name] = o
+}
+
+// outputByName returns the tracked output whose wl_output.name is name,
+// and the sorted names of every tracked output for error messages. A
+// compositor bound below v4 sends no names, so the list is empty there
+// (outputNamesAvailable).
+func (d *wlDisplay) outputByName(name string) (*wlOutput, []string) {
+	var found *wlOutput
+	names := make([]string, 0, len(d.outputs))
+	for _, o := range d.outputs {
+		if o.name != "" {
+			names = append(names, o.name)
+		}
+		if o.name == name {
+			found = o
+		}
+	}
+	slices.Sort(names)
+	return found, names
+}
+
+// outputNamesAvailable reports whether any tracked output was bound at
+// v4, the version that adds wl_output.name.
+func (d *wlDisplay) outputNamesAvailable() bool {
+	for _, o := range d.outputs {
+		if o.version >= 4 {
+			return true
+		}
+	}
+	return false
 }
 
 // outputFor returns the tracked output behind a proxy an event named, or
@@ -90,7 +123,7 @@ func (d *wlDisplay) outputDone(o *wlOutput) {
 // removeOutput forgets an unplugged output. The compositor sends no leave
 // for it, so it is dropped from every window here.
 func (d *wlDisplay) removeOutput(o *wlOutput) {
-	delete(d.outputs, o.name)
+	delete(d.outputs, o.globalName)
 	for _, b := range d.wins {
 		b.plat.wl.leaveOutput(o)
 	}

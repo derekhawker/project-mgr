@@ -33,6 +33,13 @@ layout tree over repeated screenshots. See
 [testing and debugging](../docs/go-gui-testing-debugging.md) for the
 inspector, clipboard-emulation, and accessibility-tree notes.
 
+For live end-to-end testing, launch the separate `cmd/pm-live` binary on a
+non-primary output (or X11 position) and drive the running window through
+`cmd/pmctl` human-level actions (`snapshot`, `click`, `focus`, `type`, `key`,
+`tab`, `scroll`, `wait`) over an opt-in Unix socket. See the
+[live GUI control API](../docs/live-gui-control.md); the normal app does not
+import the control code.
+
 ## Current Go slice
 
 This is a developing partial replacement, not full application parity. The

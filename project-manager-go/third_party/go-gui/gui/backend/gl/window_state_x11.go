@@ -4,6 +4,7 @@ package gl
 
 import (
 	"encoding/binary"
+	"errors"
 
 	"github.com/jezek/xgb/xproto"
 
@@ -235,6 +236,16 @@ func (n *nativePlatform) SetWindowFullscreen(fullscreen bool) {
 	p.setNetWMState(netWMStateRemove, p.stateAtoms.fullscreen, 0)
 	p.fullscreen = false
 	p.writeSizeHints()
+}
+
+// SetWindowFullscreenOnOutput asks for fullscreen on the named Wayland
+// output. X11 has no named outputs; SetPosition places an X11 window.
+func (n *nativePlatform) SetWindowFullscreenOnOutput(outputName string) error {
+	p := n.plat()
+	if p.wl == nil {
+		return errors.New("gui: SetFullscreenOnOutput is only supported on native Wayland; on X11 use SetPosition")
+	}
+	return p.wl.setFullscreenOnOutput(outputName)
 }
 
 // ResizeWindow sets the window's size. The result arrives as a

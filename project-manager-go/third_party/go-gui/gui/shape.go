@@ -699,6 +699,15 @@ func (s *Shape) idKey() string {
 	return s.ID
 }
 
+// EffectiveID returns the shape's effective (scoped) ID from the last
+// frame, or its leaf ID when no scope applied. Empty when it has no ID.
+func (s *Shape) EffectiveID() string {
+	if s == nil {
+		return ""
+	}
+	return s.idKey()
+}
+
 // focusKey returns the ID whose focus and per-widget state this shape
 // renders from: focusOwner when the shape belongs to a composite
 // widget, otherwise its own ID. Empty for a shape that participates in

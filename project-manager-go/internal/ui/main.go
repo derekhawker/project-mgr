@@ -92,19 +92,40 @@ type appState struct {
 	pendingTicketRefresh      bool
 }
 
-func Main() {
+// MainOptions lets alternate entry points configure the window and attach
+// lifecycle hooks around the normal application run loop. Zero options keep
+// Main's behavior unchanged.
+type MainOptions struct {
+	ConfigureWindow func(*gui.WindowCfg)
+	OnWindowInit    func(*gui.Window)
+	OnWindowClose   func()
+}
+
+func defaultAppDataDir() string {
 	data := os.Getenv("XDG_DATA_HOME")
 	if data == "" {
 		home, _ := os.UserHomeDir()
 		data = filepath.Join(home, ".local", "share")
 	}
-	appData := flag.String("app-data", filepath.Join(data, "dev.opencode.projectmgr"), "Project Manager application-data directory")
-	flag.Parse()
+	return filepath.Join(data, "dev.opencode.projectmgr")
+}
+
+var appDataFlag = flag.String("app-data", defaultAppDataDir(), "Project Manager application-data directory")
+
+func Main() {
+	MainWithOptions(MainOptions{})
+}
+
+func MainWithOptions(options MainOptions) {
+	if !flag.Parsed() {
+		flag.Parse()
+	}
+	appData := *appDataFlag
 
 	gui.SetTheme(appTheme())
-	workspaces, err := readWorkspaces(filepath.Join(*appData, "management.sqlite3"))
-	state := &appState{workspaces: workspaces, dataPath: filepath.Join(*appData, "management.sqlite3"), ticketRoot: filepath.Join(*appData, "workspace-tickets"), err: err}
-	window := gui.NewWindow(gui.WindowCfg{
+	workspaces, err := readWorkspaces(filepath.Join(appData, "management.sqlite3"))
+	state := &appState{workspaces: workspaces, dataPath: filepath.Join(appData, "management.sqlite3"), ticketRoot: filepath.Join(appData, "workspace-tickets"), err: err}
+	cfg := gui.WindowCfg{
 		Title: "Project Manager", Width: 1100, Height: 720, State: state,
 		OnInit: func(window *gui.Window) {
 			window.SetView(ticketView)
@@ -126,6 +147,9 @@ func Main() {
 			current.loadModels(window)
 			current.startPendingInputPolling(window)
 			current.startTicketStatusPolling(window)
+			if options.OnWindowInit != nil {
+				options.OnWindowInit(window)
+			}
 		},
 		OnCloseRequest: func(window *gui.Window) {
 			current := gui.State[appState](window)
@@ -134,9 +158,16 @@ func Main() {
 			current.stopPendingInputPolling()
 			current.stopTicketStatusPolling()
 			current.shutdownTerminals()
+			if options.OnWindowClose != nil {
+				options.OnWindowClose()
+			}
 			window.Close()
 		},
-	})
+	}
+	if options.ConfigureWindow != nil {
+		options.ConfigureWindow(&cfg)
+	}
+	window := gui.NewWindow(cfg)
 	backend.Run(window)
 }
 

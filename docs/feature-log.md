@@ -608,3 +608,30 @@ Implemented in the ticket worktree with focused headless tests:
   `TestCreateTicketModalPinsStatusAndAutoGrowsMultilineInputs`,
   `TestWorkflowModalsRenderProgressInHeaderStrip`, and
   `TestWizardProgressStatusUsesStatusDotAndStripInk`, plus `go build ./...`.
+
+## Live GUI control API for testing (implemented and validated 2027-01-01)
+
+Entry point: separate `cmd/pm-live` launcher and `cmd/pmctl` client over an
+opt-in Unix socket, documented in
+[live GUI control](live-gui-control.md); normal `main.go` and its import graph
+stay free of control code.
+
+- [x] Launch the preview on a non-primary output with native Wayland
+  fullscreen-on-output (`pm-live -output HDMI-A-1`) or X11 `-position X,Y`.
+  Verified on this KDE Wayland desktop: KWin reported the live window
+  fullscreen on `HDMI-A-1` at `2048,0` with size `1920x1080`, and unknown
+  output names fail with the available names.
+- [x] Drive a running window through the documented `pmctl` human-level
+  operations (`snapshot`, `click`, `focus`, `type`, `key`, `tab`, `scroll`)
+  and observation-only `wait`, using real widget event dispatch and layout
+  observation. Verified with focused headless tests
+  (`go test ./internal/livecontrol ./cmd/pm-live ./cmd/pmctl`) and the complete
+  live example against a disposable `-app-data` fixture: rail navigation,
+  Workspace refresh/open,
+  ticket selection/scroll, Quick Request search typing/backspace, and Tab
+  traversal, without OS pointer/keyboard hijacking.
+- [x] Keep control isolated in `internal/livecontrol` (standard library plus
+  public `*gui.Window` API) and the two `cmd` binaries; verified normal app
+  dependency listing excludes `internal/livecontrol` and `pmctl` excludes
+  go-gui. Closing the live window removes the `0600` socket through normal app
+  cleanup.
