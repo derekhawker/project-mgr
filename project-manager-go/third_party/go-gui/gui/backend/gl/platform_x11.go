@@ -47,6 +47,11 @@ const (
 // EGL context. Pure Go via xgb + purego — no cgo.
 // exportaudit:keep — lowercase new shadows the Go builtin
 func New(w *gui.Window) (*Backend, error) {
+	// A LayerShell window requires native Wayland and must never fall back
+	// to an activating X11 window.
+	if w.Config.LayerShell != nil {
+		return newWaylandRequired(w)
+	}
 	// On a Wayland session, the Wayland backend is tried first (#919).
 	if b, ok := tryWayland(w); ok {
 		return b, nil
@@ -71,6 +76,9 @@ func (b *Backend) initGLResources(w *gui.Window) error {
 // directly: once it runs, Wayland was already declined, and a Wayland
 // window must never reach the X11 event pump.
 func newX11(w *gui.Window) (*Backend, error) {
+	if w.Config.LayerShell != nil {
+		return nil, errors.New("LayerShell requires native Wayland; refusing X11 fallback")
+	}
 	b, pick, err := newX11Pick(w, nil)
 	var sie *softInitError
 	if err == nil || !pick.auto || !errors.As(err, &sie) {

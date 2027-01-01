@@ -52,6 +52,9 @@ func (ww *wlWindow) onLoop(fn func()) {
 }
 
 func (ww *wlWindow) minimize() {
+	if ww.isLayer {
+		return
+	}
 	ww.onLoop(func() {
 		if ww.frame != nil {
 			ww.frame.SetMinimized()
@@ -62,6 +65,9 @@ func (ww *wlWindow) minimize() {
 }
 
 func (ww *wlWindow) maximize() {
+	if ww.isLayer {
+		return
+	}
 	ww.onLoop(func() {
 		if ww.frame != nil {
 			ww.frame.SetMaximized()
@@ -74,6 +80,9 @@ func (ww *wlWindow) maximize() {
 // restore undoes a maximize. No Wayland request undoes a minimize, and
 // Restore leaves fullscreen alone.
 func (ww *wlWindow) restore() {
+	if ww.isLayer {
+		return
+	}
 	ww.onLoop(func() {
 		if ww.place.fullscreen {
 			return
@@ -92,6 +101,9 @@ func (ww *wlWindow) setFullscreen(fullscreen bool) {
 
 // setFullscreenOnOutput looks up name and requests fullscreen on it.
 func (ww *wlWindow) setFullscreenOnOutput(name string) error {
+	if ww.isLayer {
+		return errors.New("gui: SetFullscreenOnOutput is not available on a layer-shell window")
+	}
 	d := ww.d
 	if len(d.outputs) > 0 && !d.outputNamesAvailable() {
 		return errors.New("gui: Wayland output names unavailable: compositor bound wl_output older than version 4")
@@ -109,6 +121,9 @@ func (ww *wlWindow) setFullscreenOnOutput(name string) error {
 // non-nil and enters. A targeted request behaves like setFullscreen(true)
 // on the chosen output, including lifting the size ceiling first.
 func (ww *wlWindow) requestFullscreen(fullscreen bool, output *wlOutput) {
+	if ww.isLayer {
+		return
+	}
 	ww.onLoop(func() {
 		if output != nil && !output.proxy.Valid() {
 			return
@@ -176,6 +191,9 @@ func (ww *wlWindow) commitLiftedCeiling() {
 // While the compositor dictates the size, a late request only changes
 // the size the window returns to.
 func (ww *wlWindow) resizeTo(w, h int32) {
+	if ww.isLayer {
+		return
+	}
 	ww.onLoop(func() {
 		ww.place.floatW, ww.place.floatH = w, h
 		if ww.place.maximized || ww.place.fullscreen {

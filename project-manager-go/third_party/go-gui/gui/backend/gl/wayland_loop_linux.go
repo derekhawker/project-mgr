@@ -3,6 +3,7 @@
 package gl
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -38,18 +39,42 @@ func tryWayland(w *gui.Window) (*Backend, bool) {
 	return b, true
 }
 
+// newWaylandRequired is New's branch for a window that requires native
+// Wayland (WindowCfg.LayerShell). Unlike tryWayland it never falls back to
+// X11, so a failed layer-shell setup cannot open an activating X11 window.
+func newWaylandRequired(w *gui.Window) (*Backend, error) {
+	if !waylandRequested() {
+		return nil, errors.New("LayerShell requires native Wayland (WAYLAND_DISPLAY is unset or GOGUI_WAYLAND=0)")
+	}
+	b, err := newWaylandBackendFunc(w)
+	if err != nil {
+		return nil, fmt.Errorf("LayerShell: %w", err)
+	}
+	return b, nil
+}
+
+// hasLayerShellWindow reports whether any window in windows requests a
+// native Wayland layer-shell surface.
+func hasLayerShellWindow(windows []*gui.Window) bool {
+	for _, w := range windows {
+		if w != nil && w.Config.LayerShell != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // runWayland is Run for a window on Wayland.
-func (b *Backend) runWayland(w *gui.Window) {
+func (b *Backend) runWayland(w *gui.Window) error {
 	defer w.WindowCleanup()
 	if w.Config.OnInit != nil {
 		w.Config.OnInit(w)
 	}
 	d := b.plat.wl.d
 	w.SetWakeMainFn(d.conn.Wake)
+	b.plat.wl.syncInitialSize(w)
 	l := wlLoop{d: d, wins: map[uint32]*Backend{b.plat.wl.id(): b}}
-	if err := l.run(); err != nil {
-		log.Printf("gl: wayland: %v", err)
-	}
+	return l.run()
 }
 
 // runAppWayland is RunApp on Wayland. handled is false when the display
@@ -58,6 +83,9 @@ func (b *Backend) runWayland(w *gui.Window) {
 func runAppWayland(app *gui.App, initial []*gui.Window) (handled bool, err error) {
 	d, err := acquireWaylandDisplay()
 	if err != nil {
+		if hasLayerShellWindow(initial) {
+			return true, fmt.Errorf("gl: LayerShell requires native Wayland: %w", err)
+		}
 		warnWaylandFallback(err)
 		return false, nil
 	}
@@ -76,6 +104,9 @@ func runAppWayland(app *gui.App, initial []*gui.Window) (handled bool, err error
 				// X11 starts clean. The wake fn must not outlive the
 				// connection the deferred release closes.
 				app.SetWakeMainFn(nil)
+				if w.Config.LayerShell != nil {
+					return true, fmt.Errorf("gl: LayerShell: %w", err)
+				}
 				warnWaylandFallback(err)
 				return false, nil
 			}
@@ -110,6 +141,7 @@ func (l *wlLoop) open(w *gui.Window) error {
 	if w.Config.OnInit != nil {
 		w.Config.OnInit(w)
 	}
+	b.plat.wl.syncInitialSize(w)
 	return nil
 }
 

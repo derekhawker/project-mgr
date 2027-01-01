@@ -134,7 +134,7 @@ func (w *Window) SetFullscreen(fullscreen bool) {
 }
 
 // SetFullscreenOnOutput enters fullscreen on the named native Wayland
-// output, such as "HDMI-A-1". It is supported only on native Wayland and
+// output, such as "eDP-1". It is supported only on native Wayland and
 // returns an error on X11 and other platforms; use SetPosition on X11.
 // The output name must match an advertised wl_output name exactly. It must
 // be called after the native backend is attached (for example from

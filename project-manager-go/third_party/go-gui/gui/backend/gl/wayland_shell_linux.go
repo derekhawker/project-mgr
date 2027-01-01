@@ -75,6 +75,9 @@ var x11Reachable = func() bool {
 // which asks for the first configure.
 func (ww *wlWindow) makeToplevel(cfg gui.WindowCfg) error {
 	d := ww.d
+	if !d.wmBase.Valid() {
+		return errors.New("wayland: compositor offers no xdg_wm_base")
+	}
 	frame := cfg.Decorations != gui.DecorationNone
 	if frame && !d.decoMgr.Valid() {
 		// HasPlugin reads the loaded libdecor's path, so libdecor first.
@@ -193,8 +196,12 @@ func wlTitle(t string) string {
 	return t
 }
 
-// setRoleTitle sends a title to whichever object carries it.
+// setRoleTitle sends a title to whichever object carries it. A layer
+// surface has no title role, so the title is dropped.
 func (ww *wlWindow) setRoleTitle(t string) {
+	if ww.isLayer {
+		return
+	}
 	if ww.frame != nil {
 		ww.frame.SetTitle(t)
 		return
@@ -202,8 +209,12 @@ func (ww *wlWindow) setRoleTitle(t string) {
 	ww.toplevel.SetTitle(t)
 }
 
-// destroyRole frees the toplevel role, children before parents.
+// destroyRole frees the toplevel or layer role, children before parents.
 func (ww *wlWindow) destroyRole() {
+	if ww.layer.Valid() {
+		ww.layer.Destroy()
+		ww.layer = wl.ZwlrLayerSurfaceV1{}
+	}
 	if ww.frame != nil {
 		// libdecor owns the xdg objects; this frees them.
 		ww.frame.Unref()
@@ -372,6 +383,9 @@ var wlDecorEdges = [...]uint32{
 // window: the compositor checks the serial against the press it sent, and
 // ignores a request with a stale one.
 func (ww *wlWindow) moveResize(direction uint32) {
+	if ww.isLayer {
+		return
+	}
 	s := ww.d.seat
 	if s == nil || s.ptrFocus != ww.b || s.buttons == 0 {
 		return

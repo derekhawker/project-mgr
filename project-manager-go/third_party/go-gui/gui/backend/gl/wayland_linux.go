@@ -57,6 +57,9 @@ type wlDisplay struct {
 	fracMgr      wl.WpFractionalScaleManagerV1         // fractional scale
 	textInputMgr wl.ZwpTextInputManagerV3              // input methods
 	keepAwake    wlKeepAwake                           // idle inhibit (wayland_keep_awake_linux.go)
+	// layerShell is zwlr_layer_shell_v1 when the compositor offers it, for
+	// LayerShell windows (wayland_layer_linux.go). Zero otherwise.
+	layerShell wl.ZwlrLayerShellV1
 	// decor is the libdecor instance, made by the first window that
 	// needs a frame drawn (wayland_shell_linux.go); decorTried records
 	// that it was tried, so a failure is not retried per window.
@@ -142,7 +145,7 @@ func openWaylandDisplay() (d *wlDisplay, err error) {
 				"zwp_primary_selection_device_manager_v1",
 				"zxdg_decoration_manager_v1", "wp_viewporter",
 				"wp_fractional_scale_manager_v1", "zwp_text_input_manager_v3",
-				"zwp_idle_inhibit_manager_v1":
+				"zwp_idle_inhibit_manager_v1", "zwlr_layer_shell_v1":
 				if _, seen := globals[iface]; !seen {
 					globals[strings.Clone(iface)] = wlGlobal{name, version}
 				}
@@ -162,8 +165,8 @@ func openWaylandDisplay() (d *wlDisplay, err error) {
 	}
 	d.compositor = wl.Compositor{Proxy: bind(&wl.CompositorInterface, "wl_compositor")}
 	d.wmBase = wl.XdgWmBase{Proxy: bind(&wl.XdgWmBaseInterface, "xdg_wm_base")}
-	if !d.compositor.Valid() || !d.wmBase.Valid() {
-		return d, errors.New("compositor offers no wl_compositor or xdg_wm_base")
+	if !d.compositor.Valid() {
+		return d, errors.New("compositor offers no wl_compositor")
 	}
 	d.shm = wl.Shm{Proxy: bind(&wl.ShmInterface, "wl_shm")}
 	d.cursorShape = wl.WpCursorShapeManagerV1{Proxy: bind(
@@ -182,6 +185,8 @@ func openWaylandDisplay() (d *wlDisplay, err error) {
 		&wl.ZwpTextInputManagerV3Interface, "zwp_text_input_manager_v3")}
 	d.keepAwake.mgr = wl.ZwpIdleInhibitManagerV1{Proxy: bind(
 		&wl.ZwpIdleInhibitManagerV1Interface, "zwp_idle_inhibit_manager_v1")}
+	d.layerShell = wl.ZwlrLayerShellV1{Proxy: bind(
+		&wl.ZwlrLayerShellV1Interface, "zwlr_layer_shell_v1")}
 	if d.seat != nil {
 		// The seat was bound during the round trip, before the managers
 		// its selection devices come from.
@@ -189,7 +194,11 @@ func openWaylandDisplay() (d *wlDisplay, err error) {
 		d.seat.attachTextInput()
 	}
 	// A client that misses pings is marked unresponsive by the compositor.
-	d.wmBase.SetHandlers(wl.XdgWmBaseHandlers{Ping: d.wmBase.Pong})
+	// xdg_wm_base is required only by xdg_toplevel windows, not by a
+	// layer-shell-only compositor or window.
+	if d.wmBase.Valid() {
+		d.wmBase.SetHandlers(wl.XdgWmBaseHandlers{Ping: d.wmBase.Pong})
+	}
 
 	// libwayland-egl and libxkbcommon are checked here, not at the first
 	// window, so a system without them falls back to X11 instead of
@@ -356,6 +365,13 @@ func (d *wlDisplay) destroyOptionalGlobals() {
 	if d.textInputMgr.Valid() {
 		d.textInputMgr.Destroy()
 	}
+	if d.layerShell.Valid() {
+		if d.layerShell.Version() >= 3 {
+			d.layerShell.Destroy()
+		} else {
+			d.layerShell.DestroyProxy() // destroy request is v3
+		}
+	}
 	d.keepAwake.destroy()
 }
 
@@ -374,6 +390,12 @@ type wlWindow struct {
 	// above stay zero. See wayland_shell_linux.go.
 	deco  wl.ZxdgToplevelDecorationV1
 	frame *decor.Frame
+	// isLayer marks a zwlr_layer_shell_v1 window (cfg.LayerShell): it has
+	// no xdg role, and layer is its role object
+	// (wayland_layer_linux.go). xdgSurface, toplevel, deco and frame
+	// stay zero on it.
+	isLayer bool
+	layer   wl.ZwlrLayerSurfaceV1
 	// soft is the CPU renderer's present state, set when the display
 	// draws with soft (wlDisplay.soft); eglWin is then zero.
 	soft *wlSoftPresent
@@ -493,7 +515,7 @@ func newWaylandBackend(w *gui.Window) (*Backend, error) {
 	cfg := w.Config
 	b := &Backend{opaqueAlpha: !cfg.Transparent}
 	ww := &wlWindow{d: d, b: b, scale120: 120, throttle: !cfg.VSyncOff,
-		transparent: cfg.Transparent}
+		transparent: cfg.Transparent, isLayer: cfg.LayerShell != nil}
 	b.plat.wl = ww
 	b.plat.w = w
 	// Set before anything can fail, so Destroy never reaches GL teardown
@@ -539,11 +561,18 @@ func newWaylandBackend(w *gui.Window) (*Backend, error) {
 		ww.fracScale.SetHandlers(wl.WpFractionalScaleV1Handlers{PreferredScale: ww.setFracScale})
 	}
 	// The window's role: an xdg_toplevel, made by libdecor when it draws
-	// the frame. Its first commit carries no buffer; it asks for the
-	// initial configure. No buffer may be attached before that configure
-	// is acknowledged, so EGL is set up only after it.
-	if err := ww.makeToplevel(cfg); err != nil {
-		return fail(err)
+	// the frame, or a zwlr_layer_surface_v1 when LayerShell is set. Its
+	// first commit carries no buffer; it asks for the initial configure.
+	// No buffer may be attached before that configure is acknowledged, so
+	// EGL is set up only after it.
+	var roleErr error
+	if cfg.LayerShell != nil {
+		roleErr = ww.makeLayerSurface(cfg)
+	} else {
+		roleErr = ww.makeToplevel(cfg)
+	}
+	if roleErr != nil {
+		return fail(roleErr)
 	}
 	deadline := time.Now().Add(wlConfigureTimeout)
 	for !ww.configured {
@@ -681,6 +710,28 @@ func (ww *wlWindow) resize(w, h, scale120 int32) {
 		Type:         gui.EventResized,
 		WindowWidth:  int(lw),
 		WindowHeight: int(lh),
+	})
+}
+
+// syncInitialSize reports the configured size to gui once OnInit has run.
+// The first configure is processed before ww.ready, so resize only records
+// it and emits no EventResized; without this the window would keep the
+// WindowCfg size even when the compositor assigned another (for a
+// layer-shell surface, the full output).
+func (ww *wlWindow) syncInitialSize(w *gui.Window) {
+	if !ww.ready || w == nil {
+		return
+	}
+	lw, lh := ww.b.logicalXY(ww.b.physW, ww.b.physH)
+	iw, ih := int(lw), int(lh)
+	cw, ch := w.WindowSize()
+	if iw == cw && ih == ch {
+		return
+	}
+	ww.b.emit(gui.Event{
+		Type:         gui.EventResized,
+		WindowWidth:  iw,
+		WindowHeight: ih,
 	})
 }
 

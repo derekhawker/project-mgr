@@ -49,7 +49,7 @@
 | Workspaces toolbar | The horizontal action bar at the top of the Workspaces page with **New workspace** and a refresh action that reloads Workspace ticket counts and recent tickets. |
 | Prompt | Text supplied to OpenCode, not a product record. Initial user text is the *original prompt*; text prepared for a new session is the *starting prompt*. |
 | Interactive terminal | The user's live OpenCode or tool session, including progress, approvals, and follow-ups. |
-| Live control API | Opt-in Unix-socket system for launching the preview on a non-primary output and driving it through human-level actions, documented in `docs/live-gui-control.md`. |
+| Live control API | Opt-in Unix-socket system for launching the preview as a no-focus native Wayland layer-shell surface on the auto-selected non-primary output and driving it through human-level actions, documented in `docs/live-gui-control.md`. |
 
 See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 
@@ -89,7 +89,7 @@ See [UX glossary](docs/ux/glossary.md) and [screen map](docs/ux/index.md).
 
 ## Testing
 
-- Live GUI testing goes through the programmatic control system (`project-manager-go/cmd/pm-live` and `cmd/pmctl`), documented in [live GUI control](docs/live-gui-control.md).
+- Live GUI testing goes through the programmatic control system (`project-manager-go/cmd/pm-live` and `cmd/pmctl`), documented in [live GUI control](docs/live-gui-control.md). Launch with the default auto-selected non-primary no-focus layer-shell surface (never target the primary output), and drive it through `pmctl`.
 - Run only focused tests. Do not run lint manually; the commit hook runs it.
   Avoid full suites and end-to-end tests except where project delivery requires
   them.

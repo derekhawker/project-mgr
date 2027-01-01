@@ -210,6 +210,16 @@ type WindowCfg struct {
 	// reports when the flag was not honored.
 	// exportaudit:keep — caller-facing config (issue #907)
 	VSyncOff bool
+	// LayerShell, when non-nil, creates the window as a native Wayland
+	// zwlr_layer_shell_v1 surface anchored to all edges on the named output
+	// (empty Output lets the compositor choose) in the requested layer. The
+	// surface has keyboard interactivity none, is non-focusable, is skipped
+	// by taskbars, and has an empty input region; it is intended for
+	// unattended and live-testing windows. Native-Wayland-only: a missing
+	// layer-shell global, unavailable output, or non-Wayland session fails
+	// window creation with a clear error and never falls back to an
+	// activating X11 window.
+	LayerShell *LayerShellConfig
 	// Timings enables per-frame pipeline timing instrumentation.
 	Timings bool
 	// DebugTimeTravel enables time-travel snapshot capture and

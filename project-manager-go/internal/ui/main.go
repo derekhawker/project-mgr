@@ -113,10 +113,16 @@ func defaultAppDataDir() string {
 var appDataFlag = flag.String("app-data", defaultAppDataDir(), "Project Manager application-data directory")
 
 func Main() {
-	MainWithOptions(MainOptions{})
+	if err := MainWithOptions(MainOptions{}); err != nil {
+		fmt.Fprintf(os.Stderr, "Project Manager: %v\n", err)
+		os.Exit(1)
+	}
 }
 
-func MainWithOptions(options MainOptions) {
+// MainWithOptions runs the normal application lifecycle with optional
+// window configuration and hooks. It returns window-creation or event-loop
+// errors so alternate launchers can report them and exit cleanly.
+func MainWithOptions(options MainOptions) error {
 	if !flag.Parsed() {
 		flag.Parse()
 	}
@@ -168,7 +174,7 @@ func MainWithOptions(options MainOptions) {
 		options.ConfigureWindow(&cfg)
 	}
 	window := gui.NewWindow(cfg)
-	backend.Run(window)
+	return backend.RunE(window)
 }
 
 func guiTicketOption(t ticket) gui.ListBoxOption {

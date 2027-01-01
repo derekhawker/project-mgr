@@ -44,10 +44,32 @@ after any change and carry this deviation forward when updating go-gui.
 
 For live testing, this fork tracks `wl_output` names (binding v4 when offered)
 and adds `Window.SetFullscreenOnOutput(outputName string) error`, which requests
-fullscreen on a named wayland output (for example `HDMI-A-1`) either through
-xdg-shell or libdecor. It is a Wayland-only capability; X11 and other platforms
-return a clear error, and calls before the native backend attaches also return
-an error. The fork additionally exposes `Shape.EffectiveID()` (the scoped ID
-stamped on a shape in the last frame) and `Window.TestSettle()` (flush queued
-commands and settle layout) for live control observation and actions. The
+fullscreen on a named wayland output either through xdg-shell or libdecor. It
+is a Wayland-only capability; X11 and other platforms return a clear error,
+and calls before the native backend attaches also return an error. The
 window placement and scrollbar deviations above stay.
+
+## Native Wayland layer-shell windows
+
+`gui.WindowCfg.LayerShell` (`gui/layer_shell.go`,
+`LayerShellConfig{Output, Layer}` with `LayerShellBackground`/`Bottom`/`Top`/
+`Overlay`) creates a window as a `zwlr_layer_shell_v1` surface instead of an
+`xdg_toplevel`. It is native-Wayland-only and requires the compositor to
+advertise `zwlr_layer_shell_v1` (bindings added under
+`gui/backend/internal/wl`). The surface is anchored to all four edges on the
+named output (empty `Output` lets the compositor choose), sets size 0×0,
+exclusive zone -1, keyboard interactivity none, an empty input region, is
+non-focusable and skipped by taskbars/switchers; it is intended for
+unattended and live-testing windows. The configure event is acknowledged with
+`ack_configure` and applies the assigned size through the existing rendering,
+scale, and presentation path; `closed` dispatches the normal close request.
+`SetFullscreen`, `SetFullscreenOnOutput`, minimize/maximize/restore, resize,
+and move are safe no-ops/errors on a layer window. When `LayerShell` is set,
+window creation never falls back to an activating X11 window: failures return
+an error, exposed through the exported `gl.RunE` / `backend.RunE` (used by
+`ui.MainWithOptions`) instead of a panic.
+
+The fork additionally exposes `Shape.EffectiveID()` (the scoped ID stamped on
+a shape in the last frame) and `Window.TestSettle()` (flush queued commands
+and settle layout) for live control observation and actions. The window
+placement and scrollbar deviations above stay.

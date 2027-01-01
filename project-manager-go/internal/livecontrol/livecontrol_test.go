@@ -333,7 +333,7 @@ func TestUnexpectedAcceptFailureClosesServer(t *testing.T) {
 
 func TestSetFullscreenOnOutputRejectsUnattachedWindow(t *testing.T) {
 	window := newLiveTestWindow(t)
-	if err := window.SetFullscreenOnOutput("HDMI-A-1"); err == nil {
+	if err := window.SetFullscreenOnOutput("eDP-1"); err == nil {
 		t.Fatal("SetFullscreenOnOutput succeeded without an attached backend")
 	}
 	if err := window.SetFullscreenOnOutput(""); err == nil {

@@ -18,12 +18,13 @@ review. Headless tests do not replace native visual or interaction checks.
   tree after changes. Headless windows have no text measurer, so widths and
   wrapping are approximate; use the tree for structure, IDs, and state, and
   native checks for pixel layout. See the [Testing wiki](https://github.com/go-gui-org/go-gui/wiki/Testing).
-- **Live GUI control:** To drive a running preview (including one placed on a
-  non-primary output) without OS pointer/keyboard hijacking, use the
-  [live GUI control API](live-gui-control.md): `cmd/pm-live` plus `cmd/pmctl`
-  over an opt-in Unix socket. Prefer its human-level `snapshot`/`click`/
-  `focus`/`type`/`key`/`tab`/`scroll`/`wait` operations over env-gated capture
-  paths, fixed-coordinate clicks, or direct app-state updates.
+- **Live GUI control:** To drive a running preview on the auto-selected
+  non-primary output as a no-focus native Wayland layer-shell surface without
+  stealing focus, entering the taskbar, or hijacking OS pointer/keyboard input,
+  use the [live GUI control API](live-gui-control.md): `cmd/pm-live` plus
+  `cmd/pmctl` over an opt-in Unix socket. Prefer its human-level `snapshot`/
+  `click`/`focus`/`type`/`key`/`tab`/`scroll`/`wait` operations over env-gated
+  capture paths, fixed-coordinate clicks, or direct app-state updates.
 - **Clipboard tests:** set `GOGUI_EMULATE_CLIPBOARD=1` so a headless window
   keeps its own clipboard/PRIMARY buffers (`SetClipboard`/`GetClipboard`) without
   touching the system clipboard. Without it, headless copy appears empty. On

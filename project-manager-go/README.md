@@ -33,12 +33,15 @@ layout tree over repeated screenshots. See
 [testing and debugging](../docs/go-gui-testing-debugging.md) for the
 inspector, clipboard-emulation, and accessibility-tree notes.
 
-For live end-to-end testing, launch the separate `cmd/pm-live` binary on a
-non-primary output (or X11 position) and drive the running window through
-`cmd/pmctl` human-level actions (`snapshot`, `click`, `focus`, `type`, `key`,
-`tab`, `scroll`, `wait`) over an opt-in Unix socket. See the
-[live GUI control API](../docs/live-gui-control.md); the normal app does not
-import the control code.
+For live end-to-end testing, launch the separate `cmd/pm-live` binary; by
+default it selects the non-primary output from `kscreen-doctor -j` (priority 1
+is primary; `xrandr --listmonitors` fallback) and creates a no-focus native
+Wayland layer-shell top surface there, or use `-position X,Y` on X11. Drive the
+running window through `cmd/pmctl` human-level actions (`snapshot`, `click`,
+`focus`, `type`, `key`, `tab`, `scroll`, `wait`) over an opt-in Unix socket.
+Never target the primary output unless `-allow-primary-output` is explicitly
+justified. See the [live GUI control API](../docs/live-gui-control.md); the
+normal app does not import the control code.
 
 ## Current Go slice
 

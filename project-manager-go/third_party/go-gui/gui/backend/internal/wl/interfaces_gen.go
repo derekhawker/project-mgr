@@ -17,6 +17,7 @@ func defineInterfaces() {
 	defineWlrVirtualPointerUnstableV1()
 	defineInputMethodUnstableV2()
 	defineIdleInhibitUnstableV1()
+	defineLayerShellUnstableV1()
 }
 
 // allInterfaces lists every generated table, for tests.
@@ -70,4 +71,6 @@ var allInterfaces = []*Interface{
 	&ZwpInputMethodManagerV2Interface,
 	&ZwpIdleInhibitManagerV1Interface,
 	&ZwpIdleInhibitorV1Interface,
+	&ZwlrLayerShellV1Interface,
+	&ZwlrLayerSurfaceV1Interface,
 }

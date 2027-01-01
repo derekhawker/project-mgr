@@ -30,7 +30,9 @@ func (b *Backend) Destroy() {
 // Run starts the event loop. Blocks until the window is closed.
 func (b *Backend) Run(w *gui.Window) {
 	if b.plat.wl != nil {
-		b.runWayland(w)
+		if err := b.runWayland(w); err != nil {
+			log.Printf("gl: wayland: %v", err)
+		}
 		return
 	}
 	defer w.WindowCleanup()
@@ -87,7 +89,7 @@ func (b *Backend) Run(w *gui.Window) {
 
 // Run initializes the backend, runs the event loop, and cleans up on
 // exit. A GPU-context failure prints advice and exits non-zero; any
-// other error panics. Call runE for the error-returning variant.
+// other error panics. Call RunE for the error-returning variant.
 func Run(w *gui.Window) {
 	if err := runE(w); err != nil {
 		exitNoGPUOrPanic(err)
@@ -96,12 +98,18 @@ func Run(w *gui.Window) {
 
 // RunE initializes the backend, runs the event loop, and cleans up on
 // exit. Returns an error instead of panicking.
+func RunE(w *gui.Window) error { return runE(w) }
+
+// runE is the error-returning implementation of Run and RunE.
 func runE(w *gui.Window) error {
 	b, err := New(w)
 	if err != nil {
 		return fmt.Errorf("gl: %w", err)
 	}
 	defer b.Destroy()
+	if b.plat.wl != nil {
+		return b.runWayland(w)
+	}
 	b.Run(w)
 	return nil
 }

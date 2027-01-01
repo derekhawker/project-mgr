@@ -616,11 +616,31 @@ opt-in Unix socket, documented in
 [live GUI control](live-gui-control.md); normal `main.go` and its import graph
 stay free of control code.
 
-- [x] Launch the preview on a non-primary output with native Wayland
-  fullscreen-on-output (`pm-live -output HDMI-A-1`) or X11 `-position X,Y`.
-  Verified on this KDE Wayland desktop: KWin reported the live window
-  fullscreen on `HDMI-A-1` at `2048,0` with size `1920x1080`, and unknown
-  output names fail with the available names.
+- [x] Launch the preview on a non-primary output as a no-focus native Wayland
+  layer-shell top surface (`pm-live` with no `-output` or `-output auto`, or
+  explicit `-output NAME`) or X11 `-position X,Y`. Auto selection reads
+  `kscreen-doctor -j` (`priority` 1 = primary; lowest enabled+connected
+  priority > 1 wins) with an `xrandr --listmonitors` fallback (`*` = primary),
+  never hardcodes a connector name, and refuses an explicit primary output
+  unless `-allow-primary-output` is set. Output mode uses
+  `zwlr_layer_shell_v1` anchored to all edges, exclusive zone -1, keyboard
+  interactivity none, empty input region, so it fills the non-primary output
+  without compositor focus, taskbar entry, or real input; failure exits nonzero
+  without falling back to an activating X11 window. Evidence on this KDE
+  Wayland desktop: `kscreen-doctor -j` reports HDMI-A-1 priority 1 (primary)
+  and eDP-1 priority 2, `xrandr --listmonitors` marks HDMI-A-1 with `*`, and
+  a `zwlr_layer_shell_v1` top-layer probe on eDP-1 produced KWin output eDP-1,
+  geometry 2048x1280, `active=false`, `skipTaskbar=true`, unchanged active
+  window PID, and a ScreenShot2 frame visible fullscreen on eDP-1. A live
+  `pm-live` auto run (no `-output`) reproduced the same KWin state on eDP-1
+  (`wantsInput=false`, `skipTaskbar=true`, active window PID unchanged before
+  and after launch and `pmctl` actions), reported snapshot size 2048x1280,
+  filled the output in ScreenShot2, drove real navigation/ticket/Quick
+  Requests actions, refused explicit `-output HDMI-A-1` as primary, and routed
+  `SIGTERM` through the normal close request so the socket was removed. Focused
+  parser/selection tests cover KDE JSON, xrandr fallback, auto selection,
+  explicit primary refusal, `-allow-primary-output`, single-output guidance, and
+  validation; unknown output names still fail with the available names.
 - [x] Drive a running window through the documented `pmctl` human-level
   operations (`snapshot`, `click`, `focus`, `type`, `key`, `tab`, `scroll`)
   and observation-only `wait`, using real widget event dispatch and layout

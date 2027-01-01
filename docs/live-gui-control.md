@@ -42,21 +42,46 @@ go build -o /tmp/pm-live-bin/pmctl ./cmd/pmctl
 | --- | --- |
 | `-app-data DIR` | Same application-data directory behavior and default as the normal app (`$XDG_DATA_HOME/dev.opencode.projectmgr`, else `~/.local/share/dev.opencode.projectmgr`). Use a disposable fixture for live testing. |
 | `-control-socket PATH` | Absolute Unix-socket path. Default: `$XDG_RUNTIME_DIR/project-manager-live.sock`, or `/tmp/opencode/project-manager-live-<uid>.sock` when `XDG_RUNTIME_DIR` is unset. |
-| `-output NAME` | Native Wayland placement: request fullscreen on the named `wl_output` (for example `HDMI-A-1`). Unknown names fail with the available output names. Mutually exclusive with `-position`. |
+| `-output NAME\|auto` | Native Wayland layer-shell placement on the named `wl_output`. Default `auto` (also when `-output` is omitted): selects the non-primary enabled+connected output. `kscreen-doctor -j` reports each output's `priority` where priority 1 is primary; auto chooses the lowest priority greater than 1, falling back to `xrandr --listmonitors` (`*` marks the primary monitor) when `kscreen-doctor` is unavailable, fails, or reports no outputs. Auto never targets the primary output. Unknown names fail with available names. Mutually exclusive with `-position`. |
+| `-allow-primary-output` | Allow an explicit `-output NAME` that names the primary output. Without it an explicit primary output fails and lists the non-primary outputs. Auto selection still requires a non-primary output and explains using `-output NAME -allow-primary-output` when none exists. |
 | `-position X,Y` | X11/XWayland placement using `Window.SetPosition` (use `GOGUI_WAYLAND=0`). Mutually exclusive with `-output`. Native Wayland cannot position a client window. |
 
 Placement is a launch capability, not a control method, because it concerns
-the compositor/window before commands are served. Native Wayland has no free
-client positioning; fullscreen-on-target-output is the portable request. For a
-floating window instead, use compositor window rules (for example a KWin rule
-placing the Project Manager window on the target output/activity).
+the compositor/window before commands are served. Never assume a connector
+name or output order means "secondary": primary status comes from
+`kscreen-doctor -j` (`priority` 1 = primary) or `xrandr --listmonitors` (`*` =
+primary). On the current KDE desktop `kscreen-doctor -j` is authoritative for
+which output is primary and which is non-primary.
+
+Output mode creates the window as a native Wayland `zwlr_layer_shell_v1`
+top-layer surface, not an `xdg_toplevel` fullscreen request. The layer surface
+is anchored to all four output edges with exclusive zone -1, keyboard
+interactivity `none`, an empty input region, and no taskbar or switcher
+presence. It fills the resolved non-primary output, does not take compositor
+focus (the user's active window and active window PID stay unchanged), and
+ignores real pointer and keyboard input; drive it with `pmctl`'s synthetic
+internal actions and the documented `EventFocused` controller exception. This
+avoids the focus stealing of a normal `xdg_toplevel` fullscreen window. The
+compositor must advertise `zwlr_layer_shell_v1` (KWin and wlroots
+compositors do); if native Wayland, the layer-shell global, or the named
+output is unavailable, `pm-live` exits nonzero with a clear error and never
+falls back to an activating X11 window.
+
+The `xrandr` fallback requires exactly one monitor marked primary (`*`); if none or several are marked, auto selection fails rather than guessing.
+
+If output information cannot be obtained (neither `kscreen-doctor` nor
+`xrandr` can identify outputs), auto mode fails with guidance, while an
+explicit `-output NAME` is still allowed for non-KDE setups; the backend still
+validates the name against the compositor's `wl_output`s. X11 `-position` mode
+still works as before and does not use layer-shell.
 
 The socket is opt-in, never TCP, and created with user-only `0600` permissions.
 `Start` refuses an active socket and refuses to remove a regular file or
 symlink; it only cleans a stale `os.ModeSocket`. `Close` stops the listener,
 closes active connections, and removes the socket file idempotently. A failed
-placement/control startup prints a clear error to stderr and exits nonzero.
-A ready line reports the socket path on stderr.
+output selection, layer-shell/window startup, or control startup prints a
+clear error to stderr and exits nonzero. A ready line reports the socket path
+on stderr; output mode also names the resolved output.
 
 ## Protocol
 
@@ -112,7 +137,7 @@ exit.
 | Method | Params | Result and semantics |
 | --- | --- | --- |
 | `ping` | none | `{"version": 1}`. |
-| `snapshot` | none | Read-only observation. Refreshes the frame with `TestRender(nil)`, then walks the layout tree paired deterministically with `EffectiveIDs()`. Result has `width`, `height`, `visible`, `occluded`, `maximized`, `fullscreen`, `position` (only when the platform reports one), `focused` (effective focus ID), and `nodes`. Each node has effective `id` when addressable, `leaf` when scoped, role name, `text` from `Shape.TC.Text` when present, bounds `x`/`y`/`width`/`height`, `disabled`, `focusable`, `focused`, and `selected`/`checked`/`expanded` from `A11YState`. ID-less text nodes are included so rendered copy and input text can be asserted. |
+| `snapshot` | none | Read-only observation. Refreshes the frame with `TestRender(nil)`, then walks the layout tree paired deterministically with `EffectiveIDs()`. Result has `width`, `height`, `visible`, `occluded`, `maximized`, `fullscreen`, `position` (only when the platform reports one), `focused` (effective focus ID), and `nodes`. For a layer-shell output-mode window, `fullscreen` stays false (it is not an xdg fullscreen state; the layer surface fills the output), `maximized` stays false, and `position` is absent on Wayland; `width`/`height` report the filled output size and `focused` is the app's internal focus ID, not compositor focus. Each node has effective `id` when addressable, `leaf` when scoped, role name, `text` from `Shape.TC.Text` when present, bounds `x`/`y`/`width`/`height`, `disabled`, `focusable`, `focused`, and `selected`/`checked`/`expanded` from `A11YState`. ID-less text nodes are included so rendered copy and input text can be asserted. |
 | `click` | `{"id": "..."}` | Hit-tested left press/release at the widget's visible center through go-gui dispatch; focus changes, popups, and release-gated clicks behave as normal. Result `{"focused": "<effective id>"}`. |
 | `focus` | `{"id": "..."}` | Focus a focusable widget. Result `{"focused": "..."}`. |
 | `type` | `{"text": "...", "id"?: "..."}` | Focus the optional target with `TestFocus`, then deliver character events to it. Omit `id` to use the current focus; no focus returns `no_focus`. Result `{"focused": "..."}`. |
@@ -123,8 +148,8 @@ exit.
 The controller focus exception: before `click`, `type`, `key`, `focus`, `tab`,
 and `scroll`, the executor dispatches a normal `gui.Event{Type: gui.EventFocused}`
 through `EventFn`. go-gui drops key/char/left-mouse input while the window is
-unfocused, so this lets a controller drive a secondary-monitor window even
-when the compositor focused another window. This bypasses the compositor
+unfocused, so this lets a controller drive a non-primary layer-shell window
+even when the compositor focused another window. This bypasses the compositor
 pointer/keyboard, but every change still flows through real widget handlers,
 layout, and go-gui public `Test*`/event APIs. There are no direct app-state,
 SQLite, ticket-file, or debug-hook updates.
@@ -160,10 +185,10 @@ ID or leaf. It exits 0 when satisfied and nonzero on timeout.
 
 ## Complete live-testing example
 
-This creates a disposable fixture, launches on the secondary `HDMI-A-1` output,
-drives real navigation/actions via `pmctl`, and asserts observable UI state
-through `snapshot`. The live fixture run against the desktop output is verified
-separately; never point `-app-data` at your real app data.
+This creates a disposable fixture, launches on the auto-selected non-primary
+output as a no-focus top layer-shell surface, drives real navigation/actions
+via `pmctl`, and asserts observable UI state through `snapshot`. Omit `-output`
+(or pass `-output auto`); never point `-app-data` at your real app data.
 
 ```sh
 set -eu
@@ -231,7 +256,7 @@ mkdir -p "$FIXTURE/workspace-tickets/alpha"
   for i in $(seq 1 80); do printf 'Body line %03d: scrolling target text.\n\n' "$i"; done
 } > "$FIXTURE/workspace-tickets/alpha/demo.md"
 
-"$BIN/pm-live" -app-data "$FIXTURE" -output HDMI-A-1 -control-socket "$SOCKET" &
+"$BIN/pm-live" -app-data "$FIXTURE" -control-socket "$SOCKET" &
 PM_LIVE_PID=$!
 trap 'kill "$PM_LIVE_PID" 2>/dev/null || true; wait "$PM_LIVE_PID" 2>/dev/null || true; rm -rf "$FIXTURE" "$BIN"' EXIT
 
@@ -244,6 +269,7 @@ for _ in $(seq 1 100); do
 done
 pmctl ping                       # {"version": 1}
 pmctl snapshot > "$FIXTURE/snapshot0.json"
+# fullscreen is false for the layer shell surface; width/height are the output size.
 jq '{width, height, fullscreen, focused}' "$FIXTURE/snapshot0.json"
 jq -r '.nodes[] | select((.leaf // .id) == "nav-workspaces") |
   "\(.id) role=\(.role) bounds=\(.x),\(.y),\(.width)x\(.height)"' "$FIXTURE/snapshot0.json"
@@ -291,6 +317,9 @@ pmctl snapshot | jq -e '.nodes[] | select(.text == "needl")' >/dev/null
 pmctl tab
 ```
 
-Close the Project Manager window when finished; closing via the window runs
-normal app cleanup and `OnWindowClose` removes the socket. Stopping `pm-live`
-with a signal skips that cleanup, so the next launch cleans the stale socket.
+When finished, send `SIGINT`/`SIGTERM` to `pm-live` (for example `kill
+"$PM_LIVE_PID"` or Ctrl-C). `pm-live` routes the signal through the normal
+close request, so app cleanup runs and `OnWindowClose` removes the socket. A
+layer-shell surface has no titlebar or taskbar close control and does not
+receive real input; compositor-initiated close requests still take the same
+cleanup path.
