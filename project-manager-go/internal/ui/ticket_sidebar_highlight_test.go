@@ -59,31 +59,79 @@ func stubTicketSidebarWorkSession(t *testing.T, titles map[string]string) {
 	t.Cleanup(func() { openWorkSessionForUI = previous })
 }
 
-func TestSidebarActiveTicketRowUsesRaisedNavSurfaceAndFullRowFill(t *testing.T) {
+const activeTicketRowEpsilon float32 = 0.05
+
+func activeTicketRowApprox(a, b float32) bool {
+	d := a - b
+	return d >= -activeTicketRowEpsilon && d <= activeTicketRowEpsilon
+}
+
+func mustLayoutNode(t *testing.T, w *gui.Window, layout *gui.Layout, id string) *gui.Layout {
+	t.Helper()
+	ids := w.ResolveID(id)
+	if len(ids) == 0 {
+		t.Fatalf("layout node %q missing: %v", id, w.EffectiveIDs())
+	}
+	node, found := layout.FindByID(ids[0])
+	if !found || node == nil || node.Shape == nil {
+		t.Fatalf("layout node %q missing from layout", id)
+	}
+	return node
+}
+
+// activeTicketRowBorderShapes returns the 1px top/bottom rule shapes and the
+// in-row border layer of the active ticket row's Stack frame.
+func activeTicketRowBorderShapes(t *testing.T, button *gui.Layout) (top, bottom *gui.Shape, layer *gui.Layout) {
+	t.Helper()
+	if button == nil || button.Shape == nil || button.Parent == nil || button.Parent.Parent == nil {
+		t.Fatal("active ticket row button missing its border frame")
+	}
+	menu := button.Parent
+	stack := menu.Parent
+	if menu.Shape == nil || stack.Shape == nil || len(stack.Children) != 2 {
+		t.Fatalf("active ticket row frame children = %d, want menu + border layer", len(stack.Children))
+	}
+	layer = &stack.Children[1]
+	if layer.Shape == nil || len(layer.Children) != 3 {
+		t.Fatalf("active ticket row border layer children = %d, want top rule, spacer, bottom rule", len(layer.Children))
+	}
+	top = layer.Children[0].Shape
+	bottom = layer.Children[2].Shape
+	if top == nil || bottom == nil {
+		t.Fatal("active ticket row border rules missing")
+	}
+	return top, bottom, layer
+}
+
+// activeTicketRowRulePaints returns the indices of opaque black 1px rule paint
+// commands that overlap row.
+func activeTicketRowRulePaints(w *gui.Window, row *gui.Shape) []int {
+	var indices []int
+	for i, cmd := range w.Renderers() {
+		if cmd.Kind != gui.RenderRect || !cmd.Color.Eq(torOSNavRowBorder) {
+			continue
+		}
+		if cmd.W < 1 || cmd.H < 1 {
+			continue
+		}
+		if !testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H, row.X, row.Y, row.Width, row.Height) {
+			continue
+		}
+		indices = append(indices, i)
+	}
+	return indices
+}
+
+func TestSidebarActiveTicketRowUsesRaisedNavSurfaceAndTopBottomBorders(t *testing.T) {
 	state := ticketSidebarTestState(t)
 	ticketSidebarActiveWorkState(state, "alpha-id", "Alpha", "ticket.md", "Alpha ticket")
 	w := navigationTestWindow(t, state)
 	layout := w.TestRender(nil)
 
 	activeKey := "alpha-id\x00ticket.md"
-	wrapperID := stableWidgetID("ticket-row-label-menu", activeKey)
-	wrapperIDs := w.ResolveID(wrapperID)
-	if len(wrapperIDs) == 0 {
-		t.Fatalf("active ticket row wrapper missing: %v", w.EffectiveIDs())
-	}
-	wrapper, ok := layout.FindByID(wrapperIDs[0])
-	if !ok || wrapper.Shape == nil || len(wrapper.Children) == 0 || wrapper.Children[0].Shape == nil {
-		t.Fatal("active ticket row wrapper layout missing")
-	}
-	buttonID := stableWidgetID("recent-ticket", activeKey)
-	buttonIDs := w.ResolveID(buttonID)
-	if len(buttonIDs) == 0 {
-		t.Fatalf("active ticket row missing: %v", w.EffectiveIDs())
-	}
-	button, ok := layout.FindByID(buttonIDs[0])
-	if !ok || button.Shape == nil {
-		t.Fatal("active ticket row layout missing")
-	}
+	wrapper := mustLayoutNode(t, w, layout, stableWidgetID("ticket-row-label-menu", activeKey))
+	button := mustLayoutNode(t, w, layout, stableWidgetID("recent-ticket", activeKey))
+	buttonIDs := w.ResolveID(stableWidgetID("recent-ticket", activeKey))
 	shape := button.Shape
 	if wrapper.Shape.SizeBorder != 0 {
 		t.Fatalf("ticket row wrapper border = %g, want 0 so selection fills the row", wrapper.Shape.SizeBorder)
@@ -95,104 +143,74 @@ func TestSidebarActiveTicketRowUsesRaisedNavSurfaceAndFullRowFill(t *testing.T) 
 	if !shape.Color.Eq(torOSNavPanel) {
 		t.Fatalf("active ticket row fill = %+v, want main-nav surface %+v", shape.Color, torOSNavPanel)
 	}
-	if shape.SizeBorder != 0 {
-		t.Fatalf("active ticket row border = %g, want 0 without geometry shift", shape.SizeBorder)
-	}
-	layoutNode := func(id string) *gui.Layout {
-		t.Helper()
-		ids := w.ResolveID(id)
-		if len(ids) == 0 {
-			t.Fatalf("layout node %q missing: %v", id, w.EffectiveIDs())
-		}
-		node, found := layout.FindByID(ids[0])
-		if !found || node.Shape == nil {
-			t.Fatalf("layout node %q missing from layout", id)
-		}
-		return node
-	}
-	rail := layoutNode("app-navigation-rail")
-	pane := layoutNode("ticket-sidebar-tickets")
-	toolbar := layoutNode("ticket-work-toolbar")
-	connector := layoutNode(activeTicketRowTabConnectorID)
-	mainTab := layoutNode(activeTicketRowTabID)
-	rowRight := shape.X + shape.Width
-	railRight := rail.Shape.X + rail.Shape.Width
-	const eps float32 = 0.05
-	approx := func(a, b float32) bool {
-		d := a - b
-		return d >= -eps && d <= eps
+	if shape.SizeBorder != 0 || shape.ColorBorder.A != 0 {
+		t.Fatalf("active ticket row button border = %.1f/%+v, want no own border",
+			shape.SizeBorder, shape.ColorBorder)
 	}
 
-	// The connector fills across the rail's dark right border at the active
-	// row, joining the active row fill seamlessly to the main navigation body.
-	if !approx(connector.Shape.X, railRight) || !approx(connector.Shape.X+connector.Shape.Width, pane.Shape.X) ||
-		!approx(connector.Shape.Y, shape.Y) || !approx(connector.Shape.Height, shape.Height) {
-		t.Fatalf("active-row connector = (%.1f,%.1f,%.1f,%.1f), want railEdge %.1f to pane %.1f at active row (%.1f,%.1f,%.1f,%.1f)",
-			connector.Shape.X, connector.Shape.Y, connector.Shape.Width, connector.Shape.Height, railRight, pane.Shape.X,
+	top, bottom, layer := activeTicketRowBorderShapes(t, button)
+	if !activeTicketRowApprox(layer.Shape.X, shape.X) || !activeTicketRowApprox(layer.Shape.Y, shape.Y) ||
+		!activeTicketRowApprox(layer.Shape.Width, shape.Width) || !activeTicketRowApprox(layer.Shape.Height, shape.Height) {
+		t.Fatalf("active-row border layer = (%.1f,%.1f,%.1f,%.1f), want row (%.1f,%.1f,%.1f,%.1f)",
+			layer.Shape.X, layer.Shape.Y, layer.Shape.Width, layer.Shape.Height,
 			shape.X, shape.Y, shape.Width, shape.Height)
 	}
-	if !connector.Shape.Color.Eq(torOSNavPanel) {
-		t.Fatalf("active-row connector fill = %+v, want main-nav surface %+v", connector.Shape.Color, torOSNavPanel)
+	if layer.Shape.Color.A != 0 || layer.Shape.SizeBorder != 0 {
+		t.Fatalf("active-row border layer should be unfilled and borderless: fill=%+v border=%.1f",
+			layer.Shape.Color, layer.Shape.SizeBorder)
 	}
-
-	// The main tab piece fills from the sidebar pane's left edge (covering its
-	// border) to the row's right edge, where the rail shadow becomes the dark
-	// outset border directly against the workbench content.
-	if !approx(mainTab.Shape.X, pane.Shape.X) || !approx(mainTab.Shape.X+mainTab.Shape.Width, rowRight) ||
-		!approx(mainTab.Shape.Y, shape.Y) || !approx(mainTab.Shape.Height, shape.Height) {
-		t.Fatalf("active-row tab = (%.1f,%.1f,%.1f,%.1f), want pane %.1f to row right %.1f at active row",
-			mainTab.Shape.X, mainTab.Shape.Y, mainTab.Shape.Width, mainTab.Shape.Height, pane.Shape.X, rowRight)
+	for _, rule := range []struct {
+		name  string
+		shape *gui.Shape
+		y     float32
+	}{
+		{"top", top, shape.Y},
+		{"bottom", bottom, shape.Y + shape.Height - 1},
+	} {
+		if rule.shape.Height != 1 || !rule.shape.Color.Eq(torOSNavRowBorder) || rule.shape.SizeBorder != 0 {
+			t.Fatalf("%s active-row rule = height %.1f fill %+v border %.1f, want 1px opaque black rule",
+				rule.name, rule.shape.Height, rule.shape.Color, rule.shape.SizeBorder)
+		}
+		if !activeTicketRowApprox(rule.shape.X, shape.X) || !activeTicketRowApprox(rule.shape.Width, shape.Width) || !activeTicketRowApprox(rule.shape.Y, rule.y) {
+			t.Fatalf("%s active-row rule = (%.1f,%.1f,%.1f,%.1f), want (%.1f,%.1f,%.1f,1)",
+				rule.name, rule.shape.X, rule.shape.Y, rule.shape.Width, rule.shape.Height,
+				shape.X, rule.y, shape.Width)
+		}
 	}
-	if !mainTab.Shape.Color.Eq(torOSNavPanel) {
-		t.Fatalf("active-row tab fill = %+v, want main-nav surface %+v", mainTab.Shape.Color, torOSNavPanel)
+	// The rejected shell overlays must not exist anywhere in the tree.
+	for _, id := range []string{"ticket-sidebar-active-tab-connector", "ticket-sidebar-active-tab", "ticket-sidebar-active-tab-scrollbar-cover"} {
+		if ids := w.ResolveID(id); len(ids) != 0 {
+			t.Fatalf("rejected shell decoration %q should be gone: %v", id, ids)
+		}
 	}
-	if !approx(mainTab.Shape.X+mainTab.Shape.Width+torOSNavRailShadow.OffsetX, toolbar.Shape.X) {
-		t.Fatalf("active-row dark outset border ends at %.1f, want workbench start %.1f with no gutter border",
-			mainTab.Shape.X+mainTab.Shape.Width+torOSNavRailShadow.OffsetX, toolbar.Shape.X)
+	if paints := activeTicketRowRulePaints(w, shape); len(paints) != 2 {
+		t.Fatalf("active ticket row should paint exactly two 1px black rules (top and bottom), got %d commands: %v", len(paints), paints)
 	}
-	hasRowShadow := false
-	hasNavShadow := false
 	for _, cmd := range w.Renderers() {
-		if cmd.Kind != gui.RenderShadow {
-			continue
-		}
-		if cmd.Color.Eq(appButtonShadow.Color) && cmd.OffsetX == appButtonShadow.OffsetX && cmd.OffsetY == appButtonShadow.OffsetY &&
+		if cmd.Kind == gui.RenderShadow && cmd.Color.Eq(appButtonShadow.Color) &&
 			testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H, shape.X, shape.Y, shape.Width, shape.Height) {
-			hasRowShadow = true
+			t.Fatal("active ticket row should not render the shared 2px button outset shadow")
 		}
-		if cmd.Color.Eq(torOSNavRailShadow.Color) && cmd.OffsetX == torOSNavRailShadow.OffsetX &&
-			cmd.OffsetY == torOSNavRailShadow.OffsetY &&
-			cmd.X == mainTab.Shape.X && cmd.Y == mainTab.Shape.Y &&
-			cmd.W == mainTab.Shape.Width && cmd.H == mainTab.Shape.Height {
-			hasNavShadow = true
+		if cmd.Kind == gui.RenderShadow && cmd.Color.Eq(torOSNavRailShadow.Color) &&
+			cmd.OffsetX == torOSNavRailShadow.OffsetX && cmd.OffsetY == torOSNavRailShadow.OffsetY &&
+			testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H, shape.X, shape.Y, shape.Width, shape.Height) {
+			t.Fatal("active ticket row should not paint a dark nav-rail border over the row")
 		}
-	}
-	if hasRowShadow {
-		t.Fatal("active ticket row should not render the shared 2px button outset shadow")
-	}
-	if !hasNavShadow {
-		t.Fatal("active ticket row tab should render the dark nav-rail outset shadow on its right edge")
 	}
 
+	findActiveButton := func() *gui.Layout {
+		t.Helper()
+		return mustLayoutNode(t, w, w.TestRender(nil), stableWidgetID("recent-ticket", activeKey))
+	}
 	x := shape.X + shape.Width/2
 	y := shape.Y + shape.Height/2
-	findActiveShape := func() *gui.Shape {
-		t.Helper()
-		layout := w.TestRender(nil)
-		ids := w.ResolveID(buttonID)
-		node, found := layout.FindByID(ids[0])
-		if !found || node.Shape == nil {
-			t.Fatal("active ticket row missing during state check")
-		}
-		return node.Shape
-	}
 	w.EventFn(&gui.Event{Type: gui.EventMouseMove, MouseX: x, MouseY: y})
-	shape = findActiveShape()
+	shape = findActiveButton().Shape
 	if !shape.Color.Eq(torOSNavPanel) {
 		t.Fatalf("active ticket row hover fill = %+v, want unchanged main-nav surface %+v", shape.Color, torOSNavPanel)
 	}
 	w.EventFn(&gui.Event{Type: gui.EventMouseDown, MouseButton: gui.MouseLeft, MouseX: x, MouseY: y})
-	shape = findActiveShape()
+	shape = findActiveButton().Shape
 	if !shape.Color.Eq(torOSNavPanel) {
 		t.Fatalf("active ticket row pressed fill = %+v, want unchanged main-nav surface %+v", shape.Color, torOSNavPanel)
 	}
@@ -201,33 +219,26 @@ func TestSidebarActiveTicketRowUsesRaisedNavSurfaceAndFullRowFill(t *testing.T) 
 	w.EventFn(&gui.Event{Type: gui.EventMouseMove, MouseX: 1, MouseY: 1})
 	w.TestRender(nil)
 
-	// Keyboard focus must not add a fill or focus border that changes the
-	// active row's single-color treatment.
+	// Keyboard focus must not add a fill shift or focus border/perimeter.
 	if err := w.TestFocus(buttonIDs[0]); err != nil {
 		t.Fatalf("focus active ticket row: %v", err)
 	}
-	shape = findActiveShape()
+	shape = findActiveButton().Shape
 	if !shape.Color.Eq(torOSNavPanel) || shape.SizeBorder != 0 || shape.ColorBorder.A != 0 {
 		t.Fatalf("active ticket row focus = fill %+v border %.1f/%+v, want unchanged fill %+v with no border",
 			shape.Color, shape.SizeBorder, shape.ColorBorder, torOSNavPanel)
 	}
 	w.SetFocus("")
-	w.TestRender(nil)
+	layout = w.TestRender(nil)
 
 	// An inactive row keeps the flat sidebar treatment: no nav-surface fill
-	// and no raised outset shadow.
-	inactiveKey := "alpha-id\x00second.md"
-	inactiveIDs := w.ResolveID(stableWidgetID("recent-ticket", inactiveKey))
-	if len(inactiveIDs) == 0 {
-		t.Fatalf("inactive ticket row missing: %v", w.EffectiveIDs())
-	}
-	layout = w.TestRender(nil)
-	inactive, ok := layout.FindByID(inactiveIDs[0])
-	if !ok || inactive.Shape == nil {
-		t.Fatal("inactive ticket row layout missing")
-	}
+	// and no active-row rules.
+	inactive := mustLayoutNode(t, w, layout, stableWidgetID("recent-ticket", "alpha-id\x00second.md"))
 	if inactive.Shape.Color.Eq(torOSNavPanel) {
 		t.Fatal("inactive ticket row should not use the active nav-surface fill")
+	}
+	if paints := activeTicketRowRulePaints(w, inactive.Shape); len(paints) != 0 {
+		t.Fatalf("inactive ticket row should not paint active-row rules, got commands %v", paints)
 	}
 	for _, cmd := range w.Renderers() {
 		if cmd.Kind == gui.RenderShadow && cmd.Color.Eq(appButtonShadow.Color) &&
@@ -236,61 +247,31 @@ func TestSidebarActiveTicketRowUsesRaisedNavSurfaceAndFullRowFill(t *testing.T) 
 		}
 	}
 
-	// Leaving the work page hides both raised-tab decorations so ordinary
-	// ticket-browser and destination sidebars have no tab artifacts.
-	assertDecorationsHidden := func(t *testing.T, label string) {
+	// Leaving the work page and Quick Request overrides remove the active row
+	// fill and its top/bottom rules so ordinary ticket-browser sidebars have
+	// no active-row artifacts.
+	assertRowNotActive := func(t *testing.T, label string) {
 		t.Helper()
 		layout := w.TestRender(nil)
-		for _, id := range []string{activeTicketRowTabConnectorID, activeTicketRowTabID} {
-			ids := w.ResolveID(id)
-			if len(ids) == 0 {
-				continue
-			}
-			node, found := layout.FindByID(ids[0])
-			if !found || node.Shape == nil {
-				t.Fatalf("%s: decoration %q missing from layout", label, id)
-			}
-			if node.Shape.Width != 0 || node.Shape.Height != 0 || node.Shape.Color.A != 0 {
-				t.Fatalf("%s: decoration %q should hide, got rect %.1fx%.1f fill=%+v",
-					label, id, node.Shape.Width, node.Shape.Height, node.Shape.Color)
-			}
+		row := mustLayoutNode(t, w, layout, stableWidgetID("recent-ticket", activeKey))
+		if row.Shape.Color.Eq(torOSNavPanel) {
+			t.Fatalf("%s: ticket row should not keep the active nav-surface fill", label)
+		}
+		if paints := activeTicketRowRulePaints(w, row.Shape); len(paints) != 0 {
+			t.Fatalf("%s: ticket row should not paint active-row rules, got commands %v", label, paints)
 		}
 	}
 	state.showWorkPage = false
-	assertDecorationsHidden(t, "left work page")
+	assertRowNotActive(t, "left work page")
 
 	// A Quick Request page overrides the ticket work page display even though
-	// the previous ticket work state remains active; neither the row fill nor
-	// raised-tab decorations may leak onto it.
+	// the previous ticket work state remains active; the highlight must not leak.
 	state.showWorkPage = true
 	state.activeQuickRequestID = "qr-1"
-	layout = w.TestRender(nil)
-	activeIDs := w.ResolveID(buttonID)
-	activeNode, found := layout.FindByID(activeIDs[0])
-	if !found || activeNode.Shape == nil {
-		t.Fatal("ticket row missing on Quick Request page")
-	}
-	if activeNode.Shape.Color.Eq(torOSNavPanel) {
-		t.Fatal("Quick Request page should not keep the active ticket row fill")
-	}
-	layout = w.TestRender(nil)
-	for _, id := range []string{activeTicketRowTabConnectorID, activeTicketRowTabID} {
-		ids := w.ResolveID(id)
-		if len(ids) == 0 {
-			continue
-		}
-		node, found := layout.FindByID(ids[0])
-		if !found || node.Shape == nil {
-			t.Fatalf("Quick Request page decoration %q missing from layout", id)
-		}
-		if node.Shape.Width != 0 || node.Shape.Height != 0 || node.Shape.Color.A != 0 {
-			t.Fatalf("Quick Request page decoration %q leaked: rect %.1fx%.1f fill=%+v",
-				id, node.Shape.Width, node.Shape.Height, node.Shape.Color)
-		}
-	}
+	assertRowNotActive(t, "Quick Request page")
 }
 
-func TestActiveTicketRowTabClipsToRecentTicketsViewport(t *testing.T) {
+func TestActiveTicketRowBordersClipAndScrollWithRow(t *testing.T) {
 	state := ticketSidebarTestState(t)
 	for i := 0; i < 30; i++ {
 		state.recent.entries = append(state.recent.entries, recentTicketEntry{
@@ -303,29 +284,6 @@ func TestActiveTicketRowTabClipsToRecentTicketsViewport(t *testing.T) {
 	}
 	ticketSidebarActiveWorkState(state, "alpha-id", "Alpha", "ticket.md", "Alpha ticket")
 	w := navigationTestWindow(t, state)
-
-	decorationShapes := func(t *testing.T) (*gui.Layout, *gui.Layout, *gui.Layout, *gui.Layout, *gui.Layout) {
-		t.Helper()
-		layout := w.TestRender(nil)
-		find := func(id string) *gui.Layout {
-			ids := w.ResolveID(id)
-			if len(ids) == 0 {
-				t.Fatalf("layout node %q missing: %v", id, w.EffectiveIDs())
-			}
-			node, found := layout.FindByID(ids[0])
-			if !found || node.Shape == nil {
-				t.Fatalf("layout node %q missing from layout", id)
-			}
-			return node
-		}
-		return layout,
-			find(stableWidgetID("recent-ticket", "alpha-id\x00ticket.md")),
-			find("recent-tickets"),
-			find(activeTicketRowTabConnectorID),
-			find(activeTicketRowTabID)
-	}
-
-	decorationShapes(t)
 	listIDs := w.ResolveID("recent-tickets")
 	if len(listIDs) == 0 {
 		t.Fatalf("recent-tickets missing: %v", w.EffectiveIDs())
@@ -333,52 +291,257 @@ func TestActiveTicketRowTabClipsToRecentTicketsViewport(t *testing.T) {
 	if overflow, ok := w.ScrollOverflowY(listIDs[0]); !ok || overflow < 200 {
 		t.Fatalf("test list should overflow by at least 200px, got overflow=%.1f ok=%v", overflow, ok)
 	}
-	const eps float32 = 0.05
-	approx := func(a, b float32) bool {
-		d := a - b
-		return d >= -eps && d <= eps
+
+	shapes := func(t *testing.T) (list, row *gui.Layout, top, bottom *gui.Shape) {
+		t.Helper()
+		layout := w.TestRender(nil)
+		list = mustLayoutNode(t, w, layout, "recent-tickets")
+		row = mustLayoutNode(t, w, layout, stableWidgetID("recent-ticket", "alpha-id\x00ticket.md"))
+		top, bottom, _ = activeTicketRowBorderShapes(t, row)
+		return list, row, top, bottom
 	}
-	// Scroll down so the first active row is partially clipped by the list
-	// viewport at the top.
-	w.ScrollVerticalTo(listIDs[0], -50)
-	_, row, list, connector, mainTab := decorationShapes(t)
-	wantTop := max(row.Shape.Y, list.Shape.Y)
-	wantBottom := min(row.Shape.Y+row.Shape.Height, list.Shape.Y+list.Shape.Height)
-	if wantBottom <= wantTop || wantTop <= row.Shape.Y {
-		t.Fatalf("expected partially clipped active row, got row y=%.1f..%.1f list y=%.1f..%.1f",
-			row.Shape.Y, row.Shape.Y+row.Shape.Height, list.Shape.Y, list.Shape.Y+list.Shape.Height)
-	}
-	for _, node := range []*gui.Layout{connector, mainTab} {
-		if !approx(node.Shape.Y, wantTop) || !approx(node.Shape.Y+node.Shape.Height, wantBottom) {
-			t.Fatalf("decoration %q y=%.1f..%.1f, want clipped row band %.1f..%.1f",
-				node.Shape.ID, node.Shape.Y, node.Shape.Y+node.Shape.Height, wantTop, wantBottom)
+	checkAtRow := func(t *testing.T, row *gui.Layout, top, bottom *gui.Shape) {
+		t.Helper()
+		if !activeTicketRowApprox(top.Y, row.Shape.Y) || !activeTicketRowApprox(bottom.Y, row.Shape.Y+row.Shape.Height-1) {
+			t.Fatalf("active-row rules should stay on the row's own edges: row y=%.1f..%.1f top=%.1f bottom=%.1f",
+				row.Shape.Y, row.Shape.Y+row.Shape.Height, top.Y, bottom.Y)
+		}
+		if !activeTicketRowApprox(top.X, row.Shape.X) || !activeTicketRowApprox(top.Width, row.Shape.Width) ||
+			!activeTicketRowApprox(bottom.X, row.Shape.X) || !activeTicketRowApprox(bottom.Width, row.Shape.Width) {
+			t.Fatalf("active-row rules should span the row width %.1f..%.1f: top=%.1f..%.1f bottom=%.1f..%.1f",
+				row.Shape.X, row.Shape.X+row.Shape.Width, top.X, top.X+top.Width, bottom.X, bottom.X+bottom.Width)
 		}
 	}
 
-	// Scrolling the row fully above the viewport hides both decorations.
+	list, row, top, bottom := shapes(t)
+	checkAtRow(t, row, top, bottom)
+
+	// Scroll down so the first active row is partially clipped by the list
+	// viewport at the top. The rules stay attached to the row and move with it.
+	w.ScrollVerticalTo(listIDs[0], -50)
+	list, row, top, bottom = shapes(t)
+	if top.Y >= list.Shape.Y {
+		t.Fatalf("expected active-row top rule clipped above list viewport: ruleY=%.1f listTop=%.1f", top.Y, list.Shape.Y)
+	}
+	if bottom.Y <= list.Shape.Y || bottom.Y >= list.Shape.Y+list.Shape.Height {
+		t.Fatalf("expected active-row bottom rule inside list viewport: ruleY=%.1f list=%.1f..%.1f",
+			bottom.Y, list.Shape.Y, list.Shape.Y+list.Shape.Height)
+	}
+	checkAtRow(t, row, top, bottom)
+
+	// Scrolling the row fully above the viewport leaves both rules outside the
+	// visible list band; the scroll container clips the row and its rules.
 	w.ScrollVerticalTo(listIDs[0], -200)
-	_, row, list, connector, mainTab = decorationShapes(t)
+	list, row, top, bottom = shapes(t)
 	if row.Shape.Y+row.Shape.Height > list.Shape.Y {
 		t.Fatalf("expected active row fully above list viewport: row y=%.1f..%.1f list top=%.1f",
 			row.Shape.Y, row.Shape.Y+row.Shape.Height, list.Shape.Y)
 	}
-	for _, node := range []*gui.Layout{connector, mainTab} {
-		if node.Shape.Width != 0 || node.Shape.Height != 0 || node.Shape.Color.A != 0 {
-			t.Fatalf("scrolled-out decoration %q should hide, got rect %.1fx%.1f fill=%+v",
-				node.Shape.ID, node.Shape.Width, node.Shape.Height, node.Shape.Color)
+	for _, rule := range []*gui.Shape{top, bottom} {
+		if testBoundsOverlap(rule.X, rule.Y, rule.Width, rule.Height,
+			list.Shape.X, list.Shape.Y, list.Shape.Width, list.Shape.Height) {
+			t.Fatalf("scrolled-out active-row rule should be outside visible list band: rule y=%.1f..%.1f list=%.1f..%.1f",
+				rule.Y, rule.Y+rule.Height, list.Shape.Y, list.Shape.Y+list.Shape.Height)
+		}
+	}
+	for _, cmd := range w.Renderers() {
+		if cmd.Kind == gui.RenderRect && cmd.Color.Eq(torOSNavRowBorder) &&
+			testBoundsOverlap(cmd.X, cmd.Y, cmd.W, cmd.H,
+				list.Shape.X, list.Shape.Y, list.Shape.Width, list.Shape.Height) {
+			t.Fatalf("scrolled-out active-row rule should not paint in visible list band: %+v", cmd)
 		}
 	}
 
-	// Returning to the top restores the full row decoration.
+	// Returning to the top restores the full row rules.
 	w.ScrollVerticalTo(listIDs[0], 0)
-	_, row, _, connector, mainTab = decorationShapes(t)
-	for _, node := range []*gui.Layout{connector, mainTab} {
-		if !approx(node.Shape.Y, row.Shape.Y) || !approx(node.Shape.Height, row.Shape.Height) || node.Shape.Color.A == 0 {
-			t.Fatalf("restored decoration %q = (%.1f,%.1f,%.1f,%.1f) fill=%+v, want active row band %.1f..%.1f",
-				node.Shape.ID, node.Shape.X, node.Shape.Y, node.Shape.Width, node.Shape.Height, node.Shape.Color,
-				row.Shape.Y, row.Shape.Y+row.Shape.Height)
+	list, row, top, bottom = shapes(t)
+	checkAtRow(t, row, top, bottom)
+}
+
+func TestActiveTicketRowBordersStayClearOfScrollbar(t *testing.T) {
+	state := ticketSidebarTestState(t)
+	for i := 0; i < 30; i++ {
+		state.recent.entries = append(state.recent.entries, recentTicketEntry{
+			Workspace: state.workspaces[0],
+			Ticket: ticketfiles.Ticket{
+				Name: fmt.Sprintf("extra-%d.md", i), Title: fmt.Sprintf("Extra ticket %d", i),
+				Label: "Alpha", Status: "draft",
+			},
+		})
+	}
+	ticketSidebarActiveWorkState(state, "alpha-id", "Alpha", "ticket.md", "Alpha ticket")
+	w := navigationTestWindow(t, state)
+	layout := w.TestRender(nil)
+
+	list := mustLayoutNode(t, w, layout, "recent-tickets")
+	pane := mustLayoutNode(t, w, layout, "ticket-sidebar-tickets")
+	button := mustLayoutNode(t, w, layout, stableWidgetID("recent-ticket", "alpha-id\x00ticket.md"))
+	top, bottom, _ := activeTicketRowBorderShapes(t, button)
+	if len(list.Children) < 2 || list.Children[1].Shape == nil {
+		t.Fatal("ticket list scrollbar bar missing with overflowing rows")
+	}
+	bar := list.Children[1].Shape
+	if bar.Width != torOSScrollbarSize {
+		t.Fatalf("ticket list scrollbar width = %.1f, want %.1f", bar.Width, torOSScrollbarSize)
+	}
+	row := button.Shape
+	// The scrollbar sits flush against both the list's trailing edge and the
+	// pane's inner right edge (before the pane's 2px border).
+	if !activeTicketRowApprox(bar.X+bar.Width, list.Shape.X+list.Shape.Width) {
+		t.Fatalf("ticket list scrollbar right=%.1f is not flush with list right=%.1f",
+			bar.X+bar.Width, list.Shape.X+list.Shape.Width)
+	}
+	if !activeTicketRowApprox(bar.X+bar.Width, pane.Shape.X+pane.Shape.Width-pane.Shape.SizeBorder) {
+		t.Fatalf("ticket list scrollbar right=%.1f is not flush with pane inner right=%.1f",
+			bar.X+bar.Width, pane.Shape.X+pane.Shape.Width-pane.Shape.SizeBorder)
+	}
+	// The active row and its top/bottom rules end at the list/scrollbar edge;
+	// nothing extends past the scrollbar into the pane border or workbench.
+	for _, shape := range []*gui.Shape{row, top, bottom} {
+		if shape.X+shape.Width > bar.X+bar.Width+activeTicketRowEpsilon {
+			t.Fatalf("active-row rect ends at %.1f, past scrollbar right %.1f", shape.X+shape.Width, bar.X+bar.Width)
 		}
 	}
+	if !activeTicketRowApprox(top.Width, row.Width) || !activeTicketRowApprox(bottom.Width, row.Width) {
+		t.Fatalf("active-row rules should span the row width %.1f: top=%.1f bottom=%.1f",
+			row.Width, top.Width, bottom.Width)
+	}
+	// Scrollbar hardware paints after the row fill and its rules, so the
+	// scrollbar stays fully visible over the row's trailing edge.
+	rulePaints := activeTicketRowRulePaints(w, row)
+	if len(rulePaints) != 2 {
+		t.Fatalf("active ticket row should paint exactly two 1px black rules, got %d commands: %v", len(rulePaints), rulePaints)
+	}
+	maxRuleIndex := max(rulePaints[0], rulePaints[1])
+	scrollbarPaint := -1
+	for i, cmd := range w.Renderers() {
+		if i <= maxRuleIndex {
+			continue
+		}
+		if cmd.X+cmd.W <= bar.X+0.05 || cmd.X >= bar.X+bar.Width-0.05 {
+			continue
+		}
+		if cmd.Y >= row.Y+row.Height || cmd.Y+cmd.H <= row.Y {
+			continue
+		}
+		isHardware := cmd.Kind == gui.RenderRect && (cmd.Color.Eq(torOSScrollGroove) ||
+			cmd.Color.Eq(torOSScrollThumb) || cmd.Color.Eq(torOSScrollThumbBorder) || cmd.Color.Eq(torOSScrollThumbLine))
+		isThumbShadow := cmd.Kind == gui.RenderShadow && cmd.Color.Eq(torOSScrollThumbShadow.Color)
+		if isHardware || isThumbShadow {
+			scrollbarPaint = i
+			break
+		}
+	}
+	if scrollbarPaint < 0 {
+		t.Fatal("scrollbar hardware must paint after the active-row rules in the active row band")
+	}
+	for _, id := range []string{"ticket-sidebar-active-tab-connector", "ticket-sidebar-active-tab", "ticket-sidebar-active-tab-scrollbar-cover"} {
+		if ids := w.ResolveID(id); len(ids) != 0 {
+			t.Fatalf("rejected shell decoration %q should be gone: %v", id, ids)
+		}
+	}
+}
+
+func TestNavigationRailBorderStaysFullyVisibleAcrossPages(t *testing.T) {
+	state := ticketSidebarTestState(t)
+	ticketSidebarActiveWorkState(state, "alpha-id", "Alpha", "ticket.md", "Alpha ticket")
+	w := navigationTestWindow(t, state)
+
+	checkRail := func(t *testing.T, label string, layout *gui.Layout) {
+		t.Helper()
+		rail := mustLayoutNode(t, w, layout, "app-navigation-rail")
+		railRight := rail.Shape.X + rail.Shape.Width
+		shadowWidth := torOSNavRailShadow.OffsetX
+		hasShadow := false
+		for _, cmd := range w.Renderers() {
+			if cmd.Kind == gui.RenderShadow && cmd.Color.Eq(torOSNavRailShadow.Color) &&
+				cmd.OffsetX == torOSNavRailShadow.OffsetX && cmd.OffsetY == torOSNavRailShadow.OffsetY &&
+				cmd.X == rail.Shape.X && cmd.Y == rail.Shape.Y &&
+				cmd.W == rail.Shape.Width && cmd.H == rail.Shape.Height {
+				hasShadow = true
+			}
+		}
+		if !hasShadow {
+			t.Fatalf("%s: navigation rail 3px black right shadow missing", label)
+		}
+		for _, id := range []string{"ticket-sidebar", "ticket-sidebar-controls", "ticket-sidebar-tickets", "quick-requests-rail", "app-notice"} {
+			if ids := w.ResolveID(id); len(ids) != 0 {
+				node, found := layout.FindByID(ids[0])
+				if found && node.Shape != nil && node.Shape.X < railRight+shadowWidth-activeTicketRowEpsilon {
+					t.Fatalf("%s: %s x=%.1f overlaps the rail border band ending at %.1f",
+						label, id, node.Shape.X, railRight+shadowWidth)
+				}
+			}
+		}
+		shadowLeft := railRight
+		shadowRight := railRight + shadowWidth
+		for i, cmd := range w.Renderers() {
+			switch cmd.Kind {
+			case gui.RenderRect, gui.RenderStrokeRect, gui.RenderGradient, gui.RenderGradientBorder:
+			default:
+				continue
+			}
+			if cmd.Color.A < 200 {
+				continue
+			}
+			if cmd.X+cmd.W <= shadowLeft+0.01 || cmd.X >= shadowRight-0.01 {
+				continue
+			}
+			t.Fatalf("%s: render command %d (%+v) paints over the navigation rail shadow band %.1f..%.1f",
+				label, i, cmd, shadowLeft, shadowRight)
+		}
+	}
+
+	for _, tc := range []struct {
+		label string
+		apply func()
+	}{
+		{"ticket work page", func() {}},
+		{"tickets destination", func() {
+			state.showWorkPage = false
+			state.showTicketsDestination = true
+		}},
+		{"workspaces destination", func() {
+			state.showTicketsDestination = false
+			state.showWorkspaces = true
+		}},
+		{"pull requests destination", func() {
+			state.showWorkspaces = false
+			state.showPullRequests = true
+		}},
+		{"ports destination", func() {
+			state.showPullRequests = false
+			state.showPorts = true
+		}},
+		{"repositories destination", func() {
+			state.showPorts = false
+			state.showRepositories = true
+		}},
+		{"quick requests destination", func() {
+			state.showRepositories = false
+			state.showQuickRequests = true
+		}},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			tc.apply()
+			checkRail(t, tc.label, w.TestRender(nil))
+		})
+	}
+	t.Run("ticket work page with notice banner", func(t *testing.T) {
+		state.showQuickRequests = false
+		state.showWorkPage = true
+		state.activeQuickRequestID = ""
+		state.displayPreferenceNotice = "Couldn't load display preferences"
+		layout := w.TestRender(nil)
+		banner := mustLayoutNode(t, w, layout, "app-notice")
+		rail := mustLayoutNode(t, w, layout, "app-navigation-rail")
+		railRight := rail.Shape.X + rail.Shape.Width
+		if banner.Shape.X < railRight+torOSNavRailShadow.OffsetX-activeTicketRowEpsilon {
+			t.Fatalf("notice banner x=%.1f overlaps rail border band ending at %.1f",
+				banner.Shape.X, railRight+torOSNavRailShadow.OffsetX)
+		}
+		checkRail(t, "ticket work page with notice banner", layout)
+	})
 }
 
 func TestCollapsedTicketSidebarGutterKeepsGhostToggleOutsetVisible(t *testing.T) {
@@ -427,18 +590,11 @@ func TestCollapsedTicketSidebarGutterKeepsGhostToggleOutsetVisible(t *testing.T)
 	if !hasShadow {
 		t.Fatal("collapsed toggle should paint its raised ghost outset shadow")
 	}
-	// The collapsed gutter has no active row, so the shell connector must hide.
-	connectorIDs := w.ResolveID(activeTicketRowTabConnectorID)
-	if len(connectorIDs) == 0 {
-		t.Fatalf("active-row connector missing in collapsed state: %v", w.EffectiveIDs())
-	}
-	connector, ok := layout.FindByID(connectorIDs[0])
-	if !ok || connector.Shape == nil {
-		t.Fatal("active-row connector layout missing in collapsed state")
-	}
-	if connector.Shape.Width != 0 || connector.Shape.Height != 0 || connector.Shape.Color.A != 0 {
-		t.Fatalf("collapsed gutter connector should hide, got rect %.1fx%.1f fill=%+v",
-			connector.Shape.Width, connector.Shape.Height, connector.Shape.Color)
+	// The collapsed gutter has no active row, so no active-row rules render.
+	for _, cmd := range w.Renderers() {
+		if cmd.Kind == gui.RenderRect && cmd.Color.Eq(torOSNavRowBorder) {
+			t.Fatalf("collapsed gutter should not paint active-row border rules: %+v", cmd)
+		}
 	}
 }
 

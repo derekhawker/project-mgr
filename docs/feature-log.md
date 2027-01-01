@@ -522,18 +522,22 @@ native visual review of the active sidebar row and **Active Sessions** strip:
   in that ticket's workbench; Workspace/PR/browser terminals keep their existing
   ownership, and cleanup runs on Workspace deletion, ticket cancel/restore, tab
   close, natural exit, and app shutdown.
-- [x] Give the active ticket row a clearly raised, one-color main-nav
-  (`torOSNavPanel`) treatment: no hover, press, or focus fill change; shell
-  decorations interrupt the navigation rail's dark right border at the active
-  row so the row joins the rail seamlessly, then place the 3px dark nav-rail
-  outset border on the active row's right edge directly against the workbench
-  with no sidebar border/gutter between them. The active row button has no
-  selection border, focus perimeter, or own shadow, so text does not shift;
-  decorations clip to the list viewport and hide when activity/sidebar state
-  does not show the row. Wrap ticket sidebar rows in the borderless context-menu
-  scope (`AppBorderlessContextMenu`) so the ContextMenu wrapper's transparent
-  1px container border is removed only there and hover/selection fills reach
-  both row edges with no background ring; standard `AppContextMenu` keeps its
+- [x] Keep the navigation rail's full 3px black right border visible on every
+  page, including the ticket sidebar's **Active Sessions** strip: reserve the
+  rail-shadow band before opaque page/sidebar content so panes start at
+  `railRight + 3`.
+- [x] Give the active ticket row a static main-nav (`torOSNavPanel`) fill in
+  every hover, press, and focus state with 1px opaque black top and bottom
+  rules only (`sidebarActiveTicketRowFrame` / `torOSNavRowBorder`); no
+  connector, no side border, no own shadow, no focus perimeter, and no
+  scrollbar cover. The border layer lives inside the row's own bounds,
+  scrolls/clips with the row, passes pointer events through to the row button,
+  and leaves the flush ticket-list scrollbar (painted after content) fully
+  visible over the row's trailing edge with nothing extending past it. Wrap
+  ticket sidebar rows in the borderless context-menu scope
+  (`AppBorderlessContextMenu`) so the ContextMenu wrapper's transparent 1px
+  container border is removed only there and hover/selection fills reach both
+  row edges with no background ring; standard `AppContextMenu` keeps its
   wrapper border so Change Review navigator rows stay aligned.
 - [x] Show a visible bold **Active Sessions** title in the ticket-work sidebar
   controls strip beside the collapse toggle (`ticket-sidebar-title`) with the
@@ -551,7 +555,10 @@ native visual review of the active sidebar row and **Active Sessions** strip:
   background, keeping sidebar controls, title, and active row highlight
   stable.
 - [x] Verified with
-  `TestSidebarActiveTicketRowUsesRaisedNavSurfaceAndFullRowFill`,
+  `TestSidebarActiveTicketRowUsesRaisedNavSurfaceAndTopBottomBorders`,
+  `TestActiveTicketRowBordersClipAndScrollWithRow`,
+  `TestActiveTicketRowBordersStayClearOfScrollbar`,
+  `TestNavigationRailBorderStaysFullyVisibleAcrossPages`,
   `TestTicketWorkSidebarControlsShowActiveSessionsTitle`,
   `TestTicketSidebarNavigationAvoidsWorkspaceLoadingInterstitial`,
   `TestTicketToolTerminalPersistsAcrossTicketNavigation`,

@@ -161,25 +161,37 @@ func ticketView(w *gui.Window) gui.View {
 			page = state.quickRequestsHistoryPage(w)
 		}
 	}
-	var contentItems []gui.View
+	var banners []gui.View
 	if state.displayPreferenceNotice != "" {
-		contentItems = append(contentItems, appNoticeBanner(state.displayPreferenceNotice, state.displayPreferenceDetail))
+		banners = append(banners, appNoticeBanner(state.displayPreferenceNotice, state.displayPreferenceDetail))
 	}
 	if state.ticketArchiveNotice != "" {
-		contentItems = append(contentItems, appTicketArchiveNoticeBanner(state.ticketArchiveNotice))
+		banners = append(banners, appTicketArchiveNoticeBanner(state.ticketArchiveNotice))
 	}
 	if banner := pendingInputsBannerView(w, state); banner != nil {
-		contentItems = append(contentItems, banner)
+		banners = append(banners, banner)
 	}
-	// Paint the active-row connector before the page so it covers the rail's
-	// dark right border at the active row while the page content begins to its
-	// right. No IDs on the shell containers: terminal views must not inherit
+	// No IDs on the shell containers: terminal views must not inherit
 	// ID-bearing ancestors or go-term's unscoped focus IDs break.
-	connector := activeTicketRowTabDecoration(activeTicketRowTabConnectorID, state, activeTicketRowConnector, torOSNavPanel, nil)
-	contentItems = append([]gui.View{connector}, contentItems...)
+	var contentItems []gui.View
+	if len(banners) > 0 {
+		// Banners bypass PageFrame's transparent 1px border, so give them the
+		// same extra 1px left inset to stay out of the rail shadow band.
+		contentItems = append(contentItems, gui.Column(gui.ContainerCfg{
+			Sizing: gui.FillFit, Padding: gui.NewPadding(0, 0, 0, 1),
+			Spacing: gui.SpacingPx(0), SizeBorder: gui.NoBorder,
+			Color: gui.ColorTransparent, Content: banners,
+		}))
+	}
 	contentItems = append(contentItems, page)
 	content := gui.Column(gui.ContainerCfg{
-		Sizing: gui.FillFill, Padding: gui.NoPadding, Spacing: gui.SpacingPx(0),
+		Sizing: gui.FillFill,
+		// The navigation rail's 3px black right shadow extends past the rail's
+		// layout width. The content column and PageFrame each contribute a
+		// transparent 1px frame border, so this extra 1px left inset keeps
+		// opaque page surfaces out of the shadow band and preserves the full
+		// rail border on every page, including the Active Sessions strip.
+		Padding: gui.NewPadding(0, 0, 0, 1), Spacing: gui.SpacingPx(0),
 		Content: contentItems,
 	})
 	return gui.Row(gui.ContainerCfg{
@@ -316,7 +328,6 @@ func workspaceSidebar(w *gui.Window, state *appState, controls ...func(*gui.Wind
 			Padding: 0, Spacing: 0,
 			Content: []gui.View{
 				sidebarSectionHeading("ticket-sidebar-heading", "Tickets"),
-				activeTicketRowTabDecoration(activeTicketRowTabID, state, activeTicketRowMain, torOSNavPanel, torOSNavRailShadow),
 				recentTicketsPanel(win, state),
 			},
 		})

@@ -92,7 +92,13 @@ paths:
   shadow** (`torOSNavRailShadow`, no blur, no `torOSElevationShadow`, and no
   separate divider strip) separating it from every page surface in both rail
   states; the `torOSTitleBarFill` TorOS title bar stays at the top and the
-  active item keeps the neutral selection fill. Rail destination items use the
+  active item keeps the neutral selection fill. Reserve the full 3px shadow
+  width before opaque page surfaces: the ticket shell's content column adds a
+  1px left inset on top of its own and `PageFrame`'s transparent 1px frame
+  borders so page and sidebar fills start at `railRight + 3`, keeping the
+  black border full height on every destination, including the ticket
+  sidebar's Active Sessions strip. Shell alert banners bypass `PageFrame`, so
+  their content column carries the same extra 1px left inset. Rail destination items use the
   flat button treatment (`appFlatButton`) and never a raised shell. The ticket
   sidebar's outer column is the darker seam (`torOSSidebarSeam` `#A8A8A1`);
   its stacked side panels are warm-grey (`torOSSidebar` `#C2C2BC`) framed
@@ -157,21 +163,22 @@ paths:
   padding so the row button fills the wrapper edge to edge and hover/selection
   never leaves a surface-coloured ring; plain `appContextMenu` keeps its 1px
   wrapper border for other embedded rows such as Change Review. The current
-  workbench ticket marks its sidebar row as a raised extension of the main
-  navigation surface: the row button keeps one `torOSNavPanel` (`#DDDDDD`)
-  fill in base/hover/press/focus with no hover, press, or focus fill change,
-  no own shadow, no selection border, and no focus perimeter
-  (`appSidebarSelectedFillTheme`). The raised look is painted by shell-level
-  `activeTicketRowTabDecoration` overlays positioned from live layout bounds:
-  `ticket-sidebar-active-tab-connector` covers the navigation rail's dark
-  right border at the active row's vertical span so the row joins the rail
-  seamlessly, and `ticket-sidebar-active-tab` covers the sidebar pane's border
-  and extends from the pane's left edge to the row's right edge where
-  `torOSNavRailShadow` (3px opaque black right outset, no bottom shadow) draws
-  the dark border directly before the workbench content with no sidebar
-  border/gutter between them. Clip the decorations vertically to the
-  `recent-tickets` viewport and hide them when sidebar work chrome is
-  collapsed, inactive, or not on a ticket work page. Inactive rows stay flat
+  workbench ticket marks its sidebar row as active on the main navigation
+  surface: the row button keeps one `torOSNavPanel` (`#DDDDDD`) fill in
+  base/hover/press/focus with no hover, press, or focus fill change, no own
+  shadow, no selection border, and no focus perimeter
+  (`appSidebarSelectedFillTheme`). `sidebarActiveTicketRowFrame` wraps the row
+  in an ID-less `gui.Stack` whose top layer paints two 1px opaque black
+  (`torOSNavRowBorder`) rules across the row's top and bottom edges only — no
+  left/right border, no shell connector, no overlay over the rail border, and
+  no scrollbar cover. The rules sit inside the row's own bounds with no event
+  handlers so they scroll and clip with the row, clicks pass through to the
+  button, and the `recent-tickets` scrollbar (painted after list content)
+  stays fully visible over the row's trailing edge; the rules end at the
+  scrollbar and never extend past it into the pane border or workbench. Keep
+  the main nav rail's 3px black border continuous for the full height. Do not
+  reintroduce seamless rail connectors, side borders, or scrollbar covers.
+  Inactive rows stay flat
   and fill-only with the sidebar
   hover/press overlays and no shadow or border. Use `torOSSidebarInk` for primary row
   text, `torOSSidebarMutedInk` for group headings, `torOSSidebarHover` /

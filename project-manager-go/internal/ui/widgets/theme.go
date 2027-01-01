@@ -149,6 +149,9 @@ var (
 	TorOSStatusDoneBorder     = gui.Hex(0x6F9B57)
 	TorOSStatusDoneInk        = gui.Hex(0x365D26)
 	TorOSNavRailShadow        = &gui.BoxShadow{Color: gui.RGBA(0, 0, 0, 255), OffsetX: 3, OffsetY: 0}
+	// TorOSNavRowBorder is the 1px opaque black top/bottom rule that marks the
+	// active ticket row without covering the list scrollbar.
+	TorOSNavRowBorder = gui.RGBA(0, 0, 0, 255)
 )
 
 // AppTheme returns the application's TorOS-inspired theme: a light-grey

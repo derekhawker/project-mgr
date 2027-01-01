@@ -436,6 +436,7 @@ var torOSModalCurtain = widgets.TorOSModalCurtain
 var torOSMuted = widgets.TorOSMuted
 var torOSNavPanel = widgets.TorOSNavPanel
 var torOSNavRailShadow = widgets.TorOSNavRailShadow
+var torOSNavRowBorder = widgets.TorOSNavRowBorder
 var torOSOchre = widgets.TorOSOchre
 var torOSPage = widgets.TorOSPage
 var torOSPanel = widgets.TorOSPanel

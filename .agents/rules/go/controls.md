@@ -150,11 +150,12 @@ paths:
   selected rows in sidebar scope to that fill-only treatment. Exception: the
   active ticket-sidebar row uses `sidebarActiveTicketRowButton` with a
   constant `torOSNavPanel` fill in every state (no hover, press, or focus fill
-  change and no own shadow/border) while shell-level
-  `activeTicketRowTabDecoration` overlays paint the seamless rail connection
-  on the left and the `torOSNavRailShadow` dark outset border on the right
-  directly against the workbench, with no focus perimeter so its text never
-  shifts. The ticket-sidebar collapse toggle uses the raised ghost icon button
+  change, no own shadow, no selection border, and no focus perimeter so its
+  text never shifts) plus `sidebarActiveTicketRowFrame`, which stacks two 1px
+  opaque black `torOSNavRowBorder` rules over the row's top and bottom edges
+  only. The rules stay inside the row bounds, scroll/clip with it, and have no
+  event handlers; no left/right border, seamless rail connector, or scrollbar
+  cover is allowed. The ticket-sidebar collapse toggle uses the raised ghost icon button
   (`appIconButton{Variant: ButtonGhost}`) with its 1px perimeter and 2px
   outset, never `appFlatButton`.
   `torOSSidebarEdge` remains for non-row focus borders. Menu rows use fill
@@ -329,7 +330,11 @@ paths:
   paint the TorOS hardware through the non-interactive `gui.DrawCanvas` overlay
   instead of the stock track; reserve trailing input padding so text never sits
   under the overlay. Shared `appScrollable` surfaces use the same TorOS hooks
-  directly.
+  directly; the scrollbar overlays the list's trailing edge and is painted
+  after the scroll content, so it stays fully visible and flush with the panel
+  inner edge. Never add an overlay that covers or hides the ticket-list
+  scrollbar: the active ticket row's 1px top/bottom rules live inside the row
+  and end at the scrollbar edge, leaving the scrollbar painted over them.
   `appScrollbarThumbWith`/`appScrollbarTrackWith` build the shared hook views
   for both palettes; do not add raw `Scrollable: true` containers or go-gui's
   thin default bar, and route dropdown/combobox option lists through

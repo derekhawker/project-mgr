@@ -69,7 +69,10 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   `torOSNavPanel` (`#DDDDDD`) surface with dark rail ink and light-grey
   hover/press, while the rail header uses a seamless TorOS window-title
   treatment (`torOSTitleBarFill` borderless strip, bold title, ribbed expanded
-  field, square nested-bevel toggle). The active
+  field, square nested-bevel toggle). A single 3px opaque black right-edge
+  shadow separates the rail from every page, with page and sidebar content
+  starting after the full shadow band so the border stays uninterrupted for
+  the full height. The active
   destination uses the neutral `torOSSelectionFill` (`#CCCCC6`) selection fill
   with a uniformly 2px dark outer border; destination accents
   (Tickets blue, Quick requests ochre, Workspaces green, Pull requests
@@ -100,10 +103,12 @@ discussions. For workflow behavior beyond the UX vocabulary, see
   work page the sidebar control strip uses the main-nav `#DDDDDD` fill and
   displays the visible bold **Active Sessions** title beside the raised ghost
   collapse toggle. The current ticket row keeps one `#DDDDDD` fill in every
-  hover/press/focus state and joins seamlessly to the navigation rail where
-  the rail's dark right border is interrupted; the dark outset border moves to
-  the active row's right edge directly against the workbench content with no
-  sidebar border/gutter between them. Hovering or selecting an inactive row
+  hover/press/focus state and is marked by 1px black rules along just its top
+  and bottom edges; the navigation rail's 3px black right border stays
+  continuous for the full height and is never interrupted by the row. The
+  rules sit inside the row bounds, scroll and clip with the list, and end at
+  the flush ticket-list scrollbar, which stays fully visible over the row's
+  trailing edge instead of being covered. Hovering or selecting an inactive row
   fills the full row edge to edge. Group labels sit on the
   `torOSSidebarRowLine` divider fill so they recede into the pane and apart
   from ticket rows; ticket rows have extra internal left padding, and adjacent
